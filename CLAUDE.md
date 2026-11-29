@@ -80,6 +80,12 @@ The dev machine has no game; the bot will run on a separate game PC.
   NEAR_KEEP too; `ring_probe` bans a ring spot that ended cap / walk for `PHANTOM_SEC` and saves a repeat as a
   "phantom" hard case without a box; `no_damage` (3 near caps, no kill line) / `out_of_arrows` (2 walks + 3 near
   caps in 2 min: no hand attack) red UI lines. Replays mSKCU724/r135815.
+- rc12.2: `python tests/test_rc12_2.py` — after a kill: box gone `combat.BOX_GONE_FAST` 0.4 s + no attack cursor at
+  the lock (or a die box) = dead; `targeting.preselect_next` picks the next box from the fight's last detection,
+  `quick_next` confirms it with ONE cursor read before acquire; a ranged fight switches to a box <= MELEE_DIST
+  while HP falls; HP falling with no box <= DEFEND_PX = ring first (+ `ring_probe.NEAR_POINTS`); log/event
+  `kill→next X ms (tín hiệu: chat/cursor/box)` at the next first click. Measure: `python tests/kill_next.py
+  [--replay]` (recorded events / this code on the frames of r135815, r010326, r010322).
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

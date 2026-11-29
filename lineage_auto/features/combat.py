@@ -31,6 +31,9 @@ HOLD_DOWN_SETTLE = 0.04
 # PLAN 0.32: the lock must still be in the newest detection. Gone this long -> leave at once (092741: 16 fights
 # stood 25 s on a box that was no longer there while the cursor still read "attack").
 BOX_GONE_SEC = 1.0
+# rc12.2: the box gone this long AND a second sign (no attack cursor on the lock / a lying "die" box) = dead now
+BOX_GONE_FAST = 0.4
+# rc12.2: endings after which the next monster is preselected and the "kill->next" time is logged
 # PLAN 1.10: the box vanished but the monster is right next to us and the fight is clearly still on (the sword
 # cursor on the anchor, or HP falling) -> keep it this long on the cursor alone. 20261128_001015: 21 of 59
 # fights ended "gone" after 1.2-1.4 s at 45-80 px while HP fell 173 -> 159.
@@ -50,6 +53,9 @@ DIE_NEAR_RADIUS = 40
 KILL_OUTCOMES = ("corpse_cursor", "die_box", "frozen", "chat_kill", "vanished")
 # PLAN 0.31 / 3: the backup kill signals (body / cursor), used when no kill line confirms the fight.
 CORPSE_OUTCOMES = ("corpse_cursor", "die_box", "frozen", "vanished")
+# rc12.2: the lock died (or walked off for good): preselect the next one, log "kill->next" at its first click
+DEATH_OUTCOMES = KILL_OUTCOMES + ("gone",)
+DEATH_SIGNAL = {"chat_kill": "chat", "corpse_cursor": "cursor", "die_box": "box", "frozen": "box"}
 # A kill line this soon after a fight that ended without a kill belongs to that fight.
 LATE_KILL_SEC = 3.0
 # PLAN 0.27 / 3: no step closer for this long (beyond melee) = the target cannot be reached (wall, fence).
@@ -169,6 +175,7 @@ class CombatFeature(Feature):
         self._ended_at = 0.0
         self._fight_start = 0.0
         self._last_source = "none"  # kill source of the last fight: chat / corpse / none
+        self._signal = "box"  # rc12.2: what told us the lock died (chat / cursor / box)
         self._prev_outcome = None  # last_outcome is reset when a fight starts; this one is not
         self._dist = None
         self._melee = False
@@ -512,6 +519,14 @@ class CombatFeature(Feature):
         if outcome in GIVE_UP_NEAR_OUTCOMES and (self._dist or 1e9) <= NEAR_KEEP and self._hurt():
             self.ctx.state["ring_first"] = True
         self._watch_damage(outcome)
+        if outcome in DEATH_OUTCOMES:
+            # rc12.2: when it died = now for a kill line / the corpse cursor, else when its box was last seen
+            signal = DEATH_SIGNAL.get(outcome) or self._signal
+            died = self._ended_at - (0.0 if outcome in ("chat_kill", "corpse_cursor") else self._box_gone or 0.0)
+            self.ctx.state["death"] = (died, signal)
+            char = self.ctx.state.get("char")
+            if self.targeting is not None and anchor is not None and char is not None:
+                self.targeting.preselect_next(anchor, char)
         self.ctx.state["fight_until"] = 0.0  # PLAN 0.40: the fight is over now (health may step back at once)
         # PLAN 0.35: no return to the home page here - 145650 spent 101 of its 202 page switches on a return
         # that the very next fight undid. session._run goes home once the hunt runs dry (HOME_IDLE_SEC).
@@ -669,7 +684,7 @@ class CombatFeature(Feature):
             self._raise_reach("quiet", started)  # rc11.1: no range_walk for 3 min - give some reach back
         self._kill_lines(during=False)
         self._dist, self._melee = math.hypot(char[0] - anchor[0], char[1] - anchor[1]), False
-        self._box_gone, self._cursor_last = 0.0, None
+        self._box_gone, self._cursor_last, self._signal = 0.0, None, "box"
         self._spells, self._skipped = 0, {}
         last_skill = 0.0
         ring_t, ring_strikes = started, 0
@@ -714,13 +729,20 @@ class CombatFeature(Feature):
                     if ring_strikes >= RING_CHECK_STRIKES:
                         return self._finish(target, "ring_gone", anchor,
                                             f"{ring_strikes} cursor reads without a sword")
-            elif (updated is None and now - box_t >= BOX_GONE_SEC
-                  and not self._near_hold(rect, anchor, char, now - box_t)):
+            elif (updated is None and now - box_t >= BOX_GONE_FAST
+                  and (self._dead_signal(rect, anchor) if now - box_t < BOX_GONE_SEC
+                       else not self._near_hold(rect, anchor, char, now - box_t))):
                 gone = self._chat_readable() and self.account.loot.mode == "auto"
                 return self._finish(target, "gone" if gone else "vanished", anchor, f"box gone {now - box_t:.1f}s")
             # PLAN 1.7: the lock left the hunt range (measured from the start) or is simply too far to aim at.
             if self.targeting.out_of_range(anchor, char):
                 return self._finish(target, "lost", anchor, f"out of range at {self._dist:.0f}px")
+            if self._dist > MELEE_DIST and self._hurt():
+                # rc12.2: something next to us is hitting us while we shoot a far one - that one first
+                near = self.targeting.closer_than(anchor, char, hurt=True)
+                if near is not None and math.hypot(near[0] - char[0], near[1] - char[1]) <= MELEE_DIST:
+                    self.targeting.next_points = [near]
+                    return self._finish(target, "switch", anchor, f"{near} next to us, lock {self._dist:.0f}px")
             in_reach = self.targeting.in_hand_reach(anchor, char, rect)
             if in_reach:
                 # PLAN 1.11: ONE click per HAND_CLICK_SEC on the box centre, never a held button: a hold on a
@@ -741,6 +763,7 @@ class CombatFeature(Feature):
                     else:
                         no_sword = 0
                     sx, sy = rect.to_screen(*point)
+                    self._kill_next()
                     if not hand_said:
                         hand_said = True
                         self._event("melee_attack", dist=round(self._dist), target=list(anchor),
@@ -786,10 +809,31 @@ class CombatFeature(Feature):
             if not self.ctx.can_cast(self.account.attack(key).skill_id, rect):
                 self._skipped["mp_empty"] = self._skipped.get("mp_empty", 0) + 1
                 continue
-            anchor, _fired, _hold = self._cast_at_target(key, rect, char, anchor, mp_before=mp)
+            anchor, fired, _hold = self._cast_at_target(key, rect, char, anchor, mp_before=mp)
+            if fired:
+                self._kill_next()
             watch, drifts = None, 0  # the cast moved the mouse: a fresh drift baseline on the next beat
             self._note_lock(anchor)
         return self._finish(target, "cap" if self.ctx.running else "stopped", anchor if self.ctx.running else None)
+
+    def _kill_next(self):
+        """rc12.2: the first click on a new monster - log how long after the last death it came."""
+        death = self.ctx.state.pop("death", None)
+        if death is None:
+            return
+        ms = round(1000 * (time.time() - death[0]))
+        self.log(f"kill→next {ms} ms (tín hiệu: {death[1]})")
+        self._event("kill_next", ms=ms, signal=death[1])
+
+    def _dead_signal(self, rect, anchor):
+        """rc12.2: the box is gone BOX_GONE_FAST s - is there a second sign that it died? Sets self._signal."""
+        if self._die_near(anchor):
+            self._signal = "box"
+            return True
+        if self.targeting is not None and self.targeting.rehover_last(rect) is None:
+            self._signal = "cursor"
+            return True
+        return False
 
     def _hover_box(self, rect, anchor, char, first):
         """rc11: hover the box's spots, starting with the one that showed the sword last, until the cursor is the
@@ -993,7 +1037,7 @@ class CombatFeature(Feature):
         self._fight_start = time.time()
         self._kill_lines(during=False)
         self._dist, self._melee = math.hypot(char[0] - anchor[0], char[1] - anchor[1]), False
-        self._box_gone, self._cursor_last = 0.0, None
+        self._box_gone, self._cursor_last, self._signal = 0.0, None, "box"
         melee_seen = False
         entry_char, entry_anchor = tuple(char), tuple(anchor)  # PLAN 1.10 B8: where the chase started
         # PLAN 1.7: a pull trip hits the monster PULL_HITS times and goes home; it is not fought to death.
@@ -1011,6 +1055,7 @@ class CombatFeature(Feature):
             self.targeting.block(anchor)
             return self._finish(target, "wall", anchor, f"{self._dist:.0f}px, no way on the minimap")
         self._detour_if_blocked(rect, char, target)
+        self._kill_next()
         self._hold_and_drag(screen_x, screen_y)
 
         last_skill = 0.0
@@ -1202,6 +1247,13 @@ class CombatFeature(Feature):
                 if updated is None:
                     if self._die_near(anchor):
                         return self._finish(target, "die_box", anchor)
+                    if (now - box_t >= BOX_GONE_FAST and not sword and not ring and dist <= NEAR_FIGHT_DIST
+                            and now - box_t < BOX_GONE_SEC):
+                        # rc12.2: the mouse is on the lock - no box AND no attack cursor there = it died
+                        self._signal = "cursor"
+                        gone = self._chat_readable() and self.account.loot.mode == "auto"
+                        return self._finish(target, "gone" if gone else "vanished",
+                                            anchor, f"box gone {now - box_t:.1f}s, no attack cursor")
                     if (now - box_t >= BOX_GONE_SEC and not ring
                             and not self._near_hold(rect, anchor, char, now - box_t, sword=sword)):
                         # PLAN 0.32: no box for a second ends the fight even with the sword up (a stale attack

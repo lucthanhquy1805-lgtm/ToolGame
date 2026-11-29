@@ -1,5 +1,33 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 26/11/2026 (bản 21rc1 — BẢN THỬ) — bản 20 + các sửa dưới đây. Cài đè như cũ (mục 2).
+Bản build: 29/11/2026 (bản 21rc12.2 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261129_v21rc12.2.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc12.x (rc12 → rc12.1 → rc12.2):
+      · CỬA SỔ GAME PHẢI ĐÚNG 1280×960 (phần trong, không tính viền/tiêu đề). Tab Chính, cạnh "Làm mới": nút
+        "Đưa về 1280×960" chỉnh cỡ cửa sổ game ngay (giữ góc trên-trái, không phóng to). Bấm "Bắt đầu" khi
+        cửa sổ lệch quá 2 px thì tool TỰ chỉnh trước; chỉ báo lỗi đỏ (kèm lý do) khi game không chịu đổi cỡ.
+        Log ghi "game window 1324x993 -> 1280x960".
+      · 3 TẦM (tab Săn, tính bằng BƯỚC, 1 bước ~ 20 px): Tầm tìm quái / Tầm di chuyển / Tầm đánh — xem mục 0b.
+        Elf / Pháp sư: tầm di chuyển 0 = ĐỨNG YÊN TUYỆT ĐỐI:
+          - con đang bắn ra khỏi tầm đánh → bỏ ngay, không click, không đuổi;
+          - click mà nhân vật bị kéo đi ≥ 1 bước → bỏ trận, bỏ qua con đó 10 giây;
+          - bị kéo đi 2 lần trong một lần săn → chỉ bắn quái gần hơn 0,9 × khoảng cách gần nhất đã bị kéo
+            (đến khi bấm Dừng), thanh dưới hiện cam "Elf không bắn được xa – kiểm tra cung/tên".
+      · CẢNH BÁO ĐỎ ở thanh dưới:
+          - "Hết tên – nạp tên rồi bấm săn lại": hết tên thì click là đi bộ tới quái. Thấy 2 lần bị kéo đi +
+            3 trận sát quái hết giờ không giết được trong 2 phút → bot NGỪNG đánh tay (đứng yên). Nạp tên,
+            Dừng rồi Bắt đầu lại. (Dòng chat "hết tên" của game chưa có trong tool — gửi ảnh chat có dòng đó.)
+          - "Không gây sát thương – hết tên / sai vũ khí?": 3 trận liền quái đứng sát mà hết giờ, không có
+            dòng giết.
+      · ĐIỂM MA CỦA VÒNG CON TRỎ: một điểm quanh nhân vật đánh hết giờ mà không giết được → bỏ điểm đó 60 giây;
+        lặp lại thì lưu ảnh "phantom" vào hard_cases để xem lại.
+      · Bãi orc (오크의 땅 và 타락한 축복의 땅 - 오크): chọn được cả 3 model orc_v1 / orc_v2 / orc_v3 ở
+        "▸ Nâng cao" của tab Săn. Mặc định không đổi.
+      · (rc12.2) CHUYỂN CON NHANH: bot chọn sẵn con kế tiếp trong lúc con đang đánh sắp chết; quái chết (dòng
+        chat giết / con trỏ / mất hộp 0,4 giây và con trỏ không còn hình đánh) là click con kế ngay. Đang bắn
+        con xa mà bị đánh bởi con sát người → đánh con sát người trước. Bị mất máu mà không thấy quái nào sát
+        người → quét vòng con trỏ ngay (cả 4 điểm sát nhân vật). Log ghi mỗi lần
+        "kill→next 420 ms (tín hiệu: chat/cursor/box)".
+  (bản 21rc1 — 26/11/2026) — bản 20 + các sửa dưới đây.
   ★★★ MỚI Ở BẢN 21rc1 (từ bản ghi orc tím 10:19, 8,6 phút: 8 giết, 55/114 trận "đứng đánh không tới",
       MP tụt tới 2 %, HP 90→46 % trong 2 giây rồi về làng):
       · KHÔNG ĐÁNH QUA RÀO: trước khi click, bot hỏi minimap xem có đường tới con quái không; không có đường
@@ -235,7 +263,7 @@ HP/MP hiện số thật; tool thu nhỏ được (thanh cuộn ngang); Quái = 
   Cửa sổ tool nhỏ (440×640), không phải cuộn. Tool nhớ tab đang mở và vị trí/kích thước cửa sổ.
   Ô "Luôn trên cùng" (góc trên phải): tích để cửa sổ game không che tool.
   Tab có dấu ⚠ = cần xem (vd "Con trỏ ⚠" = con trỏ quái chưa đăng ký hoặc trùng).
-  • Chính     : Cửa sổ game (+ Làm mới), Class, Khu săn (= "Bãi săn thực tế"), Bãi săn (model),
+  • Chính     : Cửa sổ game (+ Làm mới, + Đưa về 1280×960), Class, Khu săn (= "Bãi săn thực tế"), Bãi săn (model),
                 Trạng thái: chọn CHẾ ĐỘ (Săn / Chỉ quan sát), đã giết, thời gian chạy, cảnh báo.
   • Săn       : 3 ô phạm vi ở đầu khung Tìm mục tiêu (tính bằng BƯỚC, 1 bước ~ 20 px trên màn hình):
                 - Tầm tìm quái: chỉ xét quái trong bán kính này quanh nhân vật (0 = cả màn hình).
@@ -261,7 +289,7 @@ HP/MP hiện số thật; tool thu nhỏ được (thanh cuộn ngang); Quái = 
 ======================================================================================
 1. CHUẨN BỊ
 ======================================================================================
-1-1. Dùng TeamViewer File Transfer chép LineageAuto_20261125_v16.zip sang Desktop máy game.
+1-1. Dùng TeamViewer File Transfer chép LineageAuto_20261129_v21rc12.2.zip sang Desktop máy game.
 1-2. Chuột phải file zip → Extract All → Extract.
      KHÔNG chạy trực tiếp bên trong zip, phải giải nén trước.
      Sau khi giải nén có: thư mục main, thư mục Interception, 1_CAI_DAT.bat, 2_GUI_SO_LIEU.bat,
@@ -291,8 +319,8 @@ HP/MP hiện số thật; tool thu nhỏ được (thanh cuộn ngang); Quái = 
 ======================================================================================
 3. THIẾT LẬP TOOL (làm 1 lần)
 ======================================================================================
-3-1. Mở game, vào nhân vật, đứng ở bãi săn. Cửa sổ game cỡ nào cũng được (máy game đang 1187×890 — được),
-     nhưng giữ NGUYÊN cỡ trong suốt lần ghi.
+3-1. Mở game, vào nhân vật, đứng ở bãi săn. Cửa sổ game phải đúng 1280×960: chọn cửa sổ game (3-4) rồi bấm
+     "Đưa về 1280×960" ở tab Chính (hoặc cứ bấm Bắt đầu, tool tự chỉnh). Giữ NGUYÊN cỡ trong suốt lần ghi.
      KHÔNG thu nhỏ game, KHÔNG để tool hay cửa sổ khác che game (tool đọc hình trên màn hình).
      Kéo cửa sổ tool sang bên cạnh game.
 3-2. Ngôn ngữ: nút góc trên phải (한국어 → English → Tiếng Việt).
@@ -482,6 +510,9 @@ Video cho thấy những thứ tool chưa tự ghi được (chuỗi khung liên
 ======================================================================================
 - Tool không mở / tắt ngay: gửi C:\LineageAuto\main\session_log.txt về.
 - Danh sách cửa sổ không có game: bấm "Làm mới"; game phải đang mở, không thu nhỏ.
+- Báo đỏ cỡ cửa sổ game (không phải 1280×960): bấm "Đưa về 1280×960"; vẫn lỗi thì kéo cửa sổ game cho
+  vừa màn hình (màn hình phải lớn hơn 1280×960 + viền) rồi bấm lại. Lý do lỗi ghi trong ngoặc.
+- Báo đỏ "Hết tên": nạp tên, Dừng rồi Bắt đầu lại. Báo cam "Elf không bắn được xa": kiểm tra cung/tên.
 - Trạng thái "Lỗi - đã dừng": dừng, gom dữ liệu (mục 6) gửi về.
 - Tool đang mở thì ESC trong game không có tác dụng: lỗi đã biết; tạm tắt tool khi cần ESC.
 - Không dừng được bot: dùng lần lượt các cách ở mục 10. Gửi session_log.txt về — trong log có dòng

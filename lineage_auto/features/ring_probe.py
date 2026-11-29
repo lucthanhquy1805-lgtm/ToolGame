@@ -34,6 +34,7 @@ PHANTOM_SEC = 60.0
 PHANTOM_R = 24
 PHANTOM_OUTCOMES = ("cap", "range_walk")
 NO_KILL_OUTCOMES = PHANTOM_OUTCOMES + ("ring_gone", "lost")
+NEAR_POINTS = ((-20, 0), (20, 0), (0, -20), (0, 20))  # rc12.2, hit with no box next to us
 
 
 def ring_points(cx, cy, gw, gh, radii=RADII, directions=DIRECTIONS):
@@ -87,7 +88,10 @@ class RingProbeFeature(Feature):
         self._last = self.clock()
         now = self.clock()
         self._banned = [b for b in self._banned if b[2] > now]
-        points = [p for p in ring_points(char[0], char[1], rect.w, rect.h) if not self._near(self._banned, *p)]
+        points = ring_points(char[0], char[1], rect.w, rect.h)
+        if why == "hp_falling":  # rc12.2: a monster standing ON the character is closer than the 45 px circle
+            points = [(char[0] + dx, char[1] + dy) for dx, dy in NEAR_POINTS] + points
+        points = [p for p in points if not self._near(self._banned, *p)]
         settle = self.account.scan.hover_settle
         self.input.release_left()
         found = None

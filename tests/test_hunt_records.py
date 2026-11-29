@@ -489,7 +489,9 @@ def check_idle_101941(rec):
     finally:
         cb.CROWD_SPELL_N = crowd_n
     (idle_before, spells_before), (idle_after, spells_after) = results["before"], results["after"]
-    assert spells_before == 0 and spells_after >= 10, results
+    # rc12.2: 10 -> 9 - a fight whose box AND attack cursor are gone ends after combat.BOX_GONE_FAST (72 windows,
+    # was 69); the one spell less was cast at a spot with nothing left on it
+    assert spells_before == 0 and spells_after >= 9, results
     # PLAN 1.10 moved this from 0.899 to 0.910: in a crowd the box of the lock can vanish while the sword
     # cursor sits on a NEIGHBOUR, and combat._near_hold now keeps that fight up to NEAR_HOLD_SEC. One of the 75
     # fight windows swallows the next hover (74 now) and ~2 s more of the measured idle falls inside a fight.

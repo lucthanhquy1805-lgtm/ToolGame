@@ -193,6 +193,7 @@ class TargetingFeature(Feature):
         self.lock_live = True  # the lock's last position came from a real box, not a remembered one
         self._chat_fail_t = -CHAT_FAIL_LOG
         self._chat_fail_pngs = 0
+        self.next_points = []  # rc12.2: picked during the last fight (combat), hovered first when it ends
 
     @property
     def scan(self):
@@ -520,6 +521,7 @@ class TargetingFeature(Feature):
         self.last_scan_points = 0
         self.last_monsters = []
         self.last_figures = []
+        self.next_points = []
 
     def on_stop(self):
         self.clear_lock()
@@ -538,6 +540,32 @@ class TargetingFeature(Feature):
         if self.ctx.cursors.is_attack(cursor):
             return Target(local_x, local_y, screen_x, screen_y)
         self.clear_lock()
+        return None
+
+    def preselect_next(self, dead, char):
+        """rc12.2: the next monster, picked from the fight's last detection while the lock dies - in the attack /
+        hunt range, not blocked, not the corpse, nearest the character first."""
+        pts = sorted(self.last_monsters, key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]))
+        self.next_points = [(int(p[0]), int(p[1])) for p in pts
+                            if math.hypot(p[0] - dead[0], p[1] - dead[1]) > LOCK_FOLLOW_RADIUS
+                            and math.hypot(p[0] - char[0], p[1] - char[1]) > SELF_R
+                            and not self.out_of_range(p, char) and not self.is_blocked(p)][:2]
+
+    def quick_next(self, rect):
+        """rc12.2: hover the preselected points with ONE cursor read each (acquire reads up to hover_reads times
+        and starts from a new detection); the attack cursor -> Target. One shot: the list is emptied."""
+        points, self.next_points = self.next_points, []
+        for x, y in points:
+            poll_escape(self.ctx)
+            if not self.ctx.running:
+                return None
+            screen_x, screen_y = rect.to_screen(x, y)
+            self.input.move(screen_x, screen_y)
+            time.sleep(self.scan.hover_settle)
+            cursor = CursorProbe.current_hash()
+            self._record_hover((x, y), cursor)
+            if self.ctx.cursors.is_attack(cursor):
+                return Target(x, y, screen_x, screen_y)
         return None
 
     def mark_corpse(self, local_xy, ttl=None):

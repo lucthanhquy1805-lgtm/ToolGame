@@ -683,6 +683,14 @@ class AccountSession:
                         target = self.targeting.rehover_last(rect)
                         ring_hit = False
                         luring = self.lure.active  # PLAN 0.50: the boxes around us are the ones we gathered
+                        if target is None:
+                            target = self.targeting.quick_next(rect)  # rc12.2: picked while the last one died
+                        if (target is None and falling and not luring and self.ring.ready()
+                                and (self._nearest_box(char)[0] or 1e9) > DEFEND_PX):
+                            # rc12.2 (r135815 t=12): hit with no box next to us = a monster ON the character;
+                            # acquire would take a far box first. Ring now (with the points next to us).
+                            target = self.ring.sweep(rect, char, "hp_falling")
+                            ring_hit = target is not None
                         if target is None and self.ctx.state.get("ring_first") and self.ring.ready() and not luring:
                             self.ctx.state.pop("ring_first", None)
                             # PLAN 1.10: the last fight gave up on a monster next to us while HP was falling -
