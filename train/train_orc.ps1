@@ -15,7 +15,9 @@ param(
     [string]$Out = "model\yolox_tiny_blessed_orc.onnx",
     # PLAN 0.30 / 2: "corpse" = orc_v2, two classes orc + corpse (label_tool --corpse first); the bot reads the
     # class layout from the ONNX output width (vision/yolox_mobs.class_layout)
-    [ValidateSet("single", "corpse")][string]$Classes = "single"
+    [ValidateSet("single", "corpse")][string]$Classes = "single",
+    # PLAN 3.1: start weights, relative to train\YOLOX (orc_v4 = ..\YOLOX_outputs\orc_v3\best_ckpt.pth)
+    [string]$Init = "..\yolox_tiny.pth"
 )
 $ErrorActionPreference = "Stop"
 $root = (Get-Location).Path
@@ -29,7 +31,7 @@ if ($Trial) { $exportArgs += "--use-suggestions" }
 & "$root\.venv\Scripts\python.exe" @exportArgs
 if ($LASTEXITCODE -ne 0) { throw "export failed" }
 
-# 2. train on the GPU (fine-tune from the official yolox_tiny.pth)
+# 2. train on the GPU (fine-tune from -Init: the official yolox_tiny.pth unless said otherwise)
 $env:ORC_DATA = $data
 $env:ORC_EPOCHS = "$Epochs"
 $env:ORC_NAME = $Name
@@ -38,7 +40,7 @@ $env:PYTHONPATH = Join-Path $root "train\YOLOX"
 Push-Location (Join-Path $root "train\YOLOX")
 try {
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    & "$root\.venv_train\Scripts\python.exe" tools\train.py -f ..\exps\orc_tiny.py -d 1 -b 8 --fp16 -c ..\yolox_tiny.pth
+    & "$root\.venv_train\Scripts\python.exe" tools\train.py -f ..\exps\orc_tiny.py -d 1 -b 8 --fp16 -c $Init
     if ($LASTEXITCODE -ne 0) { throw "training failed" }
     Write-Host ("training took {0:N1} min" -f $sw.Elapsed.TotalMinutes)
     # 3. ONNX for the bot (BGR, decoded output [1,8400,6])

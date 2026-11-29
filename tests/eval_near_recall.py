@@ -114,6 +114,10 @@ def frame_rows(rec):
         name = row.get("file")
         if name and os.path.isfile(os.path.join(rec, name)):
             rows[name] = row
+    if not rows:  # PLAN 3.1: a hard-case folder (train/hard_cases_prep.py) has labels.json + pictures only
+        for name, lab in ((load(os.path.join(rec, "labels.json")) or {}).get("images") or {}).items():
+            if os.path.isfile(os.path.join(rec, name)):
+                rows[name] = {"t": 0.0, "night": lab.get("night")}
     return rows
 
 
@@ -154,11 +158,19 @@ def hover_items(rec, rows, hovers, slack=1.0):
 def run(rec, table, totals, args, source="labels"):
     labels = (load(os.path.join(rec, "labels.json")) or {}).get("images") or {}
     meta = load(os.path.join(rec, "meta.json")) or {}
-    map_key = meta.get("hunt_map") or meta.get("model") or "blessed_orc"
+    map_key = meta.get("hunt_map") or meta.get("model") or getattr(args, "map", None) or "blessed_orc"
     conf = args.conf if args.conf else (meta.get("conf") or None)
     rows = frame_rows(rec)
     hovers = sword_hovers(rec)
-    if source == "labels":
+    split, zone = getattr(args, "split", None), getattr(args, "zone", None)
+    labels = {n: lab for n, lab in labels.items()
+              if (not split or lab.get("split") == split) and (not zone or zone in (lab.get("map") or ""))}
+    if source == "labels" and getattr(args, "truth", "points") == "boxes":
+        # PLAN 3.1: only the reviewed monster boxes (a cursor point nobody boxed is not a monster, TRAINING 6.9)
+        truth = {n: [((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in lab.get("boxes") or []
+                     if (b[4] if len(b) > 4 else 0) == 0]
+                 for n, lab in labels.items() if not lab.get("todo") and n in rows}
+    elif source == "labels":
         truth = {n: [tuple(m) for m in lab.get("monster") or []]
                  for n, lab in labels.items() if not lab.get("todo") and n in rows}
     else:
@@ -187,10 +199,13 @@ def run(rec, table, totals, args, source="labels"):
                                          conf=conf, size=args.size)
         totals["full_ms"].append(1000 * (time.perf_counter() - t))
         table.frames += 1
+        dn = "night" if night else "day"
+        totals[f"frames_{dn}"] = totals.get(f"frames_{dn}", 0) + 1
         if source == "labels":  # false positives only make sense against hand labels (hover truth is sparse)
             for x, y in hits:
                 if not matched((x, y), monsters) and not matched((x, y), ignore):
                     table.fp += 1
+                    totals[f"fp_{dn}"] = totals.get(f"fp_{dn}", 0) + 1
         mr = MATCH_R if source == "labels" else NO_BOX_R
         # PLAN 0.46: candidates are cut to scan.max_probe_points, nearest first - a near monster whose box
         # ranks beyond the cut is detected but never hovered. (Ordering ignores the minimap's "same side
@@ -205,9 +220,13 @@ def run(rec, table, totals, args, source="labels"):
             if any(o is not m and dist(o, m) <= OCCLUDE_R for o in monsters):
                 table.add("bị che", b, hit)
             table.add("đêm" if night else "ngày", b, hit)
+            totals["all_total"] = totals.get("all_total", 0) + 1
+            totals["all_full"] = totals.get("all_full", 0) + bool(hit)
             if d <= NEAR_R:
                 totals["near_total"] += 1
                 totals["near_full"] += bool(hit)
+                totals[f"near_{dn}_total"] = totals.get(f"near_{dn}_total", 0) + 1
+                totals[f"near_{dn}_full"] = totals.get(f"near_{dn}_full", 0) + bool(hit)
                 if hit:  # has a box: was it inside the probe cut?
                     rank = min((i for i, h in enumerate(ranked) if dist(h, m) <= mr), default=10 ** 6)
                     totals["near_boxed"] += 1

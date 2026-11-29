@@ -416,3 +416,35 @@ Quy tắc nhanh:
 
 Sau khi duyệt xong: chạy lại `python train/hard_cases_prep.py` (không ghi đè ảnh đã duyệt, cập nhật manifest) rồi
 báo để train (bước 4-5).
+
+### 7.2 orc_v4 (29/11) — train và nghiệm thu
+
+    python train/hard_cases_prep.py
+    .venv_train\Scripts\python.exe -c "import torch; c=torch.load('train/YOLOX_outputs/orc_v3/best_ckpt.pth', weights_only=False); torch.save({'model': c['model']}, 'train/orc_v3_init.pth')"
+    powershell -ExecutionPolicy Bypass -Command "& .	rain	rain_orc.ps1 -Epochs 40 -Name orc_v4 -Out model\yolox_tiny_blessed_orc_v4.onnx -Init '..\orc_v3_init.pth' -Train @(<11 bản ghi của orc_v3 ở 6.9>,'records_game\hard_cases\workll\DESKTOP-6TSP63T','records_game\hard_cases\workll\DESKTOP-G1RN30H') -Test @()" > train	rain_orc_v4.log 2>&1
+    (train\YOLOX) python ..\export_onnx.py -f ..\exps\orc_tiny.py -c ..\YOLOX_outputs\orc_v4est_ckpt.pth -o ..\..\model\yolox_tiny_blessed_orc_v4_416.onnx --size 416   (và 320)
+    python train/compare_models.py <cũ.onnx> <orc_v4.onnx> --map fallen_blessed --size 416 --hard records_game/hard_cases/work/all/DESKTOP-6TSP63T records_game/hard_cases/work/all/DESKTOP-G1RN30H --zone 타락한
+    python train/compare_models.py <cũ.onnx> <orc_v4.onnx> --map blessed_orc   --size 416 --hard ... --zone 오크의
+
+Chú ý: chạy train_orc.ps1 qua `powershell -Command ... > log 2>&1` (không `*>` trong PowerShell 5.1: log stderr của
+YOLOX thành lỗi và script dừng). `<cũ.onnx>` cần cả file `_416` / `_320` cạnh nó.
+
+Train: 916 ảnh / 3630 box (val 183 / 727), 40 epoch từ orc_v3, 18,8 phút, best AP val 45,1.
+Bộ TEST cố định = split "test" của 2 thư mục hard case (112 ảnh, 20 % ca cuối mỗi máy, chưa từng train), đúng = tâm box
+đã duyệt (điểm con trỏ không có box = không phải quái). 416, CPU 1 luồng, conf của bãi (오크의 땅 0,2 / 타락한 0,3).
+Recall gần = quái trong 150 px quanh nhân vật; box sai / ảnh; ms = trung vị 1 lần detect.
+
+| bãi (ảnh test) | model | recall gần | ngày | đêm | box sai/ảnh (ngày / đêm) | recall cả màn | ms |
+|---|---|---|---|---|---|---|---|
+| 타락한 (58: 16 ngày / 42 đêm) | orc_v1 | 0 % | 0 % | 0 % | 0,12 (0,00 / 0,17) | 1 % | 25 |
+| | **orc_v3 (đang dùng)** | **96 %** (47) | 100 % (14) | 94 % (33) | **0,24** (0,38 / 0,19) | 87 % | 25 |
+| | orc_v4 | 96 % | 100 % | 94 % | 0,26 (0,19 / 0,29) | 90 % | 25 |
+| 오크의 땅 (54: 23 ngày / 31 đêm) | **orc_v1 (đang dùng)** | **83 %** (60) | 83 % (18) | 83 % (42) | **0,33** (0,61 / 0,13) | 76 % | 25 |
+| | orc_v3 | 90 % | 83 % | 93 % | 0,30 (0,48 / 0,16) | 79 % | 25 |
+| | orc_v4 | 82 % | 94 % | 76 % | 0,19 (0,26 / 0,13) | 73 % | 24 |
+
+Quy tắc (recall gần TĂNG, box sai KHÔNG tăng, ms <= 1,2 lần): orc_v4 không thắng ở bãi nào -> giữ orc_v3 (타락한) và
+orc_v1 (오크의 땅); không build rc12.1. orc_v4 ở conf khác (chỉ để tham khảo, chọn ngưỡng trên bộ test là thiên vị):
+오크의 땅 @0,1 gần 85 % / box sai 0,26; @0,15 82 % / 0,20; 타락한 @0,2 96 % / 0,31.
+orc_v4 giỏi hơn ban ngày ở 오크의 땅 (83 -> 94 %, box sai 0,61 -> 0,26) nhưng hụt orc đêm (83 -> 76 %): đợt hard case
+sau cần thêm ca đêm ở 오크의 땅 (bộ này: 120 ca đêm / 376 ngày).

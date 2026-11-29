@@ -57,15 +57,22 @@ Mục tiêu: model `fallen_blessed` (orc_v3) -> orc_v4, huấn luyện thêm t�
       - Soi 30 ca ngẫu nhiên: 2/9 box auto sai (bụi cây, hàng rào) -> ca auto CŨNG mở trong --review (box là đề xuất
         đầu, nhìn + Enter); ~1/3 ca review có điểm nằm trên đất trống, quái đứng cạnh, dưới bảng tên -> phải kéo box
         lại, không Enter mù.
-- [ ] 3. Duyệt (`label_tool --review`, 560 ảnh ~ 44-70 phút, 5 đợt ~15 phút): hướng dẫn ở docs/TRAINING.md mục 7.1.
-- [ ] 4. Train orc_v4 (docs/TRAINING.md, `train_orc.ps1`, từ trọng số orc_v3), export 640/416/320. KHÔNG train khi
-      chưa duyệt nhãn. Một lần train cho cả 2 bãi (cùng 1 lớp orc như orc_v3); nghiệm thu riêng từng bãi.
-- [ ] 4b. Trần hard case (cùng Giai đoạn A): 200 MB / 500 ảnh đầy trên cả 2 máy (~0,55 MB/ảnh -> đầy ở ~360 ảnh)
-      -> đề xuất 1 GB / 2000 ảnh + cảnh báo trên tool ở 80 %, và bỏ ca gần trùng ngay khi lưu (G1RN30H: 46 % là
-      gần trùng).
-- [ ] 5. Nghiệm thu `train/compare_models.py` + `tests/eval_near_recall.py` trên bộ test cố định: chỉ thay khi recall
-      quái gần TĂNG, box sai KHÔNG tăng, ms <= 1,2 lần. Bảng trước/sau theo ngày/đêm.
-- [ ] 6. Đạt -> đóng gói vào build (orc_v3 vẫn chọn được ở Quét -> Nâng cao -> Model).
+- [x] 3. Duyệt xong 29/11: 560/560 ảnh (6TSP63T 342: 6,2 s/ảnh; G1RN30H 218: 9,0 s/ảnh), 2259 box; chạy lại prep
+      không đổi nhãn nào.
+- [x] 4. orc_v4 (29/11): từ trọng số orc_v3 (`train/orc_v3_init.pth` = chỉ "model" của orc_v3 best_ckpt - torch mới
+      không nạp được ckpt có số numpy; `train_orc.ps1 -Init`), 1 lớp orc, train = 11 bản ghi của orc_v3 + phần train
+      của 2 thư mục hard case: 916 ảnh / 3630 box (val 183 / 727), 40 epoch, 18,8 phút GPU, best AP val 45,1.
+      `model/yolox_tiny_blessed_orc_v4{,_416,_320}.onnx` (KHÔNG commit, không đóng gói).
+- [x] 4b. Trần hard case: làm ở Giai đoạn A (rc12).
+- [x] 5. Nghiệm thu ở 416 / CPU / conf của bãi, trên bộ TEST cố định (112 ảnh hard case chưa từng train; đúng = box
+      đã duyệt) - bảng ở docs/TRAINING.md 7.2. KẾT QUẢ: orc_v4 KHÔNG thắng bãi nào -> giữ nguyên model.
+      - 타락한 (58 ảnh): recall gần 96 % = orc_v3 96 % (không tăng), box sai 0,24 -> 0,26.
+      - 오크의 땅 (54 ảnh): recall gần 82 % < orc_v1 83 % (đêm 83 -> 76 %), box sai 0,33 -> 0,19.
+      - Ghi chú: trên bộ này orc_v3 @0,2 ở 오크의 땅 hơn orc_v1 (gần 90 % vs 83 %, box sai 0,30 vs 0,33) - chỉ 60
+        nhãn gần, cần thêm dữ liệu trước khi đổi.
+      - Sửa `compare_models.py`: ở 416 nó chỉ đổi file 640 -> cả 2 phía đều chấm file _416 của model CŨ; giờ đổi cả
+        _416/_320. `--hard/--zone/--split` chấm thư mục hard case; `eval_near_recall` đọc được thư mục không có frames.jsonl.
+- [ ] 6. Không đạt -> không có rc12.1. Lần sau: thêm hard case (nhất là 오크의 땅 đêm), train lại.
 - [ ] 7. Vòng lặp 1 lệnh (gộp zip -> nhãn -> train -> so sánh) mỗi ~300 ca mới; docs/TRAINING.md mục 7.
 
 ## DANH SÁCH VIỆC TỔNG (nguồn sự thật duy nhất — đánh dấu [x] khi xong)
