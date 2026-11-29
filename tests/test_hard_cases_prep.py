@@ -72,8 +72,9 @@ def main():
         images = json.load(open(os.path.join(out, "PC-A", "labels.json"), encoding="utf-8"))["images"]
         by_point = {tuple(e["hc"]["point"]): e for e in images.values()}
         e1, e4, e5 = by_point[(620, 350)], by_point[(300, 500)], by_point[(125, 140)]
-        check(e1["hc"]["status"] == "auto" and not e1["todo"] and e1["boxes"][0][:4] == [600, 300, 650, 390],
-              "point inside a 0.12 box -> auto, the model's box (no review)")
+        check(e1["hc"]["status"] == "auto" and e1["todo"] and e1["suggest"][0][:4] == [600, 300, 650, 390]
+              and e1["suggest"][0][6] == "yolox" and not e1["boxes"],
+              "point inside a 0.12 box -> auto: the model's box is the first suggestion, still todo (a look + Enter)")
         check(e4["hc"]["status"] == "review" and e4["todo"] and e4["suggest"][0][6] == "cursor"
               and e4["suggest"][0][2] - e4["suggest"][0][0] == HC_BOX_W
               and e4["suggest"][0][3] - e4["suggest"][0][1] == HC_BOX_H,

@@ -1,7 +1,7 @@
 """PLAN 3.1 steps 1-2: game-PC hard cases -> statistics + semi-automatic labels for the next model (orc_v4).
 
 Usage:  python train/hard_cases_prep.py [--zips records_game/hard_cases] [--out records_game/hard_cases/work]
-                                        [--map fallen_blessed] [--conf 0.05] [--keep-conf 0.3]
+                                        [--map blessed_orc,fallen_blessed] [--model-map fallen_blessed] [--conf 0.05] [--keep-conf 0.3]
                                         [--test-share 0.2] [--normal-share 0.15] [--dry-run]
 
 Input: the "export training data" zips of the game PCs (runtime/hard_cases.export_zip: hc_*.jpg + hard_cases.jsonl
@@ -11,12 +11,13 @@ Input: the "export training data" zips of the game PCs (runtime/hard_cases.expor
    (the same picture in two exports = md5; the same scene + point = a near duplicate: 64-bit dHash <= DHASH_SAME
    bits apart and the points <= DEDUPE_PX apart).
 2. Labels for the unique cases of --map. The cursor point is a SURE monster: the current model at --conf (0.05)
-   gives the box that contains the point (the nearest such box) -> status "auto"; none -> the estimated
-   HC_BOX around the point -> status "review". The other monsters of the frame are the model's boxes >= --keep-conf.
+   gives the box that contains the point (the nearest such box) -> status "auto" (still opened in
+   --review: its box is the first suggestion, a look + Enter); none -> the estimated HC_BOX around the point ->
+   status "review". The other monsters of the frame are the model's boxes >= --keep-conf.
    Every TEST frame is "review" whatever the model says: a test set labelled by the old model would score the old
    model. Test = the last --test-share of each machine's cases in time (fixed: the same cases on every re-run).
    "Normal" frames (--normal-share of the train cases) come from the already reviewed records of --map (no review).
-Output: --out/<machine>/ (pictures + labels.json for tests/label_tool.py --review / tests/export_dataset.py),
+Output (per ground): --out/<map>/<machine>/ (pictures + labels.json for tests/label_tool.py --review / tests/export_dataset.py),
 --out/normal/, --out/manifest.json. A re-run keeps every frame already reviewed (todo false) as it is.
 """
 import argparse
@@ -47,7 +48,14 @@ from lineage_auto.runtime.hard_cases import DEDUPE_PX, box_of  # noqa: E402
 AUTO_GAP_PX = 24
 AUTO_ALONE_PX = 20
 DHASH_SAME = 6  # bits of 64: the same scene (camera still, a few px of animation)
+# 29/11 real zips: the whole-frame dHash alone also matched a DIFFERENT monster at the same probe point (the bot
+# stands still, the probe points repeat) -> a near duplicate also needs the area at the point to look the same
+# (mean |gray diff| of the crop above the mouse tip; 5-15 = same monster moved a little, 20+ = another one).
+PATCH_SAME = 15.0
 REVIEW_SEC = (7.5, 11.1)  # median / mean seconds per frame of the 827 frames reviewed so far (labels.json)
+# 29/11 sample of 30 real cases: 2 of 9 "auto" boxes sat on a bush / a fence -> an auto frame is not a label either,
+# it opens in --review with its box as the (first) suggestion: a look + Enter. Estimate per such frame:
+AUTO_SEC = (2.0, 4.0)
 
 
 def dhash(img):
@@ -85,6 +93,13 @@ def read_zips(paths):
     return cases
 
 
+def patch(img, point):
+    """Gray crop where the hovered monster stands (above the mouse tip), 24x30."""
+    x, y = int(point[0]), int(point[1])
+    g = cv2.copyMakeBorder(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 100, 100, 100, 100, cv2.BORDER_CONSTANT)
+    return cv2.resize(g[y + 20:y + 140, x + 52:x + 148], (24, 30), interpolation=cv2.INTER_AREA).astype(np.float32)
+
+
 def dedupe(cases):
     """Marks case["dup"] = None / "exact" / "near"; returns the unique ones in time order per machine."""
     seen_md5, kept = set(), []
@@ -97,9 +112,10 @@ def dedupe(cases):
         if c["img"] is None or not c["point"]:
             c["dup"] = "unreadable"
             continue
-        c["hash"] = dhash(c["img"])
-        near = any(bin(c["hash"] ^ k["hash"]).count("1") <= DHASH_SAME
-                   and math.dist(c["point"], k["point"]) <= DEDUPE_PX for k in kept[-50:])
+        c["hash"], c["patch"] = dhash(c["img"]), patch(c["img"], c["point"])
+        near = any(k["machine"] == c["machine"] and bin(c["hash"] ^ k["hash"]).count("1") <= DHASH_SAME
+                   and math.dist(c["point"], k["point"]) <= DEDUPE_PX
+                   and float(np.abs(c["patch"] - k["patch"]).mean()) <= PATCH_SAME for k in kept[-50:])
         c["dup"] = "near" if near else None
         if not near:
             kept.append(c)
@@ -161,8 +177,7 @@ def label_case(img, point, map_key, conf, keep_conf, boxes_fn=None):
     others = [b for b in found if b[4] >= keep_conf and iou(b, hard_box) < 0.5]
     boxes = [[*hard_box, 0, None]] + [[*(int(v) for v in b[:4]), 0, None] for b in others]
     sugg = ([[*hard_box, 0, None, "cursor" if status == "review" else "yolox", score]]
-            + [[*(int(v) for v in b[:4]), 0, None, "yolox", b[4]] for b in found
-               if iou(b, hard_box) < 0.5])
+            + [[*(int(v) for v in b[:4]), 0, None, "yolox", b[4]] for b in others])
     return status, boxes, sugg, score
 
 
@@ -189,21 +204,43 @@ def reviewed_frames(map_key):
     return out
 
 
+def by_map(cases):
+    """{map: {cases, dup_exact, dup_near, unique, day, night}} over every machine."""
+    out = collections.defaultdict(collections.Counter)
+    for c in cases:
+        m = out[c["map"] or "?"]
+        m["cases"] += 1
+        if c.get("dup"):
+            m[f"dup_{c['dup']}"] += 1
+        else:
+            m["unique"] += 1
+            m["night" if (c["night"] if c["night"] is not None else light_night(c["img"])) else "day"] += 1
+    return {k: dict(v) for k, v in out.items()}
+
+
 def run(zips, out, map_key, conf=0.05, keep_conf=0.3, test_share=0.2, normal_share=0.15, dry_run=False,
-        boxes_fn=None, seed=7):
-    cases = read_zips(zips)
+        boxes_fn=None, seed=7, model_map=None, cases=None):
+    if cases is None:
+        cases = read_zips(zips)
     unique = dedupe(cases)
     st = stats(cases)
-    mine = [c for c in unique if c["map"] == map_key]
-    zone = zone_of(map_key)
-    report = {"zips": [os.path.basename(z) for z in zips], "map": map_key, "stats": st, "machines": {}}
+    # "all": every ground in one set (the game PC's map tag is the SETTING: fallen orcs, a slime and a human were
+    # tagged blessed_orc on 29/11); one orc class like orc_v3
+    mine = [c for c in unique if map_key == "all" or c["map"] == map_key]
+    grounds = sorted({c["map"] for c in mine if c["map"]}) if map_key == "all" else [map_key]
+    # "all": orc_v3 (the fallen_blessed ONNX, the base of orc_v4) - on the 29/11 blessed_orc cases it put a box at
+    # the point in 182 of 361 against 116 for orc_v1
+    model_map = model_map or ("fallen_blessed" if map_key == "all" else map_key)  # the ONNX that proposes the boxes (default: the ground's own model)
+    report = {"zips": [os.path.basename(z) for z in zips], "map": map_key, "model": model_map, "stats": st,
+              "by_map": by_map(cases), "machines": {}}
     plan = []
     for machine in sorted({c["machine"] for c in mine}):
         rows = sorted((c for c in mine if c["machine"] == machine), key=lambda c: (c["t"], c["file"]))
         n_test = int(round(len(rows) * test_share))
+        print(f"  {map_key} / {machine}: labelling {len(rows)} cases with {model_map} ...", flush=True)
         for i, c in enumerate(rows):
             c["split"] = "test" if i >= len(rows) - n_test else "train"
-            status, boxes, sugg, score = label_case(c["img"], c["point"], map_key, conf, keep_conf, boxes_fn)
+            status, boxes, sugg, score = label_case(c["img"], c["point"], model_map, conf, keep_conf, boxes_fn)
             if c["split"] == "test":
                 status = "review"  # the fixed test set is reviewed by a person, never scored on the old model
             c.update(status=status, boxes=boxes, sugg=sugg, score=score)
@@ -211,7 +248,8 @@ def run(zips, out, map_key, conf=0.05, keep_conf=0.3, test_share=0.2, normal_sha
         mrep = collections.Counter((c["split"], c["status"]) for c in rows)
         report["machines"][machine] = {f"{s}_{st_}": n for (s, st_), n in mrep.items()}
     n_train = sum(1 for c in plan if c["split"] == "train")
-    pool = reviewed_frames(map_key)
+    pool = sorted({(f, n): (f, n, e) for g in grounds for f, n, e in reviewed_frames(g)}.values(),
+                  key=lambda x: (x[0], x[1]))
     random.Random(seed).shuffle(pool)
     normal = pool[:int(round(n_train * normal_share))]
     review = [c for c in plan if c["status"] == "review"]
@@ -220,15 +258,16 @@ def run(zips, out, map_key, conf=0.05, keep_conf=0.3, test_share=0.2, normal_sha
         "auto": sum(c["status"] == "auto" for c in plan), "review": len(review),
         "review_train": sum(c["split"] == "train" for c in review), "review_test": sum(c["split"] == "test" for c in review),
         "normal_frames": len(normal), "normal_pool": len(pool),
-        "review_minutes": [round(len(review) * s / 60, 1) for s in REVIEW_SEC]}
+        "review_minutes": [round((len(review) * s + (len(plan) - len(review)) * a) / 60, 1)
+                           for s, a in zip(REVIEW_SEC, AUTO_SEC)]}
     if not dry_run and plan:
-        _write(out, plan, normal, zone, map_key)
+        _write(out, plan, normal, map_key)
         with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as fh:
             json.dump(report, fh, ensure_ascii=False, indent=1)
     return report
 
 
-def _write(out, plan, normal, zone, map_key):
+def _write(out, plan, normal, map_key):
     for machine in sorted({c["machine"] for c in plan}):
         folder = os.path.join(out, machine)
         os.makedirs(folder, exist_ok=True)
@@ -243,14 +282,11 @@ def _write(out, plan, normal, zone, map_key):
                 images[name] = old[name]  # reviewed by a person: never overwritten
                 continue
             night = c["night"] if c["night"] is not None else light_night(c["img"])
-            e = {"night": night, "map": zone, "ignore": [], "split": c["split"],
+            e = {"night": night, "map": zone_of(c["map"] or map_key), "ignore": [], "split": c["split"],
                  "hc": {"kind": c["kind"], "src": c["src"], "point": c["point"], "status": c["status"],
                         "score": c["score"], "zip": c["zip"]}}
-            if c["status"] == "auto":
-                e.update(boxes=c["boxes"], monster=[[(b[0] + b[2]) // 2, (b[1] + b[3]) // 2] for b in c["boxes"]],
-                         todo=False)
-            else:
-                e.update(boxes=[], monster=[list(c["point"])], suggest=c["sugg"], todo=True)
+            # every frame is todo until a person pressed Enter on it (auto = the model's box is the first suggestion)
+            e.update(boxes=[], monster=[list(c["point"])], suggest=c["sugg"], todo=True)
             images[name] = e
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"_doc": f"PLAN 3.1 hard cases of {machine} ({map_key}); hc.status auto = model box around "
@@ -269,7 +305,10 @@ def _write(out, plan, normal, zone, map_key):
 
 
 def print_report(rep):
-    print(f"zips: {', '.join(rep['zips']) or '(none)'}   map: {rep['map']}")
+    print(f"zips: {', '.join(rep['zips']) or '(none)'}   map: {rep['map']}   boxes from: {rep.get('model')}")
+    for m, s in sorted(rep.get("by_map", {}).items()):
+        print(f"  ground {m}: {s.get('cases', 0)} cases, exact dup {s.get('dup_exact', 0)}, near dup "
+              f"{s.get('dup_near', 0)}, unique {s.get('unique', 0)} (day {s.get('day', 0)} / night {s.get('night', 0)})")
     for machine, s in sorted(rep["stats"].items()):
         srcs = {k[4:]: v for k, v in s.items() if k.startswith("src_")}
         maps = {k[4:]: v for k, v in s.items() if k.startswith("map_")}
@@ -280,7 +319,7 @@ def print_report(rep):
         print(f"  {machine} labels: {s}")
     t = rep.get("totals", {})
     if t:
-        print(f"  total for {rep['map']}: {t['for_map']} cases (train {t['train']}): auto {t['auto']}, to review "
+        print(f"  total for {rep['map']}: {t['for_map']} cases (train {t['train']}): auto {t['auto']} (a look), to fix "
               f"{t['review']} (train {t['review_train']}, test {t['review_test']}) ~ {t['review_minutes'][0]}-"
               f"{t['review_minutes'][1]} min; normal frames {t['normal_frames']} (of {t['normal_pool']} reviewed)")
 
@@ -289,7 +328,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--zips", default=os.path.join(ROOT, "records_game", "hard_cases"))
     p.add_argument("--out", default=None)
-    p.add_argument("--map", default="fallen_blessed")
+    p.add_argument("--map", default="all", help="all (one set) / one ground / a comma list; out = <out>/<map>")
+    p.add_argument("--model-map", default=None, help="label with this ground's ONNX (default: each ground's own)")
     p.add_argument("--conf", type=float, default=0.05)
     p.add_argument("--keep-conf", type=float, default=0.3)
     p.add_argument("--test-share", type=float, default=0.2)
@@ -301,9 +341,12 @@ def main():
     if not zips:
         print(f"no zip in {a.zips} - put the game PCs' exports there as <machine>_<date>.zip")
         return 1
-    rep = run(zips, a.out or os.path.join(a.zips, "work"), a.map, a.conf, a.keep_conf, a.test_share,
-              a.normal_share, a.dry_run)
-    print_report(rep)
+    cases = read_zips(zips)
+    for map_key in a.map.split(","):
+        out = os.path.join(a.out or os.path.join(a.zips, "work"), map_key)
+        rep = run(zips, out, map_key, a.conf, a.keep_conf, a.test_share, a.normal_share, a.dry_run,
+                  model_map=a.model_map, cases=cases)
+        print_report(rep)
     return 0
 
 

@@ -378,3 +378,41 @@ Bảng 6.8 chỉ chấm ở 640; máy game chạy 416 (scan.input_size). Recall 
 Lệnh (quy tắc mới, cỡ lấy từ config máy game):
 `python tests/eval_detection.py --maps blessed_orc,blessed_orc_v2 --split test --labels records_game/<rec>/labels.json
 --images records_game/<rec> --config records_game/<hunt mới nhất>/lineage_auto_config.json`.
+
+## 7. Vòng tự học từ hard case (PLAN 3.1)
+
+    python train/hard_cases_prep.py          # zip của các máy ở records_game/hard_cases/<máy>_<ngày>.zip
+
+Ra `records_game/hard_cases/work/all/<máy>/` (ảnh + labels.json), `work/all/normal/` (khung đã duyệt, không cần
+làm gì), `work/all/manifest.json` (số liệu). Mọi ảnh hard case là "todo" cho tới khi bạn bấm Enter trên nó.
+
+### 7.1 Duyệt (bước 3) — mỗi đợt ~15 phút, bấm `q` để lưu và nghỉ, mở lại sẽ tiếp từ ảnh chưa xong
+
+    python tests/label_tool.py records_game/hard_cases/work/all/DESKTOP-6TSP63T --review   # đợt 1, 2, 3 (~115 ảnh/đợt)
+    python tests/label_tool.py records_game/hard_cases/work/all/DESKTOP-G1RN30H --review   # đợt 4, 5 (~110 ảnh/đợt)
+
+Trên ảnh: chấm vàng = chỗ con trỏ hiện kiếm (chắc chắn có quái ở gần), khung tím = đề xuất (chưa phải nhãn).
+Khung tím đầu tiên là con quái của ca này: box của model (ca "auto") hoặc box ước lượng quanh chấm (ca "review").
+
+| Phím / chuột | Việc |
+|---|---|
+| Enter hoặc n | nhận HẾT khung tím còn lại, xong ảnh -> ảnh sau |
+| Tab | chọn khung tím kế tiếp (viền dày) |
+| y / x | nhận / bỏ khung tím đang chọn (chuột phải lên khung = bỏ) |
+| kéo chuột | vẽ box mới; kéo đè lên khung tím = thay nó bằng box của bạn |
+| click trái | box cỡ mặc định chỗ có quái bị sót |
+| u / c | hoàn tác box cuối / xoá hết box ảnh này |
+| d, Space, -> / a, <- | ảnh sau / trước (ảnh vẫn chưa xong) |
+| q hoặc Esc | lưu và thoát |
+
+Quy tắc nhanh:
+- Box ôm trọn THÂN con quái (không ôm chữ tên, không ôm thanh máu). Quái đứng ngay DƯỚI bảng tên của nó.
+- Chấm vàng hay nằm trên đất trống cạnh con quái (quái đã đi tiếp): kéo box lên đúng con quái, đừng Enter mù.
+- Khung tím nằm trên bụi cây, hàng rào, cây, người chơi (áo trắng / hồng, có vương miện), xác nằm: bấm x.
+- Mỗi orc / quái đang đứng trong ảnh đều phải có box (kể cả không phải con của ca này) — quái không box = model học
+  là "nền".
+- Ảnh không chắc (quái che nhau, quá tối): vẫn box những gì thấy rõ rồi Enter.
+- Bộ TEST (20 % ca cuối mỗi máy) dùng để nghiệm thu: duyệt kỹ như các ảnh khác.
+
+Sau khi duyệt xong: chạy lại `python train/hard_cases_prep.py` (không ghi đè ảnh đã duyệt, cập nhật manifest) rồi
+báo để train (bước 4-5).

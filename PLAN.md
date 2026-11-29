@@ -16,20 +16,28 @@ Mục tiêu: model `fallen_blessed` (orc_v3) -> orc_v4, huấn luyện thêm t�
 đo tốt hơn. Dữ liệu: zip "Xuất dữ liệu học" của DESKTOP-6TSP63T (elf) và DESKTOP-G1RN30H (Quân Chủ), đặt ở
 `records_game/hard_cases/<máy>_<ngày>.zip`.
 - [x] 1. Thống kê (`train/hard_cases_prep.py`): theo máy / ngày-đêm / nguồn (probe, ring, chat_kill) / bãi; trùng lặp
-      chính xác (md5: một ca có trong 2 lần xuất) và gần trùng (dHash 64 bit <= 6 bit + điểm <= 48 px).
-- [x] 2. Nhãn bán tự động (cùng script): điểm con trỏ = chắc chắn có quái -> model hiện tại ở conf 0,05: box chứa
-      điểm (gần tâm nhất), hoặc box duy nhất cách điểm <= 24 px (điểm là mũi chuột, hình quái rộng hơn box: ca thử
-      lệch 7-33 px) -> "auto" (todo=false); không có -> box ước lượng HC_BOX 57x95 -> "review". Quái khác trong
-      khung = box của model >= 0,3. Bộ TEST cố định = 20 % ca cuối theo thời gian của mỗi máy, LUÔN duyệt tay (nhãn
-      của model cũ sẽ chấm thiên vị model cũ). Khung bình thường = 15 % số ca train, lấy từ 217 khung ĐÃ DUYỆT của
-      các bản ghi fallen_blessed (không cần duyệt). Chạy lại không ghi đè khung đã duyệt. Test:
-      `tests/test_hard_cases_prep.py`. Chạy thử trên zip dựng từ 2 bản quan sát orc tím (120 điểm con trỏ): 23 ca
-      duy nhất, 17 auto, 6 cần duyệt (test 4) - ca thử không phải ca khó thật (model đã thấy, conf 0,8), tỉ lệ auto
-      thật sẽ thấp hơn.
-- [ ] 3. `label_tool --review` cho phần "cần duyệt" — BÁO SỐ ẢNH + THỜI GIAN TRƯỚC (7,5-11 s/ảnh, số đo trên 827
-      ảnh đã duyệt). Lệnh: `python tests/label_tool.py records_game/hard_cases/work/<máy> --review`.
+      chính xác (md5: một ca có trong 2 lần xuất) và gần trùng (dHash <= 6 bit + điểm <= 48 px + vùng quanh điểm giống).
+- [x] 2. Nhãn bán tự động (cùng script): điểm con trỏ = có quái -> model ở conf 0,05: box chứa điểm, hoặc box duy
+      nhất cách điểm <= 24 px -> "auto"; không có -> box ước lượng HC_BOX 57x95 -> "review". Quái khác = box >= 0,3.
+      Bộ TEST cố định = 20 % ca cuối theo thời gian mỗi máy, luôn "review". Khung bình thường = 15 % số ca train, từ
+      khung ĐÃ DUYỆT của các bản ghi (không cần duyệt). Chạy lại không ghi đè khung đã duyệt.
+      **Dữ liệu thật 29/11** (DESKTOP-6TSP63T 362 ca + DESKTOP-G1RN30H 403 ca, chưa duyệt ca nào):
+      - Trùng chính xác 0. Gần trùng 205 (blessed_orc 202 / fallen_blessed 3); G1RN30H 185/403 (đứng một chỗ, rê
+        lại cùng điểm). Duy nhất 560 = blessed_orc 496 (ngày 376 / đêm 120) + fallen_blessed 64 (22 / 42).
+      - Sửa so với bản thử: dHash cả khung khớp cả khi là con quái KHÁC ở cùng điểm rê (lần chạy đầu bỏ 342 ca)
+        -> gần trùng cần thêm vùng quanh điểm giống nhau (`PATCH_SAME` 15).
+      - Nhãn trong khung KHÔNG theo bãi: ca gắn blessed_orc có orc "타락한", slime, người -> `--map all` (mặc định): một
+        bộ, một lớp orc như orc_v3; box đề xuất từ orc_v3 (trên ca blessed_orc: 182/361 có box tại điểm, orc_v1 116).
+      - Kết quả: auto 283, cần sửa 277 (train 165, test 112: ngày 39 / đêm 73), khung bình thường 67 (từ 651 đã duyệt).
+      - Soi 30 ca ngẫu nhiên: 2/9 box auto sai (bụi cây, hàng rào) -> ca auto CŨNG mở trong --review (box là đề xuất
+        đầu, nhìn + Enter); ~1/3 ca review có điểm nằm trên đất trống, quái đứng cạnh, dưới bảng tên -> phải kéo box
+        lại, không Enter mù.
+- [ ] 3. Duyệt (`label_tool --review`, 560 ảnh ~ 44-70 phút, 5 đợt ~15 phút): hướng dẫn ở docs/TRAINING.md mục 7.1.
 - [ ] 4. Train orc_v4 (docs/TRAINING.md, `train_orc.ps1`, từ trọng số orc_v3), export 640/416/320. KHÔNG train khi
-      chưa duyệt nhãn.
+      chưa duyệt nhãn. Một lần train cho cả 2 bãi (cùng 1 lớp orc như orc_v3); nghiệm thu riêng từng bãi.
+- [ ] 4b. Trần hard case (cùng Giai đoạn A): 200 MB / 500 ảnh đầy trên cả 2 máy (~0,55 MB/ảnh -> đầy ở ~360 ảnh)
+      -> đề xuất 1 GB / 2000 ảnh + cảnh báo trên tool ở 80 %, và bỏ ca gần trùng ngay khi lưu (G1RN30H: 46 % là
+      gần trùng).
 - [ ] 5. Nghiệm thu `train/compare_models.py` + `tests/eval_near_recall.py` trên bộ test cố định: chỉ thay khi recall
       quái gần TĂNG, box sai KHÔNG tăng, ms <= 1,2 lần. Bảng trước/sau theo ngày/đêm.
 - [ ] 6. Đạt -> đóng gói vào build (orc_v3 vẫn chọn được ở Quét -> Nâng cao -> Model).
