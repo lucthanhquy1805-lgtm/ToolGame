@@ -83,6 +83,18 @@ def wrong_client_size(rect):
     return None if ok else (w, h)
 
 
+def fit_client(window, log):
+    """rc12.1: a client off CLIENT_SIZE is resized to it (SKCU724 ran 1324x993, G1RN30H 1343x1007).
+    None when it fits (now), else (w, h, why) of what is still wrong."""
+    bad = wrong_client_size(window.client_rect())
+    if not bad:
+        return None
+    why = window.resize_client(*CLIENT_SIZE) or "the game kept its size"
+    still = wrong_client_size(window.client_rect())
+    log(f"game window {bad[0]}x{bad[1]} -> {CLIENT_SIZE[0]}x{CLIENT_SIZE[1]}" + (f" FAILED: {why}" if still else ""))
+    return (*still, why) if still else None
+
+
 class SessionState:
     STOPPED = "stopped"
     RUNNING = "running"
@@ -185,10 +197,10 @@ class AccountSession:
             return False
         rect = self.ctx.rect()
         self.ctx.log(f"game window {int(rect.w)}x{int(rect.h)}")
-        bad = wrong_client_size(rect)
+        bad = fit_client(self.ctx.window, self.ctx.log)
         if bad:
             self.ctx.log(f"WARNING: game window {bad[0]}x{bad[1]}, the bot needs {CLIENT_SIZE[0]}x{CLIENT_SIZE[1]} "
-                         f"(+-{CLIENT_TOL} px) - not starting")
+                         f"(+-{CLIENT_TOL} px) - not starting ({bad[2]})")
             return False
 
         try:
@@ -214,12 +226,16 @@ class AccountSession:
         # remember it; every slot press from here on switches page only when it has to.
         # PLAN 1.7: the hunt starts HERE - the range, the walk back and the pull all measure from this point.
         self.ctx.state["offset"] = (0.0, 0.0)
-        for key in ("pull", "go_home", "home", "ring_first", "follow_counts"):
+        for key in ("pull", "go_home", "home", "ring_first", "follow_counts",
+                    # rc12.1: walks / reach cap / no damage / out of arrows last until the bot is started again
+                    "drift_log", "drift_dists", "drift_cap_px", "near_caps", "kill_t", "no_damage", "out_of_arrows"):
             self.ctx.state.pop(key, None)
         self.ctx.state["hotbar_page"] = None
         self.ctx.goto_page(self.account.home_page or "F1")
         for feature in self._features():
             feature.on_start()
+        if getattr(self, "ring", None) is not None:  # rc12.1: phantom spots are per hunt (bare test doubles: none)
+            self.ring.on_start()
         if not self.ctx.running:
             # ESC during the opening buffs.
             for feature in self._features():
@@ -693,6 +709,8 @@ class AccountSession:
                                 rec.count("engage")
                             self.exploration.remember_hunt(char, target.local)
                             self.combat.engage(target, rect, char, ring=ring_hit)
+                            if ring_hit:  # rc12.1: a ring spot that gave nothing is banned (phantom)
+                                self.ring.after_fight(target.local, self.combat.last_outcome)
                             self.loot.after_fight(self.combat.last_outcome, self.combat.last_anchor)
                             self._walk_home(rect)  # PLAN 1.7: a fight in the field ends at the start point
                         elif self.targeting.should_rescan():

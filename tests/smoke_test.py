@@ -369,7 +369,7 @@ class FakeTg:
         s.probed=list(points); return Target(*points[0],*points[0]) if s.probe_ok else None
     def route(s,xy): return None,None
     def world(s,xy): return None
-    def block(s,xy): s.blocked.append(xy)
+    def block(s,xy,ttl=None): s.blocked.append(xy)
     def read_name(s,xy): return None
     def track_current(s,rect,anchor,char=None):
         v=s.track.pop(0) if s.track else None

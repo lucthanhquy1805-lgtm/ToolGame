@@ -422,10 +422,13 @@ class TargetingFeature(Feature):
         steps = self.attack_steps()
         if steps <= 1:
             return math.hypot(local[0] - char[0], local[1] - char[1]) <= MELEE_DIST
+        if self.ctx.state.get("out_of_arrows"):
+            return False  # rc12.1: a click would walk to it
         rect = rect or self.ctx.rect()
         # PLAN 1.11: measured on 20261128_142729 (see drift.reach_px) - the reach is a circle of steps * 20 px,
         # never smaller than the melee rule (a 2-step melee class still hits what stands next to it).
         reach = max(MELEE_DIST, reach_px(steps, rect.w))
+        reach = min(reach, self.ctx.state.get("drift_cap_px") or reach)  # rc12.1: walked twice this hunt
         # 3.0-L v2: where this character really walked off (Giai đoạn A: only with scan.learn_reach, off by default)
         learned = self.scan.attack_range_px_learned if self.scan.learn_reach else 0
         return math.hypot(local[0] - char[0], local[1] - char[1]) <= (
@@ -464,17 +467,18 @@ class TargetingFeature(Feature):
         away = self.from_home(local, char)
         return away is not None and away > steps * self.step_px()
 
-    def block(self, local):
-        """PLAN 0.27: the character could not reach this target -> skip the spot for a while."""
+    def block(self, local, ttl=None):
+        """PLAN 0.27: the character could not reach this target -> skip the spot for a while (rc12.1: ``ttl`` s
+        when given, else by distance / minimap)."""
         w = self.world(local)
         near = (self.char is not None
                 and math.hypot(local[0] - self.char[0], local[1] - self.char[1]) <= NEAR_KEEP)
         if w is not None:
-            ttl = BLOCK_TTL_NEAR if near else BLOCK_TTL_WORLD
+            ttl = ttl or (BLOCK_TTL_NEAR if near else BLOCK_TTL_WORLD)
             self._blocked.append((w[0], w[1], self.clock() + ttl, self.odo.epoch))
         else:
-            self._blocked.append((local[0], local[1],
-                                  self.clock() + (BLOCK_TTL_NEAR if near else BLOCK_TTL_LOCAL), None))
+            ttl = ttl or (BLOCK_TTL_NEAR if near else BLOCK_TTL_LOCAL)
+            self._blocked.append((local[0], local[1], self.clock() + ttl, None))
 
     def is_blocked(self, local):
         now = self.clock()

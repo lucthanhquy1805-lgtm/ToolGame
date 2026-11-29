@@ -58,7 +58,7 @@ def main():
         assert not tab.record.no_model.get() and tab.account.hunt_map == "blessed_orc"
         # PLAN 0.36/0.39: Scan > Advanced > Model switches orc_v1 / orc_v2; picking the zone again keeps the choice
         tab.scan.load()
-        assert list(tab.scan.combo_model["values"]) == ["orc_v1", "orc_v2"] and tab.scan.model.get() == "orc_v1"
+        assert list(tab.scan.combo_model["values"]) == ["orc_v1", "orc_v2", "orc_v3"] and tab.scan.model.get() == "orc_v1"
         tab.scan.model.set("orc_v2")
         tab.scan._on_model()
         assert tab.account.hunt_map == "blessed_orc_v2"

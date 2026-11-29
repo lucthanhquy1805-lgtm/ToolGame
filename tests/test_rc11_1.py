@@ -160,7 +160,9 @@ def test_client_size():
     logs = []
     st = types.SimpleNamespace(
         running=False, account=AccountSettings(),
-        ctx=types.SimpleNamespace(window=types.SimpleNamespace(attached=True),
+        ctx=types.SimpleNamespace(window=types.SimpleNamespace(  # rc12.1: a window that refuses the resize
+                                      attached=True, client_rect=lambda: ClientRect(0, 0, 1343, 1007),
+                                      resize_client=lambda w, h: "access denied"),
                                   cursors=types.SimpleNamespace(ready=True), log=logs.append,
                                   rect=lambda: ClientRect(0, 0, 1343, 1007)))
     check(AccountSession.start(st) is False and any("1343x1007" in m and "not starting" in m for m in logs)
@@ -169,7 +171,7 @@ def test_client_size():
     from lineage_auto.ui import i18n
     check(all("warn_window_size" in i18n.I18N[lang] for lang in ("ko", "en", "vi")), "UI message in ko / en / vi")
     src = open(os.path.join(ROOT, "lineage_auto", "ui", "account_tab.py"), encoding="utf-8").read()
-    check("wrong_client_size(self.session.ctx.rect())" in src and "showerror" in src,
+    check("fit_client(self.session.window" in src and "showerror" in src,
           "the Start button shows an error box and does not start")
 
 

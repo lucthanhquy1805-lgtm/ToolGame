@@ -144,6 +144,13 @@ HAND_NO_SWORD = 3
 # head, both sides. r010326: 3 fights of 19-22 s on monsters 33-103 px away with no sword on the centre alone (it
 # overlaps our own character). Spots within SELF_BOX_R of the character are skipped.
 HOVER_SPOTS = ((0, 0), (0, -18), (0, -34), (-14, -10), (14, -10))
+# rc12.1 (mSKCU724/r135815, elf Lv31, move_range 0: 189 s, 1 kill, walked 4x at 166-248 px, and 4 ring fights at
+# 45 px walked ~2 steps/s unseen because the drift check skipped everything under NEAR_KEEP).
+DRIFT_SKIP_SEC = 10.0  # a monster the hand attack walked toward is skipped this long
+DRIFT_CAP_N = 2  # range_walks in one hunt before the hand reach is capped ...
+DRIFT_CAP_SHARE = 0.9  # ... to this share of the nearest one (this hunt only, never saved)
+NO_DAMAGE_CAPS = 3  # caps next to us (<= NEAR_KEEP) with no kill line since = no damage dealt
+ARROWS_WINDOW = 120.0  # out of arrows (a click then walks): DRIFT_CAP_N walks + NO_DAMAGE_CAPS near caps in this
 
 
 class CombatFeature(Feature):
@@ -504,6 +511,7 @@ class CombatFeature(Feature):
         # there and the detector has no box for it (001015: the next target sat 149-296 px away). Ring first.
         if outcome in GIVE_UP_NEAR_OUTCOMES and (self._dist or 1e9) <= NEAR_KEEP and self._hurt():
             self.ctx.state["ring_first"] = True
+        self._watch_damage(outcome)
         self.ctx.state["fight_until"] = 0.0  # PLAN 0.40: the fight is over now (health may step back at once)
         # PLAN 0.35: no return to the home page here - 145650 spent 101 of its 202 page switches on a return
         # that the very next fight undid. session._run goes home once the hunt runs dry (HOME_IDLE_SEC).
@@ -744,7 +752,8 @@ class CombatFeature(Feature):
                 if watch is not None and now - watch[0] >= DRIFT_CHECK_SEC:
                     frame = self._grab(rect)
                     walked = drift_steps(watch[1], frame) if watch[1] is not None else None
-                    if walked is not None and walked >= RANGE_WALK_STEPS and self._dist > NEAR_KEEP:
+                    # rc12.1: a ring target has no box - a walk next to us is a walk, not the picture shaking
+                    if walked is not None and walked >= RANGE_WALK_STEPS and (self._dist > NEAR_KEEP or ring):
                         drifts += 1
                         if drifts >= RANGE_WALK_READS:
                             # PLAN 1.11: it really walked - stop the walk with a click where we stand (a click
@@ -752,17 +761,19 @@ class CombatFeature(Feature):
                             self.input.click_at(*rect.to_screen(*char))
                             self.ctx.note_walk(char, anchor, rect, steps=walked * RANGE_WALK_READS)
                             self.ctx.state["go_home"] = True
-                            self.targeting.block(anchor)
+                            self.targeting.block(anchor, ttl=DRIFT_SKIP_SEC)
                             self._event("range_walk", dist=round(self._dist), drift_steps=round(walked, 1),
-                                        reads=drifts, attack_range=self.targeting.attack_steps())
+                                        reads=drifts, attack_range=self.targeting.attack_steps(), ring=ring)
                             self._learn_reach(self._dist)
+                            self._note_drift(self._dist, ring)
                             return self._finish(target, "range_walk", anchor,
                                                 f"{walked:.1f} steps walked at {self._dist:.0f}px")
                     else:
                         drifts = 0
                     watch = (now, frame)
-            elif watch is not None:
-                watch, drifts = None, 0  # out of the hand reach: stop clicking, never chase it
+            elif self._melee:
+                # rc12.1: the monster we were hitting left the hand reach - drop it, no click, no follow
+                return self._finish(target, "lost", anchor, f"left the attack range at {self._dist:.0f}px")
             paused = now < self.ctx.state.get("skill_pause_until", 0.0)
             if paused:
                 self._skipped["paused"] = self._skipped.get("paused", 0) + 1
@@ -800,6 +811,51 @@ class CombatFeature(Feature):
             if self.ctx.cursors.is_attack(cursor):
                 return True, i
         return False, first
+
+    def _note_drift(self, dist, ring):
+        """rc12.1: a hand attack walked. Two in one hunt (box fights) cap the hand reach at DRIFT_CAP_SHARE x the
+        nearest; a ring fight is a phantom spot, not a reach, so it only counts for the out-of-arrows check."""
+        st, now = self.ctx.state, time.time()
+        st.setdefault("drift_log", []).append(now)
+        if not ring:
+            dists = st.setdefault("drift_dists", [])
+            dists.append(dist)
+            cap = int(DRIFT_CAP_SHARE * min(dists))
+            if len(dists) >= DRIFT_CAP_N and cap != st.get("drift_cap_px"):
+                st["drift_cap_px"] = cap
+                self._event("reach_cap", px=cap, dists=[round(d) for d in dists])
+                self.log(f"WARNING: the hand attack walked {len(dists)}x - only monsters within {cap} px until "
+                         f"the bot stops (bow / arrows?)")
+        self._check_arrows(now)
+
+    def _watch_damage(self, outcome):
+        """rc12.1: caps next to us without a kill line = no damage (out of arrows, wrong weapon)."""
+        st, now = self.ctx.state, time.time()
+        if outcome in KILL_OUTCOMES:
+            st["kill_t"] = now
+        elif outcome == "cap" and (self._dist or 1e9) <= NEAR_KEEP:
+            st.setdefault("near_caps", []).append(now)
+            if not st.get("no_damage") and sum(t > st.get("kill_t", 0.0) for t in st["near_caps"]) >= NO_DAMAGE_CAPS:
+                st["no_damage"] = True
+                self._event("no_damage", caps=NO_DAMAGE_CAPS)
+                self.log(f"WARNING: {NO_DAMAGE_CAPS} fights next to the character hit the cap with no kill line - "
+                         f"no damage dealt (out of arrows / wrong weapon?)")
+            self._check_arrows(now)
+
+    def _check_arrows(self, now):
+        """rc12.1 item 5: out of arrows, a click on a monster walks to it. Seen as DRIFT_CAP_N walks and
+        NO_DAMAGE_CAPS near caps within ARROWS_WINDOW -> no hand attack until the hunt is started again."""
+        st = self.ctx.state
+        steps = getattr(self.targeting, "attack_steps", None)  # targeting doubles may not have it
+        if st.get("out_of_arrows") or steps is None or (steps() or 1) <= 1:
+            return
+        walks = sum(now - t <= ARROWS_WINDOW for t in st.get("drift_log", ()))
+        caps = sum(now - t <= ARROWS_WINDOW for t in st.get("near_caps", ()))
+        if walks >= DRIFT_CAP_N and caps >= NO_DAMAGE_CAPS:
+            st["out_of_arrows"] = True
+            self._event("out_of_arrows", walks=walks, near_caps=caps)
+            self.log(f"WARNING: out of arrows? {walks} walks + {caps} fights with no damage in "
+                     f"{ARROWS_WINDOW:.0f} s - hand attacks stopped, reload arrows and start again")
 
     def _class_reach(self):
         return reach_px(self.targeting.attack_steps())

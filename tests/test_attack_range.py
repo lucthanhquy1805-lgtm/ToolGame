@@ -192,7 +192,7 @@ class Tg:
         self.pops += 1
         return [(time.time(), "orc")] if self.kill_after and self.pops > self.kill_after else []
 
-    def block(self, xy):
+    def block(self, xy, ttl=None):
         self.blocked.append(xy)
 
     def __getattr__(self, name):

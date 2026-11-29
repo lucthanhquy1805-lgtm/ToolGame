@@ -381,7 +381,12 @@ def test_orc_model_packed():
     orc_map = hunt_maps.get("blessed_orc")
     assert orc_map.key == "blessed_orc" and orc_map.channels == "bgr" and not orc_map.trial and orc_map.conf == 0.2
     # PLAN 0.39: orc_v1 is the default again (better at input 416); orc_v2 stays selectable, ships at 640 only
-    assert [m.variant for m in hunt_maps.variants("blessed_orc")] == ["orc_v1", "orc_v2"]
+    assert [m.variant for m in hunt_maps.variants("blessed_orc")] == ["orc_v1", "orc_v2", "orc_v3"]
+    # rc12.1: every orc model on both orc grounds, each with its own file / conf, the ground's mp_hungry
+    assert [m.variant for m in hunt_maps.variants("fallen_blessed")] == ["orc_v3", "orc_v1", "orc_v2"]
+    assert hunt_maps.get("blessed_orc_v3").onnx_rel == hunt_maps.get("fallen_blessed").onnx_rel
+    assert hunt_maps.get("fallen_blessed_v1").conf == 0.2 and hunt_maps.get("fallen_blessed_v1").mp_hungry
+    assert not hunt_maps.get("blessed_orc_v3").mp_hungry and hunt_maps.base_key("fallen_blessed_v2") == "fallen_blessed"
     assert hunt_maps.base_key("blessed_orc_v2") == "blessed_orc" and hunt_maps.get("blessed_orc_v2").conf == 0.3
     assert "blessed_orc_v2" not in {m.key for m in hunt_maps.all_maps()}
     assert hunt_maps.get("blessed_orc_v1").key == "blessed_orc"  # a v18/v19 config that picked orc_v1

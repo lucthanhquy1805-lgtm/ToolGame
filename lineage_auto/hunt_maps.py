@@ -5,7 +5,7 @@ dropping a correctly named .onnx into model/ is enough — no code change.
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .app_paths import asset_path
 
@@ -100,8 +100,17 @@ MAPS = (
         # seasons give 78-91% / P91-100%; at 오크의 땅 it was not better than orc_v2 everywhere -> separate map.
         conf=0.3,
         channels=NEW_MODEL_CHANNELS,
+        variant="orc_v3",
     ),
 )
+# rc12.1: every orc model on both orc grounds (acceptance 3.1 at 오크의 땅: orc_v3 ~90 % vs orc_v1 83 %, fewer
+# wrong boxes). The model keeps its own file / conf / channels, the ground its names / mp_hungry; defaults unchanged.
+_ORC = {m.variant: m for m in MAPS if m.variant}
+MAPS += tuple(
+    replace(_ORC[v], key=f"{g.key}_{v[4:]}", name_ko=g.name_ko, name_en=g.name_en, mp_hungry=g.mp_hungry,
+            variant_of=g.key, variant=v)
+    for g in MAPS if g.key in ("blessed_orc", "fallen_blessed") for v in _ORC
+    if v != g.variant and f"{g.key}_{v[4:]}" not in {m.key for m in MAPS})
 
 _BY_KEY = {m.key: m for m in MAPS}
 # v18-v19 saved orc_v1 as the variant "blessed_orc_v1"; it is the ground's default from v20 (PLAN 0.39)

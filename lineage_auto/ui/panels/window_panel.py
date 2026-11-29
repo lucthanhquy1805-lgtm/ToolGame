@@ -1,7 +1,8 @@
 """Pick which game client this account drives."""
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
+from ...runtime.session import CLIENT_SIZE
 from ...winapi.window import WindowPicker
 from .base import Panel
 
@@ -21,6 +22,9 @@ class WindowPanel(Panel):
         self.combo.bind("<<ComboboxSelected>>", self._on_pick)
         self.btn_refresh = ttk.Button(row, text="Refresh", command=self.refresh)
         self.btn_refresh.pack(side="right")
+        # rc12.1: resize the game client to 1280x960 (the tool runs elevated like the game; a plain PowerShell can't)
+        self.btn_fit = ttk.Button(row, text="1280x960", command=self.fit)
+        self.btn_fit.pack(side="right", padx=(0, 4))
 
         self.lbl_info = ttk.Label(self.frame, text="", foreground="gray")
         self.lbl_info.pack(anchor="w", pady=(2, 0))
@@ -52,6 +56,19 @@ class WindowPanel(Panel):
                 return
         self._update_info()
 
+    def fit(self):
+        window = self.tab.session.window
+        if not (window.attached and window.is_alive()):
+            return
+        before = window.client_rect()
+        why = window.resize_client(*CLIENT_SIZE)
+        after = window.client_rect()
+        self.tab.session.ctx.log(f"game window {int(before.w)}x{int(before.h)} -> {int(after.w)}x{int(after.h)}"
+                                 + (f" FAILED: {why}" if why else ""))
+        self._update_info()
+        if why:
+            messagebox.showerror(self.t("warn_title"), self.t("fit_fail", why=why))
+
     def _on_pick(self, _event=None):
         self._attach()
 
@@ -74,9 +91,11 @@ class WindowPanel(Panel):
     def apply_language(self):
         self.frame.config(text=f" {self.t('sec_window')} ")
         self.btn_refresh.config(text=self.t("refresh"))
+        self.btn_fit.config(text=self.t("fit_1280"))
         self._update_info()
 
     def set_busy(self, running):
         state = "disabled" if running else "readonly"
         self.combo.config(state=state)
         self.btn_refresh.config(state="disabled" if running else "normal")
+        self.btn_fit.config(state="disabled" if running else "normal")

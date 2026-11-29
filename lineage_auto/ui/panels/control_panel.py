@@ -93,6 +93,11 @@ class ControlPanel(Panel):
             if hc is not None and hc.nearly_full():  # Giai đoạn A: export before the oldest cases are deleted
                 n, mb = hc.usage
                 warnings.append(self.t("warn_hard_full", n=n, mb=round(mb), max_n=MAX_N, max_mb=MAX_MB))
+            # rc12.1: what the hand attack learned this hunt (kept after a stop, cleared by the next start)
+            st = self.tab.session.ctx.state
+            red = [self.t(k) for k in ("warn_out_of_arrows", "warn_no_damage") if st.get(k[5:])]
+            if st.get("drift_cap_px"):
+                warnings.append(self.t("warn_reach_cap", px=st["drift_cap_px"]))
             empty = self.tab.session.ctx.state.get("potion_empty") if running else None
             if empty:  # PLAN 1.4b
                 warnings.append(self.t("warn_potion_empty", slots=", ".join(empty)))
@@ -107,7 +112,7 @@ class ControlPanel(Panel):
                     self.account.attack(k).enabled for k in self.account.attack_skills
             ) and not self.tab.session.ctx.cursors.is_registered("cast"):
                 warnings.append(self.t("warn_no_cast_cursor"))
-            self.lbl_warn.config(text="  ".join(warnings))
+            self.lbl_warn.config(text="  ".join(red + warnings), foreground="#d32f2f" if red else "#e65100")
         except tk.TclError:
             return
 

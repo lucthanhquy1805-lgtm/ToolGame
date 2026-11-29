@@ -167,16 +167,18 @@ class HardCases:
             return None
         point = (int(point[0]), int(point[1]))
         night = bool(is_night_frame(frame))
+        # rc12.1: a "phantom" is the cursor saying "attack" on nothing - no monster box, kept only for review
+        monster = [] if kind == "phantom" else [point]
         with open(path[:-4] + ".txt", "w", encoding="utf-8") as fh:
-            fh.write(yolo_line(point, w, h) + "\n")
+            fh.write("".join(yolo_line(p, w, h) + "\n" for p in monster))
         with open(os.path.join(self.dir, "hard_cases.jsonl"), "a", encoding="utf-8") as fh:
             row = {"t": round(self.clock(), 2), "file": name, "point": list(point), "kind": kind, "src": src,
                    "map": map_key, "night": night}
             row.update(extra or {})
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         images = self._labels()
-        images[name] = {"night": night, "map": map_key, "monster": [list(point)], "monster_names": [],
-                        "boxes": [box_of(point, w, h)], "ignore": [], "todo": True}
+        images[name] = {"night": night, "map": map_key, "monster": [list(p) for p in monster],
+                        "monster_names": [], "boxes": [box_of(p, w, h) for p in monster], "ignore": [], "todo": True}
         self._save_labels(images)
         self._last.append((self.clock(), point))
         self.saved += 1

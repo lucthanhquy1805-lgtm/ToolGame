@@ -26,6 +26,14 @@ COOLDOWN = 2.0
 # (targeting.probe) rejected 21 of 26 ring sightings - swords at 40-60 px, 10.5 s idle, 5 ring_hit in 98 rings -
 # and each rejection also blacklisted that very spot through _note_miss.
 NEAR_NOW_PX = NEAR_KEEP
+# rc12.1 (mSKCU724/r135815 t=145-189): four 10 s caps in a row on the same empty spot 45 px from the elf (the
+# frames show no monster; the clicks walked it ~2 steps/s). A ring fight that ends on the cap / a walk without a
+# kill line bans its spot for PHANTOM_SEC; a sword again within PHANTOM_R px of such a spot is saved as a
+# "phantom" hard case (the cursor read "attack" on nothing - check the cursor classifier there).
+PHANTOM_SEC = 60.0
+PHANTOM_R = 24
+PHANTOM_OUTCOMES = ("cap", "range_walk")
+NO_KILL_OUTCOMES = PHANTOM_OUTCOMES + ("ring_gone", "lost")
 
 
 def ring_points(cx, cy, gw, gh, radii=RADII, directions=DIRECTIONS):
@@ -48,6 +56,22 @@ class RingProbeFeature(Feature):
         self.clock = clock
         self._last = 0.0
         self.targeting = None  # set by the session (probe + hard cases live there)
+        self._banned = []  # rc12.1: (x, y, until) client points of ring fights that found nothing
+        self._duds = []  # rc12.1: (x, y) ring hits that ended without a kill, this hunt
+
+    def on_start(self):
+        self._banned, self._duds = [], []
+
+    def after_fight(self, point, outcome):
+        """rc12.1: the session reports how a ring fight ended."""
+        if outcome in NO_KILL_OUTCOMES:
+            self._duds.append(tuple(point))
+        if outcome in PHANTOM_OUTCOMES:
+            self._banned.append((point[0], point[1], self.clock() + PHANTOM_SEC))
+            self._event("ring_ban", point=list(point), outcome=outcome, sec=PHANTOM_SEC)
+
+    def _near(self, spots, x, y):
+        return any(math.hypot(x - sx, y - sy) <= PHANTOM_R for sx, sy, *_ in spots)
 
     def ready(self):
         return self.clock() - self._last >= COOLDOWN
@@ -61,7 +85,9 @@ class RingProbeFeature(Feature):
         if self.targeting is None or not self.ready():
             return None
         self._last = self.clock()
-        points = ring_points(char[0], char[1], rect.w, rect.h)
+        now = self.clock()
+        self._banned = [b for b in self._banned if b[2] > now]
+        points = [p for p in ring_points(char[0], char[1], rect.w, rect.h) if not self._near(self._banned, *p)]
         settle = self.account.scan.hover_settle
         self.input.release_left()
         found = None
@@ -88,7 +114,7 @@ class RingProbeFeature(Feature):
         self._event("ring_hit", point=list(found), dist=round(dist), why=why)
         hard = getattr(self.ctx, "hard_case", None)
         if hard is not None:
-            hard(rect, found, kind="ring", src=why)
+            hard(rect, found, kind="phantom" if self._near(self._duds, *found) else "ring", src=why)
         return target
 
     def _event(self, kind, **data):

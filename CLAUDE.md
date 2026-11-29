@@ -73,6 +73,13 @@ The dev machine has no game; the bot will run on a separate game PC.
   (0 walk clicks on the 023102 / r010326 replays), melee `targeting.guard` (boxes within move_range of the leader,
   nearest the leader first), `scan.roam` = the old free hunt, `scan.learn_reach` off, hard cases 2000 / 1 GB +
   near-duplicate drop + `warn_hard_full`.
+- rc12.1: `python tests/test_rc12_1.py` — `GameWindow.resize_client` / `session.fit_client` (Start resizes a client
+  off 1280x960 first; Main tab button), orc_v1/v2/v3 selectable on both orc grounds (`hunt_maps` variants), standing
+  hand attack: the lock leaving the hand reach ends the fight, a walk = skip `combat.DRIFT_SKIP_SEC` + 2 walks cap
+  the reach at 0.9 x the nearest (`state["drift_cap_px"]`, this hunt only), ring fights check drift under
+  NEAR_KEEP too; `ring_probe` bans a ring spot that ended cap / walk for `PHANTOM_SEC` and saves a repeat as a
+  "phantom" hard case without a box; `no_damage` (3 near caps, no kill line) / `out_of_arrows` (2 walks + 3 near
+  caps in 2 min: no hand attack) red UI lines. Replays mSKCU724/r135815.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

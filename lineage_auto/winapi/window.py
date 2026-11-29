@@ -150,6 +150,28 @@ class GameWindow:
         except Exception:
             return ClientRect(0, 0, 1280, 960)
 
+    def resize_client(self, w, h):
+        """rc12.1: make the CLIENT area w x h, top-left corner kept, never maximized. None on success, else why.
+
+        The frame is measured on the real window (window rect - client rect), not computed with
+        AdjustWindowRectEx: same answer for a plain style, still right when the menu or frame is unusual.
+        A second pass corrects what the first one missed (the game may snap its size)."""
+        try:
+            if win32gui.IsIconic(self.hwnd) or win32gui.GetWindowPlacement(self.hwnd)[1] == win32con.SW_SHOWMAXIMIZED:
+                win32gui.ShowWindow(self.hwnd, win32con.SW_RESTORE)
+            for _ in range(2):
+                left, top, right, bottom = win32gui.GetWindowRect(self.hwnd)
+                _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+                if (cw, ch) == (w, h):
+                    return None
+                win32gui.SetWindowPos(self.hwnd, 0, 0, 0, right - left + w - cw, bottom - top + h - ch,
+                                      win32con.SWP_NOMOVE | win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
+                time.sleep(0.1)
+            _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+            return None if (cw, ch) == (w, h) else f"client stays {cw}x{ch}"
+        except Exception as exc:  # pywintypes.error: access denied when the game runs elevated and we do not
+            return str(exc)
+
     def activate(self):
         try:
             win32gui.ShowWindow(self.hwnd, win32con.SW_RESTORE)
