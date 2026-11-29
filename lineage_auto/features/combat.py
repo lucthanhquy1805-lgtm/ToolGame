@@ -729,9 +729,7 @@ class CombatFeature(Feature):
                         if no_sword >= HAND_NO_SWORD:
                             return self._finish(target, "lost", anchor,
                                                 f"{no_sword} hovers without the attack cursor, no click")
-                        if self._dist > MELEE_DIST:
-                            continue  # a click on the ground walks: never
-                        point = anchor  # rc11: next to us a click cannot walk anywhere - hit it
+                        continue  # Giai đoạn A: no attack cursor = no click, not even next to us (it can walk)
                     else:
                         no_sword = 0
                     sx, sy = rect.to_screen(*point)
@@ -817,6 +815,8 @@ class CombatFeature(Feature):
     def _learn_reach(self, dist, now=None):
         """rc11.1: a range_walk at ``dist`` px. The reach drops only on the second one LEARN_GAP_SEC after an
         earlier one (another fight), by at most LEARN_DROP_MAX, never under the floor."""
+        if not self.account.scan.learn_reach:
+            return  # Giai đoạn A: learning is off by default (the range_walk event still says what happened)
         now = time.time() if now is None else now
         earlier = [d for t, d in self._range_walks if now - t >= LEARN_GAP_SEC]
         self._range_walks = [(t, d) for t, d in self._range_walks if now - t < LEARN_GAP_SEC] + [(now, dist)]
@@ -834,7 +834,7 @@ class CombatFeature(Feature):
     def _raise_reach(self, why, now=None):
         """rc11.1: +REACH_RAISE of a learned reach, up to the class reach."""
         learned = self.account.scan.attack_range_px_learned
-        if learned:
+        if learned and self.account.scan.learn_reach:
             now = time.time() if now is None else now
             self._set_reach(min(round(self._class_reach()), int(learned * (1 + REACH_RAISE)) + 1), why, now)
 
@@ -883,7 +883,7 @@ class CombatFeature(Feature):
         """
         tg = self.targeting
         scan = self.account.scan
-        if not (scan.pull_mode and scan.hunt_range and tg is not None):
+        if not (scan.pull_mode and scan.move_range and tg is not None):
             return False
         if getattr(tg, "ranged", None) is not None and tg.ranged():
             return False

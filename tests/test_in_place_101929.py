@@ -1,6 +1,6 @@
 """PLAN 0.44: the "stay put" run that failed on the game PC - records_game/20261127_101929_hunt.
 
-What the recording shows (wizard, hunt_range 1, minimap on, 6 min, MP 61-87% the whole time):
+What the recording shows (wizard, move_range 1, minimap on, 6 min, MP 61-87% the whole time):
   * 68 fights, 0 spell_cast, 0 page_switch, 0 kills, every fight_end with "spells": 0 and "skipped": {} -
     the bot aimed in silence because no attack skill was enabled, and nothing in the record said so;
   * 113 "go_home" walks alternating N / S while the odometry distance to the start read 3.3-7 steps and the
@@ -30,7 +30,7 @@ def in_place_replay(with_skill=True):
     from lineage_auto.characters import get as get_class
 
     r = Replay(REC)
-    r.ctx.account.scan.hunt_range = RANGE_STEPS  # a caster with a range stands on the spot (PLAN 1.7)
+    r.ctx.account.scan.move_range = RANGE_STEPS  # a caster with a range stands on the spot (PLAN 1.7)
     r.ctx.state["offset"] = (0.0, 0.0)
     r.ctx.character = get_class("wizard")  # CASTER: shoots, never walks to the monster
     # Feature.character reads ctx.character, so setting it on the ctx is enough.
@@ -181,7 +181,7 @@ def check_pull():
 
     r = Replay(REC)
     r.ctx.character = get_class("knight")  # melee
-    r.ctx.account.scan.hunt_range = RANGE_STEPS
+    r.ctx.account.scan.move_range = RANGE_STEPS
     r.ctx.account.scan.pull_mode = True
     r.ctx.state["offset"] = (0.0, 0.0)
     r.game_pc_spells()
@@ -201,7 +201,7 @@ def check_pull():
     # With pull off the same recording fights to death instead (no pull events at all).
     r2 = Replay(REC)
     r2.ctx.character = get_class("knight")
-    r2.ctx.account.scan.hunt_range = RANGE_STEPS
+    r2.ctx.account.scan.move_range = RANGE_STEPS
     r2.ctx.account.scan.pull_mode = False
     r2.ctx.state["offset"] = (0.0, 0.0)
     _windows2, events2 = fights_with(r2)
@@ -219,7 +219,7 @@ def check_pull_state():
 
     r = Replay(REC)
     r.ctx.character = get_class("knight")  # melee: the class that pulls
-    r.ctx.account.scan.hunt_range = RANGE_STEPS
+    r.ctx.account.scan.move_range = RANGE_STEPS
     r.ctx.account.scan.pull_mode = True
     r.ctx.state["offset"] = (0.0, 0.0)
     r.targeting.char = CHAR

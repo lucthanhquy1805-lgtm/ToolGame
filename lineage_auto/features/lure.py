@@ -47,7 +47,7 @@ class LureFeature(Feature):
 
     def enabled(self):
         scan = self.account.scan
-        return bool(scan.pull_mode and scan.hunt_range) and self.character.style == CombatStyle.MELEE
+        return bool(scan.pull_mode and scan.move_range) and self.character.style == CombatStyle.MELEE
 
     def range_steps(self):
         """Steps from the start a melee target may stand at: lure_steps on a trip, guard_steps at home."""

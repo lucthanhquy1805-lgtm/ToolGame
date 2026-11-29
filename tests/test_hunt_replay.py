@@ -33,6 +33,7 @@ def replay(folder):
     labels = json.load(open(os.path.join(folder, "labels.json"), encoding="utf-8"))["images"]
     frames = [(k, v) for k, v in labels.items() if v.get("split") == "test" and not v.get("todo")]
     account = AccountSettings()
+    account.scan.roam = True  # Giai đoạn A: the v21 default (free hunt)
     account.hunt_map = "blessed_orc"
     account.scan.hover_settle = account.scan.hover_retry = 0
     state = {"boxes": [], "mouse": None, "frame": None}

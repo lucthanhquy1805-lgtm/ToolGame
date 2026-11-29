@@ -40,7 +40,7 @@ HEAT_HALF = 60.0  # s: weight halves every ...
 VISIT_TTL = 120.0  # s a visited spot counts as explored
 VISIT_R = 6.0  # minimap px around a visited spot
 LOOK = (8, 16, 24)  # minimap px sampled along a direction for frontier
-MAX_RADIUS_MM = 120  # ~1200 client px from the start position (PLAN 1.2: scan.hunt_range when set)
+MAX_RADIUS_MM = 120  # ~1200 client px from the start position (PLAN 1.2: scan.move_range when set)
 # PLAN 0.44: 20261127_101929_hunt walked "home" 113 times, alternating N and S, while the odometry reading of
 # the distance to the start wandered between 3.3 and 7 steps - that was noise, not the character moving. So a
 # dead zone of 2 walk clicks before the first step home, and then keep going until nearly home (hysteresis).
@@ -267,9 +267,15 @@ class ExplorationFeature(Feature):
     def wander(self, rect, char):
         """Click a nearby walk point, then return so the loop can scan at once."""
         tg = self.targeting
-        steps = self.ctx.account.scan.hunt_range
+        scan = self.ctx.account.scan
+        steps = scan.move_range
         away = tg.steps_from_home() if tg is not None else None
-        if steps:
+        if not scan.roam and not steps:
+            # Giai đoạn A: move_range 0 = never a step - no wander, no walk home; keep scanning where we stand
+            self._homing = False
+            self.ctx.sleep(CLICK_SETTLE)
+            return
+        if not scan.roam:
             # PLAN 1.7: a hunt with a range never wanders - it only walks back to the start. A stand-still
             # class simply keeps scanning for monsters that come to it.
             # PLAN 0.44: never a step home while a monster stands in reach - fight it first; and the walk
@@ -296,7 +302,7 @@ class ExplorationFeature(Feature):
                 return
             self._home_t = now
         else:
-            home = None  # no range = the old free hunt: wander
+            home = None  # scan.roam: the old free hunt - wander
         smart = None if home is not None else self._smart(rect, char)
         if home is not None:
             (wx, wy), name, why, reason = home

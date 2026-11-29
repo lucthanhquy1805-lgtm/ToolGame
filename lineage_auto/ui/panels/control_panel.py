@@ -5,6 +5,7 @@ from tkinter import ttk
 
 from ... import hunt_maps
 from ...characters.base import CombatStyle
+from ...runtime.hard_cases import MAX_MB, MAX_N
 from ...runtime.session import SessionState
 from .base import Panel
 
@@ -88,12 +89,16 @@ class ControlPanel(Panel):
             if hunt_maps.get(self.account.hunt_map).mp_hungry and not any(
                     p.enabled and p.stat == "mp" for p in self.account.health.potions):
                 warnings.append(self.t("warn_no_mp_potion"))
+            hc = getattr(self.tab.session.ctx, "hard_cases", None)
+            if hc is not None and hc.nearly_full():  # Giai đoạn A: export before the oldest cases are deleted
+                n, mb = hc.usage
+                warnings.append(self.t("warn_hard_full", n=n, mb=round(mb), max_n=MAX_N, max_mb=MAX_MB))
             empty = self.tab.session.ctx.state.get("potion_empty") if running else None
             if empty:  # PLAN 1.4b
                 warnings.append(self.t("warn_potion_empty", slots=", ".join(empty)))
             # PLAN 0.44: a caster standing still with no attack spell cannot do anything (20261127_101929:
             # 68 fights, 0 spells). Warn before the hunt, not only in the log.
-            if self.account.scan.hunt_range and self.account.character.style != CombatStyle.MELEE and not any(
+            if self.account.character.style != CombatStyle.MELEE and not any(
                     self.account.attack(k).enabled and self.account.attack(k).skill_id
                     for k in self.account.attack_skills):
                 warnings.append(self.t("warn_in_place_no_skill"))

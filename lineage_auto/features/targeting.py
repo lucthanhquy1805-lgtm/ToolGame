@@ -355,7 +355,7 @@ class TargetingFeature(Feature):
         """PLAN 1.2: the hunt range in minimap px, or None (no range chosen / no minimap).
 
         Never smaller than melee reach, so "stay put" (1 step) still hits whatever walks into us."""
-        steps = self.scan.hunt_range
+        steps = self.scan.move_range
         if not steps or self.minimap is None:
             return None
         return max(steps * self.step_mm(), MELEE_DIST / self.minimap.scale)
@@ -378,9 +378,14 @@ class TargetingFeature(Feature):
         return odo - self.steps_from_home()
 
     def in_place(self):
-        """PLAN 1.7: a caster / archer with a hunt range never walks to a monster - it shoots from the start
-        point. (1.2c tied this to hunt_range == 1, which was a misreading of the request.)"""
-        return self.scan.hunt_range > 0 and self.ranged()
+        """PLAN 1.7 / Giai đoạn A: a caster / archer never walks to a monster - it shoots from where it stands
+        (move_range 0: never a step at all; more: only back to the leader). Only the old free hunt (scan.roam)
+        lets it walk to its targets."""
+        return not self.scan.roam and self.ranged()
+
+    def guard(self):
+        """Giai đoạn A: a melee class guards the leader (else the start) within move_range."""
+        return not self.scan.roam and self.scan.move_range > 0 and not self.ranged()
 
     def shot_reach(self):
         """PLAN 1.7b: how far this character really aims - the largest "range px" of its enabled attack slots,
@@ -421,7 +426,8 @@ class TargetingFeature(Feature):
         # PLAN 1.11: measured on 20261128_142729 (see drift.reach_px) - the reach is a circle of steps * 20 px,
         # never smaller than the melee rule (a 2-step melee class still hits what stands next to it).
         reach = max(MELEE_DIST, reach_px(steps, rect.w))
-        learned = self.scan.attack_range_px_learned  # 3.0-L v2: where this character really walked off
+        # 3.0-L v2: where this character really walked off (Giai đoạn A: only with scan.learn_reach, off by default)
+        learned = self.scan.attack_range_px_learned if self.scan.learn_reach else 0
         return math.hypot(local[0] - char[0], local[1] - char[1]) <= (
             min(reach, max(MELEE_DIST, learned)) if learned else reach)
 
@@ -435,21 +441,26 @@ class TargetingFeature(Feature):
         the HUNT START, measured through the accumulated walk offset, so it needs no minimap.
         """
         char = char or self.char
+        if self.scan.search_range and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) > (
+                reach_px(self.scan.search_range, self.ctx.rect().w)):
+            return True  # Giai đoạn A: search_range = a circle of steps around the character (as attack_range)
         if self.in_place():
             if not self.has_spell():  # no spell: only the hand reaches (0.44 no_spell every beat otherwise)
                 return not self.in_hand_reach(local, char)
             # PLAN 1.9: in reach of the spells OR of the hand attack (a bow reaches farther than a spell's 350 px)
             return (char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) > self.shot_reach()
                     and not self.in_hand_reach(local, char))
-        steps = self.scan.hunt_range
+        steps = self.scan.move_range
         lure = self.lure.range_steps() if self.lure is not None else None
         if lure:  # PLAN 0.50: guard_steps around the start, lure_steps out on a trip
             steps = lure
             if self.lure.active and char is not None and math.hypot(
                     local[0] - char[0], local[1] - char[1]) <= FOLLOW_PX:
                 return True  # one we already gathered: it follows, it gets no more hits
+        if self.scan.roam and not lure:
+            return False  # the old free hunt: no limit
         if not steps:
-            return False
+            return not self.in_hand_reach(local, char)  # Giai đoạn A: move_range 0 = never walk to a target
         away = self.from_home(local, char)
         return away is not None and away > steps * self.step_px()
 
@@ -625,6 +636,9 @@ class TargetingFeature(Feature):
             if any(math.hypot(tx - ax, ty - ay) < MOTION_DEDUPE for ax, ay in unique):
                 continue
             unique.append((tx, ty))
+        if self.guard() and unique and not (self.lure is not None and self.lure.active):
+            # Giai đoạn A: a guard takes the monster nearest the leader first (the one on the elf / wizard)
+            unique.sort(key=lambda p: self.from_home(p, char) or 0.0)
         if self.minimap is not None:
             # PLAN 0.27: same side of the fence first; only ordering, the walk itself decides "unreachable".
             # Straight-line test only: a BFS per box would cost up to ~30 ms each.

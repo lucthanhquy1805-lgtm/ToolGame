@@ -208,7 +208,7 @@ def test_hard_case_cap():
             paths = []
             for i in range(6):
                 store.clock = lambda i=i: 100.0 * i  # outside the dedupe window
-                store._last = []
+                store._last = store._kept = []  # Giai đoạn A: the same picture is a near duplicate too
                 paths.append(store.save(frame, (20 + i, 30), map_key="blessed_orc"))
             jpgs = sorted(f for f in os.listdir(store.dir) if f.endswith(".jpg"))
             check(len(jpgs) == 3, "the cap keeps at most MAX_N pictures", str(jpgs))
@@ -229,7 +229,7 @@ def test_hard_case_stats_and_zip():
         store = hc.HardCases(root=root, clock=lambda: 0.0)
         for i, map_key in enumerate(("blessed_orc", "blessed_orc", "fallen_blessed")):
             store.clock = lambda i=i: 100.0 * i
-            store._last = []
+            store._last = store._kept = []  # Giai đoạn A: the same picture is a near duplicate too
             store.save(frame, (20 + i, 30), map_key=map_key)
         info = hc.stats(root)
         check(info["n"] == 3 and info["by_map"] == {"blessed_orc": 2, "fallen_blessed": 1},

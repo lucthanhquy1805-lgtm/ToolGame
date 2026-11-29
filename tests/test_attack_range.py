@@ -283,7 +283,7 @@ def test_spell_why():
 
 def _wizard_fight(mp, frames=None, kill_after=8):
     ctx = Ctx("wizard")
-    ctx.account.scan.hunt_range = 10
+    ctx.account.scan.move_range = 10
     ctx.account.aim_wait_sec = 0
     ctx.account.health.use_skill = False
     f5 = ctx.account.attack("F5")
@@ -315,7 +315,7 @@ def test_engage_hand_first():
 
 def _elf_fight(point, frames=None, kill_after=None, cap=5.0):
     ctx = Ctx("elf")
-    ctx.account.scan.hunt_range, ctx.account.scan.melee_max_sec = 10, cap
+    ctx.account.scan.move_range, ctx.account.scan.melee_max_sec = 10, cap
     ctx.account.health.use_skill = False
     ctx.frames = frames or [texture()]
     tg = Tg(ctx, point, kill_after=kill_after)
@@ -346,9 +346,8 @@ def test_range_walk():
     once = [img, img, shifted(img, 40, -20)] + [shifted(img, 40, -20)] * 6  # one check walks, then standing
     ctx, cf, _tg = _elf_fight(far, frames=once)
     check(ctx.recorder.kinds("range_walk"), "3.0-L v2: one drift reading of a step is a range_walk already")
-    check(ctx.account.scan.attack_range_px_learned == 0 and ctx.recorder.kinds("reach_hold")
-          and not ctx.recorder.kinds("reach_learned"),
-          "rc11.1: one range_walk at 200 px is not proof - the reach is kept (reach_hold)")
+    check(ctx.account.scan.attack_range_px_learned == 0 and not ctx.recorder.kinds("reach_learned"),
+          "rc11.1 / Giai đoạn A: a range_walk does not shorten the reach (learning off by default)")
 
 
 def test_elf_far_boxes():
@@ -376,7 +375,7 @@ def test_elf_far_boxes():
         cases = inside[:1] + [p for p in far if p not in inside][:1]
         for point in cases:
             fctx = Ctx("elf")
-            fctx.account.scan.attack_range, fctx.account.scan.hunt_range = steps, 10
+            fctx.account.scan.attack_range, fctx.account.scan.move_range = steps, 10
             fctx.account.scan.melee_max_sec = 1.0
             fctx.frames = [texture()]
             ftg = Tg(fctx, point, kill_after=3)
@@ -471,7 +470,7 @@ def test_crowd_r195240():
     """PLAN 0.50 (records_game/m6TSP63T/r195240, rc8, elf Lv27, fallen_blessed): `danger` at t=0.1 with hp 100,
     drop 0, mobs 3 -> 11 retreats in 17 s, 0 fights. A crowd is no danger any more and nobody steps back."""
     ctx = Ctx("elf")
-    ctx.account.hunt_map, ctx.account.scan.hunt_range = "fallen_blessed", 10
+    ctx.account.hunt_map, ctx.account.scan.move_range = "fallen_blessed", 10
     ctx.account.health.use_skill = False
     ctx.account.scan.melee_max_sec = 5.0
     ctx.frames = [texture()]
@@ -508,7 +507,7 @@ def _lure_ctx(cls="knight", following=(), offset=(0.0, 0.0), **scan):
     from lineage_auto.features.lure import LureFeature
     ctx = Ctx(cls)
     s = ctx.account.scan
-    s.hunt_range, s.pull_mode = 10, True
+    s.move_range, s.pull_mode = 10, True
     values = dict(lure_mobs=10, lure_steps=30, lure_max_sec=60.0, pull_abort_hp=50, lure_idle_sec=8.0,
                   guard_steps=4)
     values.update(scan)
@@ -532,7 +531,7 @@ def _start_trip(ctx, lure, clock):
 
 
 def test_pull_crowd_r201820():
-    """PLAN 0.50 (records_game/mG1RN30H/r201820, prince, pull_mode, hunt_range 10): danger mobs=3 at HP 50 % ->
+    """PLAN 0.50 (records_game/mG1RN30H/r201820, prince, pull_mode, move_range 10): danger mobs=3 at HP 50 % ->
     17 retreats in 27 s, never home. Now no retreat: it is gathering, 3 < lure_mobs 10, so it goes on."""
     ctx, lure, clock = _lure_ctx("prince")
     _start_trip(ctx, lure, clock)
@@ -628,7 +627,7 @@ def test_lure_other_endings():
 
 def test_lure_config():
     """PLAN 0.50: a config saved before 0.50 has no lure keys -> the defaults; typed values are clamped."""
-    old = ScanSettings.from_dict({"hunt_range": 10, "pull_mode": True})
+    old = ScanSettings.from_dict({"move_range": 10, "pull_mode": True})
     check((old.lure_mobs, old.lure_steps, old.lure_max_sec, old.pull_abort_hp, old.lure_idle_sec, old.guard_steps)
           == (10, 10, 60.0, 50, 8.0, 4), "old config: lure_mobs 10, 10 steps (3.0-L v2), 60 s, HP 50 %, idle 8 s, guard 4")
     check(old.home_mode == "leader" and old.attack_range_px_learned == 0, "3.0-L v2: home_mode leader, nothing learned")
@@ -796,15 +795,15 @@ def test_pull_melee_classes():
         tg.ranged = lambda: ctx.character.style != CombatStyle.MELEE
         tg.from_home = lambda local, char=None: 300.0
         cf = cb.CombatFeature(ctx, targeting=tg)
-        ctx.account.scan.hunt_range, ctx.account.scan.pull_mode = 10, True
+        ctx.account.scan.move_range, ctx.account.scan.pull_mode = 10, True
         check(cf.pulling((CHAR[0] + 300, CHAR[1]), CHAR), f"{key}: a monster 300 px out is a pull trip")
-        ctx.account.scan.hunt_range = 0
+        ctx.account.scan.move_range = 0
         check(not cf.pulling((CHAR[0] + 300, CHAR[1]), CHAR), f"{key}: no hunt range = no pull")
     elf_ctx = Ctx("elf")
     elf_tg = Tg(elf_ctx, (CHAR[0] + 300, CHAR[1]))
     elf_tg.from_home = lambda local, char=None: 300.0
     elf_cf = cb.CombatFeature(elf_ctx, targeting=elf_tg)
-    elf_ctx.account.scan.hunt_range, elf_ctx.account.scan.pull_mode = 10, True
+    elf_ctx.account.scan.move_range, elf_ctx.account.scan.pull_mode = 10, True
     check(not elf_cf.pulling((CHAR[0] + 300, CHAR[1]), CHAR), "elf (ranged): shoots, never pulls")
 
 
@@ -967,7 +966,7 @@ def test_walk_home_after_fight():
     """PLAN 1.11: 0 go_home in 905 s - wander refuses to walk home while a monster is in reach, and a fight
     ended right next to a monster every time."""
     ctx = Ctx("elf")
-    ctx.account.scan.hunt_range = 10
+    ctx.account.scan.move_range = 10
     tg = Tg(ctx, (CHAR[0] + 60, CHAR[1]))
     tg.ctx = ctx
     tg.steps_from_home = types.MethodType(TargetingFeature.steps_from_home, tg)

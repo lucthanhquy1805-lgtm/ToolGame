@@ -106,8 +106,8 @@ class StatusPanel(Panel):
         line = self.t("status_detect", where=where, ms="-" if ms is None else int(ms),
                       steps=steps, px=f"{round(drift.reach_px(steps, info.get('width')))} px")
         # PLAN 1.10 B8: hunt range 0 has no start point, so nothing ever walks back - say so, it is a choice.
-        return line + "  ·  " + self.t("status_free_hunt" if not self.account.scan.hunt_range
-                                       else "status_home_range", steps=self.account.scan.hunt_range)
+        return line + "  ·  " + self.t("status_free_hunt" if not self.account.scan.move_range
+                                       else "status_home_range", steps=self.account.scan.move_range)
 
     def update_status(self):
         session = self.tab.session

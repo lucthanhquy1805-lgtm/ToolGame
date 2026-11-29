@@ -48,7 +48,7 @@ class LeaderHome:
 
     def wanted(self):
         scan = self.ctx.account.scan
-        return scan.home_mode == "leader" and scan.hunt_range > 0 and not self.self_leader
+        return scan.home_mode == "leader" and scan.move_range > 0 and not self.self_leader
 
     def active(self):
         return self.wanted() and self.seen

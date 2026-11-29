@@ -73,15 +73,19 @@ def main():
         # and a minimap scale are all _finish_measure reads).
         from lineage_auto.vision import minimap
 
-        tab.scan.vars["hunt_range"].set(5)
+        tab.scan.vars["move_range"].set(5)
         tab.scan.store()
-        assert tab.account.scan.hunt_range == 5
-        tab.scan.vars["hunt_range"].set(7)  # not one of the offered ranges -> nearest
+        assert tab.account.scan.move_range == 5
+        tab.scan.vars["move_range"].set(7)  # not one of the offered ranges -> nearest
         tab.scan.store()
-        assert tab.account.scan.hunt_range == 5, tab.account.scan.hunt_range
-        assert "điểm gốc" in tab.scan.labels["scan_range"].cget("text")  # PLAN 1.7: range from the start
-        # PLAN 1.7: "pull" sits next to the range and is on by default
-        assert tab.account.scan.pull_mode and tab.scan.vars["pull_mode"].get() == 1
+        assert tab.account.scan.move_range == 5, tab.account.scan.move_range
+        assert "vương miện" in tab.scan.labels["scan_range"].cget("text")  # Giai đoạn A: from the leader
+        assert "cả màn hình" in tab.scan.labels["scan_search_range"].cget("text")
+        # Giai đoạn A: "pull" is in Advanced and off by default
+        assert not tab.account.scan.pull_mode and tab.scan.vars["pull_mode"].get() == 0
+        from lineage_auto.ui.panels.scan_panel import BASIC
+        assert BASIC[:3] == ("search_range", "move_range", "attack_range") and "pull_mode" not in BASIC
+        tab.scan.vars["pull_mode"].set(1); tab.scan.store()
         tab.scan.vars["pull_mode"].set(0); tab.scan.store()
         assert not tab.account.scan.pull_mode
         tab.scan.vars["pull_mode"].set(1); tab.scan.store()

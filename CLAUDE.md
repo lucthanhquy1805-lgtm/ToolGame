@@ -47,7 +47,7 @@ The dev machine has no game; the bot will run on a separate game PC.
   minimap on in every frame): unreachable under 15% of the fights; `check_idle_101941` (PLAN 0.41): simulated
   idle gaps with the game PC's spell before/after the crowd rule `combat.CROWD_SPELL_N`; `check_walls_225217` (PLAN 0.42): the character arrow's dark outline is not a fence
   (`minimap.ARROW_R` 10), nothing under `combat.WALL_MIN_DIST` 250 px ends as `wall`).
-  PLAN 1.2 (`check_range` on the 101941 frames): `scan.hunt_range` steps from the hunt start
+  PLAN 1.2 (`check_range` on the 101941 frames): `scan.move_range` (v21 `hunt_range`) steps from the hunt start
   (`ctx.state["home"]`, first odometry position; 1 step = `scan.step_mm` minimap px, measured with the Hunt tab's
   "measure a step" button, else `minimap.STEP_MM` 2.3; 1 walk click = 2 steps) - `targeting.out_of_range`
   drops far boxes, wander stays inside the circle and walks back (why `go_home`), 1 step = no walking,
@@ -68,6 +68,11 @@ The dev machine has no game; the bot will run on a separate game PC.
 - rc11.1 hotfix: `python tests/test_rc11_1.py` — `hard_case` event key `hc_kind` (never `kind=` in `rec.event`), the
   learned reach needs 2 range_walks 30 s apart (-15 % max, 200 px floor, +5 % back), home dead zone 2.5 / 4 steps
   for every home_mode, a hunt refuses a client that is not 1280x960 (+-2 px).
+- Giai đoạn A (rc12): `python tests/test_phase_a.py` — `scan.search_range` / `move_range` / `attack_range` (steps; move 0 =
+  never walk; v21 `hunt_range` converted by `ScanSettings._ranges_a`), elf / wizard always `targeting.in_place`
+  (0 walk clicks on the 023102 / r010326 replays), melee `targeting.guard` (boxes within move_range of the leader,
+  nearest the leader first), `scan.roam` = the old free hunt, `scan.learn_reach` off, hard cases 2000 / 1 GB +
+  near-duplicate drop + `warn_hard_full`.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty
@@ -195,7 +200,7 @@ Each iteration, while holding the mouse arbiter:
    2 s = danger -> heal/potion at once under 90% HP and KEEP FIGHTING (no class ever steps back, danger never ends
    or blocks a fight; a crowd is not danger, it only unlocks spells via `_spell_why` "crowd"); nothing left to heal
    with (no MP, no HP potion) under 80% HP = return scroll. `HuntMap.mp_hungry` warns when no MP potion is on.
-   PLAN 0.50 gather (`features/lure.py`, melee + pull_mode + hunt_range): guard `scan.guard_steps` at home, trips
+   PLAN 0.50 gather (`features/lure.py`, melee + pull_mode + move_range, Advanced, off since Giai đoạn A): guard `scan.guard_steps` at home, trips
    out to `scan.lure_steps` giving each new monster PULL_HITS, home with `scan.lure_mobs` following (2 scans,
    `targeting.FOLLOW_PX`) / steps / `lure_max_sec` / HP < `pull_abort_hp`; tests in `tests/test_attack_range.py`.
 

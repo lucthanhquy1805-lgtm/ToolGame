@@ -490,11 +490,14 @@ class AccountSession:
         away = self.targeting.steps_from_home()
         # PLAN 1.11: after a fight, anything past HOME_AFTER_FIGHT steps is walked back before the next target
         # (20261128_142729: the elf drifted ~69 steps with 0 go_home in 905 s).
-        if (away is not None and away > HOME_AFTER_FIGHT and self.account.scan.hunt_range
+        if (away is not None and away > HOME_AFTER_FIGHT and self.account.scan.move_range
                 and not self.lure.active):  # PLAN 0.50: a lure trip walks home only when the lure says so
             self.ctx.state["go_home"] = True
         if not self.ctx.state.pop("go_home", False):
             return
+        scan = self.account.scan
+        if not scan.move_range and not scan.roam:
+            return  # Giai đoạn A: move_range 0 never walks, not even home (a range_walk only ends the fight)
         # rc11.1: within 4 steps nobody walks (a click is 2 steps: it only overshoots)
         deadline = time.monotonic() + (0 if away is not None and away <= exploration.GO_HOME_START
                                        else GO_HOME_MAX_SEC)

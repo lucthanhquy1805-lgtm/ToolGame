@@ -70,6 +70,10 @@ def _cf(cls="elf"):
 def test_reach_learning():
     ctx, cf = _cf()
     scan = ctx.account.scan
+    check(not scan.learn_reach, "Giai đoạn A: the learned reach is OFF by default")
+    cf._learn_reach(129, now=999.0)
+    check(not ctx.recorder.kinds("reach_hold") and not ctx.recorder.kinds("reach_learned"), "off: learns nothing")
+    scan.learn_reach = True  # the rc11.1 rules below still hold when it is turned on (Advanced)
     t0 = 1000.0
     cf._learn_reach(129, now=t0)  # 023102 t=24.4: 129 px, drift 4.5
     check(scan.attack_range_px_learned == 0 and ctx.recorder.kinds("reach_hold"),
@@ -95,7 +99,7 @@ def test_reach_learning():
     # in a fight: 3 quiet minutes raise it at the next engage_ranged
     scan.attack_range_px_learned = 250
     cf._reach_t -= cb.REACH_QUIET_SEC + 1
-    ctx.account.scan.hunt_range, ctx.account.scan.melee_max_sec = 10, 1.0
+    ctx.account.scan.move_range, ctx.account.scan.melee_max_sec = 10, 1.0
     ctx.frames = [texture()]
     cf.engage(types.SimpleNamespace(local=(CHAR[0] + 200, CHAR[1]), screen=(0, 0)), ctx.rect(), CHAR)
     check(scan.attack_range_px_learned == 263 and ctx.recorder.kinds("reach_learned")[-1]["why"] == "quiet",
@@ -117,7 +121,7 @@ def test_reach_learning():
 
 def test_home_dead_zone():
     ctx = Ctx("elf")
-    ctx.account.scan.hunt_range = 10
+    ctx.account.scan.move_range = 10
     tg = Tg(ctx, (CHAR[0] + 400, CHAR[1]))
     tg.ctx, tg.leader, tg.minimap, tg.last_monsters = ctx, None, None, []
     tg.steps_from_home = types.MethodType(TargetingFeature.steps_from_home, tg)

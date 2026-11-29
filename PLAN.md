@@ -11,6 +11,31 @@ Quy tắc làm việc cho Claude Code:
 
 ## VIỆC TIẾP (ưu tiên, mới nhất ở trên)
 
+### GIAI ĐOẠN A — ĐƠN GIẢN HOÁ theo yêu cầu khách (29/11) — XONG, rc12
+- [x] A1. Ba thông số phạm vi riêng (bước), đầu tab Săn (ko/en/vi): `scan.search_range` (tìm quái quanh nhân vật, 0 =
+      cả màn hình; vòng tròn bước x 20 px như tầm đánh), `scan.move_range` (đi bộ, đo từ vương miện trưởng nhóm, không
+      thấy thì từ điểm bắt đầu; 0 = không bao giờ đi bộ), `scan.attack_range` (0 = mặc định class). Thay `hunt_range`
+      (0 = không giới hạn, 1 = đứng yên). Kéo quái + lure_* + guard_steps -> Nâng cao, mặc định TẮT. Săn tự do cũ
+      (`scan.roam`) và tự học tầm (`scan.learn_reach`) ở Nâng cao, TẮT.
+      Chuyển config cũ (`ScanSettings._ranges_a`, chỉ khi config chưa có move_range): elf / pháp sư -> 0; cận chiến:
+      hunt_range 1 -> 0, 0 -> 5 (`MOVE_RANGE_MELEE`), N -> N; pull_mode -> tắt.
+- [x] A2. Elf / Pháp sư: move_range 0 = đứng yên tuyệt đối (wander, go_home, nhặt đồ không đi; đánh tay chỉ click khi
+      con trỏ là kiếm VÀ trong tầm đánh - bỏ ngoại lệ "trong MELEE_DIST không kiếm vẫn click" của rc11); range_walk vẫn
+      kết thúc trận + event, không đi về; tự học tầm TẮT (code giữ).
+- [x] A3. Cận chiến = hộ vệ (`targeting.guard`): chỉ quái trong move_range quanh gốc (vương miện), con gần trưởng nhóm
+      nhất trước; đánh xong xa gốc > 4 bước thì về (<= 2,5 đứng yên); không quái = đứng (không đi tìm, không gom).
+- [x] A4. Hard case: trần 2000 ảnh / 1 GB, cảnh báo trên tool từ 80 %, bỏ ca gần trùng ngay lúc lưu (dHash + điểm +
+      vùng quanh điểm, như train/hard_cases_prep.py).
+- [x] A5. Giữ rc11.1 (hc_kind, cửa sổ 1280x960, ngưỡng về gốc). Test: `tests/test_phase_a.py`.
+
+### GIAI ĐOẠN B — Đọc HP bảng party + hồi máu thành viên — CHỜ THÔNG TIN KHÁCH
+Cần: cách chọn mục tiêu hồi máu trong game (click tên trên bảng party? phím?), skill + phím + thời gian hồi, ảnh bảng
+party 5-7 người (ngày / đêm, có thành viên máu thấp).
+
+### GIAI ĐOẠN C — Buff party, Meditation, hồi MP Elf — CHỜ THÔNG TIN KHÁCH
+Cần: cách chọn mục tiêu buff, danh sách skill buff + phím + thời gian hiệu lực, Meditation dùng khi nào (MP < ?%,
+đứng yên bao lâu), cách Elf hồi MP; ảnh bảng party 5-7 người.
+
 ### ƯU TIÊN 1 — PLAN 3.1 VÒNG TỰ HỌC: orc_v3 -> orc_v4 từ hard case thật (hoàn thiện mục 5/6 của 0.46)
 Mục tiêu: model `fallen_blessed` (orc_v3) -> orc_v4, huấn luyện thêm từ hard case thật của 2 máy game; CHỈ thay khi
 đo tốt hơn. Dữ liệu: zip "Xuất dữ liệu học" của DESKTOP-6TSP63T (elf) và DESKTOP-G1RN30H (Quân Chủ), đặt ở

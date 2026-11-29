@@ -6,7 +6,8 @@ import tkinter as tk
 from tkinter import ttk
 
 from ... import hunt_maps
-from ...config.models import ATTACK_RANGE_MAX, HUNT_RANGES, INPUT_SIZES, MAX_PROBE_POINTS, PROVIDERS
+from ...config.models import (ATTACK_RANGE_MAX, INPUT_SIZES, MAX_PROBE_POINTS, MOVE_RANGES, PROVIDERS,
+                              SEARCH_RANGE_MAX)
 from ...features import range_probe
 from ...vision import drift
 from ...vision import minimap
@@ -15,9 +16,14 @@ from .base import Panel
 # (settings field, i18n key, from, to, step, ui scale). Timings in ms, conf in 1/100;
 # a tuple instead of a step = the only allowed values.
 FIELDS = (
+    # Giai đoạn A: the three ranges first
+    ("search_range", "scan_search_range", 0, SEARCH_RANGE_MAX, 1, 1),
+    ("move_range", "scan_range", 0, MOVE_RANGES[-1], MOVE_RANGES, 1),
+    ("attack_range", "scan_attack_range", 1, ATTACK_RANGE_MAX, 1, 1),  # PLAN 1.9: 0 saved = the class default
     ("misses_before_wander", "scan_misses", 1, 10, 1, 1),
     ("max_probe_points", "scan_points", 1, MAX_PROBE_POINTS, 1, 1),
-    ("hunt_range", "scan_range", 0, HUNT_RANGES[-1], HUNT_RANGES, 1),  # PLAN 1.2
+    ("roam", "scan_roam", 0, 1, 1, 1),  # the old free hunt
+    ("learn_reach", "scan_learn_reach", 0, 1, 1, 1),  # 3.0-L v2 learned reach, off
     ("pull_mode", "scan_pull", 0, 1, 1, 1),  # PLAN 1.7
     ("lure_mobs", "scan_lure_mobs", 1, 30, 1, 1),  # PLAN 0.50: knight / prince gather trip
     ("lure_steps", "scan_lure_steps", 5, 15, 1, 1),
@@ -25,7 +31,6 @@ FIELDS = (
     ("lure_max_sec", "scan_lure_max", 10, 600, 10, 1),
     ("lure_idle_sec", "scan_lure_idle", 3, 60, 1, 1),
     ("guard_steps", "scan_guard_steps", 1, 20, 1, 1),
-    ("attack_range", "scan_attack_range", 1, ATTACK_RANGE_MAX, 1, 1),  # PLAN 1.9: 0 saved = the class default
     ("spell_min_mp_pct", "scan_spell_mp", 0, 100, 5, 1),  # PLAN 1.9
     ("miss_ttl", "scan_miss_ttl", 0, 30, 1, 1),
     ("hover_settle", "scan_settle_ms", 0, 300, 10, 1000),
@@ -44,8 +49,8 @@ FIELDS = (
 
 
 # Shown at once; the rest (timings, threshold) sits in the collapsed "Advanced" box (UI v7).
-BASIC = ("misses_before_wander", "max_probe_points", "hunt_range", "pull_mode", "lure_mobs", "lure_steps",
-         "pull_abort_hp", "attack_range",
+# Giai đoạn A: the gather trip (pull_mode, lure_*, guard_steps) is Advanced and off.
+BASIC = ("search_range", "move_range", "attack_range", "misses_before_wander", "max_probe_points",
          "spell_min_mp_pct")
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
@@ -127,6 +132,8 @@ class ScanPanel(Panel):
         for name, _key, _lo, _hi, _step, _scale in FIELDS:
             setattr(self.account.scan, name, getattr(fresh, name))
         self.account.scan.conf_map = ""
+        if self.account.character.style.name != "MELEE":
+            self.account.scan.move_range = 0  # Giai đoạn A: an elf / wizard stands
         self.account.scan.detect_provider = fresh.detect_provider
         self.load()
         self.tab.request_save()
@@ -249,7 +256,7 @@ class ScanPanel(Panel):
         text = self.t("range_value", steps=steps, px=f"{round(drift.reach_px(steps, width))} px")
         if self.account.scan.attack_range_px:
             text += "  ·  " + self.t("range_measured", px=self.account.scan.attack_range_px)
-        if self.account.scan.attack_range_px_learned:
+        if self.account.scan.learn_reach and self.account.scan.attack_range_px_learned:
             text += "  ·  " + self.t("range_learned", px=self.account.scan.attack_range_px_learned)
         self.lbl_range.config(text=text)
 

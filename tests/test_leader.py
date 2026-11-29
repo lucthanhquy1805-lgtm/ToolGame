@@ -268,7 +268,7 @@ def _events(path):
 def _hand_fight(point, sword_at, kill_after=4):
     """An elf hand attack where the sword shows only when the mouse is within 6 px of ``sword_at`` (or nowhere)."""
     ctx = Ctx("elf")
-    ctx.account.scan.hunt_range, ctx.account.scan.melee_max_sec = 10, 3.0
+    ctx.account.scan.move_range, ctx.account.scan.melee_max_sec = 10, 3.0
     ctx.account.health.use_skill = False
     ctx.frames = [texture()]
     mouse = [None]
@@ -302,8 +302,8 @@ def test_hand_cursor():
           f"sword only on the head spot: {len(clicks)} clicks, all on the head (not the box centre)")
     near = (CHAR[0] + 40, CHAR[1] + 10)  # r010326: 33-103 px, centre over our own character
     ctx, cf = _hand_fight(near, None)
-    check([x for x in ctx.input.log if x[0] == "click"],
-          "a monster within MELEE_DIST without the sword is hit anyway (a click there cannot walk)")
+    check(not [x for x in ctx.input.log if x[0] == "click"],
+          "Giai đoạn A: a monster within MELEE_DIST without the sword is NOT clicked either (only on the sword)")
     moves = [x[1:] for x in ctx.input.log if x[0] == "move"]
     check(all(math.dist(m, ctx.rect().to_screen(*CHAR)) > cb.SELF_BOX_R for m in moves[:4]),
           "hover spots on our own character are skipped")
@@ -326,7 +326,9 @@ def test_r232626_reach():
     ctx, cf, tg = _elf_fight(point, frames=list(walk))
     check(cf.last_outcome == "range_walk" and not ctx.account.scan.attack_range_px_learned,
           f"first range_walk at {first} px: reach kept (rc11.1: one is not proof)")
-    cf._learn_reach(first, now=cf._reach_t + 40)  # a second one, another fight 40 s later
+    ctx.account.scan.learn_reach = True  # Giai đoạn A: off by default - the rc11.1 rule, when turned on:
+    cf._learn_reach(first, now=1000.0)
+    cf._learn_reach(first, now=1040.0)  # a second one, another fight 40 s later
     learned = ctx.account.scan.attack_range_px_learned
     check(learned == int(340 * (1 - cb.LEARN_DROP_MAX)),
           f"second range_walk 40 s later -> reach {learned} px (at most -15 % of 340, not 0.9 x {first})")

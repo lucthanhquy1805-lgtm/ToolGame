@@ -14,6 +14,7 @@ import os
 import time
 
 import cv2
+import numpy as np
 
 from .. import app_paths
 from ..vision.name_reader import is_night_frame
@@ -23,12 +24,32 @@ JPEG_QUALITY = 92
 # Estimated monster box around the cursor point (median of the hand labels). Review before training.
 HC_BOX_W = 57
 HC_BOX_H = 95
-# The user's cap: 500 pictures or 200 MB, oldest deleted first.
-MAX_N = 500
-MAX_MB = 200
+# The user's cap, oldest deleted first. Giai đoạn A (29/11): 500 / 200 MB was full on both game PCs
+# (~0.55 MB a picture -> ~360 kept) -> 2000 / 1 GB, the tool warns from WARN_SHARE.
+MAX_N = 2000
+MAX_MB = 1024
+WARN_SHARE = 0.8
 # The same spot within this many seconds / pixels is the same monster, not a new case.
 DEDUPE_SEC = 2.0
 DEDUPE_PX = 48
+# Giai đoạn A: a NEAR duplicate (any time later) = the same scene (64-bit dHash of the frame <= DHASH_SAME bits)
+# AND the same point AND the same picture around it (mean gray diff <= PATCH_SAME) - G1RN30H stood still and
+# saved one monster 46 % of the time (29/11 zip). Same rule as train/hard_cases_prep.py.
+DHASH_SAME = 6
+PATCH_SAME = 15.0
+NEAR_KEEP_N = 50
+
+
+def dhash(img):
+    small = cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (9, 8), interpolation=cv2.INTER_AREA)
+    return int(np.packbits((small[:, 1:] > small[:, :-1]).flatten()).view(">u8")[0])
+
+
+def patch(img, point):
+    """Gray crop where the hovered monster stands (above the mouse tip), 24x30."""
+    x, y = int(point[0]), int(point[1])
+    g = cv2.copyMakeBorder(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 100, 100, 100, 100, cv2.BORDER_CONSTANT)
+    return cv2.resize(g[y + 20:y + 140, x + 52:x + 148], (24, 30), interpolation=cv2.INTER_AREA).astype(np.float32)
 
 
 def hard_dir(root=None):
@@ -58,7 +79,32 @@ class HardCases:
         self.dir = hard_dir(root)
         self.clock = clock
         self.saved = 0
+        self.near_dups = 0
         self._last = []  # [(t, point)] of the recent cases, for the dedupe
+        self._kept = []  # [(point, dhash, patch)] of the last NEAR_KEEP_N cases (near duplicates)
+        self.usage = self._usage()
+
+    def _usage(self):
+        """(pictures, MB) in the folder."""
+        try:
+            sizes = [e.stat().st_size for e in os.scandir(self.dir) if e.name.endswith(".jpg")]
+        except OSError:
+            return 0, 0.0
+        return len(sizes), sum(sizes) / 1024 / 1024
+
+    def nearly_full(self):
+        """Giai đoạn A: past WARN_SHARE of the cap (the oldest cases are about to be deleted) -> UI warning."""
+        n, mb = self.usage
+        return n >= WARN_SHARE * MAX_N or mb >= WARN_SHARE * MAX_MB
+
+    def _near_dup(self, frame, point):
+        h, p = dhash(frame), patch(frame, point)
+        dup = any(abs(k[0][0] - point[0]) <= DEDUPE_PX and abs(k[0][1] - point[1]) <= DEDUPE_PX
+                  and bin(h ^ k[1]).count("1") <= DHASH_SAME and float(np.abs(p - k[2]).mean()) <= PATCH_SAME
+                  for k in self._kept)
+        if not dup:
+            self._kept = (self._kept + [(point, h, p)])[-NEAR_KEEP_N:]
+        return dup
 
     def _recent(self, point):
         now = self.clock()
@@ -74,6 +120,7 @@ class HardCases:
         except OSError:
             return
         total = sum(size for _t, size, _n in files)
+        self.usage = (len(files), total / 1024 / 1024)
         labels = self._labels()
         changed = False
         while files and (len(files) > MAX_N or total > MAX_MB * 1024 * 1024):
@@ -87,6 +134,7 @@ class HardCases:
             changed = labels.pop(name, None) is not None or changed
         if changed:
             self._save_labels(labels)
+        self.usage = (len(files), total / 1024 / 1024)
 
     def _labels_path(self):
         return os.path.join(self.dir, "labels.json")
@@ -107,6 +155,9 @@ class HardCases:
     def save(self, frame, point, kind="cursor", src="", map_key="", extra=None):
         """Write one hard case. Returns its path, or None when it was skipped."""
         if frame is None or getattr(frame, "size", 0) == 0 or self._recent(point):
+            return None
+        if self._near_dup(frame, point):
+            self.near_dups += 1
             return None
         os.makedirs(self.dir, exist_ok=True)
         h, w = frame.shape[:2]

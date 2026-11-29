@@ -237,8 +237,17 @@ HP/MP hiện số thật; tool thu nhỏ được (thanh cuộn ngang); Quái = 
   Tab có dấu ⚠ = cần xem (vd "Con trỏ ⚠" = con trỏ quái chưa đăng ký hoặc trùng).
   • Chính     : Cửa sổ game (+ Làm mới), Class, Khu săn (= "Bãi săn thực tế"), Bãi săn (model),
                 Trạng thái: chọn CHẾ ĐỘ (Săn / Chỉ quan sát), đã giết, thời gian chạy, cảnh báo.
-  • Săn       : Tìm mục tiêu (thông số kỹ thuật nằm trong "▸ Nâng cao"), Nhặt đồ, Quét lưới con trỏ,
-                Phạm vi săn (sắp có).
+  • Săn       : 3 ô phạm vi ở đầu khung Tìm mục tiêu (tính bằng BƯỚC, 1 bước ~ 20 px trên màn hình):
+                - Tầm tìm quái: chỉ xét quái trong bán kính này quanh nhân vật (0 = cả màn hình).
+                - Tầm di chuyển: đi bộ tối đa bao xa, đo từ vương miện trưởng nhóm (không thấy vương miện
+                  thì từ chỗ bắt đầu săn). 0 = KHÔNG BAO GIỜ đi bộ. Elf / Pháp sư mặc định 0 = đứng yên, chỉ
+                  bắn quái trong tầm. Kị sĩ / Quân Chủ mặc định 5 = hộ vệ: chỉ đánh quái trong 5 bước quanh
+                  trưởng nhóm, con gần trưởng nhóm trước, đánh xong xa > 4 bước thì đi về.
+                - Tầm đánh: 0 = mặc định của class (nút "Đo tầm đánh" đo trên quái thật).
+                Kéo/gom quái, săn tự do (đi khắp bản đồ), tự học tầm đánh: trong "▸ Nâng cao", mặc định TẮT.
+                Config cũ được tự chuyển: Elf/Pháp sư -> tầm di chuyển 0; cận chiến giữ "Phạm vi săn" cũ
+                (1 -> 0, 0 -> 5); Kéo quái -> tắt.
+                Nhặt đồ, Quét lưới con trỏ.
   • Hồi phục  : ngưỡng HP, đọc số HP/MP, skill hồi máu, bình máu, về làng bằng cuộn, bình thêm 1–3.
   • Kỹ năng   : nút Cài đặt skill + danh sách buff/skill đang dùng.
   • Con trỏ   : đăng ký 4 loại con trỏ, chế độ phím tắt, "Con trỏ đã thấy".

@@ -123,6 +123,7 @@ class Replay:
         self.clock = clock = Clock()
         self._cache = {}
         account = AccountSettings()
+        account.scan.roam = True  # Giai đoạn A: these replays were written for the v21 default (free hunt)
         account.hunt_map = hunt_map
         account.scan.detect_conf, account.scan.conf_map = 0.5, ""  # the game PC config: 0.5 from v7, now ignored
         assert account.scan.conf_for(hunt_map) == 0.0, "zone conf must win over an old override"
@@ -507,7 +508,8 @@ def check_range(rec):
     for steps in (5, 10):
         r = Replay(rec, hunt_map="fallen_blessed", zone="타락한 축복의 땅의 봄")
         r.ctx.character = get_class("knight")  # a melee class walks; the caster case is check_in_place_101941
-        r.ctx.account.scan.hunt_range = steps
+        r.ctx.account.scan.move_range = steps
+        r.ctx.account.scan.roam = False  # Giai đoạn A: a range = no free hunt
         r.ctx.state["offset"] = (0.0, 0.0)
         tgt, events = r.targeting, []
         expl = ex.ExplorationFeature(r.ctx, targeting=tgt)
@@ -582,7 +584,7 @@ def check_walls_225217(rec):
 
 
 def check_in_place_101941(rec):
-    """PLAN 1.7: a wizard with a hunt range stands on the spot (1.2c tied this to hunt_range == 1). The recorded attack hovers become
+    """PLAN 1.7: a wizard with a hunt range stands on the spot (1.2c tied this to move_range == 1). The recorded attack hovers become
     fights from where the character stands: no click except a spell's aimed click (the ellipse is up), spells land
     on monsters well beyond melee reach, and the wander never clicks on an empty screen. A melee class keeps only
     what stands next to it. PLAN 1.9/1.11: the hand attack is a CLICK on a monster inside the hand
@@ -594,7 +596,8 @@ def check_in_place_101941(rec):
 
     r = Replay(rec, hunt_map="fallen_blessed", zone="타락한 축복의 땅의 봄")
     # 15 steps = ~345 px, about as far as a spell is ever aimed (targeting.IN_PLACE_SHOT_PX).
-    r.ctx.account.scan.hunt_range = 15
+    r.ctx.account.scan.move_range = 15
+    r.ctx.account.scan.roam = False  # Giai đoạn A: a range = no free hunt
     r.ctx.state["offset"] = (0.0, 0.0)
     r.ctx.character = types.SimpleNamespace(skill_interval=1.0, style=CombatStyle.CASTER)
     r.game_pc_spells()
@@ -642,7 +645,8 @@ def check_in_place_101941(rec):
     # The saved frames move (the v20 bot walked), so the odometry sees the spot drift away like a push would:
     # a walk click only ever goes home, and only once the character is IN_PLACE_DRIFT steps off.
     w = Replay(rec, hunt_map="fallen_blessed", zone="타락한 축복의 땅의 봄")
-    w.ctx.account.scan.hunt_range = 15
+    w.ctx.account.scan.move_range = 15
+    w.ctx.account.scan.roam = False  # Giai đoạn A: a range = no free hunt
     w.ctx.character = r.ctx.character
     w.game_pc_spells()  # the same spell slots as r: "a monster in reach" below means in reach of a spell
     # PLAN 1.7: the offset only moves when the bot clicks, so being "pushed" is simulated here.
@@ -703,7 +707,8 @@ def check_001015(rec):
     elf = get_class("elf")
     r.ctx.account.character_class = "elf"
     r.ctx.character = elf
-    r.ctx.account.scan.hunt_range = 10  # meta.json of this recording
+    r.ctx.account.scan.move_range = 10  # meta.json of this recording
+    r.ctx.account.scan.roam = False  # Giai đoạn A: a range = no free hunt
     r.ctx.state["offset"] = (0.0, 0.0)
     # PLAN 1.11: the elf class default is 17 steps = 340 px (drift.reach_px), measured on 20261128_142729
     assert r.ctx.account.melee_cap() == 25.0 and r.ctx.account.attack_steps() == 17,         (r.ctx.account.melee_cap(), r.ctx.account.attack_steps())

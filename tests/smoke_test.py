@@ -196,6 +196,8 @@ class TCtx(HotbarPages, WalkOffset):
     def __init__(s):
         s.account=AccountSettings(); s.running=True; s.input=Mv(); s.cursors=Cur(); s.window=Win(); s.arbiter=Arb()
         s.recorder=None; s.state={}; s.stats=Stats()        # PLAN 4.1: BotContext carries one
+        s.character=s.account.character
+        s.account.scan.roam=True  # Giai đoạn A: these checks were written for the old free hunt (v21 default)
         s.grabber=types.SimpleNamespace(grab_bgr=lambda r: np.zeros((960,1280,3),np.uint8), close_thread=lambda:None)
     def request_stop(s): s.running=False
     def sleep(s,t): time.sleep(t); return s.running

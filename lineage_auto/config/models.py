@@ -214,7 +214,9 @@ INPUT_SIZES = (320, 416, 640)
 # PLAN 1.9: steps. A bow reaches ~80 % of the screen (10-25 steps, user 27/11); 25 steps cover 98 % of the play
 # area (vision/drift: |dx|/40 + |dy|/20 from the character at 1280x960, minimap / HUD / icon column left out).
 ATTACK_RANGE_MAX = 25
-HUNT_RANGES = (0, 1, 3, 5, 10, 15, 20, 30)  # PLAN 1.2: hunt range in steps; 0 = no limit, 1 = stay put
+MOVE_RANGES = (0, 1, 3, 5, 10, 15, 20, 30)  # Giai đoạn A: walking range in steps; 0 = never walk
+SEARCH_RANGE_MAX = 30
+MOVE_RANGE_MELEE = 5  # a knight / prince guards the leader this close when nothing says otherwise
 PROVIDERS = ("auto", "cpu", "gpu")  # PLAN 0.48: ScanSettings.detect_provider
 
 
@@ -270,13 +272,17 @@ class ScanSettings:
     detect_provider: str = "auto"
     # PLAN 1.10: 0 = the class default (CharacterClass.melee_max_sec: elf 25 s, the rest 10 s)
     melee_max_sec: float = 0.0
-    # PLAN 1.2: how far from the start point the bot hunts, in character steps (map tiles): 0 = no limit,
-    # 1 = stay put (only monsters that come to us). Needs the game minimap (odometry); without it the range
-    # is ignored and the UI says so.
-    hunt_range: int = 0
-    # PLAN 1.7: with a hunt range, a melee class walks out, hits the monster once or twice so it follows,
-    # and walks back to the start instead of killing it out in the field.
-    pull_mode: bool = True
+    # Giai đoạn A (29/11, the customer): three ranges in steps.
+    # search_range: only boxes within this many steps of the character on screen (0 = the whole screen).
+    # move_range: how far the character may walk, from the leader's crown (else the hunt start); 0 = NEVER walk
+    # (elf / wizard default: stand, shoot what comes). Melee: fights only monsters within it, walks home after.
+    # (Replaces v21's hunt_range, where 0 meant "no limit" and 1 "stay put" - converted in from_dict.)
+    search_range: int = 0
+    move_range: int = MOVE_RANGE_MELEE
+    # the old free hunt (wander the map looking for monsters) - Advanced, off
+    roam: bool = False
+    # PLAN 1.7 / 0.50: gather trips (features/lure.py) - Advanced, off since Giai đoạn A
+    pull_mode: bool = False
     # PLAN 0.50 / 3.0-L: the pull is a GATHER trip (features/lure.py): walk out up to lure_steps, hit every new
     # monster once or twice so it follows, walk home with lure_mobs following (or past lure_steps / lure_max_sec /
     # HP under pull_abort_hp). At home only monsters within guard_steps of the start; a new trip once the start
@@ -301,6 +307,7 @@ class ScanSettings:
     attack_range_px: int = 0  # PLAN 1.11: measured by the Hunt tab button, px
     # 3.0-L v2: 0.9 x the nearest range_walk distance (px) of this character; caps the hand reach. 0 = none yet
     attack_range_px_learned: int = 0
+    learn_reach: bool = False  # Giai đoạn A: the learned reach is off (code kept); off = attack_range_px_learned unused
     spell_min_mp_pct: int = 70
 
     @staticmethod
@@ -325,9 +332,22 @@ class ScanSettings:
         """Threshold to pass to detect_centers: 0 (= the map's own conf) unless set for this map."""
         return self.detect_conf if self.detect_conf and self.conf_map == map_key else 0.0
 
+    @staticmethod
+    def _ranges_a(data, ranged):
+        """Giai đoạn A: move_range / pull_mode from a v21 config (hunt_range: 0 = no limit, 1 = stay put).
+
+        An elf / wizard stands (0) whatever it had; a melee class keeps its range, "stay put" -> 0, "no limit" ->
+        MOVE_RANGE_MELEE (it guards the leader now). The gather trips were on by default -> off."""
+        if "move_range" in data:
+            return int(data["move_range"]), bool(data.get("pull_mode", False))
+        old = int(data.get("hunt_range", 0) or 0)
+        move = 0 if ranged or old == 1 else (old or MOVE_RANGE_MELEE)
+        return move, False
+
     @classmethod
-    def from_dict(cls, data):
+    def from_dict(cls, data, ranged=False):
         data = data or {}
+        move_range, pull_mode = cls._ranges_a(data, ranged)
         return cls(
             misses_before_wander=max(1, int(data.get("misses_before_wander", 2))),
             max_probe_points=min(MAX_PROBE_POINTS, max(1, int(data.get("max_probe_points", 2)))),
@@ -343,8 +363,10 @@ class ScanSettings:
             detect_threads=min(8, max(1, int(data.get("detect_threads", 1)))),
             search_threads=min(8, max(1, int(data.get("search_threads", 2)))),
             adaptive_detect=bool(data.get("adaptive_detect", True)),
-            hunt_range=min(HUNT_RANGES[-1], max(0, int(data.get("hunt_range", 0)))),
-            pull_mode=bool(data.get("pull_mode", True)),
+            search_range=min(SEARCH_RANGE_MAX, max(0, int(data.get("search_range", 0)))),
+            move_range=min(MOVE_RANGES[-1], max(0, move_range)),
+            roam=bool(data.get("roam", False)),
+            pull_mode=pull_mode,
             lure_mobs=min(30, max(1, int(data.get("lure_mobs", 10)))),
             lure_steps=min(15, max(5, int(data.get("lure_steps", 10)))),
             lure_max_sec=min(600.0, max(10.0, float(data.get("lure_max_sec", 60.0)))),
@@ -358,6 +380,7 @@ class ScanSettings:
             # measured). Only shown / recorded - the limit the bot uses is attack_range in steps.
             attack_range_px=max(0, int(data.get("attack_range_px", 0))),
             attack_range_px_learned=max(0, int(data.get("attack_range_px_learned", 0))),
+            learn_reach=bool(data.get("learn_reach", False)),
             spell_min_mp_pct=min(100, max(0, int(data.get("spell_min_mp_pct", 70)))),
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),
@@ -635,7 +658,7 @@ class AccountSettings:
             hunt_map=hunt_map,
             cursor_hashes=hashes,
             health=HealthSettings.from_dict(data.get("health")),
-            scan=ScanSettings.from_dict(data.get("scan")),
+            scan=ScanSettings.from_dict(data.get("scan"), ranged=_ranged(data.get("character_class"))),
             loot=LootSettings.from_dict(data.get("loot")),
             record=RecordSettings.from_dict(data.get("record")),
             attack_skills=attack_skills,
@@ -649,6 +672,11 @@ class AccountSettings:
             home_page=("" if data.get("home_page") == "" else hotbar_page(data.get("home_page"))),
         )
         return account
+
+
+def _ranged(class_key):
+    from ..characters.base import CombatStyle
+    return characters.get(class_key or characters.DEFAULT_CLASS_KEY).style != CombatStyle.MELEE
 
 
 UI_TABS = ("main", "hunt", "heal", "skills", "cursor", "data", "stats")  # PLAN 4.1: "stats" added in v21
