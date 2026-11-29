@@ -421,8 +421,8 @@ báo để train (bước 4-5).
 
     python train/hard_cases_prep.py
     .venv_train\Scripts\python.exe -c "import torch; c=torch.load('train/YOLOX_outputs/orc_v3/best_ckpt.pth', weights_only=False); torch.save({'model': c['model']}, 'train/orc_v3_init.pth')"
-    powershell -ExecutionPolicy Bypass -Command "& .	rain	rain_orc.ps1 -Epochs 40 -Name orc_v4 -Out model\yolox_tiny_blessed_orc_v4.onnx -Init '..\orc_v3_init.pth' -Train @(<11 bản ghi của orc_v3 ở 6.9>,'records_game\hard_cases\workll\DESKTOP-6TSP63T','records_game\hard_cases\workll\DESKTOP-G1RN30H') -Test @()" > train	rain_orc_v4.log 2>&1
-    (train\YOLOX) python ..\export_onnx.py -f ..\exps\orc_tiny.py -c ..\YOLOX_outputs\orc_v4est_ckpt.pth -o ..\..\model\yolox_tiny_blessed_orc_v4_416.onnx --size 416   (và 320)
+    powershell -ExecutionPolicy Bypass -Command "& .\train\train_orc.ps1 -Epochs 40 -Name orc_v4 -Out model\yolox_tiny_blessed_orc_v4.onnx -Init '..\orc_v3_init.pth' -Train @(<11 bản ghi của orc_v3 ở 6.9>,'records_game\hard_cases\workll\DESKTOP-6TSP63T','records_game\hard_cases\workll\DESKTOP-G1RN30H') -Test @()" > train	rain_orc_v4.log 2>&1
+    (train\YOLOX) python ..\export_onnx.py -f ..\exps\orc_tiny.py -c ..\YOLOX_outputs\orc_v4\best_ckpt.pth -o ..\..\model\yolox_tiny_blessed_orc_v4_416.onnx --size 416   (và 320)
     python train/compare_models.py <cũ.onnx> <orc_v4.onnx> --map fallen_blessed --size 416 --hard records_game/hard_cases/work/all/DESKTOP-6TSP63T records_game/hard_cases/work/all/DESKTOP-G1RN30H --zone 타락한
     python train/compare_models.py <cũ.onnx> <orc_v4.onnx> --map blessed_orc   --size 416 --hard ... --zone 오크의
 
