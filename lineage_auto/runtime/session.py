@@ -540,7 +540,8 @@ class AccountSession:
         cap = HOME_MAX_CLICKS if ranged and leader is not None and leader.active() else None
         # rc12.4: a melee class never gives up - stuck = fight what blocks the way / turn round it (home_walk)
         unstick = None if ranged else getattr(self.exploration, "unstick", None)
-        clicks, carry_on = 0, False
+        clicks, carry_on, last_way = 0, False, None
+        see_home = getattr(type(self.targeting), "see_home", None)  # the class: doubles answer any name
         while self.ctx.running and time.monotonic() < deadline and (cap is None or clicks < cap):
             poll_escape(self.ctx)
             seen = leader is not None and leader.active()
@@ -548,7 +549,10 @@ class AccountSession:
             if seen:  # 3.0-L v2: walk to the crown, re-read after every click (it sets the offset)
                 try:
                     frame = self.ctx.grabber.grab_bgr(rect)
-                    leader.update(frame, rect.w)
+                    if callable(see_home):  # rc12.5: odometry too, and the crown on screen
+                        see_home(self.targeting, frame, self.ctx.char_pos(rect))
+                    else:
+                        leader.update(frame, rect.w)
                 except Exception:
                     seen = False
                 if leader.arrived() or leader.lost():
@@ -560,9 +564,20 @@ class AccountSession:
             away = self.targeting.steps_from_home()
             if away is None or (away <= exploration.GO_HOME_STOP and not seen):
                 break
+            way = self.exploration.home_dir()
+            if way is not None and last_way is not None and way == (last_way + 4) % 8:
+                break  # rc12.5: E then W (021013: 15 s of it at 3.5 steps) = we are on it
+            last_way = way
             idx = None
             if unstick is not None:
                 char = self.ctx.char_pos(rect)
+                near = _in_range_box(self.targeting, rect, char)
+                if near is not None:
+                    # rc12.5: a monster inside move_range of the leader on the way (021013 f_00113: an orc archer
+                    # next to us while we clicked E/W) - fight it first, then walk on
+                    _home_fight(self.ctx, self.targeting, "in_range", near)
+                    carry_on = True
+                    break
                 hp_falling = getattr(self, "_hp_falling", None)
                 if callable(hp_falling) and hp_falling() and any(
                         math.hypot(p[0] - char[0], p[1] - char[1]) <= DEFEND_PX
@@ -573,7 +588,6 @@ class AccountSession:
                     break
                 if frame is None:
                     frame = self.ctx.grabber.grab_bgr(rect)
-                way = self.exploration.home_dir()
                 kind, arg = unstick.step(leader.steps() if seen else away, frame, way,
                                          lambda: _home_boxes(self.targeting, rect, char),  # read only when stuck
                                          char, self.account.scan.step_mm, seen=seen)
@@ -836,15 +850,26 @@ class AccountSession:
                 self._set_state(SessionState.STOPPED)
 
 
-def _home_boxes(targeting, rect, char):
+def _home_boxes(targeting, rect, char, radius=BLOCK_SCAN_PX):
     """rc12.4: the boxes around us now (a fresh detection: the walk home does not scan)."""
     detect = getattr(targeting, "_detect", None)
     if callable(detect):
         try:
-            return detect(rect, char, BLOCK_SCAN_PX)[1]
+            return [p for p in detect(rect, char, radius)[1]
+                    if math.hypot(p[0] - char[0], p[1] - char[1]) <= radius]
         except Exception:
             pass
     return list(getattr(targeting, "last_monsters", None) or ())
+
+
+def _in_range_box(targeting, rect, char):
+    """rc12.5: the nearest box a melee guard may fight from here (inside move_range of the leader), or None."""
+    out = getattr(targeting, "out_of_range", None)
+    if not callable(out):
+        return None
+    boxes = [p for p in _home_boxes(targeting, rect, char, play_max_radius(rect.w, rect.h, char[0], char[1]))
+             if not out(p, char)]
+    return min(boxes, key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]), default=None)
 
 
 def _home_fight(ctx, targeting, why, point):

@@ -262,11 +262,7 @@ class TargetingFeature(Feature):
         """Everything read from one grab besides the boxes: minimap + odometry, chat kill / buff lines."""
         self.last_frame = frame
         self.char = char
-        self.minimap = minimap.read(frame)
-        self.odo.update(self.minimap)
-        self.ctx.state["minimap"] = self.minimap is not None  # PLAN 0.32: the UI warns while it is off
-        if frame is not None:
-            self.leader.update(frame, frame.shape[1], minimap_on=self.minimap is not None)
+        self.see_home(frame, char)
         watch = self.kill_watch
         if watch is not None and frame is not None:
             names = watch.update(frame)
@@ -282,10 +278,27 @@ class TargetingFeature(Feature):
             if watch.magic_fail:
                 watch.magic_fail = 0
                 self._magic_fail()
+            if getattr(watch, "no_arrows", 0):
+                watch.no_arrows = 0
+                if not self.ctx.state.get("out_of_arrows"):
+                    # rc12.5: the chat says so - no hand attack (a click would walk), the UI's red line
+                    self.ctx.state["out_of_arrows"] = True
+                    self.ctx.log("WARNING: the chat says out of arrows - hand attacks stopped, reload and start again")
+                    if self.ctx.recorder:
+                        self.ctx.recorder.event("out_of_arrows", source="chat")
             # PLAN 2.1b: "<buff>: ... ran out" chat lines; BuffFeature.tick recasts those skills at once.
             gone = watch.pop_buff_gone()
             if gone:
                 self.ctx.state.setdefault("buff_gone", []).extend(gone)
+
+    def see_home(self, frame, char):
+        """Minimap + odometry + the leader's crown from one grab. rc12.5: the walk home calls it after every click
+        too (021013: odometry stood still for whole walks home, scan after scan)."""
+        self.minimap = minimap.read(frame)
+        self.odo.update(self.minimap)
+        self.ctx.state["minimap"] = self.minimap is not None  # PLAN 0.32: the UI warns while it is off
+        if frame is not None:
+            self.leader.update(frame, frame.shape[1], minimap_on=self.minimap is not None, char=char, odo=self.odo)
 
     def _chat_fail(self, frame, reason):
         """PLAN 0.31: chat not read -> one log line per CHAT_FAIL_LOG s; the first CHAT_FAIL_PNGS lossless

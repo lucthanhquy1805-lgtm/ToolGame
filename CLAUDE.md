@@ -103,6 +103,17 @@ The dev machine has no game; the bot will run on a separate game PC.
   `session._home_fight` "mob_block" (`targeting.next_points`, `state["home_fight"]` lifts out_of_range within
   `HOME_FIGHT_PX`), else turns +-45 / +-90 deg 2 clicks each, then a step back), `go_home_stuck` every 10 s, a
   cut walk goes on next beat (`state["go_home"]`, `_melee_home`); `leader_steps` event every 5 s.
+- rc12.5: `python tests/test_rc12_5.py` (m6TSP63T/20261130_020425 elf, mG1RN30H/20261130_020417 + 021013 prince) —
+  elf hand click only when the cursor read right before it is still the sword (`sword_gone` skip); move_range 0:
+  `combat._brake` (`BRAKE_SEC` 0.3 after a click, minimap >= `BRAKE_STEPS` 0.3 / ground >= 1 = a walk -> click
+  our own feet, ban `DRIFT_SKIP_SEC`, event `brake`), `exploration._anchor` (idle, odometry >= 1 step off the Start
+  spot twice -> one exact click back); `tests/bow_range.py` (first-click px vs walked: no distance limit found);
+  chat `data/chat/no_arrows.png` (not cut yet) -> `out_of_arrows`. Leader: `vision/party_screen` (crown over the
+  leader's HP bar on screen, bar `BAR_DY` 137 px over the wizard, learned from minimap pairs) before the minimap
+  crown; unseen after a read <= `NEAR_SNAP` 3 steps = 0 steps; else last position + odometry
+  (`LeaderHome.update(odo=)`), else lost -> offset 0; `ARRIVE_STEPS` 2; home clicks as long as the way
+  (`HOME_STOP_STEPS` 1 short, `HOME_MAX_STEPS` 8); `targeting.see_home` in the walk-home loop; E then W = there;
+  a box inside move_range on the way home = `_home_fight("in_range")`.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

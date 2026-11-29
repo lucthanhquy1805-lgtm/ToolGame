@@ -781,10 +781,10 @@ def test_walk_offset():
     check(abs(tg.steps_from_home() - 240 / step) < 0.1, "a chase that stops 60 px short = 240 px walked")
     src = open(os.path.join(ROOT, "lineage_auto", "features", "combat.py"), encoding="utf-8").read()
     check("self.ctx.note_arrival(entry_char, entry_anchor, stop=dist)" in src, "combat: the chase feeds the offset")
-    check(src.count("self.ctx.note_walk(") == 3,
-          "combat: the sidestep / detour clicks and the measured range_walk drift feed it too")
+    check(src.count("self.ctx.note_walk(") == 4,
+          "combat: the sidestep / detour clicks, the measured range_walk drift and the rc12.5 brake feed it too")
     # the go_home dead zone, and the rule that must not hold a melee class in the field
-    check(ex.GO_HOME_START == 4 and ex.GO_HOME_STOP == 2.5, "go_home: 4 steps out, back to 2.5 steps (rc11.1)")
+    check(ex.GO_HOME_START == 4 and ex.GO_HOME_STOP == 2.0, "go_home: 4 steps out, back to 2 steps (rc12.5)")
     esrc = open(os.path.join(ROOT, "lineage_auto", "features", "exploration.py"), encoding="utf-8").read()
     check("self.targeting.ranged()" in esrc and "and self._monster_in_reach()" in esrc,
           'the "no walk home while a monster is in reach" rule is for a ranged class only')

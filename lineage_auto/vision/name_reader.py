@@ -393,6 +393,7 @@ class KillWatcher:
     data/chat/magic_fail.png cut from 183803 f_00100) so skills can pause and the log can name the key pressed."""
 
     MAGIC_FAIL = None
+    NO_ARROWS = None  # rc12.5: data/chat/no_arrows.png, the "out of arrows" (화살) line - none cut yet = never fires
 
     def __init__(self, reader):
         self.reader = reader
@@ -400,10 +401,12 @@ class KillWatcher:
         self.last_lines = 0
         self.new_lines = 0  # every new chat line, kill or not, summed until the caller resets it (loot wait)
         self.magic_fail = 0  # new "마법 사용: 실패" lines, summed until the caller resets it
+        self.no_arrows = 0  # rc12.5: new "out of arrows" lines, summed until the caller resets it
         self.buff_gone = []  # PLAN 2.1b: skill ids whose "buff ran out" line just appeared
         self.fail_reason = ""  # why the last frame was not readable (PLAN 0.31 log)
         if KillWatcher.MAGIC_FAIL is None:
             KillWatcher.MAGIC_FAIL = _phrase_template("magic_fail.png")
+            KillWatcher.NO_ARROWS = _phrase_template("no_arrows.png")
 
     @property
     def readable(self):
@@ -430,6 +433,9 @@ class KillWatcher:
         self.new_lines += len(new)
         self.magic_fail += sum(1 for _s, name, mask in new
                                if not name and phrase_score(mask, KillWatcher.MAGIC_FAIL) >= MAGIC_FAIL_MIN)
+        if KillWatcher.NO_ARROWS is not None:
+            self.no_arrows += sum(1 for _s, name, mask in new
+                                  if not name and phrase_score(mask, KillWatcher.NO_ARROWS) >= MAGIC_FAIL_MIN)
         self.buff_gone += [skill for _s, name, mask in new if not name
                            for skill in [buff_gone_skill(mask)] if skill]
         return [line[1] for line in new if line[1]]

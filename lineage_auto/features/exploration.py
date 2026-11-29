@@ -24,6 +24,7 @@ import time
 
 import cv2
 
+from ..vision import minimap
 from ..vision.geometry import WALK_DIRECTIONS, direction_index, walk_point
 from ..vision.motion_watch import roi_motion_score
 from .base import Feature
@@ -48,6 +49,14 @@ MAX_RADIUS_MM = 120  # ~1200 client px from the start position (PLAN 1.2: scan.m
 GO_HOME_START = LEAVE_STEPS  # 4 steps (2 walk clicks)
 GO_HOME_STOP = ARRIVE_STEPS  # rc11.1: 2.5 - one click is 2 steps, a stop at 1 overshot back and forth
 WALK_PX = 160  # client px of one walk click
+# rc12.5 (mG1RN30H/20261130_021013: 160 px clicks E/W/E/W at 3.5 steps for 15 s): a home click goes exactly as
+# far as home is, HOME_STOP_STEPS short of it (never on the leader's sprite), at most HOME_MAX_STEPS.
+HOME_MAX_STEPS = 8
+HOME_STOP_STEPS = 1.0
+# rc12.5: move_range 0 = stand on the spot of Start; off it by ANCHOR_STEPS on ANCHOR_READS idle reads in a row
+# (minimap odometry) = one short click right onto that spot.
+ANCHOR_STEPS = 1.0
+ANCHOR_READS = 2
 HOME_CLICK_SEC = 0.7  # 3.0-L v2: m6TSP63T/r232626 clicked home every ~0.2 s, each counted 2 steps never walked
 W_HEAT, W_FRONTIER, W_INNER, W_OUT = 1.5, 1.0, 0.6, 2.0
 # PLAN 0.32, no minimap: hold one direction this long, call it blocked when the screen changed less than
@@ -126,6 +135,7 @@ class ExplorationFeature(Feature):
         self._epoch = None
         self._keep = None  # (direction index, until) of the minimap walk being held (PLAN 0.39)
         self._homing = False  # PLAN 0.44: walking back to the start, until nearly there
+        self._anchor_n = 0  # rc12.5: idle reads in a row off the Start spot (move_range 0)
         self._home_t = None  # 3.0-L v2: last homing click (one per HOME_CLICK_SEC, never stacked)
         self.unstick = Unstick()  # rc12.4: a melee walk home that does not get on (session._walk_home)
 
@@ -255,8 +265,11 @@ class ExplorationFeature(Feature):
         if idx is None:
             return None
         self._keep = None
-        return (walk_point(char[0], char[1], rect.w, rect.h, idx, WALK_PX), NAMES[idx], "go_home",
-                f"{NAMES[idx]} back to the start")
+        step = self.ctx.step_px(rect)
+        d = math.hypot(ox, oy)
+        px = min(max(d - HOME_STOP_STEPS * step, step), HOME_MAX_STEPS * step)  # rc12.5: as far as home is
+        return (_clamp(rect, char[0] - ox * px / d, char[1] - oy * px / d), NAMES[idx], "go_home",
+                f"{NAMES[idx]} back to the start ({d / step:.1f} steps, click {px / step:.1f})")
 
     def walk_home(self, rect, char, idx=None):
         """PLAN 1.11: one walk click back toward the hunt start, whatever stands around.
@@ -275,6 +288,32 @@ class ExplorationFeature(Feature):
         self._walk_click(rect, char, *home)
         return True
 
+    def anchor_vec(self):
+        """rc12.5: client px from the character to the spot of Start (minimap odometry), or None."""
+        tg = self.targeting
+        if tg is None or tg.odo.pos is None or self._start is None or self._epoch != tg.odo.epoch:
+            return None
+        k = minimap.SCALE * self.ctx.rect().w / minimap.BASE_W
+        return (self._start[0] - tg.odo.pos[0]) * k, (self._start[1] - tg.odo.pos[1]) * k
+
+    def _anchor(self, rect, char):
+        """rc12.5: move_range 0, nothing to fight: off the Start spot ANCHOR_STEPS on ANCHOR_READS reads = one
+        click exactly onto it (the steps x the step px, at most HOME_MAX_STEPS) - never a long walk."""
+        vec = self.anchor_vec()
+        step = self.ctx.step_px(rect)
+        away = None if vec is None else math.hypot(*vec) / step
+        self._anchor_n = self._anchor_n + 1 if away is not None and away >= ANCHOR_STEPS else 0
+        now = time.monotonic()
+        if self._anchor_n < ANCHOR_READS or (self._home_t is not None and now - self._home_t < HOME_CLICK_SEC):
+            return False
+        self._home_t, self._anchor_n = now, 0
+        k = min(1.0, HOME_MAX_STEPS / away)
+        point = _clamp(rect, char[0] + vec[0] * k, char[1] + vec[1] * k)
+        idx = direction_index(*vec)
+        self._walk_click(rect, char, point, NAMES[idx], "anchor", f"{away:.1f} steps off the Start spot",
+                         jitter=False)
+        return True
+
     def wander(self, rect, char):
         """Click a nearby walk point, then return so the loop can scan at once."""
         tg = self.targeting
@@ -282,8 +321,10 @@ class ExplorationFeature(Feature):
         steps = scan.move_range
         away = tg.steps_from_home() if tg is not None else None
         if not scan.roam and not steps:
-            # Giai đoạn A: move_range 0 = never a step - no wander, no walk home; keep scanning where we stand
+            # Giai đoạn A: move_range 0 = never a step - no wander; keep scanning where we stand.
+            # rc12.5: but pushed / walked off the spot of Start = one short click back onto it
             self._homing = False
+            self._anchor(rect, char)
             self.ctx.sleep(CLICK_SETTLE)
             return
         if not scan.roam:
@@ -326,14 +367,14 @@ class ExplorationFeature(Feature):
             reason = f"{name} {why} (no minimap, {DWELL_SEC:.0f}s per direction)"
         self._walk_click(rect, char, (wx, wy), name, why, reason)
 
-    def _walk_click(self, rect, char, point, name, why, reason):
+    def _walk_click(self, rect, char, point, name, why, reason, jitter=True):
         """Jitter the point, keep it on this side of a fence, click it and remember the way back."""
         wx, wy = point
         away = self.targeting.steps_from_home() if self.targeting is not None else None
         # PLAN 0.39: a few px off the line, never across a fence the straight point avoided
         jx, jy = wx + random.randint(-JITTER_PX, JITTER_PX), wy + random.randint(-JITTER_PX, JITTER_PX)
         mm = self.targeting.minimap if self.targeting is not None else None
-        if mm is None or why == "minimap_gap" or mm.clear_to(char, (jx, jy)):
+        if jitter and (mm is None or why == "minimap_gap" or mm.clear_to(char, (jx, jy))):
             wx, wy = jx, jy
         self.log(f"nothing found, moving to ({wx}, {wy}): {reason}")
         rec = getattr(self.ctx, "recorder", None)
@@ -346,3 +387,8 @@ class ExplorationFeature(Feature):
         self.input.click_at(*rect.to_screen(wx, wy))
         self.ctx.note_walk(char, (wx, wy), rect)  # PLAN 1.7: remember the way back to the start
         self.ctx.sleep(random.uniform(CLICK_SETTLE, SETTLE_MAX))
+
+
+def _clamp(rect, x, y):
+    """A click point kept on the play area (as geometry.walk_point)."""
+    return max(80, min(rect.w - 80, int(round(x)))), max(80, min(rect.h - 230, int(round(y))))

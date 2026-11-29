@@ -1,6 +1,24 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 30/11/2026 (bản 21rc12.4 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261130_v21rc12.4.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 30/11/2026 (bản 21rc12.5 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261130_v21rc12.5.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc12.5:
+      · Elf / Pháp sư tầm di chuyển 0 ("đóng cọc"):
+          - đọc lại con trỏ NGAY trước mỗi click bắn tay: không còn là con trỏ tấn công (quái vừa chết / vừa
+            bước đi) → KHÔNG click (click xuống đất = lệnh đi);
+          - PHANH: 0,3 giây sau mỗi click, minimap (không có minimap: nền) cho thấy bắt đầu đi → click ngay vào
+            chân mình để dừng, bỏ qua con đó 10 giây, log "brake";
+          - NEO: lệch ≥ 1 bước khỏi chỗ bấm Bắt đầu khi không đánh → 1 click ngắn đúng về chỗ đó (đúng số bước).
+          - tầm bắn: bản ghi 020425/020812 có con bị giết ở 332 px mà không đi, còn các lần đi xảy ra ở cả
+            32 px → tầm 17 bước giữ nguyên (bảng: python tests/bow_range.py).
+          - chat "hết tên": có sẵn chỗ đọc, cần cắt ảnh dòng chat đó thành data/chat/no_arrows.png (chưa có).
+      · Quân Chủ / cận chiến:
+          - VƯƠNG MIỆN TRÊN MÀN HÌNH (icon vàng trên thanh máu trưởng nhóm) được đọc trước, minimap sau → hết
+            leader_steps = null khi đứng gần trưởng nhóm. Không thấy cả hai ngay sau khi đọc được ≤ 3 bước →
+            coi như đứng cạnh (0 bước). Mất hẳn → vị trí cuối + odometry; không có gì → tầm di chuyển tính quanh
+            chính mình.
+          - Đi về: click đúng bằng quãng đường (tối đa 8 bước, dừng trước trưởng nhóm 1 bước), tới ≤ 2 bước là
+            dừng, đọc lại vương miện + odometry sau mỗi click, 2 hướng ngược nhau liền = đã tới (hết lắc E/W).
+          - Đang đi về mà có quái trong tầm di chuyển của trưởng nhóm → đánh trước rồi đi tiếp.
   ★★★ MỚI Ở BẢN 21rc12.4:
       · BỎ né quái của đồng đội: cả nhóm đánh CHUNG mục tiêu. Thanh máu đồng đội chỉ còn dùng để ghi log.
       · BỎ "thu hẹp tầm trong phiên": Elf luôn bắn trong đúng tầm đánh (17 bước ≈ 340 px). Bị kéo đi chỉ được

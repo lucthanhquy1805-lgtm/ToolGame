@@ -142,12 +142,12 @@ def test_move_range_default():
     check(8 in MOVE_RANGES, "8 is in the Hunt tab list")
 
 
-def _stuck_session(boxes):
+def _stuck_session(boxes, move_range=8):
     """r235758 t=118: the prince on f_00099 (crown 6.7 steps N), every click walks nowhere."""
     from lineage_auto.runtime.session import AccountSession
     frame = img(PRINCE, 99)
     ctx = Ctx("prince")
-    ctx.account.scan.move_range = 8
+    ctx.account.scan.move_range = move_range
     ctx.frames = [frame]
     ctx.state["offset"] = (0.0, 0.0)
     clock = [1000.0]
@@ -159,6 +159,8 @@ def _stuck_session(boxes):
     tg.step_px = types.MethodType(TargetingFeature.step_px, tg)
     tg.ranged = lambda: False
     tg._detect = lambda rect, char, radius, wait=0.0: (frame, list(boxes), [], [], None)
+    tg.from_home = types.MethodType(TargetingFeature.from_home, tg)
+    tg.out_of_range = lambda p, char=None: tg.from_home(p, CHAR) > move_range * tg.step_px()  # rc12.5 guard
     expl = ex.ExplorationFeature(ctx, targeting=tg)
     dirs = []
     click = ctx.input.click_at
@@ -188,6 +190,12 @@ def test_stuck_mob_block_r235758():
     print(f"   f_00099: nearest boxes {near} px (the crown N), f_00100: "
           f"{sorted(round(math.hypot(p[0] - CHAR[0], p[1] - CHAR[1])) for p in rows['f_00100.jpg']['hits'])[:3]} px")
     ctx, tg, dirs, lh = _stuck_session(hits)
+    fights = ctx.recorder.kinds("home_fight")
+    print(f"   move_range 8: clicks {dirs}, home_fight {fights}")
+    check(not dirs and fights and fights[0]["why"] == "in_range" and fights[0]["point"][1] < CHAR[1],
+          "rc12.5 move_range 8: the orc N of us is inside 8 steps of the crown -> fought before any click")
+    # move_range 2: those orcs are out of range of the crown - the rc12.4 unstick finds them as blockers
+    ctx, tg, dirs, lh = _stuck_session(hits, move_range=2)
     fights = ctx.recorder.kinds("home_fight")
     print(f"   clicks {dirs}, home_fight {fights}")
     check(abs(lh.steps() - 6.7) < 0.6, f"the crown {lh.steps():.1f} steps away, as in the record")

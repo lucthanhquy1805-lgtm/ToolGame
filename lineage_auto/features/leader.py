@@ -15,19 +15,24 @@ rc11 (field records m6TSP63T/r010326 elf, mG1RN30H/r010322 prince):
   (the elf's walk home stuck at 2.1 > 2.0 for 21 clicks).
 """
 import math
+import statistics
 import time
 
-from ..vision import minimap, party_minimap
+from ..vision import minimap, party_minimap, party_screen
 from ..vision.geometry import direction_index
 
 # rc11.1: for EVERY home_mode (exploration.GO_HOME_STOP / GO_HOME_START): m6TSP63T/20261129_023102 walked home
 # on the click offset, stopped only at <= 1 step, and each click counts 2 -> W/E/W/E at 1.0-1.1 for 10 s.
-ARRIVE_STEPS = 2.5
+ARRIVE_STEPS = 2.0  # rc12.5: stop within 2 steps (the screen crown reads the last steps exactly)
 ARRIVE_READS = 2
 LEAVE_STEPS = 4.0
 LOST_SEC = 3.0
 LEADER_PANEL_READS = 2
 LOG_SEC = 5.0  # rc12.4: event leader_steps this often (leader_seen fires only when the crown reappears)
+# rc12.5 (mG1RN30H/20261130_020417 + 021013): the minimap crown hides under our arrow near the leader.
+NEAR_SNAP = 3.0  # crown unseen on the minimap AND on screen right after a read this close = beside us (0 steps)
+LEARN_MIN = 5.0  # the minimap read is trusted to learn the leader's bar height only this far out
+LEARN_N = 15
 EDGE_MM = 12  # minimap px (1280 grid) from the minimap edge = about to lose the crown
 
 
@@ -45,6 +50,11 @@ class LeaderHome:
         self._near = 0
         self._panel = 0  # reads in a row with the panel crown on our own row
         self._log_t = None
+        self._last = None  # the last real read (minimap or screen), never cleared by a miss
+        self.src = None  # where self.vec came from: screen / minimap / beside / odometry
+        self.world = None  # (odometry epoch, leader position in odometry minimap px) at the last real read
+        self.bar_dy = party_screen.BAR_DY
+        self._bar = []
         self.ctx.state["leader"], self.ctx.state["leader_mode"] = None, False
         self.ctx.state["leader_lost"] = False
 
@@ -72,8 +82,22 @@ class LeaderHome:
             rec.event(kind, **data)
             rec.count(kind)
 
-    def update(self, frame, client_w, minimap_on=True):
-        """One picture: read the panel and the crown; when the crown is there, offset = character - leader."""
+    def _near_snap(self, odo, now):
+        """The last real read was within NEAR_SNAP and we have not walked off since (odometry), or - without it -
+        it is under LOST_SEC old."""
+        if self._last is None or self.steps(self._last[0]) > NEAR_SNAP:
+            return False
+        at = self._last[2]
+        if at is not None and odo is not None and odo.pos is not None and odo.epoch == at[0]:
+            return self.steps((odo.pos[0] - at[1][0], odo.pos[1] - at[1][1])) <= NEAR_SNAP
+        return now - self._last[1] <= LOST_SEC
+
+    def update(self, frame, client_w, minimap_on=True, char=None, odo=None):
+        """One picture: read the panel and the crown; when the crown is there, offset = character - leader.
+
+        rc12.5: the crown over the leader's HP bar on screen first (exact at short range), the minimap crown
+        else; neither -> right next to us when the last read was within NEAR_SNAP, else the last position + the
+        odometry (``odo``); nothing at all -> not seen (lost after LOST_SEC)."""
         if not self.wanted():
             return
         mine = party_minimap.self_is_leader(frame) if frame is not None else None
@@ -85,15 +109,32 @@ class LeaderHome:
             self.ctx.log("the party panel shows the crown on our own row: we lead - home = where we stand now")
             self._event("leader_self", source="party_panel")
             return
-        vec = party_minimap.read(frame) if frame is not None and minimap_on else None
+        mm = party_minimap.read(frame) if frame is not None and minimap_on else None
+        scr = party_screen.vec(frame, char, self.bar_dy) if frame is not None and char is not None else None
+        if mm is not None and scr is not None and self.steps(mm) >= LEARN_MIN:
+            self._bar = (self._bar + [self.bar_dy + (mm[1] - scr[1]) * minimap.SCALE])[-LEARN_N:]
+            self.bar_dy = statistics.median(self._bar)  # this leader's sprite height (px at 1280)
+        vec, src = (scr, "screen") if scr is not None else (mm, "minimap") if mm is not None else (None, None)
+        if vec is not None and odo is not None and odo.pos is not None:
+            self.world = (odo.epoch, (odo.pos[0] + vec[0], odo.pos[1] + vec[1]))
         now = self.clock()
+        if vec is None and self._near_snap(odo, now):
+            vec, src = (0.0, 0.0), "beside"  # hidden under our own arrow / sprite: we stand on the leader
+        if (vec is None and self.world is not None and odo is not None and odo.pos is not None
+                and odo.epoch == self.world[0]):
+            vec, src = (self.world[1][0] - odo.pos[0], self.world[1][1] - odo.pos[1]), "odometry"
+        if src in ("screen", "minimap"):
+            self._last = (vec, now, (odo.epoch, odo.pos) if odo is not None and odo.pos is not None else None)
         if self._log_t is None or now - self._log_t >= LOG_SEC:
             self._log_t = now  # rc12.4: proof that every scan reads the crown afresh (r235758: 2 leader_seen in 310 s)
-            self._event("leader_steps", steps=round(self.steps(vec), 1) if vec is not None else None)
+            self._event("leader_steps", steps=round(self.steps(vec), 1) if vec is not None else None, src=src)
+        self.src = src
         if vec is None:
             self.vec, self._near = None, 0
             self.ctx.state["leader"] = None
             self.ctx.state["leader_lost"] = self.lost()
+            if self.ctx.state["leader_lost"]:
+                self.ctx.state["offset"] = (0.0, 0.0)  # rc12.5: nothing known - move_range around ourselves
             return
         steps = self.steps(vec)
         if self.vec is None:

@@ -258,7 +258,7 @@ def test_hysteresis_and_cap():
         party_minimap.read = real_read
     clicks = [x for x in ctx.input.log if x[0] == "click"]
     check(len(clicks) == HOME_MAX_CLICKS, f"elf walk home gives up after {len(clicks)} clicks, then shoots again")
-    check(ld.ARRIVE_STEPS == 2.5 and ld.LEAVE_STEPS == 4.0, "arrive <= 2.5, leave > 4")
+    check(ld.ARRIVE_STEPS == 2.0 and ld.LEAVE_STEPS == 4.0, "arrive <= 2 (rc12.5), leave > 4")
 
 
 def _events(path):

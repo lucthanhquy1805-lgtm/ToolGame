@@ -126,11 +126,11 @@ def test_elf_drift_r191609():
         cf.engage_ranged(types.SimpleNamespace(local=near, screen=ctx.rect().to_screen(*near)), ctx.rect(), CHAR)
         return ctx, cf
     ctx, cf = fight(0)
-    walks = ctx.recorder.kinds("range_walk")
+    walks = ctx.recorder.kinds("range_walk") + ctx.recorder.kinds("brake")
     end = ctx.recorder.kinds("fight_end")[-1]
-    print(f"   move_range 0: {cf.last_outcome}, walks {[(w['dist'], w['drift_steps']) for w in walks]}")
-    check(cf.last_outcome == "range_walk" and walks and walks[0]["dist"] < 100,
-          "move_range 0: the 57 px fight that walked ends as range_walk")
+    print(f"   move_range 0: {cf.last_outcome}, walks {walks}")
+    check(cf.last_outcome in ("range_walk", "brake") and walks and walks[0]["dist"] < 100,
+          "move_range 0: the 57 px fight that walked is stopped (rc12.5: brake right after the click)")
     check(end.get("clicks", 0) > 0 and end.get("finisher") and "mob_hp" in end, "fight_end: clicks + finisher")
     ctx, cf = fight(5)
     check(cf.last_outcome != "range_walk", "move_range 5 keeps the NEAR_KEEP exception (picture shaking)")

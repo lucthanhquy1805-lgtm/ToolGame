@@ -129,6 +129,12 @@ DRIFT_CHECK_SEC = 0.8
 # the minimap (when it matches) must agree - under MM_STILL steps there = the picture shook, nobody walked.
 RANGE_WALK_STEPS = 1.9  # 2 steps less the phase-correlation noise (an exact 2-step shift reads 1.998)
 MM_STILL = 1.0
+# rc12.5 (m6TSP63T/20261130_020425: walks of 2-12.5 steps after clicks on monsters that died / moved): move_range 0
+# reads the picture BRAKE_SEC after every hand click; the minimap moved BRAKE_STEPS (no minimap: the ground
+# BRAKE_GROUND, monsters shake it) = a walk started -> a click on our own feet stops it (combat._brake).
+BRAKE_SEC = 0.3
+BRAKE_STEPS = 0.3
+BRAKE_GROUND = 1.0
 # PLAN 1.11: a ranged class clicks the box once per HAND_CLICK_SEC instead of holding the button - holding it on
 # a monster that walks away drags the character along (20261128_142729: the elf would not stand still).
 HAND_CLICK_SEC = 0.6
@@ -574,7 +580,8 @@ class CombatFeature(Feature):
                       "ring_gone": "cursor ring target gone (no sword any more)",
                       "pulled": "pulled, walking back to the start",
                       "pull_danger": "danger while pulling, walking back to the start",
-                      "range_walk": "hand attack walked, out of the attack range"}
+                      "range_walk": "hand attack walked, out of the attack range",
+                      "brake": "the click started a walk, stopped on our own feet"}
                      .get(outcome, outcome) + note)
         rec = getattr(self.ctx, "recorder", None)
         if rec:
@@ -794,14 +801,25 @@ class CombatFeature(Feature):
                     else:
                         no_sword = 0
                     sx, sy = rect.to_screen(*point)
+                    # rc12.5: the cursor read again right before the click (the mouse already sits there) - a
+                    # monster that died / stepped away in between leaves the ground under it, and a click on the
+                    # ground is a walk (20261130_020425 t=121: 12.5 steps toward a box gone 0.5 s later)
+                    if not self.ctx.cursors.is_attack(CursorProbe.current_hash()):
+                        self._skipped["sword_gone"] = self._skipped.get("sword_gone", 0) + 1
+                        continue
+                    self.input.click_at(sx, sy)
+                    self._clicks += 1
+                    self._melee = True
                     self._kill_next()
                     if not hand_said:
                         hand_said = True
                         self._event("melee_attack", dist=round(self._dist), target=list(anchor),
                                     steps=self.targeting.attack_steps())
-                    self.input.click_at(sx, sy)
-                    self._clicks += 1
-                    self._melee = True
+                    if stand:
+                        braked = self._brake(rect, char, anchor)
+                        if braked is not None:
+                            return self._finish(target, "brake", anchor,
+                                                f"walk started at {self._dist:.0f}px ({braked:.1f} steps), stopped")
                     if watch is None:
                         watch = (now, self._grab(rect))
                         first = watch[1]
@@ -899,6 +917,32 @@ class CombatFeature(Feature):
             if self.ctx.cursors.is_attack(cursor):
                 return True, i
         return False, first
+
+    def _brake(self, rect, char, anchor):
+        """rc12.5: move_range 0 never takes a step. BRAKE_SEC after a hand click the picture is read again; the
+        minimap moved >= BRAKE_STEPS (without the minimap: the ground BRAKE_GROUND) = the click started a walk ->
+        a click on our own feet stops it, the monster is skipped DRIFT_SKIP_SEC, event ``brake``. -> steps or None."""
+        before = self._grab(rect)
+        if before is None:
+            return None
+        time.sleep(BRAKE_SEC)
+        after = self._grab(rect)
+        if after is None:
+            return None
+        mm = minimap.walked_steps(before, after, self.account.scan.step_mm)
+        ground = drift_steps(before, after)
+        moved = mm if mm is not None else ground
+        if moved is None or moved < (BRAKE_STEPS if mm is not None else BRAKE_GROUND):
+            return None
+        self.input.click_at(*rect.to_screen(*char))
+        self.ctx.note_walk(char, anchor, rect, steps=moved)
+        self.targeting.block(anchor, ttl=DRIFT_SKIP_SEC)
+        self._event("brake", dist=round(self._dist), mm=None if mm is None else round(mm, 2),
+                    ground=None if ground is None else round(ground, 2), cursor=self._cursor_last)
+        self.log(f"brake: the click at {self._dist:.0f}px started a walk ({moved:.1f} steps in {BRAKE_SEC}s) - "
+                 f"stopped on our own feet, monster skipped {DRIFT_SKIP_SEC:.0f}s")
+        self._note_drift(self._dist, False)
+        return moved
 
     def _note_drift(self, dist, ring):
         """rc12.1: a hand attack walked - remembered for the out-of-arrows check only (rc12.4: no reach cap)."""

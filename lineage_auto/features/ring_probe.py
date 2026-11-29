@@ -32,7 +32,7 @@ NEAR_NOW_PX = NEAR_KEEP
 # "phantom" hard case (the cursor read "attack" on nothing - check the cursor classifier there).
 PHANTOM_SEC = 60.0
 PHANTOM_R = 24
-PHANTOM_OUTCOMES = ("cap", "range_walk")
+PHANTOM_OUTCOMES = ("cap", "range_walk", "brake")  # rc12.5: brake = the click walked
 NO_KILL_OUTCOMES = PHANTOM_OUTCOMES + ("ring_gone", "lost")
 NEAR_POINTS = ((-20, 0), (20, 0), (0, -20), (0, 20))  # rc12.2, hit with no box next to us
 

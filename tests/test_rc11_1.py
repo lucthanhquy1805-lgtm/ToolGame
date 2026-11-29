@@ -150,8 +150,8 @@ def test_home_dead_zone():
     ctx.state["go_home"] = True
     AccountSession._walk_home(st, ctx.rect())
     clicks = [x for x in ctx.input.log if x[0] == "click"]
-    check(len(clicks) == 2 and tg.steps_from_home() <= ex.GO_HOME_STOP,
-          f"6 steps off: {len(clicks)} clicks back, stops at {tg.steps_from_home():.1f} (<= 2.5)")
+    check(len(clicks) in (2, 3) and tg.steps_from_home() <= ex.GO_HOME_STOP,  # rc12.5: stop at 2, shorter clicks
+          f"6 steps off: {len(clicks)} clicks back, stops at {tg.steps_from_home():.1f} (<= {ex.GO_HOME_STOP})")
 
 
 def test_client_size():

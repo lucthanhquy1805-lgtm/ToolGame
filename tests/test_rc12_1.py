@@ -283,8 +283,9 @@ def test_ring_phantom():
             fights.append((round(start, 1), round(r.clock.now - start, 1), r.combat.last_outcome))
         r.clock.now += rp.COOLDOWN
     print(f"   ring fights {fights}, hard cases {saved}, clicks {len(clicks)}")
-    check(len(fights) == 1 and fights[0][2] == "range_walk" and fights[0][1] <= 2.5,
-          "one fight on the phantom, ended by the walk within 2.5 s (recorded: 4 caps of 10 s)")
+    check(len(fights) == 1 and fights[0][2] in ("range_walk", "brake") and fights[0][1] <= 4.0,
+          "one fight on the phantom, ended by the walk within 4 s (recorded: 4 caps of 10 s; rc12.5: each "
+          "click waits 0.3 s for the brake read)")
     check(saved == ["phantom"], "the repeat is saved as a phantom hard case")
 
 
