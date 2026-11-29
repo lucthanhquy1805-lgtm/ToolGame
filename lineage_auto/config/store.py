@@ -101,9 +101,13 @@ class ConfigStore:
         if lost:
             print(f"[CONFIG] WARNING: cursor pictures lost without a delete: {', '.join(lost)} "
                   f"(backup: {self.backup()})")
-        try:
-            with open(self.path, "w", encoding="utf-8") as f:
+        tmp = self.path + ".tmp"
+        try:  # rc12.3: write a temp file and swap it in, so a crash / power cut never leaves half a config
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(settings.to_dict(), f, indent=4, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
             self.removed_cursors.clear()
             return True
         except Exception as exc:

@@ -3,8 +3,23 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from ...runtime.session import CLIENT_SIZE
+from ...winapi.console import is_admin, relaunch_as_admin
 from ...winapi.window import WindowPicker
 from .base import Panel
+
+
+def offer_admin(tab, why):
+    """rc12.3: SetWindowPos 'Access is denied' (error 5) = the game runs elevated and we do not (G1RN30H).
+    Offer a UAC restart; True when the tool restarted (this instance closes)."""
+    if not str(why).startswith("(5,") or is_admin():
+        return False
+    if not messagebox.askyesno(tab.t("warn_title"), tab.t("fit_admin", why=why)):
+        return False
+    tab.app.request_save()  # the elevated instance reads the config at once
+    if not relaunch_as_admin():
+        return False
+    tab.app.on_close()
+    return True
 
 
 class WindowPanel(Panel):
@@ -66,7 +81,7 @@ class WindowPanel(Panel):
         self.tab.session.ctx.log(f"game window {int(before.w)}x{int(before.h)} -> {int(after.w)}x{int(after.h)}"
                                  + (f" FAILED: {why}" if why else ""))
         self._update_info()
-        if why:
+        if why and not offer_admin(self.tab, why):
             messagebox.showerror(self.t("warn_title"), self.t("fit_fail", why=why))
 
     def _on_pick(self, _event=None):

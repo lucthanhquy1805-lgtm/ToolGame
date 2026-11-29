@@ -95,11 +95,17 @@ class WalkOffset:
         ox, oy = self.offset()
         self.state["offset"] = (ox + moved * dx / dist, oy + moved * dy / dist)
 
-    def note_arrival(self, char, point):
-        """PLAN 1.7: the character walked all the way to ``point`` (a fight reached melee), so the world
-        moved by exactly that much - no guessing per beat."""
+    def note_arrival(self, char, point, stop=0.0):
+        """PLAN 1.7: the character walked to ``point`` (a fight reached melee) and stopped ``stop`` px short of
+        it, so the world moved by exactly that much - no guessing per beat. rc12.3: without ``stop`` a monster
+        already next to us added its whole 58 px per fight (mG1RN30H/r211558: 6-9 "steps from home" in place)."""
+        dx, dy = point[0] - char[0], point[1] - char[1]
+        dist = math.hypot(dx, dy)
+        if dist <= stop:
+            return
+        k = (dist - stop) / dist
         ox, oy = self.offset()
-        self.state["offset"] = (ox + point[0] - char[0], oy + point[1] - char[1])
+        self.state["offset"] = (ox + dx * k, oy + dy * k)
 
 
 class BotContext(HotbarPages, WalkOffset):

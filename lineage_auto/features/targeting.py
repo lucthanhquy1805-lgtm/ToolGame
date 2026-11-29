@@ -19,7 +19,7 @@ from ..skills.policy import is_auto_enabled
 from ..vision.drift import reach_px, screen_steps
 from ..vision.geometry import DEFENSE_RADIUS, play_max_radius
 from ..vision.motion_watch import roi_motion_score
-from ..vision import minimap, yolox_mobs
+from ..vision import minimap, party_bars, yolox_mobs
 from ..vision.yolox_mobs import detect_centers
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
@@ -81,6 +81,20 @@ NEAR_RESCANS = 3
 # Another monster under this share of the lock's distance, inside MELEE_DIST, is fought first (combat switches).
 SWITCH_SHARE = 0.5
 MELEE_DIST = 70
+# rc12.3: a party member's body this close to a monster = it is fighting it (an elf / wizard takes it last)
+TEAM_PX = 80
+
+
+def hand_reach_px(steps, client_w, scan):
+    """Screen px a hand attack of ``steps`` reaches (the Hunt tab shows this number as "in use").
+
+    PLAN 1.11: a circle of steps * 20 px (drift.reach_px, measured on 20261128_142729), never under the melee rule;
+    1 step = MELEE_DIST. 3.0-L v2 learned reach only with scan.learn_reach (rc12.3: never read when it is off)."""
+    if steps <= 1:
+        return MELEE_DIST
+    reach = max(MELEE_DIST, reach_px(steps, client_w))
+    learned = scan.attack_range_px_learned if scan.learn_reach else 0
+    return min(reach, max(MELEE_DIST, learned)) if learned else reach
 # PLAN 1.7: a caster / archer (wizard, elf) with a hunt range shoots from the start point and never walks to a
 # monster; this is the farthest a spell is ever aimed on screen, whatever the range in steps says.
 IN_PLACE_SHOT_PX = 350
@@ -426,14 +440,9 @@ class TargetingFeature(Feature):
         if self.ctx.state.get("out_of_arrows"):
             return False  # rc12.1: a click would walk to it
         rect = rect or self.ctx.rect()
-        # PLAN 1.11: measured on 20261128_142729 (see drift.reach_px) - the reach is a circle of steps * 20 px,
-        # never smaller than the melee rule (a 2-step melee class still hits what stands next to it).
-        reach = max(MELEE_DIST, reach_px(steps, rect.w))
+        reach = hand_reach_px(steps, rect.w, self.scan)
         reach = min(reach, self.ctx.state.get("drift_cap_px") or reach)  # rc12.1: walked twice this hunt
-        # 3.0-L v2: where this character really walked off (Giai đoạn A: only with scan.learn_reach, off by default)
-        learned = self.scan.attack_range_px_learned if self.scan.learn_reach else 0
-        return math.hypot(local[0] - char[0], local[1] - char[1]) <= (
-            min(reach, max(MELEE_DIST, learned)) if learned else reach)
+        return math.hypot(local[0] - char[0], local[1] - char[1]) <= reach
 
     def out_of_range(self, local, char=None):
         """Point the bot must not take as a target (False when nothing limits it).
@@ -467,6 +476,17 @@ class TargetingFeature(Feature):
             return not self.in_hand_reach(local, char)  # Giai đoạn A: move_range 0 = never walk to a target
         away = self.from_home(local, char)
         return away is not None and away > steps * self.step_px()
+
+    def _limit_name(self):
+        """rc12.3: which rule out_of_range applied, for the skip event ("steps" alone read as the attack range)."""
+        if self.in_place():
+            return "shot_or_hand_reach" if self.has_spell() else "hand_reach"
+        if self.scan.roam:
+            return "roam"
+        if not self.scan.move_range:
+            return "hand_reach"
+        home = "leader" if self.leader.active() else "start"
+        return f"move_range {self.scan.move_range} from {home}"
 
     def block(self, local, ttl=None):
         """PLAN 0.27: the character could not reach this target -> skip the spot for a while (rc12.1: ``ttl`` s
@@ -676,12 +696,24 @@ class TargetingFeature(Feature):
             # Straight-line test only: a BFS per box would cost up to ~30 ms each.
             # PLAN 0.31: never ahead of a monster next to the character.
             unique.sort(key=lambda p: not near(p) and not self.minimap.clear_to(char, p))  # stable: nearest first
+        style = getattr(getattr(self.ctx, "character", None), "style", CombatStyle.MELEE)  # replay doubles: none
+        if style != CombatStyle.MELEE and unique:
+            # rc12.3: r191609 (elf, 0 kills / 2 fights): leave the melee party members' monsters to them - those
+            # go last, unless the monster is on us
+            team = party_bars.members(frame, char)
+            self.ctx.state["team"] = team
+            busy = lambda p: (math.hypot(p[0] - char[0], p[1] - char[1]) > MELEE_DIST  # noqa: E731
+                              and any(math.hypot(p[0] - x, p[1] - y) <= TEAM_PX for x, y in team))
+            if any(busy(p) for p in unique):
+                unique.sort(key=busy)
+                if rec:
+                    rec.count("team_busy_later")
         if skipped_px:
             # PLAN 1.11 (user 28/11): one line per scan, not per box - 20261128_142729 skipped 1198 boxes in
             # 905 s and nothing said how far away they were, so nobody could tell a right skip from a wrong one.
             rec.event("out_of_range_skip", n=len(skipped_px), nearest=min(skipped_px),
                       farthest=max(skipped_px), dists=sorted(skipped_px)[:5], steps=self.attack_steps(),
-                      kept=len(unique))
+                      kept=len(unique), limit=self._limit_name())
         self.last_monsters = list(unique)  # real boxes only: closer_than / the crowd rules read this
         self.last_figures = list(figures)
         self.last_dies = list(dies)

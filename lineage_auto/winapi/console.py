@@ -26,3 +26,23 @@ def set_below_normal_priority():
         return bool(ctypes.windll.kernel32.SetPriorityClass(handle, BELOW_NORMAL_PRIORITY_CLASS))
     except Exception:
         return False
+
+
+def is_admin():
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def relaunch_as_admin():
+    """Start this tool again elevated (UAC prompt). True when the new process was launched (the caller exits)."""
+    import os
+    import subprocess
+    import sys
+    args = sys.argv[1:] if getattr(sys, "frozen", False) else [os.path.abspath(sys.argv[0])] + sys.argv[1:]
+    try:  # ShellExecuteW > 32 = started; UAC "No" returns 5
+        return ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, subprocess.list2cmdline(args),
+                                                   os.getcwd(), 1) > 32
+    except Exception:
+        return False

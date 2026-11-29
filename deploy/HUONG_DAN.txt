@@ -1,7 +1,21 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 29/11/2026 (bản 21rc12.2 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261129_v21rc12.2.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
-  ★★★ MỚI Ở BẢN 21rc12.x (rc12 → rc12.1 → rc12.2):
+Bản build: 29/11/2026 (bản 21rc12.3 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261129_v21rc12.3.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc12.3:
+      · CHỈ DÙNG MỘT BẢN TOOL: lối tắt "Lineage Auto" trên Desktop (C:\LineageAuto\main). Bản cũ ở chỗ khác
+        (Desktop\AUTO\main, Downloads\LineageAuto_…) có cấu hình RIÊNG của nó — xoá chúng đi. Mỗi lần bấm săn,
+        log ghi "settings: <đường dẫn cấu hình> scan={…}" để biết tool đang dùng file nào.
+      · Cài đặt được LƯU NGAY khi đổi một ô (không cần bấm Bắt đầu / đóng tool).
+      · Lối tắt Desktop mở tool bằng QUYỀN ADMIN (game chạy admin thì tool cũng phải admin mới đổi được cỡ cửa
+        sổ). Nút "Đưa về 1280×960" bị từ chối → tool hỏi có khởi chạy lại bằng quyền admin không.
+      · "Tự học tầm đánh" mặc định TẮT; tắt thì tầm học được bị xoá. Tab Săn hiện "tầm đang dùng = X px".
+      · Elf / Pháp sư tầm di chuyển 0: MỌI trận đều kiểm tra bị kéo đi (cả con sát người); lệch > 2 bước khỏi
+        chỗ đứng ban đầu → chỉ ghi cảnh báo, không tự đi về.
+      · Elf / Pháp sư ưu tiên con KHÔNG có đồng đội đứng sát (trừ con đang đánh mình). Mỗi trận ghi số click và
+        ai kết liễu; summary.json có "fight_credit" (mình giết / đồng đội giết / không rõ).
+      · Knight hộ vệ: đọc vương miện cả khi nó nằm trên chấm cam của trưởng nhóm; đánh con đứng sát không còn
+        bị tính là "đã đi xa khỏi trưởng nhóm".
+  ★★★ BẢN 21rc12.x (rc12 → rc12.1 → rc12.2):
       · CỬA SỔ GAME PHẢI ĐÚNG 1280×960 (phần trong, không tính viền/tiêu đề). Tab Chính, cạnh "Làm mới": nút
         "Đưa về 1280×960" chỉnh cỡ cửa sổ game ngay (giữ góc trên-trái, không phóng to). Bấm "Bắt đầu" khi
         cửa sổ lệch quá 2 px thì tool TỰ chỉnh trước; chỉ báo lỗi đỏ (kèm lý do) khi game không chịu đổi cỡ.

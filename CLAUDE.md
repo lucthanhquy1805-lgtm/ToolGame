@@ -74,7 +74,7 @@ The dev machine has no game; the bot will run on a separate game PC.
   nearest the leader first), `scan.roam` = the old free hunt, `scan.learn_reach` off, hard cases 2000 / 1 GB +
   near-duplicate drop + `warn_hard_full`.
 - rc12.1: `python tests/test_rc12_1.py` — `GameWindow.resize_client` / `session.fit_client` (Start resizes a client
-  off 1280x960 first; Main tab button), orc_v1/v2/v3 selectable on both orc grounds (`hunt_maps` variants), standing
+  off 1280x960 first; Main tab button; SetWindowPos error 5 = elevated game -> `window_panel.offer_admin` UAC restart), orc_v1/v2/v3 selectable on both orc grounds (`hunt_maps` variants), standing
   hand attack: the lock leaving the hand reach ends the fight, a walk = skip `combat.DRIFT_SKIP_SEC` + 2 walks cap
   the reach at 0.9 x the nearest (`state["drift_cap_px"]`, this hunt only), ring fights check drift under
   NEAR_KEEP too; `ring_probe` bans a ring spot that ended cap / walk for `PHANTOM_SEC` and saves a repeat as a
@@ -86,6 +86,14 @@ The dev machine has no game; the bot will run on a separate game PC.
   while HP falls; HP falling with no box <= DEFEND_PX = ring first (+ `ring_probe.NEAR_POINTS`); log/event
   `kill→next X ms (tín hiệu: chat/cursor/box)` at the next first click. Measure: `python tests/kill_next.py
   [--replay]` (recorded events / this code on the frames of r135815, r010326, r010322).
+- rc12.3: `python tests/test_rc12_3.py` — config saved through a temp file + `MainWindow._autosave` (every UI poll,
+  idle only), `settings:` log line + meta `config_path`; learn_reach off drops `attack_range_px_learned`
+  (`targeting.hand_reach_px` = the Hunt tab's "in use" px); move_range 0 checks drift in EVERY fight (no NEAR_KEEP
+  exception, plus drift from the fight's first frame), `session.DRIFT_WARN_STEPS` = warning only;
+  `ctx.note_arrival(stop=)` counts only the px walked; crown on the leader's orange dot (`party_minimap._glow`);
+  `vision/party_bars.members` (party HP bars: monsters have none) -> ranged classes take a monster a member stands on
+  last (`targeting.TEAM_PX`), fight_end `clicks`/`finisher`/`mob_hp: null`, summary `fight_credit`; UAC restart
+  (`window_panel.offer_admin`), installer shortcut "Run as administrator".
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

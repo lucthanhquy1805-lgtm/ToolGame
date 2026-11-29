@@ -130,6 +130,7 @@ class Recorder:
             "zone": getattr(monsters.for_real_map(self.real_map), "key", None),  # PLAN 0.37: the monster catalog
             "channels": hunt.channels,
             "conf": account.scan.conf_for(hunt.key) or hunt.conf,  # the threshold really used (PLAN 0.27)
+            "config_path": app_paths.data_path(app_paths.CONFIG_FILE),  # rc12.3: old copies read their own config
             "scan": asdict(account.scan),  # detect_fps / input_size / detect_roi (PLAN 0.31)
             "record": asdict(account.record),
             "window": [rect.w, rect.h] if rect is not None else None,
@@ -173,6 +174,17 @@ class Recorder:
         """One finished fight: summary "fights" = count + mean length per ending, and per group."""
         n, total, _k = self._fights.get(outcome, (0, 0.0, kill))
         self._fights[outcome] = (n + 1, total + seconds, kill)
+
+    def credit(self, attacked, finisher):
+        """rc12.3: per fight - did we attack at all, and who finished it (self / team / none / unknown)."""
+        self.count("credit_attacked" if attacked else "credit_no_attack")
+        self.count(f"credit_{finisher}")
+
+    def credit_summary(self):
+        c = self.counts
+        return {"attacked": c.get("credit_attacked", 0), "no_attack": c.get("credit_no_attack", 0),
+                "killed_by_us": c.get("credit_self", 0), "killed_by_team": c.get("credit_team", 0),
+                "unknown": c.get("credit_unknown", 0), "not_killed": c.get("credit_none", 0)}
 
     def fight_summary(self):
         per = {k: {"n": n, "avg_s": round(t / n, 1)} for k, (n, t, _kill) in self._fights.items()}
@@ -268,6 +280,7 @@ class Recorder:
             "hover_confirm_rate": round(attack / hovers, 3) if hovers else None,
             "fights": self.fight_summary()[1],
             "fight_endings": self.fight_summary()[0],
+            "fight_credit": self.credit_summary(),  # rc12.3: our kills vs the party's vs unknown
             "chat_kill_lines": self.counts.get("chat_kill_lines", 0),  # every kill line the chat showed
             # PLAN 0.31 / 3: kills = one per kill line + one per body/cursor kill no line confirmed
             "kills_chat": self.counts.get("kills_chat", 0),

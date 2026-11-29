@@ -233,6 +233,18 @@ class MainWindow:
             tab.store()
         self.settings.lang = self.translator.lang
         self.store.save(self.settings)
+        self._saved = self.settings.to_dict()
+
+    def _autosave(self):
+        """rc12.3: save as soon as any box changed (typed values never fired a save until Start / close, and
+        both game PCs hunted on settings they had not chosen)."""
+        for tab in self.tabs:
+            tab.store()
+        self.settings.lang = self.translator.lang
+        data = self.settings.to_dict()
+        if data != getattr(self, "_saved", None):
+            self.store.save(self.settings)
+            self._saved = data
 
     def _on_session_state(self, _session, _state):
         # Called from session threads; the UI picks state up in _poll_state.
@@ -267,6 +279,8 @@ class MainWindow:
             if hp is not None:
                 tab.show_hp(hp)
             tab.show_mp(tab.session.ctx.state.get("mp"))
+        if not any(tab.session.running for tab in self.tabs):  # a hunt saves through refresh_state
+            self._autosave()
         self._poll_job = self.root.after(STATE_POLL_MS, self._poll_state)
 
     def _stop_vk(self):

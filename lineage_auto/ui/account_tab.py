@@ -8,6 +8,7 @@ from tkinter import messagebox, ttk
 from .. import hunt_maps, monsters
 from ..config.models import UI_TABS
 from ..runtime.session import fit_client
+from .panels.window_panel import offer_admin
 from .panels import (
     ClassPanel,
     ControlPanel,
@@ -256,6 +257,8 @@ class AccountTab:
             return None
         bad = fit_client(self.session.window, self.session.ctx.log)
         if bad:  # rc11.1: minimap / party panel positions are measured at 1280x960; rc12.1: resized first
+            if offer_admin(self, bad[2]):
+                return None
             messagebox.showerror(self.t("warn_title"), self.t("warn_window_size", w=bad[0], h=bad[1], why=bad[2]))
             return None
         if not hunt_maps.model_exists(self.account.hunt_map):

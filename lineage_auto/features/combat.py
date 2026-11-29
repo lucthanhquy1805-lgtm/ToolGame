@@ -12,13 +12,14 @@ import types
 
 from ..runtime.stats import bump, kill_name
 from ..skills.policy import is_auto_enabled
+from ..vision import party_bars
 from ..vision.drift import drift_steps, reach_px
 from ..vision.geometry import blocking_figure, detour_point, park_point
 from ..vision.motion_watch import DeathWatch
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
 from .base import Feature
-from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP
+from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP, TEAM_PX
 from .survival import DANGER_MOBS
 from .targeting import SELF_R as SELF_BOX_R
 
@@ -174,6 +175,7 @@ class CombatFeature(Feature):
         self.last_world = None
         self._ended_at = 0.0
         self._fight_start = 0.0
+        self._clicks = 0  # rc12.3: attack clicks / holds of this fight
         self._last_source = "none"  # kill source of the last fight: chat / corpse / none
         self._signal = "box"  # rc12.2: what told us the lock died (chat / cursor / box)
         self._prev_outcome = None  # last_outcome is reset when a fight starts; this one is not
@@ -184,6 +186,7 @@ class CombatFeature(Feature):
         self._slot_used = {}  # PLAN 1.6: per-slot cooldown clock
         self._slot_turn = 0
         self._spells = 0  # spells cast in the fight under way
+        self._clicks = 0  # rc12.3: hand clicks / holds of the fight under way
         self._skipped = {}  # why a slot was skipped, for the recording
         self._no_skill_said = False  # PLAN 0.44: the "no attack skill" warning is logged once
         self._range_walks = []  # rc11.1: (time, dist) of the range_walks not used for a drop yet
@@ -416,10 +419,27 @@ class CombatFeature(Feature):
             rec.event("spell_mp", key=pending[1], mp_before=pending[2], mp_after=self.ctx.read_mp(rect),
                       after_s=round(time.time() - pending[0], 1))
 
+    def _finisher(self, outcome, source, anchor):
+        """rc12.3: who killed it - "self" (our chat kill line), "team" (no line of ours, a party member stands
+        by the monster's last spot: vision/party_bars), "none" (it did not die / we left it) or "unknown"."""
+        if source == "chat":
+            return "self"
+        if outcome not in KILL_OUTCOMES and outcome not in ("gone", "vanished"):
+            return "none"
+        if anchor is None:
+            return "unknown"
+        try:
+            team = party_bars.members(self._grab(self.ctx.rect()), self.ctx.state.get("char"))
+        except Exception:
+            team = []
+        near = any(math.hypot(x - anchor[0], y - anchor[1]) <= TEAM_PX for x, y in team)
+        return "team" if near else "unknown"
+
     def _hold_and_drag(self, screen_x, screen_y):
         """Arm auto-attack: move, hold left, pull down. Never a click."""
         self.input.move(screen_x, screen_y)
         time.sleep(HOLD_MOVE_SETTLE)
+        self._clicks += 1
         self.input.hold_left()
         time.sleep(HOLD_DOWN_SETTLE)
         self.input.drag_nudge(screen_x, screen_y, DRAG_OFFSET)
@@ -532,6 +552,7 @@ class CombatFeature(Feature):
         # that the very next fight undid. session._run goes home once the hunt runs dry (HOME_IDLE_SEC).
         note = f" ({detail})" if detail else ""
         source = "chat" if outcome == "chat_kill" else "corpse" if outcome in CORPSE_OUTCOMES else "none"
+        finisher = self._finisher(outcome, source, anchor)
         self._last_source, self._prev_outcome = source, outcome
         if source == "chat":
             self._tally("kills_chat", lines)
@@ -559,9 +580,13 @@ class CombatFeature(Feature):
                       dist=round(self._dist) if self._dist is not None else None, melee=self._melee,
                       kill_source=source, box_seen_last_s=self._box_gone, cursor_last=self._cursor_last,
                       spells=self._spells, skipped=dict(self._skipped),
+                      # rc12.3: did we attack, who finished it (monsters carry no HP bar: mob_hp stays None)
+                      clicks=self._clicks, mob_hp=None, finisher=finisher,
                       # PLAN 1.10 B8: steps from the hunt start, to see whether the walk home ever happens
                       home_steps=self._home_steps())
             rec.fight(outcome, seconds, outcome in KILL_OUTCOMES)
+            if hasattr(rec, "credit"):  # test doubles carry no credit counter
+                rec.credit(attacked=bool(self._clicks or self._spells), finisher=finisher)
             if outcome in KILL_OUTCOMES:
                 # PLAN 1.6: how long a kill takes with spells against bare hands.
                 rec.timing("kill_sec_spell" if self._spells else "kill_sec_hand", seconds)
@@ -680,6 +705,7 @@ class CombatFeature(Feature):
             return self._no_spell(target, rect, char, anchor)
         self._note_lock(anchor)
         self._fight_start = started = box_t = time.time()
+        self._clicks = 0  # rc12.3: attack clicks / holds of this fight
         if started - self._reach_t >= REACH_QUIET_SEC:
             self._raise_reach("quiet", started)  # rc11.1: no range_walk for 3 min - give some reach back
         self._kill_lines(during=False)
@@ -688,7 +714,8 @@ class CombatFeature(Feature):
         self._spells, self._skipped = 0, {}
         last_skill = 0.0
         ring_t, ring_strikes = started, 0
-        watch = None  # PLAN 1.9/1.11: (time, frame) of the last drift check while hand-attacking
+        watch = first = None  # PLAN 1.9/1.11: (time, frame) of the last drift check while hand-attacking
+        stand = not self.account.scan.move_range and not self.account.scan.roam  # rc12.3: never a step
         last_click, drifts, no_sword, spot = 0.0, 0, 0, 0
         hand_said = False
         self.input.release_left()
@@ -769,14 +796,20 @@ class CombatFeature(Feature):
                         self._event("melee_attack", dist=round(self._dist), target=list(anchor),
                                     steps=self.targeting.attack_steps())
                     self.input.click_at(sx, sy)
+                    self._clicks += 1
                     self._melee = True
                     if watch is None:
                         watch = (now, self._grab(rect))
+                        first = watch[1]
                 if watch is not None and now - watch[0] >= DRIFT_CHECK_SEC:
                     frame = self._grab(rect)
                     walked = drift_steps(watch[1], frame) if watch[1] is not None else None
-                    # rc12.1: a ring target has no box - a walk next to us is a walk, not the picture shaking
-                    if walked is not None and walked >= RANGE_WALK_STEPS and (self._dist > NEAR_KEEP or ring):
+                    if stand and first is not None and frame is not None:
+                        # rc12.3: a slow walk under one step per check still adds up (r191609: 14 steps in 8 s)
+                        walked = max(walked or 0.0, drift_steps(first, frame) or 0.0)
+                    # rc12.1: a ring target has no box - a walk next to us is a walk, not the picture shaking.
+                    # rc12.3: move_range 0 checks every fight, near ones too (r191609: walked at 54-81 px)
+                    if walked is not None and walked >= RANGE_WALK_STEPS and (self._dist > NEAR_KEEP or ring or stand):
                         drifts += 1
                         if drifts >= RANGE_WALK_READS:
                             # PLAN 1.11: it really walked - stop the walk with a click where we stand (a click
@@ -952,6 +985,7 @@ class CombatFeature(Feature):
             return self.engage(target, rect, char, force_melee=True)
         self._melee, self._box_gone, self._spells = False, 0.0, 0
         self._fight_start = time.time()
+        self._clicks = 0  # rc12.3: attack clicks / holds of this fight
         return self._finish(target, "no_spell", anchor, f"{self._dist:.0f}px, no attack skill enabled")
 
     def _event(self, kind, **data):
@@ -1035,6 +1069,7 @@ class CombatFeature(Feature):
         self._note_lock(anchor)
 
         self._fight_start = time.time()
+        self._clicks = 0  # rc12.3: attack clicks / holds of this fight
         self._kill_lines(during=False)
         self._dist, self._melee = math.hypot(char[0] - anchor[0], char[1] - anchor[1]), False
         self._box_gone, self._cursor_last, self._signal = 0.0, None, "box"
@@ -1137,7 +1172,7 @@ class CombatFeature(Feature):
                     # PLAN 1.10 B8: hold+drag walked us to the monster. ctx.note_walk only ever saw the WANDER
                     # clicks and ctx.note_arrival (written for 1.7) had no caller at all, so a melee class
                     # accumulated no offset, read 0 steps from home and never walked back.
-                    self.ctx.note_arrival(entry_char, entry_anchor)
+                    self.ctx.note_arrival(entry_char, entry_anchor, stop=dist)
                 melee_seen = melee_seen or melee
                 self._dist, self._melee = dist, melee
 

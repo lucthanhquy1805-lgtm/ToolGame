@@ -49,8 +49,10 @@ def read(frame):
     best = None
     for cx, cy in tips:
         x, y = int(round(cx)), int(round(cy))
-        if (ss[max(0, y - 1):y + 2, max(0, x - 1):x + 2].max() < OUTLINE_S
-                or vv[max(0, y - 3):y + 4, max(0, x - 3):x + 4].min() > OUTLINE_V):
+        if ss[max(0, y - 1):y + 2, max(0, x - 1):x + 2].max() < OUTLINE_S:
+            continue
+        # rc12.3: on the leader's orange dot (mG1RN30H/r211558 f_00001-24) its glow lifts the outline to V 74-78
+        if vv[max(0, y - 3):y + 4, max(0, x - 3):x + 4].min() > OUTLINE_V and not _glow(ss, vv, cx, cy, f):
             continue
         score = 1
         for side in (-1, 1):
@@ -66,12 +68,17 @@ def read(frame):
     return ((best[1] - bw / 2) * k + LEADER_OFF[0], (best[2] - bh / 2) * k + LEADER_OFF[1])
 
 
-def _marker_look(ss, vv, cx, cy, f):
+def _glow(ss, vv, cx, cy, f):
+    """An orange member dot under the crown: >= GLOW_PX saturated bright px within 12 px."""
     r = int(round(12 * f))
     x0, y0, cx, cy = max(0, int(cx) - r), max(0, int(cy) - r), int(cx), int(cy)
-    glow = int(((ss[y0:cy + r, x0:cx + r] > 190) & (vv[y0:cy + r, x0:cx + r] > 200)).sum())
+    return int(((ss[y0:cy + r, x0:cx + r] > 190) & (vv[y0:cy + r, x0:cx + r] > 200)).sum()) >= GLOW_PX * f * f
+
+
+def _marker_look(ss, vv, cx, cy, f):
+    cx, cy = int(cx), int(cy)
     above = vv[max(0, cy - int(6 * f)):max(0, cy - 1), max(0, cx - int(8 * f)):cx + int(9 * f)]
-    return glow >= GLOW_PX * f * f or (above.size and float((above < 80).mean()) >= DARK_SHARE)
+    return _glow(ss, vv, cx, cy, f) or (above.size and float((above < 80).mean()) >= DARK_SHARE)
 
 
 # The party panel under the minimap (rc10 records, 1280): row 1 is always our own character (the only row with an

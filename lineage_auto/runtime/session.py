@@ -4,8 +4,9 @@ import os
 import threading
 import time
 import traceback
+from dataclasses import asdict
 
-from .. import hunt_maps, monsters
+from .. import app_paths, hunt_maps, monsters
 from ..logging_setup import rss_mb
 from ..features import combat, exploration
 from ..features.buff import BuffFeature
@@ -43,6 +44,7 @@ HOME_IDLE_SEC = 3.0
 GO_HOME_MAX_SEC = 20.0
 # PLAN 1.11: steps off the hunt start after a fight that are walked back before the next target.
 HOME_AFTER_FIGHT = exploration.GO_HOME_START  # rc11.1: 4 steps (was 2: clicks of 2 steps overshoot)
+DRIFT_WARN_STEPS = 2.0  # rc12.3: move_range 0, this far off the start = a warning (never a walk)
 HOME_MAX_CLICKS = 5  # rc11: a ranged class's walk back to the leader, then it shoots again
 # The tool window taking focus stops the bot (PLAN 0.7) once the game had this long to come forward.
 FOCUS_GRACE = 2.0
@@ -197,6 +199,9 @@ class AccountSession:
             return False
         rect = self.ctx.rect()
         self.ctx.log(f"game window {int(rect.w)}x{int(rect.h)}")
+        # rc12.3: both game PCs hunted on settings they had not chosen - say which file and what it holds
+        self.ctx.log(f"settings: {app_paths.data_path(app_paths.CONFIG_FILE)} class={self.account.character_class} "
+                     f"scan={asdict(self.account.scan)}")
         bad = fit_client(self.ctx.window, self.ctx.log)
         if bad:
             self.ctx.log(f"WARNING: game window {bad[0]}x{bad[1]}, the bot needs {CLIENT_SIZE[0]}x{CLIENT_SIZE[1]} "
@@ -228,7 +233,7 @@ class AccountSession:
         self.ctx.state["offset"] = (0.0, 0.0)
         for key in ("pull", "go_home", "home", "ring_first", "follow_counts",
                     # rc12.1: walks / reach cap / no damage / out of arrows last until the bot is started again
-                    "drift_log", "drift_dists", "drift_cap_px", "near_caps", "kill_t", "no_damage", "out_of_arrows"):
+                    "drift_log", "drift_dists", "drift_cap_px", "drift_warned", "near_caps", "kill_t", "no_damage", "out_of_arrows"):
             self.ctx.state.pop(key, None)
         self.ctx.state["hotbar_page"] = None
         self.ctx.goto_page(self.account.home_page or "F1")
@@ -513,7 +518,17 @@ class AccountSession:
             return
         scan = self.account.scan
         if not scan.move_range and not scan.roam:
-            return  # Giai đoạn A: move_range 0 never walks, not even home (a range_walk only ends the fight)
+            # Giai đoạn A: move_range 0 never walks, not even home (a range_walk only ends the fight).
+            # rc12.3: say so when the character has drifted off its spot - a warning only, no step.
+            warned = self.ctx.state.get("drift_warned", 0.0)
+            if away is not None and away > DRIFT_WARN_STEPS and away >= warned + DRIFT_WARN_STEPS:
+                self.ctx.state["drift_warned"] = away
+                self.ctx.log(f"WARNING: the character is {away:.1f} steps off its starting spot "
+                             f"(move range 0: not walking back)")
+                rec = self.ctx.recorder
+                if rec:
+                    rec.event("drift_warning", steps=round(away, 1))
+            return
         # rc11.1: within 4 steps nobody walks (a click is 2 steps: it only overshoots)
         deadline = time.monotonic() + (0 if away is not None and away <= exploration.GO_HOME_START
                                        else GO_HOME_MAX_SEC)

@@ -71,6 +71,29 @@ def test_fit_window():
           f"a game that keeps its size: refused with the reason {logs}")
 
 
+def test_fit_access_denied():
+    """G1RN30H: the game runs elevated -> SetWindowPos error 5 -> offer a UAC restart, never for other errors."""
+    from lineage_auto.ui.panels import window_panel as wp
+    calls = []
+    app = types.SimpleNamespace(request_save=lambda: calls.append("save"), on_close=lambda: calls.append("close"))
+    tab = types.SimpleNamespace(app=app, t=lambda k, **kw: k)
+    denied = "(5, 'SetWindowPos', 'Access is denied.')"
+    old = (wp.is_admin, wp.relaunch_as_admin, wp.messagebox.askyesno)
+    try:
+        wp.is_admin, wp.relaunch_as_admin = (lambda: False), (lambda: calls.append("uac") or True)
+        wp.messagebox.askyesno = lambda *a: calls.append("ask") or True
+        check(wp.offer_admin(tab, denied) and calls == ["ask", "save", "uac", "close"], f"denied: restart {calls}")
+        calls.clear()
+        check(not wp.offer_admin(tab, "client stays 1324x993") and not calls, "other failure: no offer")
+        wp.relaunch_as_admin = lambda: False  # UAC "No"
+        check(not wp.offer_admin(tab, denied) and "close" not in calls, "UAC refused: the tool stays open")
+        calls.clear()
+        wp.is_admin = lambda: True
+        check(not wp.offer_admin(tab, denied) and not calls, "already admin: no offer")
+    finally:
+        wp.is_admin, wp.relaunch_as_admin, wp.messagebox.askyesno = old
+
+
 def _fight(point, frames, ctx=None):
     ctx = ctx or Ctx("elf")
     ctx.frames = frames

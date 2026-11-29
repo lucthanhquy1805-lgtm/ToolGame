@@ -636,9 +636,12 @@ def test_lure_config():
           "lure_mobs 1-30, pull_abort_hp 10-90, lure_steps 5-15 (the rc9 default 30 reads as 15)")
     acc = AccountSettings()
     acc.scan.lure_mobs, acc.scan.home_mode, acc.scan.attack_range_px_learned = 15, "start", 126
+    acc.scan.learn_reach = True
     back = AccountSettings.from_dict(acc.to_dict()).scan
     check((back.lure_mobs, back.home_mode, back.attack_range_px_learned) == (15, "start", 126),
           "lure_mobs / home_mode / learned reach survive a save / load")
+    acc.scan.learn_reach = False  # rc12.3: learning off = the learned reach is dropped
+    check(AccountSettings.from_dict(acc.to_dict()).scan.attack_range_px_learned == 0, "learning off: not kept")
     from lineage_auto.ui import i18n
     for lang in ("ko", "en", "vi"):
         check(all(k in i18n.I18N[lang] for k in ("scan_lure_mobs", "scan_lure_steps", "scan_pull_abort_hp",
@@ -771,8 +774,13 @@ def test_walk_offset():
     step = tg.step_px()
     check(abs(tg.steps_from_home() - 300 / step) < 0.1,
           f"a 300 px chase = {tg.steps_from_home():.1f} steps ({300 / step:.1f})")
+    ctx.state["offset"] = (0.0, 0.0)
+    ctx.note_arrival(CHAR, (CHAR[0] + 58, CHAR[1]), stop=58)  # rc12.3: r211558, the monster was already next to us
+    check(tg.steps_from_home() == 0.0, "a monster already in melee reach: 0 steps walked")
+    ctx.note_arrival(CHAR, (CHAR[0] + 300, CHAR[1]), stop=60)
+    check(abs(tg.steps_from_home() - 240 / step) < 0.1, "a chase that stops 60 px short = 240 px walked")
     src = open(os.path.join(ROOT, "lineage_auto", "features", "combat.py"), encoding="utf-8").read()
-    check("self.ctx.note_arrival(entry_char, entry_anchor)" in src, "combat: the chase feeds the offset")
+    check("self.ctx.note_arrival(entry_char, entry_anchor, stop=dist)" in src, "combat: the chase feeds the offset")
     check(src.count("self.ctx.note_walk(") == 3,
           "combat: the sidestep / detour clicks and the measured range_walk drift feed it too")
     # the go_home dead zone, and the rule that must not hold a melee class in the field

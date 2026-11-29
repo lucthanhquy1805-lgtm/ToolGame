@@ -9,6 +9,7 @@ from ... import hunt_maps
 from ...config.models import (ATTACK_RANGE_MAX, INPUT_SIZES, MAX_PROBE_POINTS, MOVE_RANGES, PROVIDERS,
                               SEARCH_RANGE_MAX)
 from ...features import range_probe
+from ...features.targeting import hand_reach_px
 from ...vision import drift
 from ...vision import minimap
 from .base import Panel
@@ -258,6 +259,8 @@ class ScanPanel(Panel):
             text += "  ·  " + self.t("range_measured", px=self.account.scan.attack_range_px)
         if self.account.scan.learn_reach and self.account.scan.attack_range_px_learned:
             text += "  ·  " + self.t("range_learned", px=self.account.scan.attack_range_px_learned)
+        # rc12.3: the one number the targeting really uses
+        text += "  ·  " + self.t("range_in_use", px=round(hand_reach_px(steps, width or drift.BASE_W, self.account.scan)))
         self.lbl_range.config(text=text)
 
     def toggle_advanced(self):
@@ -306,6 +309,8 @@ class ScanPanel(Panel):
             setattr(scan, name, value)
         if self.combo_provider.current() >= 0:
             scan.detect_provider = PROVIDERS[self.combo_provider.current()]
+        if not scan.learn_reach:
+            scan.attack_range_px_learned = 0  # rc12.3: learning off = the learned reach is gone, not parked
 
     def apply_language(self):
         self.frame.config(text=f" {self.t('sec_scan')} ")

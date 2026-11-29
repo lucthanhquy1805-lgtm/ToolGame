@@ -379,7 +379,9 @@ class ScanSettings:
             # PLAN 1.11: what the "measure the attack range" button really measured, in screen px (0 = never
             # measured). Only shown / recorded - the limit the bot uses is attack_range in steps.
             attack_range_px=max(0, int(data.get("attack_range_px", 0))),
-            attack_range_px_learned=max(0, int(data.get("attack_range_px_learned", 0))),
+            # rc12.3: learning off = no learned reach kept (SKCU724 hunted on a stale 200 px)
+            attack_range_px_learned=(max(0, int(data.get("attack_range_px_learned", 0)))
+                                     if data.get("learn_reach", False) else 0),
             learn_reach=bool(data.get("learn_reach", False)),
             spell_min_mp_pct=min(100, max(0, int(data.get("spell_min_mp_pct", 70)))),
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),

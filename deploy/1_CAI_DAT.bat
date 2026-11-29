@@ -26,8 +26,9 @@ if errorlevel 8 (
 echo    Xong.
 
 echo === 2/3 Tao loi tat tren Desktop ===
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Lineage Auto.lnk'); $s.TargetPath='%DEST%\main\main.exe'; $s.WorkingDirectory='%DEST%\main'; $s.Save()"
-echo    Xong: "Lineage Auto" tren Desktop.
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Lineage Auto.lnk'); $s.TargetPath='%DEST%\main\main.exe'; $s.WorkingDirectory='%DEST%\main'; $s.Save(); $b=[IO.File]::ReadAllBytes($s.FullName); $b[0x15]=$b[0x15] -bor 0x20; [IO.File]::WriteAllBytes($s.FullName,$b)"
+rem rc12.3: game chay quyen admin -> tool cung phai admin moi doi duoc kich thuoc cua so (co 0x20 o byte 0x15 cua .lnk)
+echo    Xong: "Lineage Auto" tren Desktop (chay bang quyen Admin).
 rem Nut dung tu xa: 3_DUNG_BOT.bat tao file STOP (PLAN 0.7).
 copy /Y "%~dp03_DUNG_BOT.bat" "%DEST%\3_DUNG_BOT.bat" >nul
 powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\DUNG Lineage Auto.lnk'); $s.TargetPath='%DEST%\3_DUNG_BOT.bat'; $s.WorkingDirectory='%DEST%'; $s.Save()"
