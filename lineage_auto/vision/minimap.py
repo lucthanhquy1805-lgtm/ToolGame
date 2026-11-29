@@ -11,6 +11,8 @@ No minimap on screen (turned off) -> read() returns None and callers keep the ol
 """
 from collections import deque
 
+import math
+
 import cv2
 import numpy as np
 
@@ -255,3 +257,16 @@ def odo_marks(gray):
     cv2.circle(marks, (BOX_W // 2, BOX_H // 2), ODO_ARROW_R, 0, -1)
     x0 = (BOX_W - ODO_W) // 2
     return marks[:, x0:x0 + ODO_W]
+
+
+def walked_steps(prev_frame, curr_frame, step_mm=None):
+    """rc12.4: steps the minimap moved between two frames; None when either has no minimap or the match is weak
+    (r191609 f_00007-12: 0.16-0.23 on the weak ones read 13-22 steps for 1.5-2.5 real)."""
+    a, b = read(prev_frame), read(curr_frame)
+    if a is None or b is None:
+        return None
+    ma, mb = odo_marks(a.gray), odo_marks(b.gray)
+    (dx, dy), resp = cv2.phaseCorrelate(ma, mb, cv2.createHanningWindow((ma.shape[1], ma.shape[0]), cv2.CV_32F))
+    if resp < Odometry.MIN_RESPONSE:
+        return None
+    return math.hypot(dx, dy) / (step_mm or STEP_MM)

@@ -27,6 +27,7 @@ ARRIVE_READS = 2
 LEAVE_STEPS = 4.0
 LOST_SEC = 3.0
 LEADER_PANEL_READS = 2
+LOG_SEC = 5.0  # rc12.4: event leader_steps this often (leader_seen fires only when the crown reappears)
 EDGE_MM = 12  # minimap px (1280 grid) from the minimap edge = about to lose the crown
 
 
@@ -43,6 +44,7 @@ class LeaderHome:
         self._seen_t = None
         self._near = 0
         self._panel = 0  # reads in a row with the panel crown on our own row
+        self._log_t = None
         self.ctx.state["leader"], self.ctx.state["leader_mode"] = None, False
         self.ctx.state["leader_lost"] = False
 
@@ -84,6 +86,10 @@ class LeaderHome:
             self._event("leader_self", source="party_panel")
             return
         vec = party_minimap.read(frame) if frame is not None and minimap_on else None
+        now = self.clock()
+        if self._log_t is None or now - self._log_t >= LOG_SEC:
+            self._log_t = now  # rc12.4: proof that every scan reads the crown afresh (r235758: 2 leader_seen in 310 s)
+            self._event("leader_steps", steps=round(self.steps(vec), 1) if vec is not None else None)
         if vec is None:
             self.vec, self._near = None, 0
             self.ctx.state["leader"] = None

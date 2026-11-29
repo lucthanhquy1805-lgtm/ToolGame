@@ -19,7 +19,7 @@ from ..skills.policy import is_auto_enabled
 from ..vision.drift import reach_px, screen_steps
 from ..vision.geometry import DEFENSE_RADIUS, play_max_radius
 from ..vision.motion_watch import roi_motion_score
-from ..vision import minimap, party_bars, yolox_mobs
+from ..vision import minimap, yolox_mobs
 from ..vision.yolox_mobs import detect_centers
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
@@ -83,6 +83,7 @@ SWITCH_SHARE = 0.5
 MELEE_DIST = 70
 # rc12.3: a party member's body this close to a monster = it is fighting it (an elf / wizard takes it last)
 TEAM_PX = 80
+HOME_FIGHT_PX = 160  # rc12.4: session._home_fight - boxes this close are fought on a stuck walk home
 
 
 def hand_reach_px(steps, client_w, scan):
@@ -440,8 +441,7 @@ class TargetingFeature(Feature):
         if self.ctx.state.get("out_of_arrows"):
             return False  # rc12.1: a click would walk to it
         rect = rect or self.ctx.rect()
-        reach = hand_reach_px(steps, rect.w, self.scan)
-        reach = min(reach, self.ctx.state.get("drift_cap_px") or reach)  # rc12.1: walked twice this hunt
+        reach = hand_reach_px(steps, rect.w, self.scan)  # rc12.4: never cut in the hunt (no drift cap)
         return math.hypot(local[0] - char[0], local[1] - char[1]) <= reach
 
     def out_of_range(self, local, char=None):
@@ -454,6 +454,9 @@ class TargetingFeature(Feature):
         the HUNT START, measured through the accumulated walk offset, so it needs no minimap.
         """
         char = char or self.char
+        if (self.ctx.state.get("home_fight") and char is not None
+                and math.hypot(local[0] - char[0], local[1] - char[1]) <= HOME_FIGHT_PX):
+            return False  # rc12.4: stuck on the way home - what blocks it / hits us is fought wherever the crown is
         if self.scan.search_range and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) > (
                 reach_px(self.scan.search_range, self.ctx.rect().w)):
             return True  # Giai đoạn A: search_range = a circle of steps around the character (as attack_range)
@@ -696,18 +699,8 @@ class TargetingFeature(Feature):
             # Straight-line test only: a BFS per box would cost up to ~30 ms each.
             # PLAN 0.31: never ahead of a monster next to the character.
             unique.sort(key=lambda p: not near(p) and not self.minimap.clear_to(char, p))  # stable: nearest first
-        style = getattr(getattr(self.ctx, "character", None), "style", CombatStyle.MELEE)  # replay doubles: none
-        if style != CombatStyle.MELEE and unique:
-            # rc12.3: r191609 (elf, 0 kills / 2 fights): leave the melee party members' monsters to them - those
-            # go last, unless the monster is on us
-            team = party_bars.members(frame, char)
-            self.ctx.state["team"] = team
-            busy = lambda p: (math.hypot(p[0] - char[0], p[1] - char[1]) > MELEE_DIST  # noqa: E731
-                              and any(math.hypot(p[0] - x, p[1] - y) <= TEAM_PX for x, y in team))
-            if any(busy(p) for p in unique):
-                unique.sort(key=busy)
-                if rec:
-                    rec.count("team_busy_later")
+        # rc12.4: no party-aware order any more (rc12.3 took a member's monster last; the whole party should hit ONE
+        # target, and the bar reader can be wrong) - vision/party_bars only feeds fight_end "finisher" (combat).
         if skipped_px:
             # PLAN 1.11 (user 28/11): one line per scan, not per box - 20261128_142729 skipped 1198 boxes in
             # 905 s and nothing said how far away they were, so nobody could tell a right skip from a wrong one.

@@ -27,6 +27,7 @@ import cv2
 from ..vision.geometry import WALK_DIRECTIONS, direction_index, walk_point
 from ..vision.motion_watch import roi_motion_score
 from .base import Feature
+from .home_walk import Unstick
 from .leader import ARRIVE_STEPS, LEAVE_STEPS
 from .targeting import MELEE_DIST
 
@@ -126,6 +127,7 @@ class ExplorationFeature(Feature):
         self._keep = None  # (direction index, until) of the minimap walk being held (PLAN 0.39)
         self._homing = False  # PLAN 0.44: walking back to the start, until nearly there
         self._home_t = None  # 3.0-L v2: last homing click (one per HOME_CLICK_SEC, never stacked)
+        self.unstick = Unstick()  # rc12.4: a melee walk home that does not get on (session._walk_home)
 
     def on_stop(self):
         self.on_start()
@@ -238,6 +240,11 @@ class ExplorationFeature(Feature):
         reach = tg.shot_reach() if tg.ranged() else MELEE_DIST
         return any(math.hypot(x - tg.char[0], y - tg.char[1]) <= reach for x, y in (tg.last_monsters or ()))
 
+    def home_dir(self):
+        """Direction index of the way home (the walk offset), None when there."""
+        ox, oy = self.ctx.offset()
+        return direction_index(-ox, -oy)
+
     def _home_walk(self, rect, char):
         """PLAN 1.7: one walk click back toward the hunt start, using the accumulated offset (no minimap).
 
@@ -251,13 +258,17 @@ class ExplorationFeature(Feature):
         return (walk_point(char[0], char[1], rect.w, rect.h, idx, WALK_PX), NAMES[idx], "go_home",
                 f"{NAMES[idx]} back to the start")
 
-    def walk_home(self, rect, char):
+    def walk_home(self, rect, char, idx=None):
         """PLAN 1.11: one walk click back toward the hunt start, whatever stands around.
 
         ``wander`` refuses to walk home while a monster is in reach, which is right while hunting but left the
         elf of 20261128_142729 ~69 steps out with 0 go_home: after a fight the way back comes first.
+        rc12.4: ``idx`` = walk this direction instead (home_walk.Unstick: a turn round an obstacle / a step back).
         """
         home = self._home_walk(rect, char)
+        if home is not None and idx is not None and idx != self.home_dir():
+            home = (walk_point(char[0], char[1], rect.w, rect.h, idx, WALK_PX), NAMES[idx], "go_home_detour",
+                    f"{NAMES[idx]} round the way home ({home[1]} blocked)")
         if home is None:
             self.ctx.sleep(CLICK_SETTLE)
             return False

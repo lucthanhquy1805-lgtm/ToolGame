@@ -1,6 +1,20 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 29/11/2026 (bản 21rc12.3 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261129_v21rc12.3.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 30/11/2026 (bản 21rc12.4 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261130_v21rc12.4.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc12.4:
+      · BỎ né quái của đồng đội: cả nhóm đánh CHUNG mục tiêu. Thanh máu đồng đội chỉ còn dùng để ghi log.
+      · BỎ "thu hẹp tầm trong phiên": Elf luôn bắn trong đúng tầm đánh (17 bước ≈ 340 px). Bị kéo đi chỉ được
+        tính khi 2 lần đo liền nhau đều ≥ 2 bước VÀ minimap cũng thấy nhân vật đi (cảnh đông quái làm nền rung
+        → không còn báo nhầm). Bị kéo thật → bỏ TRẬN đó + bỏ qua con đó 10 giây, không bao giờ giảm tầm.
+        Thanh dưới không còn dòng "Elf không bắn được xa".
+      · Elf: con tìm được bằng vòng rê con trỏ → bắn tay, không đòi phép nữa (hết "no_spell 90px").
+      · Cận chiến: tầm di chuyển mặc định 8 bước (cấu hình cũ đang để 5 được đổi thành 8 MỘT lần; muốn 5 thì
+        chọn lại 5 trong tab Săn). Danh sách tầm di chuyển có thêm 8.
+      · Cận chiến KẸT KHI VỀ trưởng nhóm (3 click không nhúc nhích): có quái sát người / chắn đường về → đánh con
+        đó rồi đi tiếp; không có quái → vòng lệch 45° rồi 90° hai bên, mỗi hướng 2 click; hết hướng → lùi 1 click
+        rồi vòng phía kia. KHÔNG bao giờ bỏ cuộc, không dùng cuộn về thành. Đang về mà bị đánh → đánh trả trước.
+        Log "go_home_stuck (mob_block / obstacle)" mỗi 10 giây khi kẹt.
+      · Log "leader_steps" mỗi 5 giây: khoảng cách tới vương miện đọc mới ở mỗi lần quét.
   ★★★ MỚI Ở BẢN 21rc12.3:
       · CHỈ DÙNG MỘT BẢN TOOL: lối tắt "Lineage Auto" trên Desktop (C:\LineageAuto\main). Bản cũ ở chỗ khác
         (Desktop\AUTO\main, Downloads\LineageAuto_…) có cấu hình RIÊNG của nó — xoá chúng đi. Mỗi lần bấm săn,
@@ -11,8 +25,8 @@ LineageAuto_20261129_v21rc12.3.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình 
       · "Tự học tầm đánh" mặc định TẮT; tắt thì tầm học được bị xoá. Tab Săn hiện "tầm đang dùng = X px".
       · Elf / Pháp sư tầm di chuyển 0: MỌI trận đều kiểm tra bị kéo đi (cả con sát người); lệch > 2 bước khỏi
         chỗ đứng ban đầu → chỉ ghi cảnh báo, không tự đi về.
-      · Elf / Pháp sư ưu tiên con KHÔNG có đồng đội đứng sát (trừ con đang đánh mình). Mỗi trận ghi số click và
-        ai kết liễu; summary.json có "fight_credit" (mình giết / đồng đội giết / không rõ).
+      · Mỗi trận ghi số click và ai kết liễu; summary.json có "fight_credit" (mình giết / đồng đội giết / không
+        rõ). (rc12.4: bỏ ưu tiên con không có đồng đội.)
       · Knight hộ vệ: đọc vương miện cả khi nó nằm trên chấm cam của trưởng nhóm; đánh con đứng sát không còn
         bị tính là "đã đi xa khỏi trưởng nhóm".
   ★★★ BẢN 21rc12.x (rc12 → rc12.1 → rc12.2):
@@ -23,9 +37,8 @@ LineageAuto_20261129_v21rc12.3.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình 
       · 3 TẦM (tab Săn, tính bằng BƯỚC, 1 bước ~ 20 px): Tầm tìm quái / Tầm di chuyển / Tầm đánh — xem mục 0b.
         Elf / Pháp sư: tầm di chuyển 0 = ĐỨNG YÊN TUYỆT ĐỐI:
           - con đang bắn ra khỏi tầm đánh → bỏ ngay, không click, không đuổi;
-          - click mà nhân vật bị kéo đi ≥ 1 bước → bỏ trận, bỏ qua con đó 10 giây;
-          - bị kéo đi 2 lần trong một lần săn → chỉ bắn quái gần hơn 0,9 × khoảng cách gần nhất đã bị kéo
-            (đến khi bấm Dừng), thanh dưới hiện cam "Elf không bắn được xa – kiểm tra cung/tên".
+          - click mà nhân vật bị kéo đi (rc12.4: 2 lần đo liền ≥ 2 bước, minimap đồng ý) → bỏ trận, bỏ qua con
+            đó 10 giây (rc12.4: không còn thu hẹp tầm trong phiên).
       · CẢNH BÁO ĐỎ ở thanh dưới:
           - "Hết tên – nạp tên rồi bấm săn lại": hết tên thì click là đi bộ tới quái. Thấy 2 lần bị kéo đi +
             3 trận sát quái hết giờ không giết được trong 2 phút → bot NGỪNG đánh tay (đứng yên). Nạp tên,

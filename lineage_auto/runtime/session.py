@@ -46,6 +46,7 @@ GO_HOME_MAX_SEC = 20.0
 HOME_AFTER_FIGHT = exploration.GO_HOME_START  # rc11.1: 4 steps (was 2: clicks of 2 steps overshoot)
 DRIFT_WARN_STEPS = 2.0  # rc12.3: move_range 0, this far off the start = a warning (never a walk)
 HOME_MAX_CLICKS = 5  # rc11: a ranged class's walk back to the leader, then it shoots again
+BLOCK_SCAN_PX = 200  # rc12.4: boxes this close are read when a walk home is stuck (home_walk.BLOCK_PX 150)
 # The tool window taking focus stops the bot (PLAN 0.7) once the game had this long to come forward.
 FOCUS_GRACE = 2.0
 # Observe mode reads the player's cursor this often, so corpse / HP 0 frames are caught between regular frames.
@@ -233,7 +234,7 @@ class AccountSession:
         self.ctx.state["offset"] = (0.0, 0.0)
         for key in ("pull", "go_home", "home", "ring_first", "follow_counts",
                     # rc12.1: walks / reach cap / no damage / out of arrows last until the bot is started again
-                    "drift_log", "drift_dists", "drift_cap_px", "drift_warned", "near_caps", "kill_t", "no_damage", "out_of_arrows"):
+                    "drift_log", "drift_warned", "near_caps", "kill_t", "no_damage", "out_of_arrows"):
             self.ctx.state.pop(key, None)
         self.ctx.state["hotbar_page"] = None
         self.ctx.goto_page(self.account.home_page or "F1")
@@ -535,14 +536,19 @@ class AccountSession:
         leader = getattr(self.targeting, "leader", None)
         # rc11: a ranged class gives the walk up after HOME_MAX_CLICKS and shoots again (r010326: 21 clicks, 20 s)
         ranged = getattr(self.targeting, "ranged", None)
-        cap = HOME_MAX_CLICKS if callable(ranged) and ranged() and leader is not None and leader.active() else None
-        clicks = 0
+        ranged = callable(ranged) and ranged()
+        cap = HOME_MAX_CLICKS if ranged and leader is not None and leader.active() else None
+        # rc12.4: a melee class never gives up - stuck = fight what blocks the way / turn round it (home_walk)
+        unstick = None if ranged else getattr(self.exploration, "unstick", None)
+        clicks, carry_on = 0, False
         while self.ctx.running and time.monotonic() < deadline and (cap is None or clicks < cap):
             poll_escape(self.ctx)
             seen = leader is not None and leader.active()
+            frame = None
             if seen:  # 3.0-L v2: walk to the crown, re-read after every click (it sets the offset)
                 try:
-                    leader.update(self.ctx.grabber.grab_bgr(rect), rect.w)
+                    frame = self.ctx.grabber.grab_bgr(rect)
+                    leader.update(frame, rect.w)
                 except Exception:
                     seen = False
                 if leader.arrived() or leader.lost():
@@ -554,10 +560,41 @@ class AccountSession:
             away = self.targeting.steps_from_home()
             if away is None or (away <= exploration.GO_HOME_STOP and not seen):
                 break
-            if not self.exploration.walk_home(rect, self.ctx.char_pos(rect)):
+            idx = None
+            if unstick is not None:
+                char = self.ctx.char_pos(rect)
+                hp_falling = getattr(self, "_hp_falling", None)
+                if callable(hp_falling) and hp_falling() and any(
+                        math.hypot(p[0] - char[0], p[1] - char[1]) <= DEFEND_PX
+                        for p in _home_boxes(self.targeting, rect, char)):
+                    # being hit by a monster next to us on the way: hit back first (heal as usual), then walk on
+                    _home_fight(self.ctx, self.targeting, "hp_falling", None)
+                    carry_on = True
+                    break
+                if frame is None:
+                    frame = self.ctx.grabber.grab_bgr(rect)
+                way = self.exploration.home_dir()
+                kind, arg = unstick.step(leader.steps() if seen else away, frame, way,
+                                         lambda: _home_boxes(self.targeting, rect, char),  # read only when stuck
+                                         char, self.account.scan.step_mm, seen=seen)
+                if unstick.warn_due():
+                    _stuck_warn(self.ctx, unstick, away)
+                if kind == "block":
+                    _home_fight(self.ctx, self.targeting, "mob_block", arg)
+                    carry_on = True
+                    break
+                idx = arg
+            if not self.exploration.walk_home(rect, self.ctx.char_pos(rect), idx):
                 break
             clicks += 1
             self.ctx.sleep(exploration.HOME_CLICK_SEC)  # no stacked clicks: each one counted 2 steps never walked
+        else:
+            carry_on = unstick is not None and self.ctx.running and clicks > 0  # the slice is over, not the walk
+        if carry_on:
+            self.ctx.state["go_home"] = True  # the next beat (heal / buff / fight first) walks on
+            return
+        if unstick is not None:
+            unstick.reset()
         self.lure.home()
         pull = self.ctx.state.get("pull")
         if pull and pull.get("until") is None:
@@ -565,6 +602,19 @@ class AccountSession:
         self.ctx.log(f"back at the start ({self.targeting.steps_from_home():.1f} steps off"
                      + (f", drift vs minimap {self.targeting.home_drift():.1f})"
                         if self.targeting.home_drift() is not None else ")"))
+
+    def _melee_home(self):
+        """rc12.4: nothing to fight - a melee guard off its leader walks home by _walk_home (stuck -> fight the
+        blocker / turn round), not by wander's straight clicks."""
+        if self.lure.active:
+            return False
+        if self.ctx.state.get("go_home"):
+            return True
+        scan, tg = self.account.scan, self.targeting
+        if scan.roam or not scan.move_range or tg.ranged() or self.ctx.state.get("leader_lost"):
+            return False
+        away = tg.steps_from_home()
+        return away is not None and away > exploration.GO_HOME_START
 
     def _pull_follow(self, char):
         """PLAN 1.7: nothing to fight at the start point - did the monster we pulled ever arrive?"""
@@ -735,6 +785,7 @@ class AccountSession:
                             if ring_hit:  # rc12.1: a ring spot that gave nothing is banned (phantom)
                                 self.ring.after_fight(target.local, self.combat.last_outcome)
                             self.loot.after_fight(self.combat.last_outcome, self.combat.last_anchor)
+                            self.ctx.state.pop("home_fight", None)  # rc12.4: the blocker / attacker fought
                             self._walk_home(rect)  # PLAN 1.7: a fight in the field ends at the start point
                         elif self.targeting.should_rescan():
                             # Detected but not confirmed: rescan a few times
@@ -752,6 +803,9 @@ class AccountSession:
                                 self.ctx.goto_page(self.account.home_page)
                             if self.lure.tick(rect, char, getattr(self.health, "last_hp", None)):
                                 self._walk_home(rect)  # only walks when the lure just turned for home
+                            elif self._melee_home():
+                                self.ctx.state.pop("home_fight", None)  # nothing to fight there: walk on
+                                self._walk_home(rect)  # rc12.4: melee walks home through the unstick logic
                             else:
                                 self.exploration.wander(rect, char)
 
@@ -780,3 +834,35 @@ class AccountSession:
             self.ctx.grabber.close_thread()
             if self.state == SessionState.RUNNING:
                 self._set_state(SessionState.STOPPED)
+
+
+def _home_boxes(targeting, rect, char):
+    """rc12.4: the boxes around us now (a fresh detection: the walk home does not scan)."""
+    detect = getattr(targeting, "_detect", None)
+    if callable(detect):
+        try:
+            return detect(rect, char, BLOCK_SCAN_PX)[1]
+        except Exception:
+            pass
+    return list(getattr(targeting, "last_monsters", None) or ())
+
+
+def _home_fight(ctx, targeting, why, point):
+    """rc12.4: the walk home stops for a fight - the box in the way (``point``) or whatever hits us. The next beat
+    hovers it first (targeting.next_points) and targeting.out_of_range lets monsters next to us in."""
+    ctx.state["home_fight"] = True
+    if point is not None:
+        targeting.next_points = [point]
+    rec = ctx.recorder
+    if rec:
+        rec.event("home_fight", why=why, point=list(point) if point else None)
+        rec.count("home_fight")
+
+
+def _stuck_warn(ctx, unstick, away):
+    tried = unstick.tried[-6:]
+    ctx.log(f"WARNING: go_home_stuck ({unstick.cause}) {away:.1f} steps from home, tried {tried}")
+    rec = ctx.recorder
+    if rec:
+        rec.event("go_home_stuck", cause=unstick.cause, steps=round(away, 1), tried=tried)
+        rec.count("go_home_stuck")

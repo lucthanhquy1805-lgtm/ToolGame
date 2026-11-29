@@ -12,7 +12,7 @@ import types
 
 from ..runtime.stats import bump, kill_name
 from ..skills.policy import is_auto_enabled
-from ..vision import party_bars
+from ..vision import minimap, party_bars
 from ..vision.drift import drift_steps, reach_px
 from ..vision.geometry import blocking_figure, detour_point, park_point
 from ..vision.motion_watch import DeathWatch
@@ -124,14 +124,17 @@ CROWD_MP_FLOOR = HEAL_MP_RESERVE
 # PLAN 1.9: a hand attack from where we stand checks the picture this often; moved more than RANGE_WALK_STEPS
 # (game steps, vision/drift) = the character walked to the monster -> out of the hand reach, stop (range_walk).
 DRIFT_CHECK_SEC = 0.8
-RANGE_WALK_STEPS = 1.0
+# rc12.4 (m6TSP63T/r235802: 4 range_walks of 2.0 steps on ONE read at 34-58 px in a crowd, f_00016->17 read 1.5
+# steps on the ground and 0 on the minimap): a walk = RANGE_WALK_READS reads in a row of >= RANGE_WALK_STEPS, and
+# the minimap (when it matches) must agree - under MM_STILL steps there = the picture shook, nobody walked.
+RANGE_WALK_STEPS = 1.9  # 2 steps less the phase-correlation noise (an exact 2-step shift reads 1.998)
+MM_STILL = 1.0
 # PLAN 1.11: a ranged class clicks the box once per HAND_CLICK_SEC instead of holding the button - holding it on
 # a monster that walks away drags the character along (20261128_142729: the elf would not stand still).
 HAND_CLICK_SEC = 0.6
 # PLAN 1.11: only for a monster farther than NEAR_KEEP: 26 of the 33 range_walks of 20261128_142729 were monsters
-# 38-108 px away, i.e. the picture shaking. 3.0-L v2: ONE read of >= 1 step ends the fight (two let the elf of
-# m6TSP63T/r232626 walk 4-5 steps first).
-RANGE_WALK_READS = 1
+# 38-108 px away, i.e. the picture shaking. rc12.4: two reads in a row again (one read was a false walk in crowds).
+RANGE_WALK_READS = 2
 # 3.0-L v2: the hand reach learned from range_walks (scan.attack_range_px_learned). rc11.1: ONE range_walk is
 # not proof (m6TSP63T/20261129_023102: 129 px, drift 4.5 -> 116 px, then every monster at 113-126 px was "out of
 # range": 389 skips, 3 kills in 154 s). It drops only when two range_walks LEARN_GAP_SEC apart (two fights) say
@@ -153,9 +156,10 @@ HAND_NO_SWORD = 3
 HOVER_SPOTS = ((0, 0), (0, -18), (0, -34), (-14, -10), (14, -10))
 # rc12.1 (mSKCU724/r135815, elf Lv31, move_range 0: 189 s, 1 kill, walked 4x at 166-248 px, and 4 ring fights at
 # 45 px walked ~2 steps/s unseen because the drift check skipped everything under NEAR_KEEP).
+# rc12.4: a walk ends THAT fight and bans that monster DRIFT_SKIP_SEC - the hand reach is never cut (the rc12.1
+# in-hunt cap took r235802 down to 30 px: 925 out_of_range_skips, "no_spell" at 90 px).
 DRIFT_SKIP_SEC = 10.0  # a monster the hand attack walked toward is skipped this long
-DRIFT_CAP_N = 2  # range_walks in one hunt before the hand reach is capped ...
-DRIFT_CAP_SHARE = 0.9  # ... to this share of the nearest one (this hunt only, never saved)
+DRIFT_CAP_N = 2  # walks within ARROWS_WINDOW for the out-of-arrows check
 NO_DAMAGE_CAPS = 3  # caps next to us (<= NEAR_KEEP) with no kill line since = no damage dealt
 ARROWS_WINDOW = 120.0  # out of arrows (a click then walks): DRIFT_CAP_N walks + NO_DAMAGE_CAPS near caps in this
 
@@ -698,7 +702,7 @@ class CombatFeature(Feature):
         self.last_outcome = None
         skills, interval = self.active_skills(), self.character.skill_interval
         anchor = target.local
-        if not skills and not self.targeting.in_hand_reach(anchor, char, rect):
+        if not skills and not self._hand_reach(anchor, char, rect, ring):
             # PLAN 0.44: no enabled attack skill = a caster standing still can do NOTHING to this monster.
             # v21rc5 aimed in silence for the whole cap (20261127_101929_hunt: 68 fights, 0 spells, no record of
             # why). Say it once, hit by hand what is already next to us, and leave the rest alone.
@@ -770,7 +774,7 @@ class CombatFeature(Feature):
                 if near is not None and math.hypot(near[0] - char[0], near[1] - char[1]) <= MELEE_DIST:
                     self.targeting.next_points = [near]
                     return self._finish(target, "switch", anchor, f"{near} next to us, lock {self._dist:.0f}px")
-            in_reach = self.targeting.in_hand_reach(anchor, char, rect)
+            in_reach = self._hand_reach(anchor, char, rect, ring)
             if in_reach:
                 # PLAN 1.11: ONE click per HAND_CLICK_SEC on the box centre, never a held button: a hold on a
                 # monster that walks away drags the character after it. Only while the box is in the hand reach.
@@ -803,10 +807,10 @@ class CombatFeature(Feature):
                         first = watch[1]
                 if watch is not None and now - watch[0] >= DRIFT_CHECK_SEC:
                     frame = self._grab(rect)
-                    walked = drift_steps(watch[1], frame) if watch[1] is not None else None
+                    walked = self._walked(watch[1], frame)
                     if stand and first is not None and frame is not None:
                         # rc12.3: a slow walk under one step per check still adds up (r191609: 14 steps in 8 s)
-                        walked = max(walked or 0.0, drift_steps(first, frame) or 0.0)
+                        walked = max(walked or 0.0, self._walked(first, frame) or 0.0)
                     # rc12.1: a ring target has no box - a walk next to us is a walk, not the picture shaking.
                     # rc12.3: move_range 0 checks every fight, near ones too (r191609: walked at 54-81 px)
                     if walked is not None and walked >= RANGE_WALK_STEPS and (self._dist > NEAR_KEEP or ring or stand):
@@ -815,7 +819,7 @@ class CombatFeature(Feature):
                             # PLAN 1.11: it really walked - stop the walk with a click where we stand (a click
                             # starts a walk that a release cannot stop), count the steps and go back.
                             self.input.click_at(*rect.to_screen(*char))
-                            self.ctx.note_walk(char, anchor, rect, steps=walked * RANGE_WALK_READS)
+                            self.ctx.note_walk(char, anchor, rect, steps=walked)
                             self.ctx.state["go_home"] = True
                             self.targeting.block(anchor, ttl=DRIFT_SKIP_SEC)
                             self._event("range_walk", dist=round(self._dist), drift_steps=round(walked, 1),
@@ -848,6 +852,13 @@ class CombatFeature(Feature):
             watch, drifts = None, 0  # the cast moved the mouse: a fresh drift baseline on the next beat
             self._note_lock(anchor)
         return self._finish(target, "cap" if self.ctx.running else "stopped", anchor if self.ctx.running else None)
+
+    def _hand_reach(self, anchor, char, rect, ring):
+        """rc12.4: a ring spot was found by hovering next to us - the bow reaches it (r235802: 8 ring fights ended
+        "no_spell" at 90 px); out of arrows still means no hand attack."""
+        if ring and not self.ctx.state.get("out_of_arrows"):
+            return True
+        return self.targeting.in_hand_reach(anchor, char, rect)
 
     def _kill_next(self):
         """rc12.2: the first click on a new monster - log how long after the last death it came."""
@@ -890,20 +901,21 @@ class CombatFeature(Feature):
         return False, first
 
     def _note_drift(self, dist, ring):
-        """rc12.1: a hand attack walked. Two in one hunt (box fights) cap the hand reach at DRIFT_CAP_SHARE x the
-        nearest; a ring fight is a phantom spot, not a reach, so it only counts for the out-of-arrows check."""
-        st, now = self.ctx.state, time.time()
-        st.setdefault("drift_log", []).append(now)
-        if not ring:
-            dists = st.setdefault("drift_dists", [])
-            dists.append(dist)
-            cap = int(DRIFT_CAP_SHARE * min(dists))
-            if len(dists) >= DRIFT_CAP_N and cap != st.get("drift_cap_px"):
-                st["drift_cap_px"] = cap
-                self._event("reach_cap", px=cap, dists=[round(d) for d in dists])
-                self.log(f"WARNING: the hand attack walked {len(dists)}x - only monsters within {cap} px until "
-                         f"the bot stops (bow / arrows?)")
+        """rc12.1: a hand attack walked - remembered for the out-of-arrows check only (rc12.4: no reach cap)."""
+        now = time.time()
+        self.ctx.state.setdefault("drift_log", []).append(now)
         self._check_arrows(now)
+
+    def _walked(self, prev, frame):
+        """rc12.4: steps walked between two grabs - the ground (vision/drift), vetoed by the minimap when it
+        matches and says under MM_STILL steps. None = no answer."""
+        if prev is None or frame is None:
+            return None
+        ground = drift_steps(prev, frame)
+        if ground is None or ground < RANGE_WALK_STEPS:
+            return ground
+        mm = minimap.walked_steps(prev, frame, self.account.scan.step_mm)
+        return mm if mm is not None and mm < MM_STILL else ground
 
     def _watch_damage(self, outcome):
         """rc12.1: caps next to us without a kill line = no damage (out of arrows, wrong weapon)."""

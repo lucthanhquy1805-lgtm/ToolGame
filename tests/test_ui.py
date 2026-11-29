@@ -76,9 +76,9 @@ def main():
         tab.scan.vars["move_range"].set(5)
         tab.scan.store()
         assert tab.account.scan.move_range == 5
-        tab.scan.vars["move_range"].set(7)  # not one of the offered ranges -> nearest
+        tab.scan.vars["move_range"].set(7)  # not one of the offered ranges -> nearest (rc12.4: 8 is offered)
         tab.scan.store()
-        assert tab.account.scan.move_range == 5, tab.account.scan.move_range
+        assert tab.account.scan.move_range == 8, tab.account.scan.move_range
         assert "vương miện" in tab.scan.labels["scan_range"].cget("text")  # Giai đoạn A: from the leader
         assert "cả màn hình" in tab.scan.labels["scan_search_range"].cget("text")
         # Giai đoạn A: "pull" is in Advanced and off by default

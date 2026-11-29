@@ -7,7 +7,7 @@
    14 steps ends as range_walk; drifted > 2 steps off the start = a warning, never a walk
 4. knight: candidates = boxes within move_range of the CROWN (now read on the leader's dot too), nearest the leader
    first; a monster already in melee reach adds no walk to the offset (tests/test_attack_range.py)
-6. party members from their HP bars (vision/party_bars); an elf takes a monster a member stands on last; every
+6. party members from their HP bars (vision/party_bars), only for the log since rc12.4; every
    fight_end says clicks / finisher, summary.json "fight_credit"
 Run: python tests/test_rc12_3.py
 """
@@ -217,8 +217,8 @@ def test_team_order_and_credit():
     finally:
         party_bars.members = old
     src = open(os.path.join(ROOT, "lineage_auto", "features", "targeting.py"), encoding="utf-8").read()
-    check("unique.sort(key=busy)" in src and src.index("unique.sort(key=busy)") > src.index("self.minimap.clear_to"),
-          "an elf takes a monster a member stands on last (after the fence order)")
+    check("unique.sort(key=busy)" not in src and "party_bars.members" not in src,
+          "rc12.4: no party-aware order any more (the whole party on one target); party_bars only for the log")
 
 
 def main():

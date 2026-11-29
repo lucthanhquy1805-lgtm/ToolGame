@@ -23,7 +23,7 @@ PLAN 1.11 (20261128_142729_hunt, elf):
   steps = 340 px, and that px figure is what the UI shows next to the step count
 - engage_ranged clicks the box once per HAND_CLICK_SEC instead of holding the button (a hold drags the character
   after a monster that walks off), and never clicks a box out of the hand reach
-- range_walk only past NEAR_KEEP and only on RANGE_WALK_READS drift readings in a row; the walked steps go into
+- range_walk only past NEAR_KEEP and only on RANGE_WALK_READS (rc12.4: 2) drift readings in a row of ~2 steps; the walked steps go into
   the walk offset and the fight ends with go_home
 - exploration.walk_home walks back even with a monster in reach, which wander refuses to do
 - range_probe.measure also returns the measured px (scan.attack_range_px)
@@ -335,7 +335,7 @@ def test_range_walk():
     far = (CHAR[0] + 200, CHAR[1])
     ctx, cf, tg = _elf_fight(far, frames=list(walk))
     rw = ctx.recorder.kinds("range_walk")
-    check(cf.last_outcome == "range_walk" and rw and rw[0]["drift_steps"] >= 1.5 and rw[0]["reads"] == 1
+    check(cf.last_outcome == "range_walk" and rw and rw[0]["drift_steps"] >= 1.5 and rw[0]["reads"] == 2
           and tg.blocked == [far], "a hand attack that keeps walking ends as range_walk, spot blacklisted")
     check(ctx.state.get("go_home") and tg.steps_from_home() >= 1.5,
           f"the walked steps feed the offset ({tg.steps_from_home():.1f}) and go_home is set")
@@ -345,7 +345,7 @@ def test_range_walk():
           "the same drift with the monster 60 px away is not a range_walk")
     once = [img, img, shifted(img, 40, -20)] + [shifted(img, 40, -20)] * 6  # one check walks, then standing
     ctx, cf, _tg = _elf_fight(far, frames=once)
-    check(ctx.recorder.kinds("range_walk"), "3.0-L v2: one drift reading of a step is a range_walk already")
+    check(not ctx.recorder.kinds("range_walk"), "rc12.4: ONE drift reading is not a walk (two in a row are)")
     check(ctx.account.scan.attack_range_px_learned == 0 and not ctx.recorder.kinds("reach_learned"),
           "rc11.1 / Giai đoạn A: a range_walk does not shorten the reach (learning off by default)")
 

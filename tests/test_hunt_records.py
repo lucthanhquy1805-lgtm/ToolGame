@@ -289,7 +289,7 @@ def check_183803(rec):
     tgt, ctx = r.targeting, r.ctx
     expl = ex.ExplorationFeature(ctx, targeting=tgt)
     wander, events = Counter(), []
-    ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: events.append(d), count=lambda *a: None)
+    ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: kind == "wander" and events.append(d), count=lambda *a: None)
     for f in r.frames[505:]:
         r.clock.now = f["t"]
         tgt.see(r.frame_at(r.clock.now), CHAR)
@@ -405,7 +405,8 @@ def check_092741(rec):
     from lineage_auto.features import exploration as ex
 
     walks = []
-    r.ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: walks.append(d), count=lambda *a, **k: None)
+    r.ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: kind == "wander" and walks.append(d),
+                                           count=lambda *a, **k: None)  # rc12.4: leader_steps events too
     expl = ex.ExplorationFeature(r.ctx, targeting=r.targeting)
     changes, last = 0, None
     for f in r.frames:
@@ -515,7 +516,7 @@ def check_range(rec):
         r.ctx.state["offset"] = (0.0, 0.0)
         tgt, events = r.targeting, []
         expl = ex.ExplorationFeature(r.ctx, targeting=tgt)
-        r.ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: events.append(d),
+        r.ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: kind == "wander" and events.append(d),
                                                count=lambda *a, **k: None)
         step = r.ctx.step_px(r.rect)
         kept, skipped = [], 0
@@ -654,7 +655,7 @@ def check_in_place_101941(rec):
     # PLAN 1.7: the offset only moves when the bot clicks, so being "pushed" is simulated here.
     w.ctx.state["offset"] = (6.0 * w.ctx.step_px(w.rect), 0.0)
     walks = []
-    w.ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: walks.append(d), count=lambda *a, **k: None)
+    w.ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: kind == "wander" and walks.append(d), count=lambda *a, **k: None)
     expl = ex.ExplorationFeature(w.ctx, targeting=w.targeting)
     for f in w.frames[:120]:
         w.clock.now = f["t"]

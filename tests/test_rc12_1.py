@@ -113,13 +113,12 @@ def test_stand_still():
     ctx, cf, tg = _fight(far, list(walk))
     clicks = [x for x in ctx.input.log if x[0] == "click"]
     check(clicks and clicks[-1][1:] == ctx.rect().to_screen(*CHAR), "the last click is the stop click on the character")
-    check(cf.last_outcome == "range_walk" and not ctx.state.get("drift_cap_px"), "one walk: fight over, no cap yet")
+    check(cf.last_outcome == "range_walk" and not ctx.state.get("drift_cap_px"), "one walk: fight over")
     ctx2, cf2, _ = _fight((CHAR[0] + 210, CHAR[1]), list(walk), ctx=ctx)
-    check(ctx.state.get("drift_cap_px") == int(0.9 * 210) and ctx.recorder.kinds("reach_cap"),
-          f"two walks (240, 210 px) -> hand reach {ctx.state.get('drift_cap_px')} px (0.9 x 210) this hunt")
     real = TargetingFeature(ctx)
-    check(real.in_hand_reach((CHAR[0] + 180, CHAR[1]), CHAR) and not real.in_hand_reach((CHAR[0] + 200, CHAR[1]), CHAR),
-          "a monster at 180 px is still hit, 200 px is not")
+    check(not ctx.state.get("drift_cap_px") and not ctx.recorder.kinds("reach_cap")
+          and real.in_hand_reach((CHAR[0] + 300, CHAR[1]), CHAR),
+          "rc12.4: two walks never cut the hand reach (300 px still hit)")
 
     # the monster we hit walks out of the hand reach -> dropped at once, no more clicks
     ctx = Ctx("elf")
@@ -187,7 +186,7 @@ def test_out_of_arrows():
     from lineage_auto.ui import i18n
     check(i18n.I18N["vi"]["warn_out_of_arrows"] == "Hết tên – nạp tên rồi bấm săn lại"
           and all(k in i18n.I18N[lang] for lang in ("ko", "en", "vi")
-                  for k in ("warn_out_of_arrows", "warn_no_damage", "warn_reach_cap", "fit_1280", "fit_fail")),
+                  for k in ("warn_out_of_arrows", "warn_no_damage", "fit_1280", "fit_fail")),
           "UI lines in vi / ko / en")
 
 
@@ -246,11 +245,7 @@ def test_replay_r135815():
             stop = max(t for t, _p in clicks if a <= t <= b)  # the stop click on the character comes last
             after += sum(1 for t, p in clicks if a <= t <= b and t > stop)
     check(after == 0, "0 clicks after a walk")
-    capped = [(t, p) for t, p, cap in clicks_cap if cap and p != r.rect.to_screen(*th.CHAR)]
-    beyond = [(t, p) for t, p, cap in clicks_cap
-              if cap and p != r.rect.to_screen(*th.CHAR) and math.hypot(p[0] - th.CHAR[0], p[1] - th.CHAR[1]) > cap + 40]
-    print(f"   {len(capped)} hand clicks after the cap, {len(beyond)} beyond it (+40 px for the hover spots)")
-    check(r.ctx.state.get("drift_cap_px") and not beyond, "after two walks no click beyond the cap")
+    check(not r.ctx.recorder.kinds("reach_cap"), "rc12.4: no reach cap")
 
 
 def test_ring_phantom():

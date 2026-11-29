@@ -2,7 +2,7 @@
 
 Hit monsters by hand from near to far and keep the farthest one that was hit WITHOUT the character walking:
 hover a box, attack cursor -> click once, then watch HIT_WATCH_SEC. The picture moving more than
-combat.RANGE_WALK_STEPS (vision/drift) = the character walked = out of reach: stop it and stop measuring there
+WALK_STEPS (vision/drift) = the character walked = out of reach: stop it and stop measuring there
 (farther boxes are farther still). Standing still with the attack cursor on a box that is still there after
 HIT_WATCH_SEC = in reach (the weak rule the user chose; the monster HP bar is not read).
 The result is in steps (PLAN 1.11: the measured px / vision/drift.reach_px(1)), rounded, at least 1,
@@ -16,7 +16,6 @@ from ..vision import yolox_mobs
 from ..vision.drift import drift_steps, reach_px
 from ..vision.geometry import play_max_radius
 from ..winapi.cursor import CursorProbe
-from .combat import RANGE_WALK_STEPS
 from .targeting import SELF_R
 
 MAX_BOXES = 8
@@ -24,6 +23,8 @@ HOVER_SETTLE = 0.08
 HIT_WATCH_SEC = 1.5
 WATCH_TICK = 0.25
 STILL_THERE_PX = 60  # a box this close to the clicked one after HIT_WATCH_SEC = the same monster
+
+WALK_STEPS = 1.0  # the probe's own walk threshold (combat.RANGE_WALK_STEPS is 2 since rc12.4)
 
 
 def _near_box(hits, point, radius=STILL_THERE_PX):
@@ -71,9 +72,9 @@ def measure(ctx, stop=None, log=print, detect=None, sleep=time.sleep):
             waited += WATCH_TICK
             now = ctx.grabber.grab_bgr(rect)
             walked = max(walked, drift_steps(before, now) or 0.0)
-            if walked > RANGE_WALK_STEPS:
+            if walked > WALK_STEPS:
                 break
-        if walked > RANGE_WALK_STEPS:
+        if walked > WALK_STEPS:
             ctx.input.click_at(*rect.to_screen(*char))  # a click where we stand ends the walk
             rows.append({"steps": round(steps, 1), "px": round(dist), "result": "walked",
                          "drift": round(walked, 1)})

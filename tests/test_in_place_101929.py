@@ -130,7 +130,7 @@ def check_go_home():
     r.targeting.char = CHAR
     r.targeting.minimap = types.SimpleNamespace(clear_to=lambda a, b: True)
     walks = []
-    r.ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: walks.append(d), count=lambda *a, **k: None)
+    r.ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: kind == "wander" and walks.append(d), count=lambda *a, **k: None)
 
     # Inside the dead zone (under ex.GO_HOME_START steps): no click at all, whatever the reading does.
     for steps_off in (3.3, 3.9, 2.0, 3.5):

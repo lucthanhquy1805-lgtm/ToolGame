@@ -214,9 +214,12 @@ INPUT_SIZES = (320, 416, 640)
 # PLAN 1.9: steps. A bow reaches ~80 % of the screen (10-25 steps, user 27/11); 25 steps cover 98 % of the play
 # area (vision/drift: |dx|/40 + |dy|/20 from the character at 1280x960, minimap / HUD / icon column left out).
 ATTACK_RANGE_MAX = 25
-MOVE_RANGES = (0, 1, 3, 5, 10, 15, 20, 30)  # Giai đoạn A: walking range in steps; 0 = never walk
+MOVE_RANGES = (0, 1, 3, 5, 8, 10, 15, 20, 30)  # Giai đoạn A: walking range in steps; 0 = never walk
 SEARCH_RANGE_MAX = 30
-MOVE_RANGE_MELEE = 5  # a knight / prince guards the leader this close when nothing says otherwise
+MOVE_RANGE_MELEE = 8  # a knight / prince guards the leader this close when nothing says otherwise
+# rc12.4 (mG1RN30H/r235758: 215 boxes skipped at ~177 px with 5): a melee config saved before this rev with the
+# old default 5 reads as 8, once (ScanSettings.move_range_rev)
+MOVE_RANGE_REV = 2
 PROVIDERS = ("auto", "cpu", "gpu")  # PLAN 0.48: ScanSettings.detect_provider
 
 
@@ -279,6 +282,7 @@ class ScanSettings:
     # (Replaces v21's hunt_range, where 0 meant "no limit" and 1 "stay put" - converted in from_dict.)
     search_range: int = 0
     move_range: int = MOVE_RANGE_MELEE
+    move_range_rev: int = MOVE_RANGE_REV
     # the old free hunt (wander the map looking for monsters) - Advanced, off
     roam: bool = False
     # PLAN 1.7 / 0.50: gather trips (features/lure.py) - Advanced, off since Giai đoạn A
@@ -339,7 +343,10 @@ class ScanSettings:
         An elf / wizard stands (0) whatever it had; a melee class keeps its range, "stay put" -> 0, "no limit" ->
         MOVE_RANGE_MELEE (it guards the leader now). The gather trips were on by default -> off."""
         if "move_range" in data:
-            return int(data["move_range"]), bool(data.get("pull_mode", False))
+            move = int(data["move_range"])
+            if not ranged and move == 5 and int(data.get("move_range_rev", 1)) < MOVE_RANGE_REV:
+                move = MOVE_RANGE_MELEE  # rc12.4: the old melee default 5 was too tight
+            return move, bool(data.get("pull_mode", False))
         old = int(data.get("hunt_range", 0) or 0)
         move = 0 if ranged or old == 1 else (old or MOVE_RANGE_MELEE)
         return move, False

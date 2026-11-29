@@ -94,6 +94,15 @@ The dev machine has no game; the bot will run on a separate game PC.
   `vision/party_bars.members` (party HP bars: monsters have none) -> ranged classes take a monster a member stands on
   last (`targeting.TEAM_PX`), fight_end `clicks`/`finisher`/`mob_hp: null`, summary `fight_credit`; UAC restart
   (`window_panel.offer_admin`), installer shortcut "Run as administrator".
+- rc12.4: `python tests/test_rc12_4.py` (m6TSP63T/r235802 elf, mG1RN30H/r235758 prince) — no party-aware order
+  (party_bars = fight_end `finisher` only); no in-hunt reach cap (`drift_cap_px` / `reach_cap` gone): a range_walk =
+  `RANGE_WALK_READS` 2 reads in a row >= `RANGE_WALK_STEPS` 1.9, vetoed when `minimap.walked_steps` < `combat.MM_STILL`,
+  ends that fight + bans the box `DRIFT_SKIP_SEC`; a ring spot is hit by hand (`combat._hand_reach`); melee
+  `MOVE_RANGE_MELEE` 8 (a saved 5 reads 8 once, `scan.move_range_rev`); melee walk home never gives up:
+  `features/home_walk.Unstick` (3 clicks without ground / minimap / crown progress = stuck -> box in the way =
+  `session._home_fight` "mob_block" (`targeting.next_points`, `state["home_fight"]` lifts out_of_range within
+  `HOME_FIGHT_PX`), else turns +-45 / +-90 deg 2 clicks each, then a step back), `go_home_stuck` every 10 s, a
+  cut walk goes on next beat (`state["go_home"]`, `_melee_home`); `leader_steps` event every 5 s.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty
