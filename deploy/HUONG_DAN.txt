@@ -1,6 +1,14 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 30/11/2026 (bản 21rc12.6 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261130_v21rc12.6.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 01/12/2026 (bản 21rc12.7 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261201_v21rc12.7.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc12.7:
+      · Hết lặp "wall": con nào vừa kết thúc wall (minimap thấy không có đường) hoặc unreachable → cấm đúng
+        chỗ đó (bán kính 40 px) 15 giây, kể cả khi nó đứng sát nhân vật. Đi về / đánh quái chắn đường / chọn
+        con kế tiếp đều bỏ qua chỗ bị cấm. (011014: 1 con sau hàng rào bị chọn lại 56 lần trong 11 giây, đứng im.)
+      · idle_gap đo lại cho đúng: thời gian đang đánh (giữ chuột / 1 click rồi chờ) KHÔNG còn bị tính là khựng.
+        Mọi idle_gap 6-16 giây của bản 12.6 đều nằm trong một trận đánh.
+      · Log mới loop_stall: một bước trong vòng tìm quái (đọc máu, buff, tìm quái, vòng con trỏ...) mất > 2 giây
+        → ghi tên bước + thời gian từng bước. Gửi kèm khi còn thấy khựng.
   ★★★ MỚI Ở BẢN 21rc12.6:
       · Elf / Pháp sư: đánh tay = ĐÚNG 1 CLICK ngắn (40 ms, không bao giờ giữ chuột) rồi CHỜ quái chết.
         Chỉ click lại khi đã ≥ 1 giây VÀ quái đứng yên đúng chỗ VÀ con trỏ đọc lại vẫn là con trỏ tấn công.

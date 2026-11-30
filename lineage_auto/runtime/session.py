@@ -69,6 +69,9 @@ IDLE_NEAR_PX = 150
 RING_IDLE_SEC = 5.0
 # PLAN 0.46 B2.3: HP falling and no box within this -> the ring, not _defend (which needs a box).
 RING_DEFEND_PX = 100
+# rc12.7: a beat step slower than this = event loop_stall (engage = a fight, walk_home / wander = walking)
+STALL_SEC = 2.0
+STALL_FREE = ("engage", "walk_home", "wander")
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
 DEFEND_PX = 70
 
@@ -144,6 +147,7 @@ class AccountSession:
         self._hud_seen = None
         self._hp_prev = None  # (hp, monotonic) of an earlier HUD read (PLAN 0.39)
         self._idle_open = None  # last_action_t when an idle gap started
+        self._busy_end = 0.0  # rc12.7: monotonic end of the last fight that did something (never idle)
 
     @property
     def window(self):
@@ -590,7 +594,8 @@ class AccountSession:
                 if frame is None:
                     frame = self.ctx.grabber.grab_bgr(rect)
                 kind, arg = unstick.step(leader.steps() if seen else away, frame, way,
-                                         lambda: _home_boxes(self.targeting, rect, char),  # read only when stuck
+                                         lambda: [p for p in _home_boxes(self.targeting, rect, char)
+                                                  if not _banned(self.targeting, p)],  # read only when stuck
                                          char, self.account.scan.step_mm, seen=seen)
                 if unstick.warn_due():
                     _stuck_warn(self.ctx, unstick, away)
@@ -686,13 +691,19 @@ class AccountSession:
             self.ctx.log(f"HP falling, hitting back the nearest box {point} ({dist:.0f}px, attack cursor)")
         return target
 
-    def _idle_watch(self, char, falling):
-        """PLAN 0.39 / 6: idle_gap = no action for IDLE_GAP_SEC while a monster is near or HP falls."""
+    def _idle_watch(self, char, falling, acting=False):
+        """PLAN 0.39 / 6: idle_gap = no action for IDLE_GAP_SEC while a monster is near or HP falls.
+
+        rc12.7: a fight is never idle (a melee hold / one elf click clicks nothing for 10-20 s: 011014 reported
+        16 s "gaps" that were fights), and a gap ends when this beat engages (``acting``), not at the fight's last
+        click."""
         act = getattr(self.ctx.input, "last_action_t", None)
         if act is None:
             return
-        if self._idle_open is not None and act > self._idle_open:
-            sec = act - self._idle_open
+        now = time.monotonic()
+        ref = max(act, getattr(self, "_busy_end", 0.0))
+        if self._idle_open is not None and (acting or ref > self._idle_open):
+            sec = (now if acting else ref) - self._idle_open
             self._idle_open = None
             rec = self.ctx.recorder
             if rec:
@@ -702,8 +713,22 @@ class AccountSession:
             return
         dist, _p = self._nearest_box(char)
         busy = falling or (dist is not None and dist <= IDLE_NEAR_PX)
-        if self._idle_open is None and busy and time.monotonic() - act > IDLE_GAP_SEC:
-            self._idle_open = act
+        if self._idle_open is None and busy and now - ref > IDLE_GAP_SEC:
+            self._idle_open = ref
+
+    def _stall_check(self, steps):
+        """rc12.7: one beat step (not the fight itself, not a walk) over STALL_SEC -> event loop_stall + log."""
+        slow = [(name, t - steps[i][1]) for i, (name, t) in enumerate(steps[1:])
+                if name not in STALL_FREE and t - steps[i][1] > STALL_SEC]
+        if not slow:
+            return
+        name, sec = max(slow, key=lambda s: s[1])
+        self.ctx.log(f"loop stall: {name} took {sec:.1f} s")
+        rec = self.ctx.recorder
+        if rec:
+            rec.count("loop_stall")
+            rec.event("loop_stall", step=name, seconds=round(sec, 2),
+                      steps={n: round(t - steps[i][1], 2) for i, (n, t) in enumerate(steps[1:])})
 
     def stop(self):
         if self.state == SessionState.OBSERVING:
@@ -741,14 +766,18 @@ class AccountSession:
                     rect = self.ctx.rect()
                     char = self.ctx.char_pos(rect)
 
+                    steps = [("start", time.monotonic())]  # rc12.7: loop_stall names the slow step
+                    mark = lambda name: steps.append((name, time.monotonic()))  # noqa: E731
                     with self.ctx.arbiter.hold(self.account.id, timeout=MOUSE_WAIT) as owned:
                         if not owned:
                             continue
+                        mark("mouse")
 
                         if not self.ctx.window.is_foreground():
                             self.ctx.window.activate()
 
                         self.cure.tick(rect)
+                        mark("cure")
                         if self.health.check_death(rect):
                             self._set_state(SessionState.HUD_LOST if self.health.hud_lost else
                                             SessionState.RETURNED if self.health.returned else SessionState.DEAD)
@@ -757,14 +786,18 @@ class AccountSession:
                             self._set_state(SessionState.HUD_LOST)
                             break
 
+                        mark("health")
                         self.buff.tick(rect)
+                        mark("buff")
                         # PLAN 0.50: danger no longer pauses the hunt - health heals / drinks, we keep fighting
                         falling = self._hp_falling()
                         target = self.targeting.rehover_last(rect)
                         ring_hit = False
                         luring = self.lure.active  # PLAN 0.50: the boxes around us are the ones we gathered
+                        mark("rehover")
                         if target is None:
                             target = self.targeting.quick_next(rect)  # rc12.2: picked while the last one died
+                        mark("quick_next")
                         if (target is None and falling and not luring and self.ring.ready()
                                 and (self._nearest_box(char)[0] or 1e9) > DEFEND_PX):
                             # rc12.2 (r135815 t=12): hit with no box next to us = a monster ON the character;
@@ -778,17 +811,20 @@ class AccountSession:
                             # 149-296 px away (20261128_001015).
                             target = self.ring.sweep(rect, char, "lost_near")
                             ring_hit = target is not None
+                        mark("ring")
                         if target is None:
                             target = self.targeting.acquire(rect, char)
                             self.exploration.observe()
                             self.lure.observe()
+                        mark("acquire")
                         if target is None and not luring:
                             target = self._defend(rect, char, falling)
                             ring_hit = target is not None  # PLAN 0.46: a ring target has no box to follow
                         if target is None and time.monotonic() - last_target > RING_IDLE_SEC and not luring:
                             target = self.ring.sweep(rect, char, "idle")
                             ring_hit = target is not None
-                        self._idle_watch(char, falling)
+                        mark("defend_ring")
+                        self._idle_watch(char, falling, acting=target is not None)
 
                         rec = self.ctx.recorder
                         if target is not None:
@@ -797,11 +833,15 @@ class AccountSession:
                                 rec.count("engage")
                             self.exploration.remember_hunt(char, target.local)
                             self.combat.engage(target, rect, char, ring=ring_hit)
+                            mark("engage")
+                            if self.combat.last_outcome not in combat.BAN_OUTCOMES:
+                                self._busy_end = time.monotonic()  # a fight is not idle (rc12.7)
                             if ring_hit:  # rc12.1: a ring spot that gave nothing is banned (phantom)
                                 self.ring.after_fight(target.local, self.combat.last_outcome)
                             self.loot.after_fight(self.combat.last_outcome, self.combat.last_anchor)
                             self.ctx.state.pop("home_fight", None)  # rc12.4: the blocker / attacker fought
                             self._walk_home(rect)  # PLAN 1.7: a fight in the field ends at the start point
+                            mark("walk_home")
                         elif self.targeting.should_rescan():
                             # Detected but not confirmed: rescan a few times
                             # (scan.misses_before_wander), then walk away.
@@ -823,7 +863,8 @@ class AccountSession:
                                 self._walk_home(rect)  # rc12.4: melee walks home through the unstick logic
                             else:
                                 self.exploration.wander(rect, char)
-
+                            mark("wander")
+                    self._stall_check(steps)
                     time.sleep(IDLE_PAUSE)
                 except Exception as exc:  # PLAN 0.38: one bad beat must not end a 24/7 run
                     now = time.monotonic()
@@ -863,13 +904,21 @@ def _home_boxes(targeting, rect, char, radius=BLOCK_SCAN_PX):
     return list(getattr(targeting, "last_monsters", None) or ())
 
 
+def _banned(targeting, p):
+    banned = getattr(targeting, "is_banned", None)
+    return callable(banned) and banned(p) is True  # test doubles answer any name with a non-bool
+
+
 def _in_range_box(targeting, rect, char):
     """rc12.5: the nearest box a melee guard may fight from here (inside move_range of the leader), or None."""
     out = getattr(targeting, "out_of_range", None)
     if not callable(out):
         return None
+    blocked = getattr(targeting, "is_blocked", None)
+    blocked = blocked if callable(blocked) else (lambda _p: False)
+    # rc12.7: a wall / unreachable spot is never picked again (011014: the same wall box 56 times in 11 s)
     boxes = [p for p in _home_boxes(targeting, rect, char, play_max_radius(rect.w, rect.h, char[0], char[1]))
-             if not out(p, char)]
+             if not out(p, char) and blocked(p) is not True]
     return min(boxes, key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]), default=None)
 
 

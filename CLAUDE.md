@@ -122,6 +122,13 @@ The dev machine has no game; the bot will run on a separate game PC.
   minimap AND ground (`_spot_frame` vs now, `vision/drift`) >= `ANCHOR_STEPS` 1.5, click >= `ANCHOR_MIN_PX` 60,
   `ANCHOR_CLICKS` 2 per try, opposite direction = fail, `ANCHOR_FAILS` 3 = new anchor here (`anchor_fail` /
   `anchor_reset` events), wander `home_dist` = the anchor's odometry.
+- rc12.7: `python tests/test_rc12_7.py` (mG1RN30H/20261201_011014 prince, m6TSP63T/20261201_011015 elf) — a wall /
+  unreachable spot is banned `targeting.BAN_SEC` 15 s within `BAN_PX` 40, next to the character too (`targeting.ban`,
+  `combat.BAN_OUTCOMES`; `session._in_range_box` / the unstick box list / `quick_next` / acquire skip it: 011014 picked
+  one wall box 56 times in 11 s, 0 clicks). `idle_gap` ignores fights (`_busy_end`; a melee hold / one elf click sends
+  no input for 10-20 s: every 011014 gap overlapped a fight) and ends when a beat engages. `loop_stall` event + log
+  when a beat step (not engage / walk_home / wander / support) takes > `session.STALL_SEC` 2 s, with every step's s.
+  detect_stats search fps is per mode over the minute (fight + search ~= 2/s): a low search fps = mostly fighting.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

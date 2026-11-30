@@ -56,6 +56,10 @@ BLOCK_RADIUS = 48  # client px
 # PLAN 0.43: a monster written off while it stood within NEAR_KEEP of the character is right there, so the
 # spot is only skipped for a moment (the user: near monsters must not be ignored). Far spots keep 60 s.
 BLOCK_TTL_NEAR = 1.0
+# rc12.7: a wall / unreachable spot is banned this long within BAN_PX, near or far (011014: the same wall box was
+# picked 56 times in 11 s by the walk home; 011015: 5 unreachable in a row on one monster ~100 px away).
+BAN_SEC = 15.0
+BAN_PX = 40
 # A YOLOX "die" box this close to a detection = the corpse itself, never a target (PLAN 0.27 / 7).
 CORPSE_SKIP_RADIUS = 20
 # PLAN 0.29: a "마법 사용: 실패" chat line pauses the attack skills this long.
@@ -199,6 +203,7 @@ class TargetingFeature(Feature):
         self.name_reader = None  # vision.name_reader.NameReader (names over monsters), set by the session
         self.chat_kills = []  # (time, name) of kill lines seen since the last pop_kills()
         self._blocked = []  # (x, y, expires_at, epoch or None for client coordinates)
+        self._bans = []  # rc12.7: same shape, BAN_PX / BAN_SEC, honoured next to the character too
         self.detector = None  # runtime.detector.DetectorThread (PLAN 0.31), set by the session; None = detect inline
         self._seen_seq = 0
         self._near_hit = False
@@ -257,6 +262,7 @@ class TargetingFeature(Feature):
         self._misses = []
         self._tracks, self.tracked = [], []  # the view shifts: remembered points are stale too
         self._blocked = [b for b in self._blocked if b[3] is not None]
+        self._bans = [b for b in self._bans if b[3] is not None]
 
     def see(self, frame, char):
         """Everything read from one grab besides the boxes: minimap + odometry, chat kill / buff lines."""
@@ -507,28 +513,39 @@ class TargetingFeature(Feature):
     def block(self, local, ttl=None):
         """PLAN 0.27: the character could not reach this target -> skip the spot for a while (rc12.1: ``ttl`` s
         when given, else by distance / minimap)."""
-        w = self.world(local)
         near = (self.char is not None
                 and math.hypot(local[0] - self.char[0], local[1] - self.char[1]) <= NEAR_KEEP)
-        if w is not None:
-            ttl = ttl or (BLOCK_TTL_NEAR if near else BLOCK_TTL_WORLD)
-            self._blocked.append((w[0], w[1], self.clock() + ttl, self.odo.epoch))
-        else:
-            ttl = ttl or (BLOCK_TTL_NEAR if near else BLOCK_TTL_LOCAL)
-            self._blocked.append((local[0], local[1], self.clock() + ttl, None))
+        far_ttl = BLOCK_TTL_WORLD if self.world(local) is not None else BLOCK_TTL_LOCAL
+        self._blocked.append(self._entry(local, ttl or (BLOCK_TTL_NEAR if near else far_ttl)))
 
-    def is_blocked(self, local):
-        now = self.clock()
-        self._blocked = [b for b in self._blocked if b[2] > now and (b[3] is None or b[3] == self.odo.epoch)]
+    def ban(self, local):
+        """rc12.7: wall / unreachable -> never this spot again for BAN_SEC, even right next to us."""
+        self._bans.append(self._entry(local, BAN_SEC))
+
+    def _entry(self, local, ttl):
         w = self.world(local)
-        for x, y, _t, epoch in self._blocked:
+        if w is not None:
+            return (w[0], w[1], self.clock() + ttl, self.odo.epoch)
+        return (local[0], local[1], self.clock() + ttl, None)
+
+    def _hits(self, entries, local, radius):
+        now = self.clock()
+        entries[:] = [b for b in entries if b[2] > now and (b[3] is None or b[3] == self.odo.epoch)]
+        w = self.world(local)
+        for x, y, _t, epoch in entries:
             if epoch is None:
-                if math.hypot(local[0] - x, local[1] - y) < BLOCK_RADIUS:
+                if math.hypot(local[0] - x, local[1] - y) < radius:
                     return True
             elif w is not None and self.minimap is not None:
-                if math.hypot(w[0] - x, w[1] - y) * self.minimap.scale < BLOCK_RADIUS:
+                if math.hypot(w[0] - x, w[1] - y) * self.minimap.scale < radius:
                     return True
         return False
+
+    def is_blocked(self, local):
+        return self._hits(self._blocked, local, BLOCK_RADIUS) or self.is_banned(local)
+
+    def is_banned(self, local):
+        return self._hits(self._bans, local, BAN_PX)
 
     def route(self, local):
         """Minimap route to a client point: "clear" / "detour" / "blocked" (+ waypoint), or (None, None)."""
@@ -590,7 +607,7 @@ class TargetingFeature(Feature):
     def quick_next(self, rect):
         """rc12.2: hover the preselected points with ONE cursor read each (acquire reads up to hover_reads times
         and starts from a new detection); the attack cursor -> Target. One shot: the list is emptied."""
-        points, self.next_points = self.next_points, []
+        points, self.next_points = [p for p in self.next_points if not self.is_banned(p)], []
         for x, y in points:
             poll_escape(self.ctx)
             if not self.ctx.running:
@@ -698,7 +715,8 @@ class TargetingFeature(Feature):
                     rec.count("out_of_range_skip")
                     skipped_px.append(round(math.hypot(tx - char[0], ty - char[1])))
                 continue
-            if not near((tx, ty)) and (self._recent_miss((tx, ty)) or self.is_blocked((tx, ty))):
+            if self.is_banned((tx, ty)) or (not near((tx, ty)) and (self._recent_miss((tx, ty))
+                                                                    or self.is_blocked((tx, ty)))):
                 self.last_skipped += 1
                 continue
             if any(math.hypot(tx - ax, ty - ay) < MOTION_DEDUPE for ax, ay in unique):
@@ -729,6 +747,7 @@ class TargetingFeature(Feature):
                   if not self._is_corpse_blob(p)
                   and not any(math.hypot(p[0] - dx, p[1] - dy) < CORPSE_SKIP_RADIUS for dx, dy in dies)
                   and not self.out_of_range(p, char)
+                  and not self.is_banned(p)
                   and not (not near(p) and (self._recent_miss(p) or self.is_blocked(p)))
                   and not any(math.hypot(p[0] - ax, p[1] - ay) < MOTION_DEDUPE for ax, ay in unique)]
         self.last_scan_points = len(unique) + len(extras)

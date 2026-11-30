@@ -40,6 +40,7 @@ BOX_GONE_FAST = 0.4
 # fights ended "gone" after 1.2-1.4 s at 45-80 px while HP fell 173 -> 159.
 NEAR_HOLD_SEC = 4.0
 # PLAN 1.10: endings that mean "we walked away from this monster" (as opposed to a kill / a deliberate switch).
+BAN_OUTCOMES = ("wall", "unreachable")  # rc12.7: targeting.ban (15 s, 40 px, near too)
 GIVE_UP_NEAR_OUTCOMES = ("gone", "vanished", "lost", "unreachable", "no_progress", "ring_gone", "wall")
 # PLAN 0.32: in melee range without an attack cursor this long -> we are not hitting anything, leave.
 NO_SWORD_SEC = 1.0
@@ -553,6 +554,8 @@ class CombatFeature(Feature):
             self.last_anchor = anchor
             self.last_world = self.targeting.world(anchor) if self.targeting is not None else None
         self._clear_lock()
+        if outcome in BAN_OUTCOMES and anchor is not None and hasattr(self.targeting, "ban"):
+            self.targeting.ban(anchor)  # rc12.7: never the same wall / unreachable spot BAN_SEC
         # PLAN 1.10: we gave up on a monster that stood next to us while something was hitting us - it is still
         # there and the detector has no box for it (001015: the next target sat 149-296 px away). Ring first.
         if outcome in GIVE_UP_NEAR_OUTCOMES and (self._dist or 1e9) <= NEAR_KEEP and self._hurt():
