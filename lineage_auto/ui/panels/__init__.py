@@ -12,6 +12,7 @@ from .scan_panel import ScanPanel
 from .skill_setup_panel import SkillSetupPanel
 from .skills_panel import AttackSkillsPanel, BuffSkillsPanel
 from .stats_panel import StatsPanel
+from .support_panel import SupportPanel
 from .status_panel import StatusPanel
 from .window_panel import WindowPanel
 from .zone_panel import ZonePanel
@@ -32,6 +33,7 @@ __all__ = [
     "ControlPanel",
     "ZonePanel",
     "StatsPanel",
+    "SupportPanel",
     "StatusPanel",
     "GridPanel",
 ]

@@ -129,6 +129,18 @@ The dev machine has no game; the bot will run on a separate game PC.
   no input for 10-20 s: every 011014 gap overlapped a fight) and ends when a beat engages. `loop_stall` event + log
   when a beat step (not engage / walk_home / wander / support) takes > `session.STALL_SEC` 2 s, with every step's s.
   detect_stats search fps is per mode over the minute (fight + search ~= 2/s): a low search fps = mostly fighting.
+- Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
+  seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
+  (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`
+  runs instead of the hunt beat (never walks; `attack_idle` lets an idle wizard hunt like an elf). Priority: lowest HP
+  under `heal_pct` (not grey) -> heal; MP < `mp_low_pct` = heals only; own buffs whose icon left the right-edge column
+  (`vision/buff_column`, hotbar icon matched on the glyph plane, 0.7) -> again, duration 0 = learned (`learned`);
+  party buffs by timer per member (`name_key`) x spell, `refresh_sec` early (`DEFAULT_BUFF_SEC` 120 s unmeasured).
+  Target = click the NAME in the party panel (`vision/party_bars.read_panel`: rows 48 px apart from y 293, HP bar
+  80-204, grey = no gold on the class icon, yellow frame = selected); checked before the key, 2 more clicks, else
+  `target_fail`; the key waits the shared countdown (`hotbar.slot_ready`: white-glyph share vs the ready icon).
+  Icons `lineage_auto/data/support/icons/` cut from the video's hotbar (winged_helm from the buff column). Events:
+  heal / buff / buff_expired / party_hp / member_grey / cooldown_wait / page_switch / target_fail / mp_low.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

@@ -18,6 +18,7 @@ from ..features.ring_probe import RingProbeFeature
 from ..features.loot import LootFeature
 from ..features.leader import ARRIVE_STEPS
 from ..features.lure import LureFeature
+from ..features.support import IDLE_SLEEP as SUPPORT_IDLE, SupportFeature
 from ..features.survival import HealthFeature
 from ..features.targeting import TargetingFeature
 from ..vision.geometry import play_max_radius
@@ -71,7 +72,7 @@ RING_IDLE_SEC = 5.0
 RING_DEFEND_PX = 100
 # rc12.7: a beat step slower than this = event loop_stall (engage = a fight, walk_home / wander = walking)
 STALL_SEC = 2.0
-STALL_FREE = ("engage", "walk_home", "wander")
+STALL_FREE = ("engage", "walk_home", "wander", "support")  # support waits the shared countdown
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
 DEFEND_PX = 70
 
@@ -134,6 +135,7 @@ class AccountSession:
         self.lure = LureFeature(self.ctx, exploration=self.exploration)
         self.combat.lure = self.targeting.lure = self.lure
         self.grid = GridScanFeature(self.ctx)
+        self.support = SupportFeature(self.ctx)  # Giai đoạn B/C: a wizard heals / buffs the party, never walks
         # PLAN 0.46 B2.3: the cursor ring - the only sensor that sees a monster the model has no box for.
         self.ring = RingProbeFeature(self.ctx)
         self.ring.targeting = self.targeting
@@ -164,7 +166,7 @@ class AccountSession:
 
     def _features(self):
         return (self.health, self.targeting, self.buff, self.cure, self.combat, self.exploration, self.loot,
-                self.lure)
+                self.lure, self.support)
 
     def _set_state(self, state):
         self.state = state
@@ -789,6 +791,14 @@ class AccountSession:
                         mark("health")
                         self.buff.tick(rect)
                         mark("buff")
+                        if self.support.active():
+                            acted = self.support.tick(rect)
+                            mark("support")
+                            if acted or not self.account.support.attack_idle:
+                                self._stall_check(steps)
+                                if not acted:
+                                    self.ctx.sleep(SUPPORT_IDLE)
+                                continue  # stands still: no target, no walk (attack_idle off)
                         # PLAN 0.50: danger no longer pauses the hunt - health heals / drinks, we keep fighting
                         falling = self._hp_falling()
                         target = self.targeting.rehover_last(rect)

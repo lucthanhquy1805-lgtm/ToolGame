@@ -22,6 +22,7 @@ from .panels import (
     SkillSetupPanel,
     StatsPanel,
     StatusPanel,
+    SupportPanel,
     WindowPanel,
     ZonePanel,
 )
@@ -101,6 +102,7 @@ class AccountTab:
         self.grid = GridPanel(hunt, self)
         self.health = HealthPanel(heal, self)
         self.skill_setup = SkillSetupPanel(self.pages["skills"], self)
+        self.support = SupportPanel(self.pages["support"], self)  # Giai đoạn B/C
         self.cursor = CursorPanel(self.pages["cursor"], self)
         self.record = RecordPanel(self.pages["data"], self)
         self.stats = StatsPanel(self.pages["stats"], self)  # PLAN 4.1
@@ -189,6 +191,7 @@ class AccountTab:
             self.grid,
             self.health,
             self.skill_setup,
+            self.support,
             self.cursor,
             self.record,
             self.control,

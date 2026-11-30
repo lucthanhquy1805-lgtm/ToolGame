@@ -52,3 +52,22 @@ def slot_empty(frame, key):
     if icon is None or icon.size == 0:
         return None
     return float(np.percentile(cv2.cvtColor(icon, cv2.COLOR_BGR2HSV)[..., 2], 99)) < EMPTY_V
+
+
+# Giai đoạn B/C (records_game/mage_video): after any spell every skill slot turns dark with a countdown digit (the
+# shared cooldown). The white glyph is what goes: share of V > 200 px in the slot 0.21 ready -> 0.10 at "5",
+# 0.14 at "2", 0.16 at "1" (heal on F3). Items (potions / scrolls) keep their picture.
+READY_SHARE = 0.8
+
+
+def bright_share(img):
+    return float((cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[..., 2] > 200).mean()) if img is not None and img.size else 0.0
+
+
+def slot_ready(frame, key, icon):
+    """True when slot ``key`` (on the OPEN page) is as bright as its ready picture ``icon``; None when unreadable."""
+    slot = slot_icon(frame, key)
+    ref = bright_share(icon)
+    if slot is None or slot.size == 0 or ref <= 0:
+        return None
+    return bright_share(slot) >= READY_SHARE * ref

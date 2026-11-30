@@ -37,9 +37,9 @@ def main():
     tab = app.current_tab
     root.update()
     try:
-        assert tab.notebook.index("end") == 7  # PLAN 4.1: + the Statistics tab
-        titles = [tab.notebook.tab(i, "text") for i in range(7)]
-        assert titles[6].startswith("Thống kê"), titles
+        assert tab.notebook.index("end") == 8  # PLAN 4.1: + the Statistics tab, B/C: + Support
+        titles = [tab.notebook.tab(i, "text") for i in range(8)]
+        assert titles[7].startswith("Thống kê"), titles
         # PLAN 4.1: the Statistics tab shows the context counters, translated, refreshed on the UI poll
         st = tab.session.ctx.stats
         st.bump("kills_chat", 3); st.bump("potion_mp"); st.kill("오염된 오크 전사")
@@ -48,7 +48,16 @@ def main():
         assert "오염된 오크 전사  1" in tab.stats.monsters.get("1.0", "end")
         assert "Bình mana  1" in tab.stats.counts.get("1.0", "end"), tab.stats.counts.get("1.0", "end")
         assert titles[0].startswith("Chính") and titles[0].endswith("⚠"), titles  # no game window -> warning
-        assert titles[4].startswith("Con trỏ") and titles[4].endswith("⚠")  # nothing registered
+        assert titles[5].startswith("Con trỏ") and titles[5].endswith("⚠")  # nothing registered
+        # Giai đoạn B/C: the Support tab - rows in priority order, ↓ swaps, the language keeps roles / targets
+        first = [s.icon for s in tab.account.support.spells]
+        tab.support.move(0, 1)
+        tab.support.apply_language()
+        tab.support.store()
+        sup = tab.account.support.spells
+        assert [s.icon for s in sup[:2]] == first[1::-1] and sup[1].role == "heal" and sup[1].target == "both", sup
+        tab.support.move(1, -1)
+        tab.support.store()
         # Old keys still land in the moved widgets.
         assert tab.zone.real_map.get() == "오염된 축복의 땅 - 오크의 땅" and tab.grid.grid_step.get() == 60
         assert tab.record.interval.get() == 2
@@ -234,7 +243,7 @@ def main():
         assert saved["ui"]["geometry"].startswith("500x700"), saved["ui"]
         rec = saved["accounts"][0]["record"]
         assert rec["real_map"] == "오염된 축복의 땅 - 오크의 땅" and rec["grid_step"] == 60
-        assert set(UI_TABS) == {"main", "hunt", "heal", "skills", "cursor", "data", "stats"}
+        assert set(UI_TABS) == {"main", "hunt", "heal", "skills", "support", "cursor", "data", "stats"}
         saved_slot = saved["accounts"][0]["attack_skills"]["F5"]
         assert saved_slot["skill_id"] == "386" and saved_slot["min_mp"] == 20, saved_slot
         assert saved_slot["page"] == "F2" and saved["accounts"][0]["home_page"] == "F1", saved_slot

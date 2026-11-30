@@ -222,6 +222,8 @@ sess.grid=GridScanFeature(tctx)
 sess.cure=sess.health=sess.buff=sess.combat=sess.loot=Noop(); sess.exploration=Expl(); sess.targeting=tf
 from lineage_auto.features.lure import LureFeature
 sess.lure=LureFeature(tctx)  # PLAN 0.50 (off: no hunt range)
+from lineage_auto.features.support import SupportFeature
+sess.support=SupportFeature(tctx)  # B/C: a prince -> inactive
 orig_acquire=tf.acquire
 def counted(r,c): calls.append('scan'); return orig_acquire(r,c)
 tf.acquire=counted

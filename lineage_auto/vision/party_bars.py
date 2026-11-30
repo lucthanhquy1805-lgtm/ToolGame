@@ -50,3 +50,79 @@ def members(frame, char=None):
             continue
         out.append((x, y))
     return [(int(x + BAR_W * f / 2), int(y + BODY_DY * f)) for x, y in out]
+
+
+# ---- Giai đoạn B/C: the party PANEL (left, under the minimap), measured on records_game/mage_video (1280x960) ----
+# Row i (0 = us) is 48 px under the one above: frame top 293 + 48 i, the HP bar's first row 320 (us, the MP bar
+# under it at 327) / 326 + 48 i, bar x 80-204 (125 px). The selected member gets a yellow frame from x 27 to 214,
+# rows top..top+43. A member out of range is drawn grey: name and class icon lose their colour.
+PANEL_TOP, PANEL_PITCH, PANEL_ROWS = 293, 48, 7
+PANEL_X = (27, 214)
+ROW_H = 43
+BAR_X, BAR_LEN = 80, 125
+SELF_BAR_Y, BAR_Y0, MP_DY = 320, 326, 7
+ICON_BOX = (32, 70, 6, 40)  # x0, x1, dy0, dy1 from the row top
+GOLD_MIN = 30  # gold px of a coloured class icon (grey rows read 0-2, coloured 200+)
+BAR_START = 3  # px: a living member's bar is red from its left end
+FRAME_SHARE = 0.75  # share of the frame's top and bottom line that is yellow
+
+
+def _red(px):
+    return ((px[..., 0] <= 8) | (px[..., 0] >= 170)) & (px[..., 1] > 120) & (px[..., 2] > 90)
+
+
+def _yellow(px):
+    return (np.abs(px[..., 0].astype(int) - 28) < 8) & (px[..., 1] > 120) & (px[..., 2] > 150)
+
+
+def row_top(i, f=1.0):
+    return round((PANEL_TOP + PANEL_PITCH * i) * f)
+
+
+def row_click(i, f=1.0):
+    """Client point on member ``i``'s name (a click there selects the member; it never walks)."""
+    return round(130 * f), row_top(i, f) + round(18 * f)
+
+
+def read_panel(frame):
+    """[dict(row, hp, mp, grey, selected, name_key)] of the party panel, top (us) first; [] without a panel.
+
+    hp / mp are 0-100 (mp only for row 0), name_key a small picture hash of the name (grey or white alike) to keep
+    timers per member when the rows move."""
+    if frame is None:
+        return []
+    h, w = frame.shape[:2]
+    f = w / BASE_W
+    hsv = cv2.cvtColor(np.ascontiguousarray(frame[:, :, :3]), cv2.COLOR_BGR2HSV)
+    x0, n = round(BAR_X * f), round(BAR_LEN * f)
+    rows = []
+    for i in range(PANEL_ROWS):
+        top = row_top(i, f)
+        by = round((SELF_BAR_Y if i == 0 else BAR_Y0 + PANEL_PITCH * i) * f)
+        if by + 4 >= h:
+            break
+        strip = hsv[by:by + 4, x0:x0 + n]
+        red = _red(strip).any(0)
+        if not red[:BAR_START].any():
+            continue  # no red at the bar's start = nobody alive on this row (night ground is as dark as a track)
+        name = hsv[top + round(4 * f):by - 2, x0:x0 + n]
+        ix0, ix1, iy0, iy1 = (round(v * f) for v in ICON_BOX)
+        icon = hsv[top + iy0:top + iy1, ix0:ix1]
+        gold = int(((np.abs(icon[..., 0].astype(int) - 25) < 10) & (icon[..., 1] > 100) & (icon[..., 2] > 120)).sum())
+        mp = None
+        if i == 0:
+            mpx = hsv[by + round(MP_DY * f):by + round((MP_DY + 4) * f), x0:x0 + n]
+            mp = round(100.0 * ((np.abs(mpx[..., 0].astype(int) - 110) < 15) & (mpx[..., 1] > 120)
+                                & (mpx[..., 2] > 90)).any(0).sum() / n)
+        fx0, fx1 = round(PANEL_X[0] * f), round(PANEL_X[1] * f)
+        band = lambda y: _yellow(hsv[max(0, y - 1):y + 2, fx0:fx1]).any(0).mean()  # noqa: E731
+        selected = band(top) >= FRAME_SHARE and band(top + round(ROW_H * f)) >= FRAME_SHARE
+        key = cv2.resize((name[..., 2] > 90).astype(np.uint8) * 255, (24, 6), interpolation=cv2.INTER_AREA)
+        rows.append({"row": i, "hp": round(100.0 * red.sum() / n), "mp": mp,
+                     "grey": gold < GOLD_MIN, "selected": bool(selected),
+                     "name_key": "".join("1" if v > 96 else "0" for v in key.flatten())})
+    return rows
+
+
+def selected_row(rows):
+    return next((r["row"] for r in rows if r["selected"]), None)

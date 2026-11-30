@@ -1,6 +1,17 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 01/12/2026 (bản 21rc12.7 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261201_v21rc12.7.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 01/12/2026 (bản 21rc13 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261201_v21rc13.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc13 — PHÁP SƯ HỖ TRỢ NHÓM:
+      · Chọn class Pháp sư → bot ĐỨNG YÊN và lo cho cả nhóm (tab mới "Hỗ trợ"): hồi máu người có HP% thấp nhất
+        dưới ngưỡng (mặc định 70 %, kể cả mình) → buff lại buff của mình khi icon ở mép phải biến mất → buff
+        đồng đội theo giờ (còn < 10 giây là buff lại). MP < 30 % → chỉ hồi máu. Người tên XÁM (ở xa) bị bỏ qua.
+      · Chọn mục tiêu = CLICK TÊN trong bảng nhóm, kiểm tra khung vàng đúng người rồi mới bấm phím (sai → click lại
+        tối đa 2 lần rồi bỏ lượt). Không bao giờ click xuống đất. Chờ hết số đếm ngược mới bấm phím tiếp.
+      · Tab Hỗ trợ: mỗi dòng một phép (bật/tắt, loại, icon, trang, phím, Mình/Đồng đội/Cả hai, thời gian hiệu lực:
+        0 = tự đo từ icon trên mình; số đo được hiện cạnh ô), ↑ ↓ = thứ tự ưu tiên. Mặc định theo hotbar của
+        길이다: hồi máu F2-F5, khiên F1-F6, kiếm có cánh F2-F8, >> F2-F7, thánh giá F2-F11, chong chóng F2-F9;
+        "mũ giáp có cánh" chưa có phím (tự gán). Tuỳ chọn "rảnh thì đánh quái trong tầm" (mặc định TẮT).
+      · Elf / Quân Chủ không đổi.
   ★★★ MỚI Ở BẢN 21rc12.7:
       · Hết lặp "wall": con nào vừa kết thúc wall (minimap thấy không có đường) hoặc unreachable → cấm đúng
         chỗ đó (bán kính 40 px) 15 giây, kể cả khi nó đứng sát nhân vật. Đi về / đánh quái chắn đường / chọn

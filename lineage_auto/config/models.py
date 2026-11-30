@@ -435,6 +435,82 @@ class LootSettings:
 LOOT_MODES = ("auto", "walk_f4", "walk_click")
 
 
+SUPPORT_TARGETS = ("self", "party", "both")
+SUPPORT_ROLES = ("heal", "buff")
+# Giai đoạn B/C: the wizard (party leader) of records_game/mage_video. Icons = data/support/icons/<icon>.png, cut
+# from its hotbar; winged_helm is not on the hotbar yet (no key: the user assigns it).
+DEFAULT_SUPPORT_SPELLS = (
+    ("heal", "heal", "F2", "F5", "both"),
+    ("buff", "shield", "F1", "F6", "self"),
+    ("buff", "winged_helm", "F2", "", "self"),
+    ("buff", "winged_sword", "F2", "F8", "party"),
+    ("buff", "haste", "F2", "F7", "party"),
+    ("buff", "cross", "F2", "F11", "party"),
+    ("buff", "pinwheel", "F2", "F9", "party"),
+)
+
+
+@dataclass
+class SupportSpell:
+    """One support spell row (Hỗ trợ tab). duration 0 = measured: the icon on us from the cast until it goes."""
+
+    role: str = "buff"
+    icon: str = ""
+    page: str = "F2"
+    key: str = ""
+    target: str = "party"
+    duration: float = 0.0
+    learned: float = 0.0  # seconds measured on our own buff column (kept across runs)
+    enabled: bool = True
+
+    @classmethod
+    def from_dict(cls, data):
+        data = data or {}
+        return cls(
+            role=data.get("role") if data.get("role") in SUPPORT_ROLES else "buff",
+            icon=str(data.get("icon", "")),
+            page=hotbar_page(data.get("page"), "F2"),
+            key=str(data.get("key", "")) if str(data.get("key", "")) in HOTKEYS else "",
+            target=data.get("target") if data.get("target") in SUPPORT_TARGETS else "party",
+            duration=min(7200.0, max(0.0, float(data.get("duration", 0) or 0))),
+            learned=min(7200.0, max(0.0, float(data.get("learned", 0) or 0))),
+            enabled=bool(data.get("enabled", True)),
+        )
+
+
+def _default_support_spells():
+    return [SupportSpell(role=r, icon=i, page=p, key=k, target=t, enabled=bool(k))
+            for r, i, p, k, t in DEFAULT_SUPPORT_SPELLS]
+
+
+@dataclass
+class SupportSettings:
+    """Giai đoạn B/C: a wizard stands still and heals / buffs the party (list order = priority)."""
+
+    enabled: bool = True  # only a wizard reads it
+    heal_pct: int = 70
+    mp_low_pct: int = 30
+    refresh_sec: float = 10.0  # a party buff with less than this left is cast again
+    attack_idle: bool = False  # nothing to do -> shoot monsters in reach like an elf
+    return_page: str = "F2"
+    spells: list = field(default_factory=_default_support_spells)
+
+    @classmethod
+    def from_dict(cls, data):
+        data = data or {}
+        spells = data.get("spells")
+        return cls(
+            enabled=bool(data.get("enabled", True)),
+            heal_pct=min(95, max(5, int(data.get("heal_pct", 70)))),
+            mp_low_pct=min(90, max(0, int(data.get("mp_low_pct", 30)))),
+            refresh_sec=min(120.0, max(0.0, float(data.get("refresh_sec", 10.0)))),
+            attack_idle=bool(data.get("attack_idle", False)),
+            return_page=hotbar_page(data.get("return_page"), "F2"),
+            spells=[SupportSpell.from_dict(d) for d in spells] if isinstance(spells, list) else
+            _default_support_spells(),
+        )
+
+
 OLD_DEFAULT_MAX_FRAMES = 600
 
 
@@ -520,6 +596,7 @@ class AccountSettings:
     aim_wait_sec: float = 1.8
     # PLAN 0.34: page to go back to when a fight ends (the page with heal / potions). "" = stay where we are.
     home_page: str = HOTBAR_PAGES[0]
+    support: SupportSettings = field(default_factory=SupportSettings)  # Giai đoạn B/C (wizard)
 
     def __post_init__(self):
         for kind in CURSOR_KINDS:
@@ -624,6 +701,7 @@ class AccountSettings:
             "cast_order": self.cast_order,
             "aim_wait_sec": self.aim_wait_sec,
             "home_page": self.home_page,
+            "support": asdict(self.support),
         }
 
     @classmethod
@@ -679,6 +757,7 @@ class AccountSettings:
                         else CAST_ORDERS[0]),
             aim_wait_sec=max(0.0, min(5.0, float(data.get("aim_wait_sec", 1.8) or 0.0))),
             home_page=("" if data.get("home_page") == "" else hotbar_page(data.get("home_page"))),
+            support=SupportSettings.from_dict(data.get("support")),
         )
         return account
 
@@ -688,7 +767,7 @@ def _ranged(class_key):
     return characters.get(class_key or characters.DEFAULT_CLASS_KEY).style != CombatStyle.MELEE
 
 
-UI_TABS = ("main", "hunt", "heal", "skills", "cursor", "data", "stats")  # PLAN 4.1: "stats" added in v21
+UI_TABS = ("main", "hunt", "heal", "skills", "support", "cursor", "data", "stats")  # v21 "stats", B/C "support"
 RUN_MODES = ("hunt", "observe")
 
 
