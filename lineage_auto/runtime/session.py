@@ -234,7 +234,8 @@ class AccountSession:
         self.ctx.state["offset"] = (0.0, 0.0)
         for key in ("pull", "go_home", "home", "ring_first", "follow_counts",
                     # rc12.1: walks / reach cap / no damage / out of arrows last until the bot is started again
-                    "drift_log", "drift_warned", "near_caps", "kill_t", "no_damage", "out_of_arrows"):
+                    "drift_log", "drift_warned", "near_caps", "kill_t", "no_damage", "out_of_arrows",
+                    "brake_log", "walk_on_attack"):  # rc12.6
             self.ctx.state.pop(key, None)
         self.ctx.state["hotbar_page"] = None
         self.ctx.goto_page(self.account.home_page or "F1")

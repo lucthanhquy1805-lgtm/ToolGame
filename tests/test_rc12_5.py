@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
-from test_attack_range import CHAR, Ctx, Tg, check  # noqa: E402
+from test_attack_range import CHAR, Ctx, Tg, check, shifted, texture  # noqa: E402
 import bow_range  # noqa: E402
 from lineage_auto.features import combat as cb  # noqa: E402
 from lineage_auto.features import exploration as ex  # noqa: E402
@@ -99,6 +99,8 @@ def test_anchor_return():
                                steps_from_home=lambda: 0.0)
     e = ex.ExplorationFeature(ctx, targeting=tg)
     e._start, e._epoch = (0.0, 0.0), 0
+    tex = texture()  # rc12.6: the ground must agree - the picture taken on the spot, then 3 steps (120 px) off
+    e._spot_frame, ctx.frames = tex, [shifted(tex, 120, 0)]
     ctx.sleep = lambda t: True
     rect = ctx.rect()
     e.wander(rect, CHAR)

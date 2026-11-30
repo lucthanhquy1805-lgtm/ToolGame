@@ -95,7 +95,7 @@ class ControlPanel(Panel):
                 warnings.append(self.t("warn_hard_full", n=n, mb=round(mb), max_n=MAX_N, max_mb=MAX_MB))
             # rc12.1: what the hand attack learned this hunt (kept after a stop, cleared by the next start)
             st = self.tab.session.ctx.state
-            red = [self.t(k) for k in ("warn_out_of_arrows", "warn_no_damage") if st.get(k[5:])]
+            red = [self.t(k) for k in ("warn_out_of_arrows", "warn_no_damage", "warn_walk_on_attack") if st.get(k[5:])]
             empty = self.tab.session.ctx.state.get("potion_empty") if running else None
             if empty:  # PLAN 1.4b
                 warnings.append(self.t("warn_potion_empty", slots=", ".join(empty)))

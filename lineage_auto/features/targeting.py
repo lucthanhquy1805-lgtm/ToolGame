@@ -451,8 +451,8 @@ class TargetingFeature(Feature):
         steps = self.attack_steps()
         if steps <= 1:
             return math.hypot(local[0] - char[0], local[1] - char[1]) <= MELEE_DIST
-        if self.ctx.state.get("out_of_arrows"):
-            return False  # rc12.1: a click would walk to it
+        if self.ctx.state.get("out_of_arrows") or self.ctx.state.get("walk_on_attack"):
+            return False  # rc12.1: a click would walk to it (rc12.6: or did, twice in a minute)
         rect = rect or self.ctx.rect()
         reach = hand_reach_px(steps, rect.w, self.scan)  # rc12.4: never cut in the hunt (no drift cap)
         return math.hypot(local[0] - char[0], local[1] - char[1]) <= reach

@@ -25,6 +25,7 @@ import time
 import cv2
 
 from ..vision import minimap
+from ..vision.drift import drift_steps
 from ..vision.geometry import WALK_DIRECTIONS, direction_index, walk_point
 from ..vision.motion_watch import roi_motion_score
 from .base import Feature
@@ -55,8 +56,16 @@ HOME_MAX_STEPS = 8
 HOME_STOP_STEPS = 1.0
 # rc12.5: move_range 0 = stand on the spot of Start; off it by ANCHOR_STEPS on ANCHOR_READS idle reads in a row
 # (minimap odometry) = one short click right onto that spot.
-ANCHOR_STEPS = 1.0
+# rc12.6 (mSKCU724/20261130_093335: 49 anchor clicks; t=175-183 ten 1-step SW clicks onto our own sprite, pos
+# unchanged; t=192-205 N/S/N/S): the minimap AND the ground (this frame vs the one taken on the spot) must both say
+# ANCHOR_STEPS off; a click goes at least ANCHOR_MIN_PX; at most ANCHOR_CLICKS clicks per try, a click opposite to
+# the one before ends the try; ANCHOR_FAILS tries in a row that did not get back = the spot here is the new anchor.
+ANCHOR_STEPS = 1.5
 ANCHOR_READS = 2
+ANCHOR_MIN_PX = 60
+ANCHOR_CLICKS = 2
+ANCHOR_FAILS = 3
+ANCHOR_RETRY_SEC = 10.0  # a failed try waits this long before the next one
 HOME_CLICK_SEC = 0.7  # 3.0-L v2: m6TSP63T/r232626 clicked home every ~0.2 s, each counted 2 steps never walked
 W_HEAT, W_FRONTIER, W_INNER, W_OUT = 1.5, 1.0, 0.6, 2.0
 # PLAN 0.32, no minimap: hold one direction this long, call it blocked when the screen changed less than
@@ -136,6 +145,9 @@ class ExplorationFeature(Feature):
         self._keep = None  # (direction index, until) of the minimap walk being held (PLAN 0.39)
         self._homing = False  # PLAN 0.44: walking back to the start, until nearly there
         self._anchor_n = 0  # rc12.5: idle reads in a row off the Start spot (move_range 0)
+        # rc12.6: ground picture taken on the spot, clicks / last direction of this try, failed tries, retry time
+        self._spot_frame, self._anchor_clicks, self._anchor_dir, self._anchor_fails = None, 0, None, 0
+        self._anchor_wait = 0.0
         self._home_t = None  # 3.0-L v2: last homing click (one per HOME_CLICK_SEC, never stacked)
         self.unstick = Unstick()  # rc12.4: a melee walk home that does not get on (session._walk_home)
 
@@ -157,6 +169,7 @@ class ExplorationFeature(Feature):
             return
         if self._epoch != tg.odo.epoch:  # minimap was off: old coordinates mean nothing now
             self._heat, self._visited, self._start, self._epoch = [], [], None, tg.odo.epoch
+            self._spot_frame = None
         now = tg.clock()
         pos = tg.odo.pos
         if self._start is None:
@@ -297,22 +310,66 @@ class ExplorationFeature(Feature):
         return (self._start[0] - tg.odo.pos[0]) * k, (self._start[1] - tg.odo.pos[1]) * k
 
     def _anchor(self, rect, char):
-        """rc12.5: move_range 0, nothing to fight: off the Start spot ANCHOR_STEPS on ANCHOR_READS reads = one
-        click exactly onto it (the steps x the step px, at most HOME_MAX_STEPS) - never a long walk."""
+        """rc12.5: move_range 0, nothing to fight: off the Start spot = a short click right back onto it.
+
+        rc12.6: off = the minimap odometry AND the ground (vision/drift: this frame vs the one taken on the spot)
+        both >= ANCHOR_STEPS on ANCHOR_READS reads; the click goes the odometry's way, at least ANCHOR_MIN_PX
+        (shorter lands on our own sprite), at most HOME_MAX_STEPS; ANCHOR_CLICKS per try, a click opposite to the
+        last one ends the try; ANCHOR_FAILS failed tries = the spot here becomes the anchor."""
         vec = self.anchor_vec()
-        step = self.ctx.step_px(rect)
-        away = None if vec is None else math.hypot(*vec) / step
-        self._anchor_n = self._anchor_n + 1 if away is not None and away >= ANCHOR_STEPS else 0
-        now = time.monotonic()
-        if self._anchor_n < ANCHOR_READS or (self._home_t is not None and now - self._home_t < HOME_CLICK_SEC):
+        if vec is None:
             return False
-        self._home_t, self._anchor_n = now, 0
-        k = min(1.0, HOME_MAX_STEPS / away)
-        point = _clamp(rect, char[0] + vec[0] * k, char[1] + vec[1] * k)
+        frame = self._grab(rect)
+        if self._spot_frame is None:
+            self._spot_frame = frame  # the first idle read: we stand on the spot of Start
+        step = self.ctx.step_px(rect)
+        away = math.hypot(*vec) / step
+        ground = drift_steps(self._spot_frame, frame) if frame is not None and self._spot_frame is not None else None
+        if ground is None:
+            self._anchor_n = 0
+            return False  # the pictures do not match: no second opinion, no click
+        if min(away, ground) < ANCHOR_STEPS:
+            self._anchor_n = 0
+            if away < ANCHOR_STEPS and ground < ANCHOR_STEPS:  # back on the spot: the try worked
+                self._anchor_clicks, self._anchor_dir, self._anchor_fails = 0, None, 0
+            return False
+        self._anchor_n += 1
+        now = time.monotonic()
+        if (self._anchor_n < ANCHOR_READS or now < self._anchor_wait
+                or (self._home_t is not None and now - self._home_t < HOME_CLICK_SEC)):
+            return False
         idx = direction_index(*vec)
-        self._walk_click(rect, char, point, NAMES[idx], "anchor", f"{away:.1f} steps off the Start spot",
-                         jitter=False)
+        if self._anchor_clicks >= ANCHOR_CLICKS or (self._anchor_dir is not None and idx == (self._anchor_dir + 4) % 8):
+            return self._anchor_failed(rect, frame, away, ground, now)
+        self._home_t, self._anchor_n = now, 0
+        self._anchor_clicks, self._anchor_dir = self._anchor_clicks + 1, idx
+        n = math.hypot(*vec)
+        k = min(max(n, ANCHOR_MIN_PX), HOME_MAX_STEPS * step) / n
+        point = _clamp(rect, char[0] + vec[0] * k, char[1] + vec[1] * k)
+        self._walk_click(rect, char, point, NAMES[idx], "anchor",
+                         f"{away:.1f} steps off the Start spot (ground {ground:.1f})", jitter=False, away=away)
         return True
+
+    def _anchor_failed(self, rect, frame, away, ground, now):
+        """rc12.6: a try did not get back. ANCHOR_FAILS in a row = stand here: this spot is the anchor now."""
+        self._anchor_fails += 1
+        self._anchor_clicks, self._anchor_dir, self._anchor_wait = 0, None, now + ANCHOR_RETRY_SEC
+        reset = self._anchor_fails >= ANCHOR_FAILS
+        if reset:
+            self._start, self._spot_frame, self._anchor_fails = self.targeting.odo.pos, frame, 0
+            self.ctx.state["home"] = self._start
+        self.log(f"anchor: still {away:.1f} steps off (ground {ground:.1f}) - "
+                 + ("the spot here is the new anchor" if reset else f"next try in {ANCHOR_RETRY_SEC:.0f} s"))
+        rec = getattr(self.ctx, "recorder", None)
+        if rec:
+            rec.event("anchor_reset" if reset else "anchor_fail", away=round(away, 1), ground=round(ground, 1))
+        return False
+
+    def _grab(self, rect):
+        try:
+            return self.ctx.grabber.grab_bgr(rect)
+        except Exception:
+            return None
 
     def wander(self, rect, char):
         """Click a nearby walk point, then return so the loop can scan at once."""
@@ -367,10 +424,12 @@ class ExplorationFeature(Feature):
             reason = f"{name} {why} (no minimap, {DWELL_SEC:.0f}s per direction)"
         self._walk_click(rect, char, (wx, wy), name, why, reason)
 
-    def _walk_click(self, rect, char, point, name, why, reason, jitter=True):
-        """Jitter the point, keep it on this side of a fence, click it and remember the way back."""
+    def _walk_click(self, rect, char, point, name, why, reason, jitter=True, away=None):
+        """Jitter the point, keep it on this side of a fence, click it and remember the way back.
+        ``away``: steps from home to log (rc12.6: the anchor gives its own odometry, one source for both)."""
         wx, wy = point
-        away = self.targeting.steps_from_home() if self.targeting is not None else None
+        if away is None:
+            away = self.targeting.steps_from_home() if self.targeting is not None else None
         # PLAN 0.39: a few px off the line, never across a fence the straight point avoided
         jx, jy = wx + random.randint(-JITTER_PX, JITTER_PX), wy + random.randint(-JITTER_PX, JITTER_PX)
         mm = self.targeting.minimap if self.targeting is not None else None

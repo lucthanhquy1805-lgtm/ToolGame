@@ -1,6 +1,16 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 30/11/2026 (bản 21rc12.5 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261130_v21rc12.5.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 30/11/2026 (bản 21rc12.6 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261130_v21rc12.6.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc12.6:
+      · Elf / Pháp sư: đánh tay = ĐÚNG 1 CLICK ngắn (40 ms, không bao giờ giữ chuột) rồi CHỜ quái chết.
+        Chỉ click lại khi đã ≥ 1 giây VÀ quái đứng yên đúng chỗ VÀ con trỏ đọc lại vẫn là con trỏ tấn công.
+        (Bản 12.5 click 1,5 lần/giây suốt trận, 13–24 click/trận → 23 lần bị kéo đi.) Log "melee" = false.
+      · Phanh đọc ở 0,15 giây (và 0,3 giây). 2 lần phanh trong 60 giây → DỪNG đánh tay, dòng đỏ
+        "Click tấn công làm nhân vật đi", log walk_on_attack. Bấm săn lại để bật lại.
+      · Neo: chỉ click về khi minimap VÀ hình nền cùng thấy lệch ≥ 1,5 bước; click tối thiểu 60 px; tối đa
+        2 click mỗi lần; 2 hướng ngược nhau liền = dừng; 3 lần không về được → lấy chỗ đang đứng làm neo mới.
+      · Quân Chủ: không đổi (các trận gone/frozen đều là quái đã chết/biến mất; idle = không có quái trong
+        tầm di chuyển quanh trưởng nhóm).
   ★★★ MỚI Ở BẢN 21rc12.5:
       · Elf / Pháp sư tầm di chuyển 0 ("đóng cọc"):
           - đọc lại con trỏ NGAY trước mỗi click bắn tay: không còn là con trỏ tấn công (quái vừa chết / vừa

@@ -114,6 +114,14 @@ The dev machine has no game; the bot will run on a separate game PC.
   (`LeaderHome.update(odo=)`), else lost -> offset 0; `ARRIVE_STEPS` 2; home clicks as long as the way
   (`HOME_STOP_STEPS` 1 short, `HOME_MAX_STEPS` 8); `targeting.see_home` in the walk-home loop; E then W = there;
   a box inside move_range on the way home = `_home_fight("in_range")`.
+- rc12.6: `python tests/test_rc12_6.py` (mSKCU724/20261130_093335 elf, mG1RN30H/20261130_113557 prince) — a ranged
+  hand attack (`engage_ranged`, elf / wizard) is ONE click, then wait; again only `combat.RECLICK_SEC` 1 s later on a
+  box that stayed within `SAME_SPOT_PX` (093335: 13-24 clicks a fight at 0.6 s = 23 walks); `_no_spell` never falls
+  back to hold+drag melee; fight_end `melee` false for these classes; brake reads at `BRAKE_SEC` 0.15 and 0.3 s;
+  `WALK_ON_ATTACK_N` 2 brakes in 60 s = `state["walk_on_attack"]` (no hand attack, red UI line, event). Anchor:
+  minimap AND ground (`_spot_frame` vs now, `vision/drift`) >= `ANCHOR_STEPS` 1.5, click >= `ANCHOR_MIN_PX` 60,
+  `ANCHOR_CLICKS` 2 per try, opposite direction = fail, `ANCHOR_FAILS` 3 = new anchor here (`anchor_fail` /
+  `anchor_reset` events), wander `home_dist` = the anchor's odometry.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

@@ -132,12 +132,21 @@ MM_STILL = 1.0
 # rc12.5 (m6TSP63T/20261130_020425: walks of 2-12.5 steps after clicks on monsters that died / moved): move_range 0
 # reads the picture BRAKE_SEC after every hand click; the minimap moved BRAKE_STEPS (no minimap: the ground
 # BRAKE_GROUND, monsters shake it) = a walk started -> a click on our own feet stops it (combat._brake).
-BRAKE_SEC = 0.3
+# rc12.6: read at BRAKE_SEC and again at 2 x BRAKE_SEC (a walk caught sooner is a shorter walk).
+BRAKE_SEC = 0.15
 BRAKE_STEPS = 0.3
 BRAKE_GROUND = 1.0
-# PLAN 1.11: a ranged class clicks the box once per HAND_CLICK_SEC instead of holding the button - holding it on
-# a monster that walks away drags the character along (20261128_142729: the elf would not stand still).
-HAND_CLICK_SEC = 0.6
+# rc12.6 (mSKCU724/20261130_093335: 23 brakes, 13-24 clicks per fight at one per 0.6 s; by hand ONE click and the
+# elf stands and shoots until the monster dies): a ranged hand attack clicks once, then waits. It clicks again only
+# RECLICK_SEC after the last click AND on a box that stayed within SAME_SPOT_PX of where that click went (a click
+# on a monster that is walking lands on the ground next to it = a walk).
+RECLICK_SEC = 1.0
+SAME_SPOT_PX = 12
+HAND_CLICK_SEC = 0.6  # hovers for the sword at most this often (PLAN 1.11 pace, now only the hover retry)
+# rc12.6: WALK_ON_ATTACK_N brakes within WALK_ON_ATTACK_SEC = the hand attack walks anyway -> no hand attack until
+# the hunt is started again, red UI line, event walk_on_attack.
+WALK_ON_ATTACK_N = 2
+WALK_ON_ATTACK_SEC = 60.0
 # PLAN 1.11: only for a monster farther than NEAR_KEEP: 26 of the 33 range_walks of 20261128_142729 were monsters
 # 38-108 px away, i.e. the picture shaking. rc12.4: two reads in a row again (one read was a false walk in crowds).
 RANGE_WALK_READS = 2
@@ -728,6 +737,7 @@ class CombatFeature(Feature):
         watch = first = None  # PLAN 1.9/1.11: (time, frame) of the last drift check while hand-attacking
         stand = not self.account.scan.move_range and not self.account.scan.roam  # rc12.3: never a step
         last_click, drifts, no_sword, spot = 0.0, 0, 0, 0
+        click_spot, hand, last_try = anchor, False, 0.0  # rc12.6: where the last hand click went; hit by hand?
         hand_said = False
         self.input.release_left()
         melee_max = self.account.melee_cap()
@@ -755,7 +765,7 @@ class CombatFeature(Feature):
             if kills:
                 kill_name(self.ctx, kills[-1][1] or "")
                 learned = self.account.scan.attack_range_px_learned
-                if self._melee and learned and self._dist > learned:
+                if hand and learned and self._dist > learned:
                     self._raise_reach("kill_far")  # rc11.1: hit and killed from farther out than the reach
                 return self._finish(target, "chat_kill", anchor, kills[-1][1] or "", lines=len(kills))
             if ring:
@@ -783,10 +793,12 @@ class CombatFeature(Feature):
                     return self._finish(target, "switch", anchor, f"{near} next to us, lock {self._dist:.0f}px")
             in_reach = self._hand_reach(anchor, char, rect, ring)
             if in_reach:
-                # PLAN 1.11: ONE click per HAND_CLICK_SEC on the box centre, never a held button: a hold on a
-                # monster that walks away drags the character after it. Only while the box is in the hand reach.
-                if now - last_click >= HAND_CLICK_SEC:
-                    last_click = now
+                # PLAN 1.11: never a held button (a hold drags the character after the monster). rc12.6: ONE
+                # click, then wait for the kill; again only RECLICK_SEC later on a box that has not moved.
+                if last_click and math.hypot(anchor[0] - click_spot[0], anchor[1] - click_spot[1]) > SAME_SPOT_PX:
+                    click_spot, last_click = anchor, now  # it moves: the RECLICK_SEC wait starts again from here
+                if now - last_try >= HAND_CLICK_SEC and (not last_click or now - last_click >= RECLICK_SEC):
+                    last_try = now
                     sword, spot = self._hover_box(rect, anchor, char, spot)
                     if sword == "corpse":
                         return self._finish(target, "corpse_cursor", anchor)
@@ -808,8 +820,9 @@ class CombatFeature(Feature):
                         self._skipped["sword_gone"] = self._skipped.get("sword_gone", 0) + 1
                         continue
                     self.input.click_at(sx, sy)
+                    last_click, click_spot = time.time(), anchor
                     self._clicks += 1
-                    self._melee = True
+                    hand = True  # rc12.6: a bow / staff click, not melee - fight_end "melee" stays False
                     self._kill_next()
                     if not hand_said:
                         hand_said = True
@@ -849,7 +862,7 @@ class CombatFeature(Feature):
                     else:
                         drifts = 0
                     watch = (now, frame)
-            elif self._melee:
+            elif hand:
                 # rc12.1: the monster we were hitting left the hand reach - drop it, no click, no follow
                 return self._finish(target, "lost", anchor, f"left the attack range at {self._dist:.0f}px")
             paused = now < self.ctx.state.get("skill_pause_until", 0.0)
@@ -874,7 +887,7 @@ class CombatFeature(Feature):
     def _hand_reach(self, anchor, char, rect, ring):
         """rc12.4: a ring spot was found by hovering next to us - the bow reaches it (r235802: 8 ring fights ended
         "no_spell" at 90 px); out of arrows still means no hand attack."""
-        if ring and not self.ctx.state.get("out_of_arrows"):
+        if ring and not self.ctx.state.get("out_of_arrows") and not self.ctx.state.get("walk_on_attack"):
             return True
         return self.targeting.in_hand_reach(anchor, char, rect)
 
@@ -925,14 +938,17 @@ class CombatFeature(Feature):
         before = self._grab(rect)
         if before is None:
             return None
-        time.sleep(BRAKE_SEC)
-        after = self._grab(rect)
-        if after is None:
-            return None
-        mm = minimap.walked_steps(before, after, self.account.scan.step_mm)
-        ground = drift_steps(before, after)
-        moved = mm if mm is not None else ground
-        if moved is None or moved < (BRAKE_STEPS if mm is not None else BRAKE_GROUND):
+        for _read in range(2):  # rc12.6: at BRAKE_SEC, then once more at 2 x BRAKE_SEC
+            time.sleep(BRAKE_SEC)
+            after = self._grab(rect)
+            if after is None:
+                return None
+            mm = minimap.walked_steps(before, after, self.account.scan.step_mm)
+            ground = drift_steps(before, after)
+            moved = mm if mm is not None else ground
+            if moved is not None and moved >= (BRAKE_STEPS if mm is not None else BRAKE_GROUND):
+                break
+        else:
             return None
         self.input.click_at(*rect.to_screen(*char))
         self.ctx.note_walk(char, anchor, rect, steps=moved)
@@ -942,6 +958,13 @@ class CombatFeature(Feature):
         self.log(f"brake: the click at {self._dist:.0f}px started a walk ({moved:.1f} steps in {BRAKE_SEC}s) - "
                  f"stopped on our own feet, monster skipped {DRIFT_SKIP_SEC:.0f}s")
         self._note_drift(self._dist, False)
+        st, now = self.ctx.state, time.time()
+        brakes = st["brake_log"] = [t for t in st.get("brake_log", ()) if now - t <= WALK_ON_ATTACK_SEC] + [now]
+        if len(brakes) >= WALK_ON_ATTACK_N and not st.get("walk_on_attack"):
+            st["walk_on_attack"] = True  # rc12.6: targeting.in_hand_reach is False from now on
+            self._event("walk_on_attack", brakes=len(brakes), window_s=WALK_ON_ATTACK_SEC)
+            self.log(f"WARNING: {len(brakes)} hand attacks started a walk in {WALK_ON_ATTACK_SEC:.0f} s - hand "
+                     f"attacks stopped until the hunt is started again")
         return moved
 
     def _note_drift(self, dist, ring):
@@ -1028,8 +1051,8 @@ class CombatFeature(Feature):
             self._set_reach(min(round(self._class_reach()), int(learned * (1 + REACH_RAISE)) + 1), why, now)
 
     def _no_spell(self, target, rect, char, anchor):
-        """PLAN 0.44: "stay put" without a usable attack spell. Warn once, fight by hand what stands next to us
-        (a caster still swings), otherwise end the fight at once instead of aiming at nothing for 10 s."""
+        """PLAN 0.44: "stay put" without a usable attack spell and nothing in the hand reach. Warn once and end the
+        fight at once instead of aiming at nothing for 10 s (rc12.6: never a held-button melee for this class)."""
         self.ctx.state["no_attack_skill"] = True
         if not self._no_skill_said:
             self._no_skill_said = True
@@ -1037,8 +1060,7 @@ class CombatFeature(Feature):
                      "(only monsters next to the character can be fought by hand)")
         self._dist = math.hypot(char[0] - anchor[0], char[1] - anchor[1])
         self._skipped = {"no_skill": 1}
-        if self._dist <= MELEE_DIST:
-            return self.engage(target, rect, char, force_melee=True)
+        # rc12.6: no hold+drag melee for a ranged class any more - holding the button walks after the monster
         self._melee, self._box_gone, self._spells = False, 0.0, 0
         self._fight_start = time.time()
         self._clicks = 0  # rc12.3: attack clicks / holds of this fight
