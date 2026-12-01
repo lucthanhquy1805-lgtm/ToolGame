@@ -352,7 +352,7 @@ def check_223510(rec):
     assert st.get("kills_chat", 0) == counts["chat_kill_lines"] > 0, (st, counts)  # every line once
     assert st.get("kills", 0) == st.get("kills_chat", 0) + st.get("kills_corpse_only", 0)
 
-    # Candidates on every 6th frame: nearest first, never within SELF_R of the character, nothing near skipped.
+    # Candidates on every 6th frame: nearest first, never on our own body (rc13.2: tg.in_self), nothing near skipped.
     tgt = tg.TargetingFeature(r.ctx, clock=r.clock.time)
     tgt.kill_watch = None
     r.ctx.recorder = None
@@ -363,7 +363,7 @@ def check_223510(rec):
         tgt._misses = [(x, y, 1e9) for x, y in f["hits"]]  # every box already missed once
         pts, _ = tgt.candidates(r.rect, CHAR)
         d = [((x - CHAR[0]) ** 2 + (y - CHAR[1]) ** 2) ** 0.5 for x, y in tgt.last_monsters]
-        assert all(v > tg.SELF_R for v in d), d
+        assert not any(tg.in_self(p, CHAR) for p in tgt.last_monsters), (d, tgt.last_monsters)
         near_pts = [p for p, v in zip(tgt.last_monsters, d) if v <= tg.NEAR_KEEP]
         assert tgt.last_monsters[:len(near_pts)] == near_pts, (f["file"], near_pts, tgt.last_monsters, d)
         # PLAN 0.46 B2.1: real boxes first in last_monsters order, near-crop low-conf boxes only after them

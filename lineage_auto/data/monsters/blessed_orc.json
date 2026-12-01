@@ -14,6 +14,7 @@
   {"name": "오염된 오크 근위병", "class": "orc_guard", "level": null, "attack": null, "note": "old docs only, not seen in game yet"},
   {"name": "네루가 오크", "class": "npc", "npc": true, "no_attack": true, "note": "friendly orc NPC? verify in game"},
   {"name": "두다-마라 오크", "class": "npc", "npc": true, "no_attack": true, "note": "friendly orc NPC? verify in game"},
-  {"name": "스피리드", "class": "boss_spirid", "level": 30, "boss": true, "no_attack": true, "note": "zone raid boss"}
+  {"name": "스피리드", "class": "boss_spirid", "level": 30, "boss": true, "no_attack": true, "note": "zone raid boss"},
+  {"name": "슬라임", "class": "slime_pet", "name_en": "Slime (summoned pet)", "name_vi": "Slime (thú triệu hồi)", "no_attack": true, "note": "rc13.2: a summoned slime (m6TSP63T/20261201_152244 f_00080-82); the attack cursor shows on it, a click walks - never a target"}
  ]
 }

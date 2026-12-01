@@ -19,7 +19,7 @@ from ..skills.policy import is_auto_enabled
 from ..vision.drift import reach_px, screen_steps
 from ..vision.geometry import DEFENSE_RADIUS, play_max_radius
 from ..vision.motion_watch import roi_motion_score
-from ..vision import minimap, yolox_mobs
+from ..vision import minimap, party_bars, yolox_mobs
 from ..vision.yolox_mobs import detect_centers
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
@@ -78,6 +78,15 @@ FOLLOW_PX = 150
 # PLAN 0.31: a box centred this close to the character is the character itself (223510: 22 fights "sword=no" there).
 # PLAN 0.33: 30, not 25 — 112040 switched 4 times to a box 26 px from the character (its own sprite).
 SELF_R = 30
+# rc13.2 (elf m6TSP63T/20261201_152244: locks 45 px over the char point = our own body, clicked -> a walk): our
+# own sprite is an ellipse, +-SELF_W across, from SELF_DOWN under the char point (the feet) to SELF_UP over it.
+SELF_W, SELF_UP, SELF_DOWN = 30, 70, 15
+
+
+def in_self(p, char):
+    """rc13.2: a point on our own character's body (replaces the SELF_R circle for targets)."""
+    cy, ry = char[1] + (SELF_DOWN - SELF_UP) / 2, (SELF_UP + SELF_DOWN) / 2
+    return ((p[0] - char[0]) / SELF_W) ** 2 + ((p[1] - cy) / ry) ** 2 <= 1.0
 # Monsters this close to the character are never skipped (miss / blacklist) and come first, whatever the minimap says.
 NEAR_KEEP = 100
 # Extra rescans (instead of wandering off) while something stays detected within NEAR_KEEP.
@@ -87,6 +96,18 @@ SWITCH_SHARE = 0.5
 MELEE_DIST = 70
 # rc12.3: a party member's body this close to a monster = it is fighting it (an elf / wizard takes it last)
 TEAM_PX = 80
+# rc13.2 party members (party_bars.members, melee classes only). mG1RN30H/20261201_153638: 46 of 51 "ground"
+# hovers sat within 60 px of a member, 37-44 px UNDER members()' anchor (the member's own box), while 12 of 35
+# "attack" hovers were that close too (a monster on the member) -> no box is dropped for being near a member:
+# a "ground" hover within MEMBER_HIT_PX of one bans THAT member (followed frame to frame) MEMBER_BAN_SEC, and a box
+# within MEMBER_NEAR_PX of a member's box centre (anchor + MEMBER_DY) is probed last (banned: not at all).
+# Replayed on 153638 (tests/test_rc13_2.py): 46 -> 13 probes on a member, 0 attack hovers lost.
+MEMBER_PX = 40  # a home click lands at least this far from a member's body (exploration._off_members)
+MEMBER_DY = 40
+MEMBER_NEAR_PX = 30
+MEMBER_HIT_PX = 60
+MEMBER_BAN_SEC = 10.0
+MEMBER_FOLLOW_PX = 80  # a banned member is the nearest member of the next frame within this
 HOME_FIGHT_PX = 160  # rc12.4: session._home_fight - boxes this close are fought on a stuck walk home
 
 
@@ -99,7 +120,8 @@ def hand_reach_px(steps, client_w, scan):
         return MELEE_DIST
     reach = max(MELEE_DIST, reach_px(steps, client_w))
     learned = scan.attack_range_px_learned if scan.learn_reach else 0
-    return min(reach, max(MELEE_DIST, learned)) if learned else reach
+    # rc13.2: never under 75 % of the set reach (combat.LEARN_MIN_SHARE), whatever an old config saved
+    return min(reach, max(MELEE_DIST, learned, int(0.75 * reach))) if learned else reach
 # PLAN 1.7: a caster / archer (wizard, elf) with a hunt range shoots from the start point and never walks to a
 # monster; this is the farthest a spell is ever aimed on screen, whatever the range in steps says.
 IN_PLACE_SHOT_PX = 350
@@ -440,11 +462,23 @@ class TargetingFeature(Feature):
 
     def ranged(self):
         """A class that hits from afar (wizard spells, elf bow) - everything but the melee classes."""
-        return self.character.style != CombatStyle.MELEE
+        character = getattr(self.ctx, "character", None)  # replay doubles may carry no class / no style
+        return getattr(character, "style", CombatStyle.MELEE) != CombatStyle.MELEE
 
     def attack_steps(self):
         """PLAN 1.9: steps the character hits from by hand without walking (scan.attack_range, else the class)."""
         return self.scan.attack_range or getattr(self.character, "attack_range", 1) or 1
+
+    def reach_melee(self):
+        """rc13.2: a melee class that hits from afar (prince / knight with a bow: attack_steps > 1)."""
+        if getattr(self.ctx, "character", None) is None:
+            return False  # replay doubles without a class
+        return not self.ranged() and self.attack_steps() > 1
+
+    def lock_keep(self):
+        """rc13.2: keep the lock until it dies (AccountSettings.lock_keep_on; test doubles: off)."""
+        on = getattr(self.ctx.account, "lock_keep_on", None)
+        return bool(on and on())
 
     def in_hand_reach(self, local, char=None, rect=None):
         """PLAN 1.9: a hand attack (click / hold) on this point hits from where we stand.
@@ -476,6 +510,9 @@ class TargetingFeature(Feature):
         if (self.ctx.state.get("home_fight") and char is not None
                 and math.hypot(local[0] - char[0], local[1] - char[1]) <= HOME_FIGHT_PX):
             return False  # rc12.4: stuck on the way home - what blocks it / hits us is fought wherever the crown is
+        if (self.reach_melee() and not (self.lure is not None and self.lure.active)
+                and self.in_hand_reach(local, char)):
+            return False  # rc13.2: hit from where we stand - move_range / search_range only limit a walk to it
         if self.scan.search_range and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) > (
                 reach_px(self.scan.search_range, self.ctx.rect().w)):
             return True  # Giai đoạn A: search_range = a circle of steps around the character (as attack_range)
@@ -601,7 +638,7 @@ class TargetingFeature(Feature):
         pts = sorted(self.last_monsters, key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]))
         self.next_points = [(int(p[0]), int(p[1])) for p in pts
                             if math.hypot(p[0] - dead[0], p[1] - dead[1]) > LOCK_FOLLOW_RADIUS
-                            and math.hypot(p[0] - char[0], p[1] - char[1]) > SELF_R
+                            and not in_self(p, char)
                             and not self.out_of_range(p, char) and not self.is_blocked(p)][:2]
 
     def quick_next(self, rect):
@@ -617,7 +654,7 @@ class TargetingFeature(Feature):
             time.sleep(self.scan.hover_settle)
             cursor = CursorProbe.current_hash()
             self._record_hover((x, y), cursor)
-            if self.ctx.cursors.is_attack(cursor):
+            if self.ctx.cursors.is_attack(cursor) and not self._not_target((x, y), rect):
                 return Target(x, y, screen_x, screen_y)
         return None
 
@@ -682,6 +719,7 @@ class TargetingFeature(Feature):
         self.ctx.state["mobs_near"] = [p for p in hits
                                        if math.hypot(p[0] - char[0], p[1] - char[1]) <= MELEE_DIST]
         if new:
+            self._det_t = (getattr(self, "_det_t", [])[-4:]) + [time.time()]  # rc13.2: combat._gone_sec
             n = sum(1 for p in hits if math.hypot(p[0] - char[0], p[1] - char[1]) <= FOLLOW_PX)
             self.ctx.state["follow_counts"] = list(self.ctx.state.get("follow_counts") or ())[-1:] + [n]
             self.tracked = self._update_tracks(hits)
@@ -709,6 +747,8 @@ class TargetingFeature(Feature):
             # A standing box on a lying ("die") box is the corpse being drawn, not a new monster.
             if any(math.hypot(tx - dx, ty - dy) < CORPSE_SKIP_RADIUS for dx, dy in dies):
                 continue
+            if in_self((tx, ty), char):
+                continue  # rc13.2: our own body (the crowd / danger counts in _detect still see it)
             if self.out_of_range((tx, ty), char):  # PLAN 1.2: outside the hunt range
                 self.last_skipped += 1
                 if rec:
@@ -722,7 +762,9 @@ class TargetingFeature(Feature):
             if any(math.hypot(tx - ax, ty - ay) < MOTION_DEDUPE for ax, ay in unique):
                 continue
             unique.append((tx, ty))
-        if self.guard() and unique and not (self.lure is not None and self.lure.active):
+        self._read_team(frame, char)
+        unique = self._member_split(unique)
+        if self.guard() and unique and not self.lock_keep() and not (self.lure is not None and self.lure.active):
             # Giai đoạn A: a guard takes the monster nearest the leader first (the one on the elf / wizard)
             unique.sort(key=lambda p: self.from_home(p, char) or 0.0)
         if self.minimap is not None:
@@ -744,14 +786,94 @@ class TargetingFeature(Feature):
         # PLAN 0.46 B2.1: the near crop's low-confidence boxes go AFTER the real ones, so the cut at
         # scan.max_probe_points (2 on the game PC) can never drop a normal box for a low-confidence one.
         extras = [p for p in self.last_near
-                  if not self._is_corpse_blob(p)
+                  if not in_self(p, char) and not self._is_corpse_blob(p)
                   and not any(math.hypot(p[0] - dx, p[1] - dy) < CORPSE_SKIP_RADIUS for dx, dy in dies)
                   and not self.out_of_range(p, char)
                   and not self.is_banned(p)
                   and not (not near(p) and (self._recent_miss(p) or self.is_blocked(p)))
                   and not any(math.hypot(p[0] - ax, p[1] - ay) < MOTION_DEDUPE for ax, ay in unique)]
+        extras = self._member_split(extras)
         self.last_scan_points = len(unique) + len(extras)
         return (unique + extras)[:self.scan.max_probe_points], max_r
+
+    def _not_target(self, local_xy, rect):
+        """rc13.2 (152244 f180: a member's blue name "길이" under the lock, f80-82: "슬라임"): the name the hover
+        shows says it is no monster - a party member (blue name: that member is banned, else the spot) or a catalog
+        entry flagged no_attack / npc (the spot is banned). -> why or None. One grab after the hover."""
+        try:
+            frame = self.ctx.grabber.grab_bgr(rect)
+        except Exception:
+            return None
+        why = None
+        if party_bars.name_near(frame, *local_xy):
+            why = "member_name"
+        else:
+            reader = self.name_reader
+            plate = reader.read_near(frame, (int(local_xy[0]), int(local_xy[1]))) if (
+                reader is not None and reader.available) else None
+            entry = reader.catalog.by_name(plate["name"]) if plate else None
+            if entry is not None and (entry.get("no_attack") or entry.get("npc")):
+                why = f"no_attack {entry['class']}"
+        if why is None:
+            return None
+        team = getattr(self, "_team", [])
+        near = [m for m in team if math.hypot(m[0] - local_xy[0], m[1] - local_xy[1]) <= MEMBER_HIT_PX]
+        if why == "member_name" and near:
+            self._member_bans = getattr(self, "_member_bans", []) + [(near[0], time.time() + MEMBER_BAN_SEC)]
+        else:
+            self.ban(local_xy)
+        rec = self.ctx.recorder
+        if rec:
+            rec.event("target_reject", why=why, point=[int(local_xy[0]), int(local_xy[1])])
+            rec.count("target_reject")
+        return why
+
+    def detect_period(self):
+        """rc13.2: seconds between the last new detections (the fight's real rate), None before two."""
+        t = getattr(self, "_det_t", [])
+        return (t[-1] - t[0]) / (len(t) - 1) if len(t) >= 2 else None
+
+    def _read_team(self, frame, char):
+        """rc13.2: party members' anchors of this frame (melee only); banned members follow them."""
+        self._team = []
+        if self.ranged():
+            return
+        try:
+            self._team = party_bars.members(frame, char)
+        except Exception:
+            return
+        now, team = time.time(), self._team
+        bans = [(p, u) for p, u in getattr(self, "_member_bans", []) if u > now]
+        self._member_bans = [(min(team, key=lambda m: math.hypot(m[0] - p[0], m[1] - p[1]))
+                              if team and min(math.hypot(m[0] - p[0], m[1] - p[1]) for m in team)
+                              <= MEMBER_FOLLOW_PX else p, u) for p, u in bans]
+
+    def _member_split(self, points):
+        """rc13.2: (points to probe - those on a member's box last, those on a banned member left out)."""
+        team, bans = getattr(self, "_team", []), [p for p, _u in getattr(self, "_member_bans", [])]
+        on = lambda p, ms: any(math.hypot(p[0] - mx, p[1] - my - MEMBER_DY) <= MEMBER_NEAR_PX  # noqa: E731
+                               for mx, my in ms)
+        banned = [p for p in points if on(p, bans)]
+        if banned and self.ctx.recorder:
+            self.ctx.recorder.count("member_ban_skip", len(banned))
+        kept = [p for p in points if p not in banned]
+        return sorted(kept, key=lambda p: on(p, team))  # stable: nearest first otherwise
+
+    def _ban_member(self, local_xy, cursor):
+        """rc13.2: a "ground" hover within MEMBER_HIT_PX of a member = we hovered the member - ban it."""
+        classify = getattr(self.ctx.cursors, "classify", None)
+        team = getattr(self, "_team", [])
+        if not team or not callable(classify) or classify(cursor) != "ground":
+            return
+        m = min(team, key=lambda m: math.hypot(m[0] - local_xy[0], m[1] - local_xy[1]))
+        d = math.hypot(m[0] - local_xy[0], m[1] - local_xy[1])
+        if d > MEMBER_HIT_PX:
+            return
+        self._member_bans = getattr(self, "_member_bans", []) + [(m, time.time() + MEMBER_BAN_SEC)]
+        if self.ctx.recorder:
+            self.ctx.recorder.event("member_ban", member=list(m), point=[int(local_xy[0]), int(local_xy[1])],
+                                    dist=round(d), sec=MEMBER_BAN_SEC)
+            self.ctx.recorder.count("member_ban")
 
     def track_current(self, rect, last_xy, search_radius=None, char=None):
         """Follow the locked YOLOX box. None if it is gone."""
@@ -768,7 +890,9 @@ class TargetingFeature(Feature):
         picked = pick_chase_center(last_xy, hits, char_xy=char, chase_radius=radius)
         # PLAN 0.43: a scan without the box keeps the lock on the remembered point (self.tracked), but
         # ``lock_live`` says it is not a real box: only a real one counts as melee / as progress toward it.
-        self.lock_live = picked is not None
+        if picked is not None and getattr(self, "lock_live", True) is False and self.ctx.recorder:
+            self.ctx.recorder.count("lock_flicker")  # rc13.2: the lock's box came back after a scan without it
+        self.lock_live = picked is not None  # shortcut: not reset between fights, lock_flicker may count one extra per fight
         if picked is None and self.tracked:
             picked = pick_chase_center(last_xy, self.tracked, char_xy=char, chase_radius=radius)
 
@@ -792,7 +916,7 @@ class TargetingFeature(Feature):
                 return None
             if self._recent_miss((x, y)):
                 continue  # PLAN 0.32: hovering it already said "no monster" (own sprite / pet): no switch
-            if d > SELF_R and math.hypot(x - anchor[0], y - anchor[1]) > LOCK_FOLLOW_RADIUS:
+            if not in_self((x, y), char) and math.hypot(x - anchor[0], y - anchor[1]) > LOCK_FOLLOW_RADIUS:
                 return int(x), int(y)
         return None
 
@@ -874,6 +998,8 @@ class TargetingFeature(Feature):
             self.input.move(screen_x, screen_y)
             cursor = self._hash_after_hover()
             self._record_hover((local_x, local_y), cursor)
+            if self.ctx.cursors.is_attack(cursor) and self._not_target((local_x, local_y), rect):
+                continue  # rc13.2: the attack cursor on a member / a summoned pet
             if self.ctx.cursors.is_attack(cursor):
                 # PLAN 0.46 / 5: a monster the sword cursor proves while the detector has no box there is a
                 # training case (ctx.hard_case drops it when a real box is in range).
@@ -882,6 +1008,7 @@ class TargetingFeature(Feature):
                     hard(rect, (local_x, local_y), kind="probe", src="probe")
                 return Target(local_x, local_y, screen_x, screen_y)
             self._note_miss((local_x, local_y))
+            self._ban_member((local_x, local_y), cursor)
         return None
 
     def probe_living(self, points, rect):

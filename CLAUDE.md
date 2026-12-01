@@ -150,6 +150,32 @@ The dev machine has no game; the bot will run on a separate game PC.
   "read party panel". Wizard = move_range 0 (`session.start`, class change); `party_bars.looks_wizard` (row 1 MP +
   crown) on another class = `state["wizard_suspect"]` red line, event `wrong_class`. meta `version` (`lineage_auto.BUILD`)
   + `support_enabled`.
+- rc13.2: `python tests/test_rc13_2.py` — reach melee (prince / knight `attack_steps` > 1, `targeting.reach_melee`): a box
+  in `in_hand_reach` (from the character) is never `out_of_range` (move_range / search_range only limit a walk);
+  `scan.lock_keep` (-1 = class default: on for reach melee) + `lock_keep_hp` 50 -> `combat._keep_lock` skips every
+  closer / hurt switch (event `lock_keep`) unless HP < lock_keep_hp with the monster <= MELEE_DIST; guard order off
+  (nearest the character); party members (melee only, `party_bars.members` anchor + `MEMBER_DY` 40 = the member's
+  box): a "ground" hover within `MEMBER_HIT_PX` 60 bans THAT member 10 s (followed frame to frame, event `member_ban`;
+  its boxes within `MEMBER_NEAR_PX` 30 are not probed), a box on a member is probed last, never dropped (153638:
+  46 -> 13 member probes, 0 attack hovers lost); `exploration._off_members` keeps home clicks 40 px off members (frame
+  from `state["home_frame"]`); engage: hold on an in-reach lock that
+  walks to melee = event `reach_too_far` + `_learn_reach`; summary boxes_per_frame / hover_not_monster /
+  lock_flicker / lock_keep / switch / fight_fps, meta `lock_keep_enabled`. Slow detection (153638 / 155139, lock_keep
+  only): box gone after `combat.GONE_DETECTS` 3 x `targeting.detect_period()` (1.5-4 s), the fast cursor death sign
+  off (die box / kill line / corpse cursor only), ring_gone = `RING_STRIKES_KEEP` 3 reads without a sword AND no box
+  at the lock, a reach prince shooting a lock in reach counts as hitting (no `unreachable`); detector fight
+  `FIGHT_FPS_KEEP` 4/s, floor 2. Replay: 152424 `out_of_range_skip` <= 200 px for move_range 442 -> 0.
+  Learned reach (elf 122442..153518): a range_walk under `SHORT_WALK_SHARE` 60 % of the set reach = reach_hold
+  "short_walk", never under `LEARN_MIN_SHARE` 75 % (also clamped in `hand_reach_px`), dropped at `session.start`;
+  Hunt tab shows set + in use, yellow when in use < set (152244 replay keeps 400 px).
+  8b (152244): our body = `targeting.in_self` ellipse (+-`SELF_W` 30, `SELF_DOWN` 15 under .. `SELF_UP` 70 over the char
+  point) instead of the SELF_R circle for targets (candidates, closer_than, preselect, retarget, hover spots,
+  range_probe; `_detect`'s crowd / danger boxes keep the circle: check_idle_101941 lost 2 spells otherwise); a
+  range_walk learns only for an attack click off our body and > MEMBER_PX from a member (`combat._no_proof`, reach_hold
+  self / member / no_attack_hover); `targeting._not_target` (probe + quick_next, one grab after the hover): a member's
+  blue name over the mouse (`party_bars.name_near`: H 116-126 glyphs >= 12 px tall, line centre +-45 px, 0 of 282
+  real attack hovers flagged) bans that member, a catalog `no_attack` / `npc` name (슬라임 `slime_pet` in blessed_orc /
+  fallen_blessed, template from f_00080) bans the spot; event `target_reject`.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

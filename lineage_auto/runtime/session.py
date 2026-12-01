@@ -211,6 +211,10 @@ class AccountSession:
         # rc12.3: both game PCs hunted on settings they had not chosen - say which file and what it holds
         self.ctx.log(f"settings: {app_paths.data_path(app_paths.CONFIG_FILE)} class={self.account.character_class} "
                      f"scan={asdict(self.account.scan)}")
+        if self.account.scan.attack_range_px_learned:
+            # rc13.2: a learned reach lives for one hunt (153518 started at a saved 200 px of a 400 px reach)
+            self.ctx.log(f"learned reach {self.account.scan.attack_range_px_learned} px dropped: back to the set reach")
+            self.account.scan.attack_range_px_learned = 0
         if self.account.character_class == "wizard" and self.account.scan.move_range:
             # rc13.1: a support wizard never walks (041633 ran as prince with move_range 8: 15 melee fights)
             self.ctx.log(f"wizard: move_range {self.account.scan.move_range} -> 0")
@@ -562,6 +566,7 @@ class AccountSession:
             if seen:  # 3.0-L v2: walk to the crown, re-read after every click (it sets the offset)
                 try:
                     frame = self.ctx.grabber.grab_bgr(rect)
+                    self.ctx.state["home_frame"] = frame  # rc13.2: exploration keeps the click off members
                     if callable(see_home):  # rc12.5: odometry too, and the crown on screen
                         see_home(self.targeting, frame, self.ctx.char_pos(rect))
                     else:

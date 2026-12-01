@@ -33,6 +33,8 @@ FIELDS = (
     ("lure_idle_sec", "scan_lure_idle", 3, 60, 1, 1),
     ("guard_steps", "scan_guard_steps", 1, 20, 1, 1),
     ("spell_min_mp_pct", "scan_spell_mp", 0, 100, 5, 1),  # PLAN 1.9
+    ("lock_keep", "scan_lock_keep", 0, 1, 1, 1),  # rc13.2: -1 saved = the class default
+    ("lock_keep_hp", "scan_lock_keep_hp", 10, 90, 5, 1),
     ("miss_ttl", "scan_miss_ttl", 0, 30, 1, 1),
     ("hover_settle", "scan_settle_ms", 0, 300, 10, 1000),
     ("hover_retry", "scan_retry_ms", 0, 300, 10, 1000),
@@ -52,7 +54,7 @@ FIELDS = (
 # Shown at once; the rest (timings, threshold) sits in the collapsed "Advanced" box (UI v7).
 # Giai đoạn A: the gather trip (pull_mode, lure_*, guard_steps) is Advanced and off.
 BASIC = ("search_range", "move_range", "attack_range", "misses_before_wander", "max_probe_points",
-         "spell_min_mp_pct")
+         "spell_min_mp_pct", "lock_keep", "lock_keep_hp")
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
 # follows the minimap. Auto-walking cannot do it: a walk click is given in px, which is what we measure.
@@ -260,8 +262,11 @@ class ScanPanel(Panel):
         if self.account.scan.learn_reach and self.account.scan.attack_range_px_learned:
             text += "  ·  " + self.t("range_learned", px=self.account.scan.attack_range_px_learned)
         # rc12.3: the one number the targeting really uses
-        text += "  ·  " + self.t("range_in_use", px=round(hand_reach_px(steps, width or drift.BASE_W, self.account.scan)))
-        self.lbl_range.config(text=text)
+        in_use = round(hand_reach_px(steps, width or drift.BASE_W, self.account.scan))
+        text += "  ·  " + self.t("range_in_use", px=in_use)
+        # rc13.2: yellow when the hunt uses less than the set reach (a learned drop)
+        short = in_use < round(hand_reach_px(steps, width or drift.BASE_W, type(self.account.scan)()))
+        self.lbl_range.config(text=text, foreground="#b8860b" if short else "")
 
     def toggle_advanced(self):
         self._adv_open = not self._adv_open
@@ -279,6 +284,8 @@ class ScanPanel(Panel):
                 value = value or self.account.character.attack_range  # PLAN 1.9: what the bot will use
             elif name == "melee_max_sec":
                 value = value or self.account.character.melee_max_sec  # PLAN 1.10: what the bot will use
+            elif name == "lock_keep":
+                value = int(self.account.lock_keep_on())  # rc13.2: what the bot will use
             self.vars[name].set(int(round(value * scale)))
         if self._measure is None:  # PLAN 1.2: the step in use (measured or the default)
             self.lbl_step.config(text=self.t("step_value", px=f"{scan.step_mm or minimap.STEP_MM:.1f}"))
@@ -306,6 +313,8 @@ class ScanPanel(Panel):
             if (name == "melee_max_sec" and not scan.melee_max_sec
                     and value == self.account.character.melee_max_sec):
                 continue  # PLAN 1.10: same, for the fight cap
+            if name == "lock_keep" and scan.lock_keep < 0 and value == int(self.account.lock_keep_on()):
+                continue  # rc13.2: untouched class default stays -1
             setattr(scan, name, value)
         if self.combo_provider.current() >= 0:
             scan.detect_provider = PROVIDERS[self.combo_provider.current()]

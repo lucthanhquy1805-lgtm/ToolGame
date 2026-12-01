@@ -16,7 +16,7 @@ from ..vision import yolox_mobs
 from ..vision.drift import drift_steps, reach_px
 from ..vision.geometry import play_max_radius
 from ..winapi.cursor import CursorProbe
-from .targeting import SELF_R
+from .targeting import in_self
 
 MAX_BOXES = 8
 HOVER_SETTLE = 0.08
@@ -47,7 +47,7 @@ def measure(ctx, stop=None, log=print, detect=None, sleep=time.sleep):
     rect = ctx.rect()
     char = ctx.char_pos(rect)
     frame = ctx.grabber.grab_bgr(rect)
-    hits = [h for h in detect(frame, char) if math.hypot(h[0] - char[0], h[1] - char[1]) > SELF_R]
+    hits = [h for h in detect(frame, char) if not in_self(h, char)]
     hits.sort(key=lambda h: math.hypot(h[0] - char[0], h[1] - char[1]))
     one_step = reach_px(1, rect.w)  # PLAN 1.11: the reach is a px circle, so the result is px / one step
     if not hits:

@@ -163,7 +163,7 @@ def test_ring_fight_rules():
     check(combat_mod.RING_CHECK_SEC == 0.5, "the cursor is re-read every 0.5 s")
     check(combat_mod.RING_CHECK_STRIKES == 2, "two reads without a sword end a ring fight")
     src = open(os.path.join(ROOT, "lineage_auto", "features", "combat.py"), encoding="utf-8").read()
-    check("now - box_t >= BOX_GONE_SEC and not ring" in src,
+    check("now - box_t >= self._gone_sec() and not ring" in src,  # rc13.2: BOX_GONE_SEC or the lock_keep wait
           "a ring fight is NOT ended by BOX_GONE_SEC (it never had a box)")
     check("now - sword_t >= NO_SWORD_SEC and not ring" in src,
           "a ring fight is NOT ended by NO_SWORD_SEC")

@@ -24,14 +24,14 @@ import time
 
 import cv2
 
-from ..vision import minimap
+from ..vision import minimap, party_bars
 from ..vision.drift import drift_steps
 from ..vision.geometry import WALK_DIRECTIONS, direction_index, walk_point
 from ..vision.motion_watch import roi_motion_score
 from .base import Feature
 from .home_walk import Unstick
 from .leader import ARRIVE_STEPS, LEAVE_STEPS
-from .targeting import MELEE_DIST
+from .targeting import MELEE_DIST, MEMBER_DY, MEMBER_PX
 
 CLICK_SETTLE = 0.05
 DIRECTION_STEP = 2
@@ -281,8 +281,28 @@ class ExplorationFeature(Feature):
         step = self.ctx.step_px(rect)
         d = math.hypot(ox, oy)
         px = min(max(d - HOME_STOP_STEPS * step, step), HOME_MAX_STEPS * step)  # rc12.5: as far as home is
-        return (_clamp(rect, char[0] - ox * px / d, char[1] - oy * px / d), NAMES[idx], "go_home",
+        point = self._off_members(rect, char, (char[0] - ox * px / d, char[1] - oy * px / d))
+        return (_clamp(rect, *point), NAMES[idx], "go_home",
                 f"{NAMES[idx]} back to the start ({d / step:.1f} steps, click {px / step:.1f})")
+
+    def _off_members(self, rect, char, point):
+        """rc13.2: a home click never lands on a party member (the leader stands on the crown): pushed out to
+        MEMBER_PX from any member's body. Reads the frame session._walk_home took for the crown (no extra grab)."""
+        frame = self.ctx.state.pop("home_frame", None)
+        if frame is None:
+            return point
+        try:
+            team = party_bars.members(frame, char)
+        except Exception:
+            return point
+        x, y = point
+        for mx, my in ((mx, my + MEMBER_DY) for mx, my in team):  # the member's body, not its bar anchor
+            d = math.hypot(x - mx, y - my)
+            if d < MEMBER_PX:
+                ux, uy = (x - mx, y - my) if d else (char[0] - mx, char[1] - my)
+                n = math.hypot(ux, uy) or 1.0
+                x, y = mx + ux / n * MEMBER_PX, my + uy / n * MEMBER_PX
+        return x, y
 
     def walk_home(self, rect, char, idx=None):
         """PLAN 1.11: one walk click back toward the hunt start, whatever stands around.

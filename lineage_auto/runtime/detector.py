@@ -25,6 +25,9 @@ CPU_SHARE = 0.30
 # PLAN 0.34: the rate may never fall below this while the bot is LOOKING for a monster - a slow search is what
 # makes the bot stand around. A fight may go down to 1/s: it only has to follow a box next to the character.
 FPS_FLOOR = {"search": 2, "fight": 1}
+# rc13.2: lock_keep (a reach prince, mG1RN30H 153638: the box "gone" between two detects at ~2/s) - the fight runs
+# at FIGHT_FPS_KEEP (the 320 export, ~35 ms on DML) and never falls under 2/s
+FIGHT_FPS_KEEP = 4
 # PLAN 0.43: a fight must still see the WHOLE screen at least this often, whatever the rate has fallen to
 # (seq % 2 gave ~1/s at 2/s, but nothing at all once the CPU guard dropped a fight to 1/s).
 FULL_EVERY = 1.0
@@ -70,7 +73,11 @@ class DetectorThread:
         # PLAN 0.34: searching runs the full 640 frame, which one core cannot do twice a second, so it gets
         # its own thread count; a fight runs the cheap crop and keeps one thread next to the game.
         self.threads = {"search": max(1, scan.search_threads), "fight": max(1, scan.detect_threads)}
-        self.fps = {mode: max(FPS_FLOOR[mode], scan.detect_fps) for mode in FPS_FLOOR}
+        keep = getattr(ctx.account, "lock_keep_on", None)
+        self.floor = dict(FPS_FLOOR, fight=2) if keep and keep() else dict(FPS_FLOOR)
+        self.fps = {mode: max(self.floor[mode], scan.detect_fps) for mode in FPS_FLOOR}
+        if self.floor["fight"] > FPS_FLOOR["fight"]:
+            self.fps["fight"] = max(self.fps["fight"], FIGHT_FPS_KEEP)
         sess = yolox_mobs.ensure_session(self.map_key, scan.input_size, self.threads["search"])
         self.device = yolox_mobs.session_device(sess)
         self.gpu = self.device == "DmlExecutionProvider"
@@ -148,7 +155,7 @@ class DetectorThread:
     def _slow_down(self, mode, avg_ms, achieved_fps):
         """PLAN 0.33/0.34: drop 1/s while this mode costs more than CPU_SHARE of a core, never below its floor."""
         duty = avg_ms / 1000.0 * achieved_fps * self.threads[mode]
-        if duty > CPU_SHARE and self.fps[mode] > FPS_FLOOR[mode]:
+        if duty > CPU_SHARE and self.fps[mode] > self.floor[mode]:
             self.fps[mode] -= 1
             self.ctx.log(f"[detect] {mode} {duty * 100:.0f}% of a core > {CPU_SHARE * 100:.0f}% "
                          f"-> {self.fps[mode]}/s")
@@ -284,6 +291,9 @@ class DetectorThread:
                 rest = self.period(mode) - (time.perf_counter() - start)
                 if rest > 0:
                     time.sleep(rest)
+                if mode == "fight" and ctx.recorder is not None:  # rc13.2: summary fight_fps = n / s fighting
+                    ctx.recorder.count("fight_det_n")
+                    ctx.recorder.count("fight_det_s", time.perf_counter() - start)
         finally:
             ctx.grabber.close_thread()
             with self._cond:

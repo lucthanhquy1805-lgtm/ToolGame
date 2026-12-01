@@ -93,7 +93,8 @@ def test_elf_reach_r191609():
     check(scan.attack_range_px_learned == 0 and round(hand_reach_px(17, 1280, scan)) == 340,
           "learn_reach off: reach in use 340 px (17 steps), the saved 200 px gone")
     on = ScanSettings.from_dict(dict(json.load(open(os.path.join(ELF, "meta.json"), encoding="utf-8"))["scan"]))
-    check(round(hand_reach_px(17, 1280, on)) == 200, "what the game PC hunted with: 200 px (learn_reach on)")
+    check(round(hand_reach_px(17, 1280, on)) == 255,
+          "the game PC's saved 200 px reads as 75 % of 340 = 255 px (rc13.2 floor, learn_reach on)")
     dropped = kept = 0
     for f in r.frames:
         for p in f["hits"]:
@@ -168,7 +169,7 @@ def test_knight_guard_r211558():
         for p in map(tuple, f["hits"]):
             home = tg.from_home(p, th.CHAR)
             ok = not tg.out_of_range(p, th.CHAR)
-            if ok != (home <= limit):
+            if ok != (home <= limit or tg.in_hand_reach(p, th.CHAR)):  # rc13.2: hand reach never out of range
                 wrong.append((f["file"], p, round(home), ok))
             took += ok
             far_kept += ok and math.hypot(p[0] - th.CHAR[0], p[1] - th.CHAR[1]) > 200
@@ -217,8 +218,8 @@ def test_team_order_and_credit():
     finally:
         party_bars.members = old
     src = open(os.path.join(ROOT, "lineage_auto", "features", "targeting.py"), encoding="utf-8").read()
-    check("unique.sort(key=busy)" not in src and "party_bars.members" not in src,
-          "rc12.4: no party-aware order any more (the whole party on one target); party_bars only for the log")
+    check("unique.sort(key=busy)" not in src,
+          "rc12.4: no party-aware order any more (the whole party on one target); rc13.2 only drops boxes ON a member")
 
 
 def main():

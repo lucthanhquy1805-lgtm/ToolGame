@@ -126,6 +126,7 @@ class Recorder:
             "class": account.character_class,
             "version": BUILD,  # rc13.1: which build wrote this record
             "support_enabled": account.character_class == "wizard" and account.support.enabled,
+            "lock_keep_enabled": account.lock_keep_on(),  # rc13.2
             "hunt_map": hunt.key,
             "model": None if mode == "observe" and account.record.no_model else hunt.key,
             "real_map": self.real_map,
@@ -213,6 +214,8 @@ class Recorder:
         ``extra`` is merged into the frames.jsonl row (cursor label, event, grid sweep)."""
         if detect_ms is not None:
             self.timing("detect_ms", detect_ms)
+        self.count("det_frames")  # rc13.2: boxes per detection, saved or not
+        self.count("det_boxes", len(hits or ()))
         now = self.clock()
         if self.full or frame_bgr is None:
             return None
@@ -280,6 +283,18 @@ class Recorder:
             "frames_saved": self.frames,
             "counts": dict(self.counts),
             "hover_confirm_rate": round(attack / hovers, 3) if hovers else None,
+            # rc13.2: detection quality (no model change): boxes per frame, hovers that said "not a monster",
+            # a lock's box lost then seen again, and keep-lock against switches
+            "boxes_per_frame": (round(self.counts.get("det_boxes", 0) / self.counts["det_frames"], 2)
+                                if self.counts.get("det_frames") else None),
+            "hover_not_monster": hovers - attack - self.counts.get("hover_corpse", 0),
+            "lock_flicker": self.counts.get("lock_flicker", 0),
+            "member_ban": self.counts.get("member_ban", 0),  # rc13.2: members banned after a "ground" hover
+            "member_ban_skip": self.counts.get("member_ban_skip", 0),  # boxes on a banned member not probed
+            "lock_keep": self.counts.get("lock_keep", 0),
+            "switch": self._fights.get("switch", (0,))[0],
+            "fight_fps": (round(self.counts["fight_det_n"] / self.counts["fight_det_s"], 2)
+                          if self.counts.get("fight_det_s") else None),  # real detections/s while fighting
             "fights": self.fight_summary()[1],
             "fight_endings": self.fight_summary()[0],
             "fight_credit": self.credit_summary(),  # rc12.3: our kills vs the party's vs unknown

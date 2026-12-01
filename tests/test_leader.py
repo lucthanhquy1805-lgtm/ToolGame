@@ -305,7 +305,8 @@ def test_hand_cursor():
     check(not [x for x in ctx.input.log if x[0] == "click"],
           "Giai đoạn A: a monster within MELEE_DIST without the sword is NOT clicked either (only on the sword)")
     moves = [x[1:] for x in ctx.input.log if x[0] == "move"]
-    check(all(math.dist(m, ctx.rect().to_screen(*CHAR)) > cb.SELF_BOX_R for m in moves[:4]),
+    sx, sy = ctx.rect().to_screen(*CHAR)
+    check(not any(cb.in_self((m[0] - sx + CHAR[0], m[1] - sy + CHAR[1]), CHAR) for m in moves[:4]),
           "hover spots on our own character are skipped")
 
 
@@ -330,8 +331,10 @@ def test_r232626_reach():
     cf._learn_reach(first, now=1000.0)
     cf._learn_reach(first, now=1040.0)  # a second one, another fight 40 s later
     learned = ctx.account.scan.attack_range_px_learned
-    check(learned == int(340 * (1 - cb.LEARN_DROP_MAX)),
-          f"second range_walk 40 s later -> reach {learned} px (at most -15 % of 340, not 0.9 x {first})")
+    # rc13.2: 188 px is under SHORT_WALK_SHARE (60 %) of the 340 px reach - no proof of the reach at all
+    check(learned == 0 and ctx.recorder.kinds("reach_hold")[-1]["why"] == "short_walk",
+          f"range_walks at {first} px (< 60 % of 340) -> reach kept ({learned})")
+    learned = learned or 340  # the reach in use: the set 17 steps
     hits = [tuple(h) for r in _events(os.path.join(R232626, "frames.jsonl")) for h in r.get("hits", [])]
     tgf = TargetingFeature(ctx)
     tgf.char = CHAR

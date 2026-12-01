@@ -313,6 +313,11 @@ class ScanSettings:
     attack_range_px_learned: int = 0
     learn_reach: bool = False  # Giai đoạn A: the learned reach is off (code kept); off = attack_range_px_learned unused
     spell_min_mp_pct: int = 70
+    # rc13.2: keep the lock until it dies (no "closer" switch). -1 = class default: on for a melee class hitting
+    # from afar (attack_steps > 1), off for elf / wizard. Leaves it only under lock_keep_hp % HP with a monster
+    # next to us.
+    lock_keep: int = -1
+    lock_keep_hp: int = 50
 
     @staticmethod
     def _detect_v15(data):
@@ -391,6 +396,8 @@ class ScanSettings:
                                      if data.get("learn_reach", False) else 0),
             learn_reach=bool(data.get("learn_reach", False)),
             spell_min_mp_pct=min(100, max(0, int(data.get("spell_min_mp_pct", 70)))),
+            lock_keep=min(1, max(-1, int(data.get("lock_keep", -1)))),
+            lock_keep_hp=min(90, max(10, int(data.get("lock_keep_hp", 50)))),
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),
         )
@@ -641,6 +648,12 @@ class AccountSettings:
     def attack_steps(self):
         """PLAN 1.10: steps this character hits from by hand - scan.attack_range, or the class default."""
         return self.scan.attack_range or self.character.attack_range or 1
+
+    def lock_keep_on(self):
+        """rc13.2: keep the lock until it dies - scan.lock_keep, or the class default (melee with reach > 1)."""
+        if self.scan.lock_keep >= 0:
+            return bool(self.scan.lock_keep)
+        return self.character.style.name == "MELEE" and self.attack_steps() > 1
 
     def ensure_skill_maps(self):
         for key in HOTKEYS:

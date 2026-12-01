@@ -52,6 +52,38 @@ def members(frame, char=None):
     return [(int(x + BAR_W * f / 2), int(y + BODY_DY * f)) for x, y in out]
 
 
+# rc13.2: a party member's NAME on screen is blue text: glyphs 15-20 px tall in
+# H 116-126 (m6TSP63T/20261201_152244 f_00180 "길이": 488 px); the MP bars share the colour but are 4-5 px tall.
+SCREEN_NAME_BOX = (-120, -140, 120, 20)  # around the mouse
+NAME_GLYPH_H = 12
+NAME_MIN_AREA = 150
+NAME_HUE, NAME_SAT = (116, 126), 180
+NAME_DX, NAME_DY = 45, (-70, 0)  # name line centre from the mouse: f_00180 "길이" +30 px right, 27 px up
+
+
+def name_near(frame, x, y):
+    """rc13.2: a party member's blue name near the mouse at (x, y) = the hover is on a member, not a monster."""
+    if frame is None:
+        return False
+    h, w = frame.shape[:2]
+    x0, y0 = max(0, int(x) + SCREEN_NAME_BOX[0]), max(0, int(y) + SCREEN_NAME_BOX[1])
+    x1, y1 = min(w, int(x) + SCREEN_NAME_BOX[2]), min(h, int(y) + SCREEN_NAME_BOX[3])
+    if x1 <= x0 or y1 <= y0:
+        return False
+    hsv = cv2.cvtColor(np.ascontiguousarray(frame[y0:y1, x0:x1, :3]), cv2.COLOR_BGR2HSV)
+    # the name's blue is H 119-122 / S 193-255; blue clothes read H 105-114 (010936 f_00001, 011014 f_00394)
+    mask = ((hsv[..., 0] >= NAME_HUE[0]) & (hsv[..., 0] <= NAME_HUE[1]) & (hsv[..., 1] > NAME_SAT)
+            & (hsv[..., 2] > 90)).astype(np.uint8)
+    n, _lab, st, _c = cv2.connectedComponentsWithStats(cv2.dilate(mask, np.ones((3, 3), np.uint8)))
+    # only glyphs right over the mouse: a leader's name is always drawn, often next to the monster we hover
+    # (152244 f_00002 / f_00046 / f_00086, 153638 f_00059: "마도활" 60-100 px off an orc / a spider)
+    glyphs = [(x0 + st[i][0] + st[i][2] / 2 - x, int(st[i][4])) for i in range(1, n) if st[i][3] >= NAME_GLYPH_H
+              and NAME_DY[0] <= y0 + st[i][1] + st[i][3] / 2 - y <= NAME_DY[1]]
+    area = sum(a for _dx, a in glyphs)
+    # the line's area-weighted centre: f_00180 "길이" +30 px, f_00002 "마도활" next to an orc -54 px
+    return area >= NAME_MIN_AREA and abs(sum(dx * a for dx, a in glyphs) / area) <= NAME_DX
+
+
 # ---- Giai đoạn B/C: the party PANEL (left, under the minimap), measured on records_game/mage_video (1280x960) ----
 # Row i (0 = us) is 48 px under the one above: frame top 293 + 48 i, the HP bar's first row 320 (us, the MP bar
 # under it at 327) / 326 + 48 i, bar x 80-204 (125 px). The selected member gets a yellow frame from x 27 to 214,

@@ -76,22 +76,26 @@ def test_reach_learning():
     scan.learn_reach = True  # the rc11.1 rules below still hold when it is turned on (Advanced)
     t0 = 1000.0
     cf._learn_reach(129, now=t0)  # 023102 t=24.4: 129 px, drift 4.5
+    check(ctx.recorder.kinds("reach_hold")[-1]["why"] == "short_walk" and scan.attack_range_px_learned == 0,
+          "rc13.2: 129 px is under 60 % of the 340 px reach - no proof of the reach at all")
+    cf._learn_reach(229, now=t0)  # the rc11.1 rules with walks over 60 % of the reach
     check(scan.attack_range_px_learned == 0 and ctx.recorder.kinds("reach_hold"),
-          "023102: ONE range_walk at 129 px keeps the 340 px reach (rc11 dropped it to 116 at once)")
-    cf._learn_reach(131, now=t0 + 10)
+          "ONE range_walk at 229 px keeps the 340 px reach")
+    cf._learn_reach(231, now=t0 + 10)
     check(scan.attack_range_px_learned == 0, "a second one 10 s later (same fight / burst) is not independent")
-    cf._learn_reach(129, now=t0 + 45)
+    cf._learn_reach(229, now=t0 + 45)
     check(scan.attack_range_px_learned == 289, f"two range_walks >= 30 s apart: 340 -> "
           f"{scan.attack_range_px_learned} px (at most -15 %)")
     r = ctx.recorder.kinds("reach_learned")[-1]
     check(r["why"] == "range_walk_x2" and r["was"] == 340 and r["dists"], f"reach_learned with its reason {r}")
     for k in range(1, 6):
-        cf._learn_reach(129, now=t0 + 45 + 40 * k)
-        cf._learn_reach(129, now=t0 + 45 + 40 * k + 31)
-    check(scan.attack_range_px_learned == cb.REACH_FLOOR_PX,
-          f"never under {cb.REACH_FLOOR_PX} px for a bow ({scan.attack_range_px_learned})")
+        cf._learn_reach(229, now=t0 + 45 + 40 * k)
+        cf._learn_reach(229, now=t0 + 45 + 40 * k + 31)
+    floor = max(cb.REACH_FLOOR_PX, int(cb.LEARN_MIN_SHARE * 340))  # rc13.2: 75 % of the set reach = 255
+    check(scan.attack_range_px_learned == floor,
+          f"never under {floor} px for a bow ({scan.attack_range_px_learned})")
     cf._raise_reach("kill_far", now=t0 + 1000)
-    check(scan.attack_range_px_learned == 211 and ctx.recorder.kinds("reach_learned")[-1]["why"] == "kill_far",
+    check(scan.attack_range_px_learned == 268 and ctx.recorder.kinds("reach_learned")[-1]["why"] == "kill_far",
           f"a kill farther out: +5 % -> {scan.attack_range_px_learned} px")
     for _ in range(12):
         cf._raise_reach("quiet", now=t0 + 2000)

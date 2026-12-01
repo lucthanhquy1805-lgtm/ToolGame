@@ -12,6 +12,7 @@
   {"name": "타락한 오크 궁수", "class": "orc_archer", "name_en": "Corrupted Orc Archer", "name_vi": "Orc cung thủ tha hoá", "attack": "ranged"},
   {"name": "타락한 오크 마법사", "class": "orc_mage", "name_en": "Corrupted Orc Mage", "name_vi": "Orc pháp sư tha hoá", "attack": "ranged"},
   {"name": "타락한 두다-마라 오크", "class": "orc_dudamara", "name_en": "Corrupted Duda-Mara Orc", "name_vi": "Orc Duda-Mara tha hoá", "attack": "melee"},
-  {"name": "타락한 오크 전사", "class": "orc_warrior", "name_en": "Corrupted Orc Warrior", "name_vi": "Orc chiến binh tha hoá", "attack": "melee"}
+  {"name": "타락한 오크 전사", "class": "orc_warrior", "name_en": "Corrupted Orc Warrior", "name_vi": "Orc chiến binh tha hoá", "attack": "melee"},
+  {"name": "슬라임", "class": "slime_pet", "name_en": "Slime (summoned pet)", "name_vi": "Slime (thú triệu hồi)", "no_attack": true, "note": "rc13.2: a summoned slime (m6TSP63T/20261201_152244 f_00080-82); the attack cursor shows on it, a click walks - never a target"}
  ]
 }

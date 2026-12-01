@@ -59,7 +59,7 @@ def test_meta_and_range():
     with tempfile.TemporaryDirectory() as root:
         rec = recmod.Recorder(a, "hunt", root=root)
         meta = json.load(open(os.path.join(rec.path, "meta.json"), encoding="utf-8"))
-    assert meta["version"] == BUILD == "rc13.1" and meta["support_enabled"] is True, meta
+    assert meta["version"] == BUILD and meta["support_enabled"] is True, meta
     with tempfile.TemporaryDirectory() as root:
         meta = json.load(open(os.path.join(recmod.Recorder(AccountSettings(character_class="prince"), "hunt",
                                                            root=root).path, "meta.json"), encoding="utf-8"))

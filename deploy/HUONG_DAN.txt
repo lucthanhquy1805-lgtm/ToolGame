@@ -1,6 +1,30 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 01/12/2026 (bản 21rc13.1 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261201_v21rc13.1.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 01/12/2026 (bản 21rc13.2 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261201_v21rc13.2.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc13.2 — QUÂN CHỦ / KỊ SĨ ĐÁNH XA (tầm đánh > 1) TRONG SĂN NHÓM:
+      · Quái nằm trong TẦM ĐÁNH (đo từ nhân vật) luôn được đánh tại chỗ, dù cách vương miện xa hơn tầm di chuyển.
+        Tầm di chuyển chỉ còn giới hạn quái phải đi bộ tới. Tầm tìm quái nhỏ hơn tầm đánh không cắt tầm đánh nữa.
+      · Tab Săn có 2 ô mới: "Giữ mục tiêu đến khi chết (1 = bật)" — MẶC ĐỊNH BẬT cho Quân Chủ/Kị sĩ có tầm đánh
+        > 1, TẮT cho Elf/Pháp sư — và "Bỏ mục tiêu khi HP dưới (%)" (mặc định 50). Khi bật: không đổi sang con gần
+        hơn; chỉ rời con đang đánh khi nó chết/mất/ra khỏi tầm, hoặc HP mình dưới ngưỡng VÀ có quái sát bên.
+        Con chết rồi → con gần NHÂN VẬT nhất trong tầm.
+      · Đồng đội: rê chuột vào box mà ra "đất" ngay cạnh một đồng đội → cấm ĐỒNG ĐỘI ĐÓ 10 giây (bám theo người
+        đó), box trên người họ không bị rê nữa (event member_ban). Box sát đồng đội chỉ được thử sau cùng (quái
+        đang đánh đồng đội vẫn được đánh). Đi về vương miện không click trúng chỗ đồng đội đứng.
+      · Không tự nhắm vào mình: vùng thân nhân vật là hình elip (ngang ±30 px, từ 15 px dưới chân tới 70 px trên).
+        Rê chuột ra tên XANH DƯƠNG của đồng đội hoặc "슬라임" (thú triệu hồi) → không bao giờ là mục tiêu, cấm chỗ
+        đó (event target_reject). Bước đi sau khi click vào mình / đồng đội không dùng để học tầm.
+      · Tự học tầm (Elf): bước đi khi đánh con gần (< 60 % tầm đặt) không còn làm giảm tầm; tầm học được không
+        dưới 75 % tầm đặt và không mang sang lượt săn sau. Tab Săn hiện "Tầm đặt" và "tầm đang dùng" (vàng khi
+        nhỏ hơn tầm đặt).
+      · Nếu đánh con "trong tầm" mà nhân vật vẫn đi bộ tới → event reach_too_far (bật "Tự học tầm đánh" để bot
+        tự giảm tầm).
+      · Giữ mục tiêu khi nhận diện chậm (khi "Giữ mục tiêu" bật): box mất phải qua ít nhất 3 lần nhận diện
+        (tối thiểu 1,5 giây) mới coi là mất; ring_gone cần 3 lần đọc không thấy kiếm VÀ không còn box tại chỗ;
+        đang bắn con trong tầm thì không còn bị "unreachable". Luồng nhận diện khi đánh chạy 4 lần/giây (ít
+        nhất 2). Bản ghi 152424: 442 lượt bỏ quái <= 200 px vì "move_range 5 from leader" → nay 0.
+      · summary.json thêm: boxes_per_frame, hover_not_monster, lock_flicker, member_ban, lock_keep, switch, fight_fps;
+        meta.json: version rc13.2, lock_keep_enabled.
   ★★★ MỚI Ở BẢN 21rc13.1 — SỬA PHÁP SƯ HỖ TRỢ THEO PHẢN HỒI:
       · Thứ tự mặc định đổi thành: BẤM PHÍM PHÉP TRƯỚC → chờ con trỏ đổi (tối đa 0,5 giây) → CLICK TÊN người đó
         trong khung Party. Không lên máu / không thấy đếm ngược → bot bấm CHUỘT PHẢI để huỷ phép đang cầm
