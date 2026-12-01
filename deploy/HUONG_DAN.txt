@@ -1,6 +1,20 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 01/12/2026 (bản 21rc13 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261201_v21rc13.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 01/12/2026 (bản 21rc13.1 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261201_v21rc13.1.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc13.1 — SỬA PHÁP SƯ HỖ TRỢ THEO PHẢN HỒI:
+      · Thứ tự mặc định đổi thành: BẤM PHÍM PHÉP TRƯỚC → chờ con trỏ đổi (tối đa 0,5 giây) → CLICK TÊN người đó
+        trong khung Party. Không lên máu / không thấy đếm ngược → bot bấm CHUỘT PHẢI để huỷ phép đang cầm
+        (không dùng ESC vì ESC là phím DỪNG BOT) và ghi target_fail. Mỗi phép vẫn chọn được "click tên → phím"
+        (cột mới trong tab Hỗ trợ). Bot không bao giờ click ra ngoài khung Party.
+      · Tab Hỗ trợ có phần mới "Theo thành viên": bấm "Đọc khung Party" (game đang mở) → mỗi người hiện hình
+        tên; gõ tên cho dễ nhớ, tích/bỏ từng buff, ↑ ↓ đổi thứ tự, "Hồi khi HP %" riêng (0 = dùng ngưỡng chung).
+        Nhận ra người theo HÌNH TÊN nên đổi chỗ trong nhóm vẫn đúng. Người chưa cấu hình = theo danh sách phép.
+        Dòng "Mình" = thứ tự buff cho chính pháp sư.
+      · Chọn class Pháp sư → tự bật hỗ trợ và tầm di chuyển = 0. Nếu khung Party cho thấy mình là pháp sư
+        trưởng nhóm (hàng 1 có thanh MP + vương miện) mà class KHÁC Pháp sư → dòng đỏ "Nhân vật có vẻ là
+        Pháp sư – kiểm tra Class". (Bản ghi 041633 chạy class = Quân Chủ nên đi đánh quái, không hồi máu.)
+        Lưu ý: Quân Chủ làm trưởng nhóm cũng có thể hiện dòng này — chỉ là nhắc, bot vẫn chạy.
+      · meta.json của bản ghi có thêm "version" (rc13.1) và "support_enabled".
   ★★★ MỚI Ở BẢN 21rc13 — PHÁP SƯ HỖ TRỢ NHÓM:
       · Chọn class Pháp sư → bot ĐỨNG YÊN và lo cho cả nhóm (tab mới "Hỗ trợ"): hồi máu người có HP% thấp nhất
         dưới ngưỡng (mặc định 70 %, kể cả mình) → buff lại buff của mình khi icon ở mép phải biến mất → buff

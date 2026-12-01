@@ -75,6 +75,52 @@ def _yellow(px):
     return (np.abs(px[..., 0].astype(int) - 28) < 8) & (px[..., 1] > 120) & (px[..., 2] > 150)
 
 
+# rc13.1: the NAME as a picture, to keep a member's own buff list when the rows move. The old name_key (24x6 bits,
+# exact match) took 5 values for one member over 041633's 61 frames. The text sits in a fixed box over the HP bar
+# (white / orange, the scene shows through the panel); the box downsampled to SIG_CMP and correlated reads >= 0.92
+# for one member and <= 0.63 between members on 041633 + mage_video. A grey name (out of range) is not read.
+NAME_BOX = (80, 206, 28, 3)  # x0, x1, from bar-y - 28 to bar-y - 3
+SIG_V, SIG_MIN_PX = 170, 15
+SIG_CMP = (42, 8)
+SIG_SAME = 0.8
+
+
+def _name_mask(hsv, by, f):
+    x0, x1, dy0, dy1 = NAME_BOX
+    b = hsv[by - round(dy0 * f):by - round(dy1 * f), round(x0 * f):round(x1 * f)]
+    if f != 1.0:
+        b = cv2.resize(b, (x1 - x0, dy0 - dy1), interpolation=cv2.INTER_NEAREST)
+    hue, sat, val = b[..., 0].astype(int), b[..., 1], b[..., 2]
+    m = (val > SIG_V) & ((sat < 90) | ((np.abs(hue - 20) < 12) & (sat > 100)))
+    return m if m.sum() >= SIG_MIN_PX else None
+
+
+def _sig_str(mask):
+    return np.packbits(mask.astype(np.uint8).flatten()).tobytes().hex()
+
+
+def sig_image(sig):
+    """The name's mask (0/255, NAME_BOX size) from its stored string; None for "" / "self"."""
+    x0, x1, dy0, dy1 = NAME_BOX
+    try:
+        bits = np.unpackbits(np.frombuffer(bytes.fromhex(sig), np.uint8))[:(x1 - x0) * (dy0 - dy1)]
+        return bits.reshape(dy0 - dy1, x1 - x0) * 255
+    except (ValueError, TypeError):
+        return None
+
+
+def sig_similarity(a, b):
+    """Correlation (-1..1) of two stored names; 0 when either is not a picture."""
+    ia, ib = sig_image(a), sig_image(b)
+    if ia is None or ib is None:
+        return 0.0
+    va, vb = (cv2.resize(i.astype(np.uint8), SIG_CMP, interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
+              for i in (ia, ib))
+    va, vb = va - va.mean(), vb - vb.mean()
+    den = float(np.sqrt((va * va).sum() * (vb * vb).sum()))
+    return float((va * vb).sum() / den) if den else 0.0
+
+
 def row_top(i, f=1.0):
     return round((PANEL_TOP + PANEL_PITCH * i) * f)
 
@@ -87,8 +133,8 @@ def row_click(i, f=1.0):
 def read_panel(frame):
     """[dict(row, hp, mp, grey, selected, name_key)] of the party panel, top (us) first; [] without a panel.
 
-    hp / mp are 0-100 (mp only for row 0), name_key a small picture hash of the name (grey or white alike) to keep
-    timers per member when the rows move."""
+    hp / mp are 0-100 (mp only for row 0), name_key a small picture hash of the name (grey or white alike), sig the
+    name picture (rc13.1, sig_similarity; "self" on row 0, None when grey / unreadable)."""
     if frame is None:
         return []
     h, w = frame.shape[:2]
@@ -117,11 +163,21 @@ def read_panel(frame):
         fx0, fx1 = round(PANEL_X[0] * f), round(PANEL_X[1] * f)
         band = lambda y: _yellow(hsv[max(0, y - 1):y + 2, fx0:fx1]).any(0).mean()  # noqa: E731
         selected = band(top) >= FRAME_SHARE and band(top + round(ROW_H * f)) >= FRAME_SHARE
+        mask = None if i == 0 or gold < GOLD_MIN else _name_mask(hsv, by, f)  # grey: the scene, not a name
         key = cv2.resize((name[..., 2] > 90).astype(np.uint8) * 255, (24, 6), interpolation=cv2.INTER_AREA)
         rows.append({"row": i, "hp": round(100.0 * red.sum() / n), "mp": mp,
                      "grey": gold < GOLD_MIN, "selected": bool(selected),
-                     "name_key": "".join("1" if v > 96 else "0" for v in key.flatten())})
+                     "name_key": "".join("1" if v > 96 else "0" for v in key.flatten()),
+                     "sig": "self" if i == 0 else (_sig_str(mask) if mask is not None else None)})
     return rows
+
+
+def looks_wizard(frame):
+    """rc13.1: row 1 of the party panel (us) has the MP bar and the leader's crown - what the wizard 길이다 shows
+    (mage/20261201_041633 f_00020, run as class prince). A prince leading a party looks the same: a warning only."""
+    from .party_minimap import self_is_leader
+    rows = read_panel(frame)
+    return bool(rows and rows[0]["row"] == 0 and rows[0]["mp"] and self_is_leader(frame))
 
 
 def selected_row(rows):

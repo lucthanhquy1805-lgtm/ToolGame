@@ -23,7 +23,7 @@ from dataclasses import asdict
 
 import cv2
 
-from .. import app_paths, hunt_maps, monsters
+from .. import BUILD, app_paths, hunt_maps, monsters
 from ..vision import drift, minimap, yolox_mobs
 from ..vision.name_reader import NIGHT_BRIGHTNESS
 from ..winapi.cursor import CursorProbe, image_print, save_png
@@ -124,6 +124,8 @@ class Recorder:
             "started": stamp,
             "account": account.name,
             "class": account.character_class,
+            "version": BUILD,  # rc13.1: which build wrote this record
+            "support_enabled": account.character_class == "wizard" and account.support.enabled,
             "hunt_map": hunt.key,
             "model": None if mode == "observe" and account.record.no_model else hunt.key,
             "real_map": self.real_map,

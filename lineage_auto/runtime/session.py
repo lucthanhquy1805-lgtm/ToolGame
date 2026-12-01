@@ -22,6 +22,7 @@ from ..features.support import IDLE_SLEEP as SUPPORT_IDLE, SupportFeature
 from ..features.survival import HealthFeature
 from ..features.targeting import TargetingFeature
 from ..vision.geometry import play_max_radius
+from ..vision.party_bars import looks_wizard
 from ..vision.hud_numbers import percent
 from ..vision.map_name import MapNameReader
 from ..vision.name_reader import KillWatcher, NameReader, save_crop
@@ -72,6 +73,7 @@ RING_IDLE_SEC = 5.0
 RING_DEFEND_PX = 100
 # rc12.7: a beat step slower than this = event loop_stall (engage = a fight, walk_home / wander = walking)
 STALL_SEC = 2.0
+CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
 STALL_FREE = ("engage", "walk_home", "wander", "support")  # support waits the shared countdown
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
 DEFEND_PX = 70
@@ -209,6 +211,10 @@ class AccountSession:
         # rc12.3: both game PCs hunted on settings they had not chosen - say which file and what it holds
         self.ctx.log(f"settings: {app_paths.data_path(app_paths.CONFIG_FILE)} class={self.account.character_class} "
                      f"scan={asdict(self.account.scan)}")
+        if self.account.character_class == "wizard" and self.account.scan.move_range:
+            # rc13.1: a support wizard never walks (041633 ran as prince with move_range 8: 15 melee fights)
+            self.ctx.log(f"wizard: move_range {self.account.scan.move_range} -> 0")
+            self.account.scan.move_range = 0
         bad = fit_client(self.ctx.window, self.ctx.log)
         if bad:
             self.ctx.log(f"WARNING: game window {bad[0]}x{bad[1]}, the bot needs {CLIENT_SIZE[0]}x{CLIENT_SIZE[1]} "
@@ -241,7 +247,7 @@ class AccountSession:
         for key in ("pull", "go_home", "home", "ring_first", "follow_counts",
                     # rc12.1: walks / reach cap / no damage / out of arrows last until the bot is started again
                     "drift_log", "drift_warned", "near_caps", "kill_t", "no_damage", "out_of_arrows",
-                    "brake_log", "walk_on_attack"):  # rc12.6
+                    "brake_log", "walk_on_attack", "wizard_suspect"):  # rc12.6, rc13.1
             self.ctx.state.pop(key, None)
         self.ctx.state["hotbar_page"] = None
         self.ctx.goto_page(self.account.home_page or "F1")
@@ -718,6 +724,19 @@ class AccountSession:
         if self._idle_open is None and busy and now - ref > IDLE_GAP_SEC:
             self._idle_open = ref
 
+    def _class_check(self, rect):
+        """rc13.1: the party panel says we are the wizard leader (row 1: MP bar + crown) but the class is not."""
+        now = time.monotonic()
+        if self.account.character_class == "wizard" or self.ctx.state.get("wizard_suspect") or                 now - self._class_t < CLASS_CHECK_SEC:
+            return
+        self._class_t = now
+        if looks_wizard(self.ctx.grabber.grab_bgr(rect)):
+            self.ctx.state["wizard_suspect"] = True
+            self.ctx.log(f"WARNING: party row 1 has MP + the leader crown (a wizard?) but class = "
+                         f"{self.account.character_class} - check the class")
+            if self.ctx.recorder:
+                self.ctx.recorder.event("wrong_class", cls=self.account.character_class)
+
     def _stall_check(self, steps):
         """rc12.7: one beat step (not the fight itself, not a walk) over STALL_SEC -> event loop_stall + log."""
         slow = [(name, t - steps[i][1]) for i, (name, t) in enumerate(steps[1:])
@@ -753,6 +772,7 @@ class AccountSession:
         errors = []  # monotonic times of loop errors (PLAN 0.38)
         self._mem_next, self._mem_last, self._mem_rises, self._hud_seen = 0.0, None, 0, None
         self._hp_prev = self._idle_open = None
+        self._class_t = -CLASS_CHECK_SEC
         try:
             while self.ctx.running:
                 poll_escape(self.ctx)
@@ -789,6 +809,7 @@ class AccountSession:
                             break
 
                         mark("health")
+                        self._class_check(rect)
                         self.buff.tick(rect)
                         mark("buff")
                         if self.support.active():

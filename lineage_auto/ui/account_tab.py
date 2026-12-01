@@ -162,6 +162,11 @@ class AccountTab:
     def on_class_changed(self):
         self.refresh_skill_summary()
         self.cursor.apply_language()
+        if self.account.character_class == "wizard":  # rc13.1: a wizard supports the party and never walks
+            self.account.scan.move_range = 0
+            self.account.support.enabled = True
+            self.scan.load()
+            self.support.load()
 
     def refresh_skill_summary(self):
         self.skill_setup.refresh_summary()

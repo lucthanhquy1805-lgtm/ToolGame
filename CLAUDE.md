@@ -141,6 +141,15 @@ The dev machine has no game; the bot will run on a separate game PC.
   `target_fail`; the key waits the shared countdown (`hotbar.slot_ready`: white-glyph share vs the ready icon).
   Icons `lineage_auto/data/support/icons/` cut from the video's hotbar (winged_helm from the buff column). Events:
   heal / buff / buff_expired / party_hp / member_grey / cooldown_wait / page_switch / target_fail / mp_low.
+- rc13.1: `python tests/test_support.py` + `tests/test_rc13_1.py` (records_game/mage/20261201_041633_hunt: the wizard
+  ran as class prince). `SupportSpell.order` "key_click" (default, customer) = hover the name, key, wait the cursor to
+  change (`support.CURSOR_WAIT` 0.5 s), click the name; no HP rise / countdown = RIGHT click (ESC is our stop key) +
+  `target_fail`; "click_key" = the old select-then-key. Members by NAME picture (`party_bars.sig` / `sig_similarity`
+  >= `SIG_SAME` 0.8; the old `name_key` took 5 values for one member): `SupportSettings.members` (`SupportMember`:
+  own buff order / off, heal %, "self" = us), new name after `REGISTER_READS` reads, Support tab "per member" +
+  "read party panel". Wizard = move_range 0 (`session.start`, class change); `party_bars.looks_wizard` (row 1 MP +
+  crown) on another class = `state["wizard_suspect"]` red line, event `wrong_class`. meta `version` (`lineage_auto.BUILD`)
+  + `support_enabled`.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

@@ -437,6 +437,7 @@ LOOT_MODES = ("auto", "walk_f4", "walk_click")
 
 SUPPORT_TARGETS = ("self", "party", "both")
 SUPPORT_ROLES = ("heal", "buff")
+SUPPORT_ORDERS = ("key_click", "click_key")  # rc13.1: the key arms the spell, then a click on the name (customer)
 # Giai đoạn B/C: the wizard (party leader) of records_game/mage_video. Icons = data/support/icons/<icon>.png, cut
 # from its hotbar; winged_helm is not on the hotbar yet (no key: the user assigns it).
 DEFAULT_SUPPORT_SPELLS = (
@@ -462,6 +463,7 @@ class SupportSpell:
     duration: float = 0.0
     learned: float = 0.0  # seconds measured on our own buff column (kept across runs)
     enabled: bool = True
+    order: str = "key_click"
 
     @classmethod
     def from_dict(cls, data):
@@ -475,7 +477,28 @@ class SupportSpell:
             duration=min(7200.0, max(0.0, float(data.get("duration", 0) or 0))),
             learned=min(7200.0, max(0.0, float(data.get("learned", 0) or 0))),
             enabled=bool(data.get("enabled", True)),
+            order=data.get("order") if data.get("order") in SUPPORT_ORDERS else "key_click",
         )
+
+
+@dataclass
+class SupportMember:
+    """rc13.1: one party member's own buff list, kept by the picture of the NAME (vision.party_bars.name_sig),
+    so a member keeps it when the party rows move. sig "self" = us (row 1). buffs = [[icon, on], ...] in order;
+    a spell missing from it comes after, on. heal_pct 0 = SupportSettings.heal_pct."""
+
+    sig: str = ""
+    name: str = ""  # what the user typed (no OCR of the Korean name)
+    heal_pct: int = 0
+    buffs: list = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data):
+        data = data or {}
+        return cls(sig=str(data.get("sig", "")), name=str(data.get("name", "")),
+                   heal_pct=min(95, max(0, int(data.get("heal_pct", 0) or 0))),
+                   buffs=[[str(b[0]), bool(b[1])] for b in data.get("buffs") or []
+                          if isinstance(b, (list, tuple)) and len(b) == 2])
 
 
 def _default_support_spells():
@@ -494,6 +517,7 @@ class SupportSettings:
     attack_idle: bool = False  # nothing to do -> shoot monsters in reach like an elf
     return_page: str = "F2"
     spells: list = field(default_factory=_default_support_spells)
+    members: list = field(default_factory=list)  # rc13.1: SupportMember per name
 
     @classmethod
     def from_dict(cls, data):
@@ -508,6 +532,7 @@ class SupportSettings:
             return_page=hotbar_page(data.get("return_page"), "F2"),
             spells=[SupportSpell.from_dict(d) for d in spells] if isinstance(spells, list) else
             _default_support_spells(),
+            members=[SupportMember.from_dict(d) for d in data.get("members") or [] if isinstance(d, dict)],
         )
 
 
