@@ -1,6 +1,6 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 01/12/2026 (bản 21rc13.4 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261201_v21rc13.4.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 02/12/2026 (bản 21rc13.4 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261202_v21rc13.4.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
   ★★★ MỚI Ở BẢN 21rc13.4 — ELF HẠ GỤC MỤC TIÊU RỒI MỚI ĐỔI CON KHÁC:
       · Bỏ luật "8 giây không gây sát thương thì bỏ con đó" khi bắn cung / đánh tay (bản 13.3 bỏ cả con đang trúng
         tên). Luật này chỉ còn cho trận dùng phép.
