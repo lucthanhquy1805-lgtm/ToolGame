@@ -95,9 +95,17 @@ def centers_from_pred(pred, conf=DETECT_CONF, iou=DETECT_NMS_IOU, class_id=MONST
     return hits
 
 
+# rc13.3: under the minimap, the top of the party panel (+ / - buttons; 1280x960: x < 115, y 120-250): 11 false boxes
+# on video 20261201_214230. The member rows below (y ~255-490) are NOT blanked: x < 215, y 120-500 cost real monsters
+# on solo hunts (20261126_001245 replay: unreachable max 6.1 s > 6.0).
+PARTY_RIGHT_FRAC = 115 / 1280
+PARTY_TOP_FRAC, PARTY_BOTTOM_FRAC = 120 / 960, 250 / 960
+
+
 def _blank_play_hud(bgr):
     out = bgr.copy()
     gh, gw = out.shape[:2]
+    out[int(gh * PARTY_TOP_FRAC):int(gh * PARTY_BOTTOM_FRAC), 0:int(gw * PARTY_RIGHT_FRAC)] = PAD_VALUE
     out[int(gh * CHAT_TOP_FRAC):gh, 0:int(gw * CHAT_RIGHT_FRAC)] = PAD_VALUE
     out[int(gh * SKILLBAR_TOP_FRAC):gh, :] = PAD_VALUE
     out[0:AVATAR_H, 0:AVATAR_W] = PAD_VALUE

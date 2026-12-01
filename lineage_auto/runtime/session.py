@@ -547,6 +547,10 @@ class AccountSession:
                 if rec:
                     rec.event("drift_warning", steps=round(away, 1))
             return
+        home_ok = getattr(type(self.exploration), "home_ok", None)  # the class: doubles answer any name
+        if not scan.roam and self.account.character.style.name != "MELEE" and callable(home_ok) and not home_ok(
+                self.exploration, away if away is not None else 0.0):
+            return  # rc13.3: a standing class never walks home right after a fight / without the minimap
         # rc11.1: within 4 steps nobody walks (a click is 2 steps: it only overshoots)
         deadline = time.monotonic() + (0 if away is not None and away <= exploration.GO_HOME_START
                                        else GO_HOME_MAX_SEC)

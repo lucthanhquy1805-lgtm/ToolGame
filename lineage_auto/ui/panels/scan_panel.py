@@ -6,8 +6,8 @@ import tkinter as tk
 from tkinter import ttk
 
 from ... import hunt_maps
-from ...config.models import (ATTACK_RANGE_MAX, INPUT_SIZES, MAX_PROBE_POINTS, MOVE_RANGES, PROVIDERS,
-                              SEARCH_RANGE_MAX)
+from ...config.models import (ATTACK_RANGE_MAX, CLICK_SEC_MAX, CLICK_SEC_MIN, INPUT_SIZES, MAX_PROBE_POINTS,
+                              MOVE_RANGES, PROVIDERS, SEARCH_RANGE_MAX)
 from ...features import range_probe
 from ...features.targeting import hand_reach_px
 from ...vision import drift
@@ -35,6 +35,7 @@ FIELDS = (
     ("spell_min_mp_pct", "scan_spell_mp", 0, 100, 5, 1),  # PLAN 1.9
     ("lock_keep", "scan_lock_keep", 0, 1, 1, 1),  # rc13.2: -1 saved = the class default
     ("lock_keep_hp", "scan_lock_keep_hp", 10, 90, 5, 1),
+    ("attack_click_sec", "scan_click_sec", CLICK_SEC_MIN, CLICK_SEC_MAX, 0.1, 1),  # rc13.3: seconds (float)
     ("miss_ttl", "scan_miss_ttl", 0, 30, 1, 1),
     ("hover_settle", "scan_settle_ms", 0, 300, 10, 1000),
     ("hover_retry", "scan_retry_ms", 0, 300, 10, 1000),
@@ -54,7 +55,7 @@ FIELDS = (
 # Shown at once; the rest (timings, threshold) sits in the collapsed "Advanced" box (UI v7).
 # Giai đoạn A: the gather trip (pull_mode, lure_*, guard_steps) is Advanced and off.
 BASIC = ("search_range", "move_range", "attack_range", "misses_before_wander", "max_probe_points",
-         "spell_min_mp_pct", "lock_keep", "lock_keep_hp")
+         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "attack_click_sec")
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
 # follows the minimap. Auto-walking cannot do it: a walk click is given in px, which is what we measure.
@@ -91,7 +92,7 @@ class ScanPanel(Panel):
             parent = basic if where == "basic" else self.advanced
             row = rows[where]
             rows[where] += 1
-            self.vars[name] = tk.IntVar()
+            self.vars[name] = tk.DoubleVar() if isinstance(lo, float) else tk.IntVar()
             self.labels[key] = ttk.Label(parent, text="")
             self.labels[key].grid(row=row, column=0, sticky="w", padx=(0, 6))
             span = (dict(values=step) if isinstance(step, tuple)
@@ -286,7 +287,7 @@ class ScanPanel(Panel):
                 value = value or self.account.character.melee_max_sec  # PLAN 1.10: what the bot will use
             elif name == "lock_keep":
                 value = int(self.account.lock_keep_on())  # rc13.2: what the bot will use
-            self.vars[name].set(int(round(value * scale)))
+            self.vars[name].set(round(value, 2) if isinstance(_lo, float) else int(round(value * scale)))
         if self._measure is None:  # PLAN 1.2: the step in use (measured or the default)
             self.lbl_step.config(text=self.t("step_value", px=f"{scan.step_mm or minimap.STEP_MM:.1f}"))
         if self._range_stop is None:  # PLAN 1.11: the reach in use, in steps AND px
@@ -298,7 +299,8 @@ class ScanPanel(Panel):
         scan = self.account.scan
         for name, _key, lo, hi, step, scale in FIELDS:
             try:
-                value = min(hi, max(lo, int(self.vars[name].get())))
+                value = min(hi, max(lo, round(float(self.vars[name].get()), 2) if isinstance(lo, float)
+                                    else int(self.vars[name].get())))
             except (tk.TclError, ValueError):
                 continue  # half-typed box: keep the saved value
             if isinstance(step, tuple):

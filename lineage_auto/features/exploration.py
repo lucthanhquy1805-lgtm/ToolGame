@@ -67,6 +67,12 @@ ANCHOR_CLICKS = 2
 ANCHOR_FAILS = 3
 ANCHOR_RETRY_SEC = 10.0  # a failed try waits this long before the next one
 HOME_CLICK_SEC = 0.7  # 3.0-L v2: m6TSP63T/r232626 clicked home every ~0.2 s, each counted 2 steps never walked
+# rc13.3 (elf m6TSP63T/20261201_214113: 57 go_home walks right after fights, one leaving an orc archer next to us):
+# a standing class walks home only after HOME_QUIET_SEC with no fight and no monster in reach, and only on a
+# minimap position (the offset read 19 steps while the elf stood still) - else event home_skip (one per
+# HOME_SKIP_LOG_SEC).
+HOME_QUIET_SEC = 5.0
+HOME_SKIP_LOG_SEC = 10.0
 W_HEAT, W_FRONTIER, W_INNER, W_OUT = 1.5, 1.0, 0.6, 2.0
 # PLAN 0.32, no minimap: hold one direction this long, call it blocked when the screen changed less than
 # BLOCK_MOTION (mean gray difference of a 64x48 thumbnail) over the last BLOCK_SEC, and avoid a blocked
@@ -149,6 +155,8 @@ class ExplorationFeature(Feature):
         self._spot_frame, self._anchor_clicks, self._anchor_dir, self._anchor_fails = None, 0, None, 0
         self._anchor_wait = 0.0
         self._home_t = None  # 3.0-L v2: last homing click (one per HOME_CLICK_SEC, never stacked)
+        self._reach_t = 0.0  # rc13.3: last time a monster stood in reach (monotonic)
+        self._skip_t = float("-inf")  # rc13.3: last home_skip event
         self.unstick = Unstick()  # rc12.4: a melee walk home that does not get on (session._walk_home)
 
     def on_stop(self):
@@ -252,6 +260,37 @@ class ExplorationFeature(Feature):
         self._keep = (idx, now + random.uniform(HOLD_MIN, HOLD_MAX))
         return (walk_point(char[0], char[1], rect.w, rect.h, idx, walk_px), NAMES[idx], "minimap",
                 f"{NAMES[idx]} score={score:.2f} {parts}")
+
+    def home_ok(self, away):
+        """rc13.3: may a standing class walk home now? Only after HOME_QUIET_SEC with no fight and no monster in
+        reach, on a minimap position (else event home_skip)."""
+        now = time.monotonic()
+        if self._monster_in_reach():
+            self._reach_t = now
+        if now - max(self._reach_t, self.ctx.state.get("fight_end_t", 0.0)) < HOME_QUIET_SEC:
+            return False
+        if not self._home_seen():
+            self._home_skip("no_minimap", away, now)
+            return False
+        return True
+
+    def _home_seen(self):
+        """rc13.3: home is SEEN, not dead-reckoned: a minimap position, or the leader's crown read right now."""
+        tg = self.targeting
+        if getattr(tg, "minimap", None) is not None and getattr(getattr(tg, "odo", None), "pos", None) is not None:
+            return True
+        leader = getattr(tg, "leader", None)
+        return leader is not None and bool(leader.active()) and getattr(leader, "vec", None) is not None
+
+    def _home_skip(self, why, away, now):
+        if now - self._skip_t < HOME_SKIP_LOG_SEC:
+            return
+        self._skip_t = now
+        self.log(f"home_skip ({why}): {away:.1f} steps off, not walking")
+        rec = getattr(self.ctx, "recorder", None)
+        if rec:
+            rec.event("home_skip", why=why, home_dist=round(away, 1))
+            rec.count("home_skip")
 
     def _monster_in_reach(self):
         """PLAN 0.44: a monster of the last detection close enough to shoot / hit from where we stand."""
@@ -411,13 +450,15 @@ class ExplorationFeature(Feature):
             # home only starts past GO_HOME_START steps (odometry / click noise alone read 3-7 steps).
             # A monster in reach comes first - but a melee class walking back from a pull must keep going,
             # or the monster it just pulled would hold it in the field forever (PLAN 1.7).
-            if away is None or self.ctx.state.get("leader_lost") or (
-                    self.targeting is not None and self.targeting.ranged() and self._monster_in_reach()):
+            ranged = self.targeting is not None and self.targeting.ranged()
+            if away is None or self.ctx.state.get("leader_lost"):
                 self._homing = False  # rc11: the crown gone > 3 s = stand, never walk by counted clicks
             elif self._homing:
                 self._homing = away > GO_HOME_STOP
             else:
                 self._homing = away > GO_HOME_START
+            if self._homing and ranged and not self.home_ok(away):
+                self._homing = False
             if not self._homing:
                 self.ctx.sleep(CLICK_SETTLE)
                 return

@@ -296,6 +296,12 @@ class Recorder:
             "fight_fps": (round(self.counts["fight_det_n"] / self.counts["fight_det_s"], 2)
                           if self.counts.get("fight_det_s") else None),  # real detections/s while fighting
             "fights": self.fight_summary()[1],
+            # rc13.3: hand attack pace (214113: 2.3 s a click, 13.1 s and 5.7 clicks a kill)
+            # (counts hand_clicks / kill_clicks from combat._finish; kill fights from fight())
+            "clicks_per_min": round(60 * self.counts.get("hand_clicks", 0) / max(1e-6, self.clock() - self.started), 1),
+            "kill_fight_avg_s": (round(sum(t for n, t, k in self._fights.values() if k) / kill_n, 1)
+                                 if (kill_n := sum(n for n, _t, k in self._fights.values() if k)) else None),
+            "clicks_per_kill": round(self.counts.get("kill_clicks", 0) / kill_n, 1) if kill_n else None,
             "fight_endings": self.fight_summary()[0],
             "fight_credit": self.credit_summary(),  # rc12.3: our kills vs the party's vs unknown
             "chat_kill_lines": self.counts.get("chat_kill_lines", 0),  # every kill line the chat showed

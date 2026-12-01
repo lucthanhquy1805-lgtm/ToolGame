@@ -21,7 +21,7 @@ from ..winapi.hotkeys import poll_escape
 from .base import Feature
 from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP, TEAM_PX
 from .survival import DANGER_MOBS
-from .targeting import MEMBER_DY, MEMBER_PX, in_self
+from .targeting import MEMBER_DY, MEMBER_PX, TargetingFeature, in_self
 
 DRAG_OFFSET = 15
 BURST_INTERVAL = 0.1
@@ -144,12 +144,20 @@ MM_STILL = 1.0
 BRAKE_SEC = 0.15
 BRAKE_STEPS = 0.3
 BRAKE_GROUND = 1.0
-# rc12.6 (mSKCU724/20261130_093335: 23 brakes, 13-24 clicks per fight at one per 0.6 s; by hand ONE click and the
-# elf stands and shoots until the monster dies): a ranged hand attack clicks once, then waits. It clicks again only
-# RECLICK_SEC after the last click AND on a box that stayed within SAME_SPOT_PX of where that click went (a click
-# on a monster that is walking lands on the ground next to it = a walk).
-RECLICK_SEC = 1.0
+# rc13.3 (m6TSP63T/20261201_214113 vs 20261130_220938: ~5.7 clicks a kill in both = 1 click is 1 shot, NOT "one
+# click and the elf shoots until it dies" as rc12.6 believed): a ranged hand attack clicks the lock's NEWEST box every
+# scan.attack_click_sec (0.7 s). The hover over HOVER_SPOTS runs again only when the box moved > SAME_SPOT_PX since
+# the last click or the last read was not the sword; the cursor read right before each click stays (rc12.5).
 SAME_SPOT_PX = 12
+# rc13.3: the lock follows the nearest box within RANGED_FOLLOW_PX of the last one, every detection (214113 t=97-123:
+# an orc walked (648,86) -> (651,275) while the lock stayed at (593,281), 8 clicks into the grass in 26 s).
+RANGED_FOLLOW_PX = 80
+# rc13.3: LOCK_NO_DAMAGE_SEC without a sign of damage (a kill line / corpse ends the fight; a fired spell counts) =
+# drop the lock (outcome no_damage_lock), skip that spot NO_DAMAGE_BAN_SEC. A ranged fight never lasts over
+# RANGED_CAP_SEC (214113: 10 caps of 26 s = 32 % of the hunt).
+LOCK_NO_DAMAGE_SEC = 8.0
+NO_DAMAGE_BAN_SEC = 10.0
+RANGED_CAP_SEC = 12.0
 HAND_CLICK_SEC = 0.6  # hovers for the sword at most this often (PLAN 1.11 pace, now only the hover retry)
 # rc12.6: WALK_ON_ATTACK_N brakes within WALK_ON_ATTACK_SEC = the hand attack walks anyway -> no hand attack until
 # the hunt is started again, red UI line, event walk_on_attack.
@@ -582,6 +590,7 @@ class CombatFeature(Feature):
             if self.targeting is not None and anchor is not None and char is not None:
                 self.targeting.preselect_next(anchor, char)
         self.ctx.state["fight_until"] = 0.0  # PLAN 0.40: the fight is over now (health may step back at once)
+        self.ctx.state["fight_end_t"] = time.monotonic()  # rc13.3: exploration's quiet time before a walk home
         # PLAN 0.35: no return to the home page here - 145650 spent 101 of its 202 page switches on a return
         # that the very next fight undid. session._run goes home once the hunt runs dry (HOME_IDLE_SEC).
         note = f" ({detail})" if detail else ""
@@ -605,7 +614,8 @@ class CombatFeature(Feature):
                       "pulled": "pulled, walking back to the start",
                       "pull_danger": "danger while pulling, walking back to the start",
                       "range_walk": "hand attack walked, out of the attack range",
-                      "brake": "the click started a walk, stopped on our own feet"}
+                      "brake": "the click started a walk, stopped on our own feet",
+                      "no_damage_lock": "no sign of damage, lock dropped, spot skipped"}
                      .get(outcome, outcome) + note)
         rec = getattr(self.ctx, "recorder", None)
         if rec:
@@ -620,6 +630,10 @@ class CombatFeature(Feature):
                       # PLAN 1.10 B8: steps from the hunt start, to see whether the walk home ever happens
                       home_steps=self._home_steps())
             rec.fight(outcome, seconds, outcome in KILL_OUTCOMES)
+            if self._clicks:  # rc13.3: summary clicks_per_min / clicks_per_kill
+                rec.count("hand_clicks", self._clicks)
+                if outcome in KILL_OUTCOMES:
+                    rec.count("kill_clicks", self._clicks)
             if hasattr(rec, "credit"):  # test doubles carry no credit counter
                 rec.credit(attacked=bool(self._clicks or self._spells), finisher=finisher)
             if outcome in KILL_OUTCOMES:
@@ -753,9 +767,12 @@ class CombatFeature(Feature):
         stand = not self.account.scan.move_range and not self.account.scan.roam  # rc12.3: never a step
         last_click, drifts, no_sword, spot = 0.0, 0, 0, 0
         click_spot, hand, last_try = anchor, False, 0.0  # rc12.6: where the last hand click went; hit by hand?
-        hand_said = False
+        hand_said, armed = False, False  # rc13.3: armed = the last cursor read at the lock was the sword
+        click_sec = self.account.scan.attack_click_sec
+        damage_t = started  # rc13.3: last sign of damage (a fired spell); none for LOCK_NO_DAMAGE_SEC = drop it
+        follow = {"follow_px": RANGED_FOLLOW_PX} if isinstance(self.targeting, TargetingFeature) else {}
         self.input.release_left()
-        melee_max = self.account.melee_cap()
+        melee_max = min(self.account.melee_cap(), RANGED_CAP_SEC)
         while self.ctx.running and time.time() - started < melee_max:
             poll_escape(self.ctx)
             if not self.ctx.running:
@@ -769,12 +786,16 @@ class CombatFeature(Feature):
                 return self._finish(None, "town" if getattr(self.health, "returned", False) else "char_dead")
             time.sleep(BURST_INTERVAL)
             self._check_mp_pending(rect)
-            updated = self.targeting.track_current(rect, anchor, char=char) if self.targeting else None
+            updated = self.targeting.track_current(rect, anchor, char=char, **follow) if self.targeting else None
             now = time.time()
             if updated is not None:
                 anchor, box_t = updated.local, now
                 self._note_lock(anchor)
             self._dist = math.hypot(char[0] - anchor[0], char[1] - anchor[1])
+            if now - damage_t >= LOCK_NO_DAMAGE_SEC:
+                self.targeting.block(anchor, ttl=NO_DAMAGE_BAN_SEC)
+                return self._finish(target, "no_damage_lock", anchor,
+                                    f"{now - damage_t:.0f}s without a sign of damage, {self._clicks} clicks")
             self._box_gone = round(now - box_t, 1)
             kills = self._kill_lines()
             if kills:
@@ -810,34 +831,36 @@ class CombatFeature(Feature):
                     return self._finish(target, "switch", anchor, f"{near} next to us, lock {self._dist:.0f}px")
             in_reach = self._hand_reach(anchor, char, rect, ring)
             if in_reach:
-                # PLAN 1.11: never a held button (a hold drags the character after the monster). rc12.6: ONE
-                # click, then wait for the kill; again only RECLICK_SEC later on a box that has not moved.
-                if last_click and math.hypot(anchor[0] - click_spot[0], anchor[1] - click_spot[1]) > SAME_SPOT_PX:
-                    click_spot, last_click = anchor, now  # it moves: the RECLICK_SEC wait starts again from here
-                if now - last_try >= HAND_CLICK_SEC and (not last_click or now - last_click >= RECLICK_SEC):
+                # PLAN 1.11: never a held button (a hold drags the character after the monster). rc13.3: a click
+                # every click_sec on the newest box; the spots are hovered again only when the newest box is
+                # > SAME_SPOT_PX from where the sword was READ (click_spot: set by a hover, not by a click) or
+                # the last read had no sword
+                moved = math.hypot(anchor[0] - click_spot[0], anchor[1] - click_spot[1]) > SAME_SPOT_PX
+                if now - last_click >= click_sec and now - last_try >= min(HAND_CLICK_SEC, click_sec):
                     last_try = now
-                    sword, spot = self._hover_box(rect, anchor, char, spot)
-                    if sword == "corpse":
-                        return self._finish(target, "corpse_cursor", anchor)
+                    if not armed or moved:
+                        sword, spot = self._hover_box(rect, anchor, char, spot)
+                        if sword == "corpse":
+                            return self._finish(target, "corpse_cursor", anchor)
+                        if not sword:
+                            no_sword += 1
+                            self._skipped["no_sword"] = self._skipped.get("no_sword", 0) + 1
+                            if no_sword >= HAND_NO_SWORD:
+                                return self._finish(target, "lost", anchor,
+                                                    f"{no_sword} hovers without the attack cursor, no click")
+                            continue  # Giai đoạn A: no attack cursor = no click, not even next to us (it can walk)
+                        no_sword, armed, click_spot = 0, True, anchor
                     point = (anchor[0] + HOVER_SPOTS[spot][0], anchor[1] + HOVER_SPOTS[spot][1])
-                    if not sword:
-                        no_sword += 1
-                        self._skipped["no_sword"] = self._skipped.get("no_sword", 0) + 1
-                        if no_sword >= HAND_NO_SWORD:
-                            return self._finish(target, "lost", anchor,
-                                                f"{no_sword} hovers without the attack cursor, no click")
-                        continue  # Giai đoạn A: no attack cursor = no click, not even next to us (it can walk)
-                    else:
-                        no_sword = 0
                     sx, sy = rect.to_screen(*point)
                     # rc12.5: the cursor read again right before the click (the mouse already sits there) - a
                     # monster that died / stepped away in between leaves the ground under it, and a click on the
                     # ground is a walk (20261130_020425 t=121: 12.5 steps toward a box gone 0.5 s later)
                     if not self.ctx.cursors.is_attack(CursorProbe.current_hash()):
                         self._skipped["sword_gone"] = self._skipped.get("sword_gone", 0) + 1
+                        armed = False
                         continue
                     self.input.click_at(sx, sy)
-                    last_click, click_spot = time.time(), anchor
+                    last_click = time.time()
                     self._clicks += 1
                     hand = True  # rc12.6: a bow / staff click, not melee - fight_end "melee" stays False
                     self._kill_next()
@@ -897,7 +920,8 @@ class CombatFeature(Feature):
             anchor, fired, _hold = self._cast_at_target(key, rect, char, anchor, mp_before=mp)
             if fired:
                 self._kill_next()
-            watch, drifts = None, 0  # the cast moved the mouse: a fresh drift baseline on the next beat
+                damage_t = time.time()  # rc13.3: a spell that went off is damage
+            watch, drifts, armed = None, 0, False  # the cast moved the mouse: fresh drift baseline, hover again
             self._note_lock(anchor)
         return self._finish(target, "cap" if self.ctx.running else "stopped", anchor if self.ctx.running else None)
 

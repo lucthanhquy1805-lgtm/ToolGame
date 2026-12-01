@@ -176,6 +176,20 @@ The dev machine has no game; the bot will run on a separate game PC.
   blue name over the mouse (`party_bars.name_near`: H 116-126 glyphs >= 12 px tall, line centre +-45 px, 0 of 282
   real attack hovers flagged) bans that member, a catalog `no_attack` / `npc` name (슬라임 `slime_pet` in blessed_orc /
   fallen_blessed, template from f_00080) bans the spot; event `target_reject`.
+- rc13.3: `python tests/test_rc13_3.py` (elf m6TSP63T/20261201_214113 + video 20261201_214230) — 1 click = 1 shot: a
+  ranged hand attack (`engage_ranged`) clicks the newest box every `scan.attack_click_sec` (0.7 s, Hunt tab 0.4-1.5);
+  the HOVER_SPOTS are hovered again only when the box is > `SAME_SPOT_PX` from where the sword was read or the last
+  read had none (RECLICK_SEC gone); the lock follows the nearest box within `combat.RANGED_FOLLOW_PX` 80
+  (`track_current(follow_px=)`, `targeting.pick_nearest`); `LOCK_NO_DAMAGE_SEC` 8 s without a damage sign (a fired
+  spell; kills end the fight) = `no_damage_lock` + block 10 s; ranged cap `RANGED_CAP_SEC` 12. A standing class walks
+  home only via `ExplorationFeature.home_ok` (`HOME_QUIET_SEC` 5 s since `state["fight_end_t"]` / a monster in reach,
+  and a minimap position or the leader crown seen, else event `home_skip`), also in `session._walk_home`. Detector:
+  no GPU 640 for the elf, elf fights at `ELF_FIGHT_SIZE` 320 <= `ELF_FIGHT_FPS` 2/s, `_cpu_guard` (> 85 % for 10 s =
+  every rate -1, min 1, event `cpu_throttle`). `_blank_play_hud` also blanks x < 115, y 120-250 at 1280x960 (under the
+  minimap / party buttons; wider cost solo monsters on the 001245 replay; a copy for YOLOX only, read_panel uses the
+  raw frame). Red line `warn_wrong_map` (record.real_map's ground
+  != the hunt map). Summary clicks_per_min / kill_fight_avg_s / clicks_per_kill (counts hand_clicks / kill_clicks).
+  Orc archer data: `train/video_batches.py` + prelabel, docs/TRAINING.md 6.11.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

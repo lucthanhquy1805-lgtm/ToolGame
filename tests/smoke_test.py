@@ -456,7 +456,7 @@ r=recmod.Recorder(TCtx().account,'hunt',root=rroot); r.fight('chat_kill',4,True)
 assert r.summary()['fights']=={'kill_chat':{'n':1,'avg_s':4.0},'kill_fall':{'n':1,'avg_s':2.0},'no_progress':{'n':1,'avg_s':8.0}}, r.summary()['fights']
 assert fight('ground',[(700,400)]*12,crops=moving+still)[:2]==('frozen',1)    # moved, then 4 still beats
 assert fight('attack',[(700,400)]*12,crops=moving+still+still)[0]!='frozen'   # sword still up: keep hitting
-o=fight('corpse',[],dead_char=True); assert o[:2]==('char_dead',0) and {k: v for k, v in o[2].items() if not k.startswith('credit_')}=={'end_char_dead':1}  # rc12.3: + fight_credit
+o=fight('corpse',[],dead_char=True); assert o[:2]==('char_dead',0) and {k: v for k, v in o[2].items() if not k.startswith(('credit_', 'hand_clicks', 'kill_clicks'))}=={'end_char_dead':1}  # rc12.3: + fight_credit
 print('combat outcomes: corpse cursor / die box / frozen / chat kill / vanished / unreachable / lost / char dead OK')
 # PLAN 0.8c grid sweep: YOLOX 0 -> hover a grid, label sword points, never click; then wander as before
 import math

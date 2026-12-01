@@ -37,8 +37,16 @@ FULL_EVERY = 1.0
 # health says HP is falling (ctx.state["hp_falling"]): that is when a monster next to us has no box.
 NEAR_EVERY_SEC = 2.0
 # PLAN 0.48: on DirectML a detect costs a few ms of GPU (PC nhà: 640 6 ms, crop 320 3 ms against 80 / 22 ms on
-# 2 CPU threads), so the crop runs on every fight detect and the elf searches at 640 (recall > 200 px, 1.9).
-GPU_ELF_SIZE = 640
+# 2 CPU threads), so the near crop runs on every fight detect.
+# rc13.3 (elf m6TSP63T/20261201_214113 on DirectML: forced to 640, fight 2-3.5/s, process CPU 78-98 %, the game
+# stuttered): an elf searches at scan.input_size and fights at ELF_FIGHT_SIZE (when the map has that export), at
+# most ELF_FIGHT_FPS a second.
+ELF_FIGHT_SIZE = 320
+ELF_FIGHT_FPS = 2
+# rc13.3: process CPU over CPU_HIGH % for a whole CPU_CHECK_SEC window -> both rates one step down (never under
+# 1/s), event cpu_throttle.
+CPU_HIGH = 85.0
+CPU_CHECK_SEC = 10.0
 
 
 def _bucket():
@@ -78,11 +86,12 @@ class DetectorThread:
         self.fps = {mode: max(self.floor[mode], scan.detect_fps) for mode in FPS_FLOOR}
         if self.floor["fight"] > FPS_FLOOR["fight"]:
             self.fps["fight"] = max(self.fps["fight"], FIGHT_FPS_KEEP)
+        self.elf = ctx.account.character_class == "elf"
+        if self.elf:
+            self.fps["fight"] = min(self.fps["fight"], ELF_FIGHT_FPS)
         sess = yolox_mobs.ensure_session(self.map_key, scan.input_size, self.threads["search"])
         self.device = yolox_mobs.session_device(sess)
         self.gpu = self.device == "DmlExecutionProvider"
-        if self.gpu and ctx.account.character_class == "elf" and scan.input_size < GPU_ELF_SIZE:
-            sess = yolox_mobs.ensure_session(self.map_key, GPU_ELF_SIZE, self.threads["search"])
         self.size = yolox_mobs.session_size(sess)  # 640 when this map has no export at input_size
         # PLAN 0.33: while a fight runs only boxes next to the character matter, so EVERY OTHER detect crops the
         # play area and uses the next smaller export when the map has one (~35 ms instead of ~180 ms); the full
@@ -97,6 +106,9 @@ class DetectorThread:
             if smaller:
                 self.fight_size = max(smaller)
                 yolox_mobs.ensure_session(self.map_key, self.fight_size, self.threads["fight"])
+        if self.elf and self.size > ELF_FIGHT_SIZE and yolox_mobs.model_path(self.map_key, ELF_FIGHT_SIZE):
+            self.fight_size = ELF_FIGHT_SIZE  # rc13.3: every fight detect, full frame (the bow reaches far)
+            yolox_mobs.ensure_session(self.map_key, self.fight_size, self.threads["fight"])
         yolox_mobs.ensure_session(self.map_key, self.size, self.threads["fight"])  # full frame inside a fight
         # PLAN 0.46 B2.1: the near crop runs at NEAR_SIZE; a map without that export would silently fall back
         # to 640 and cost a whole detect for nothing, so the pass stays off there.
@@ -133,6 +145,8 @@ class DetectorThread:
             self._full_t = time.monotonic()
             return self.size, self.roi, self.threads["search"], "search"
         now = time.monotonic()
+        if self.elf and self.fight_size != self.size:
+            return self.fight_size, self.roi, self.threads["fight"], "fight"
         if self.adaptive and now - self._full_t < FULL_EVERY:
             return self.fight_size, True, self.threads["fight"], "fight"
         self._full_t = now
@@ -160,6 +174,21 @@ class DetectorThread:
             self.ctx.log(f"[detect] {mode} {duty * 100:.0f}% of a core > {CPU_SHARE * 100:.0f}% "
                          f"-> {self.fps[mode]}/s")
         return duty
+
+    def _cpu_guard(self, cpu_pct):
+        """rc13.3: one CPU_CHECK_SEC window over CPU_HIGH % -> every rate one step down (min 1/s). -> True = throttled."""
+        if cpu_pct <= CPU_HIGH or all(fps <= 1 for fps in self.fps.values()):
+            return False
+        self.fps = {mode: max(1, fps - 1) for mode, fps in self.fps.items()}
+        self.floor = {mode: min(self.floor[mode], self.fps[mode]) for mode in self.floor}  # _slow_down never lifts it
+        self.ctx.log(f"[detect] process cpu {cpu_pct:.0f}% > {CPU_HIGH:.0f}% for {CPU_CHECK_SEC:.0f}s -> "
+                     f"search {self.fps['search']}/s, fight {self.fps['fight']}/s")
+        rec = self.ctx.recorder
+        if rec is not None:
+            rec.event("cpu_throttle", cpu_pct=round(cpu_pct), search_fps=self.fps["search"],
+                      fight_fps=self.fps["fight"])
+            rec.count("cpu_throttle")
+        return True
 
     def start(self):
         self._thread = threading.Thread(target=self._run, daemon=True, name="detector")
@@ -198,6 +227,7 @@ class DetectorThread:
         stats = {mode: _bucket() for mode in FPS_FLOOR}
         log_t = time.monotonic() - LOG_EVERY + FIRST_LOG  # first line soon after the start, then every minute
         cpu_t = time.process_time()  # whole-process CPU seconds: no psutil needed for the bot's CPU %
+        guard_t, guard_cpu = time.monotonic(), cpu_t  # rc13.3: the CPU_CHECK_SEC window of _cpu_guard
         try:
             while not self._stop and ctx.running:
                 start = time.perf_counter()
@@ -244,6 +274,10 @@ class DetectorThread:
                     bucket["near_ms"] += near_ms
                     bucket["near_boxes"] += len(near)
                 now = time.monotonic()
+                if now - guard_t >= CPU_CHECK_SEC:
+                    cpu_now = time.process_time()
+                    self._cpu_guard(100.0 * (cpu_now - guard_cpu) / (now - guard_t))
+                    guard_t, guard_cpu = now, cpu_now
                 if now - log_t >= LOG_EVERY:
                     # PLAN 0.33/0.34: one line a minute per mode (searching vs fighting) with the rate really
                     # kept, the cost of a detect and the boxes it sees, plus the whole process's CPU %, so a

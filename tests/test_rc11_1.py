@@ -127,7 +127,10 @@ def test_home_dead_zone():
     ctx = Ctx("elf")
     ctx.account.scan.move_range = 10
     tg = Tg(ctx, (CHAR[0] + 400, CHAR[1]))
-    tg.ctx, tg.leader, tg.minimap, tg.last_monsters = ctx, None, None, []
+    # rc13.3: an elf walks home only on a minimap position (odometry) - the dead zone is checked with one
+    tg.ctx, tg.leader, tg.last_monsters = ctx, None, []
+    tg.minimap = types.SimpleNamespace(clear_to=lambda *a: True)
+    tg.odo = types.SimpleNamespace(pos=(0.0, 0.0), epoch=0)
     tg.steps_from_home = types.MethodType(TargetingFeature.steps_from_home, tg)
     tg.step_px = types.MethodType(TargetingFeature.step_px, tg)
     expl = ex.ExplorationFeature(ctx, targeting=tg)
@@ -156,6 +159,14 @@ def test_home_dead_zone():
     clicks = [x for x in ctx.input.log if x[0] == "click"]
     check(len(clicks) in (2, 3) and tg.steps_from_home() <= ex.GO_HOME_STOP,  # rc12.5: stop at 2, shorter clicks
           f"6 steps off: {len(clicks)} clicks back, stops at {tg.steps_from_home():.1f} (<= {ex.GO_HOME_STOP})")
+    # rc13.3: the same 6 steps by counted clicks only (no minimap, no crown) - the elf stands, event home_skip
+    tg.minimap, tg.odo = None, types.SimpleNamespace(pos=None, epoch=0)
+    ctx.input.log.clear()
+    ctx.state["offset"] = (6.0 * ctx.step_px(), 0.0)
+    ctx.state["go_home"] = True
+    AccountSession._walk_home(st, ctx.rect())
+    check(not [x for x in ctx.input.log if x[0] == "click"] and ctx.recorder.kinds("home_skip"),
+          "rc13.3: 6 steps without a minimap position: 0 clicks, home_skip")
 
 
 def test_client_size():

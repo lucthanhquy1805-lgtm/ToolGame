@@ -3,7 +3,7 @@ a separate Observe button, live HP/MP, short state, stop-key hint."""
 import tkinter as tk
 from tkinter import ttk
 
-from ... import hunt_maps
+from ... import hunt_maps, monsters
 from ...characters.base import CombatStyle
 from ...runtime.hard_cases import MAX_MB, MAX_N
 from ...runtime.session import SessionState
@@ -97,6 +97,10 @@ class ControlPanel(Panel):
             st = self.tab.session.ctx.state
             red = [self.t(k) for k in ("warn_out_of_arrows", "warn_no_damage", "warn_walk_on_attack",
                                        "warn_wizard_suspect") if st.get(k[5:])]
+            ground = self._ground_of_map()
+            if ground:  # rc13.3: several 01/12 hunts ran the blessed_orc model on 타락한 축복의 땅
+                red.append(self.t("warn_wrong_map", map=self.account.record.real_map,
+                                  ground=hunt_maps.get(ground).name_ko))
             empty = self.tab.session.ctx.state.get("potion_empty") if running else None
             if empty:  # PLAN 1.4b
                 warnings.append(self.t("warn_potion_empty", slots=", ".join(empty)))
@@ -114,6 +118,16 @@ class ControlPanel(Panel):
             self.lbl_warn.config(text="  ".join(red + warnings), foreground="#d32f2f" if red else "#e65100")
         except tk.TclError:
             return
+
+    def _ground_of_map(self):
+        """rc13.3: the hunt map that fits the real map (record.real_map, set from the screen at a hunt start)
+        when it is not the one selected, else None. Cached: the catalogs are files."""
+        key = (self.account.record.real_map, hunt_maps.base_key(self.account.hunt_map))
+        if getattr(self, "_map_check", (None,))[0] != key:
+            cat = monsters.for_real_map(key[0])
+            self._map_check = (key, cat.hunt_map if cat is not None and cat.hunt_map and cat.hunt_map != key[1]
+                               else None)
+        return self._map_check[1]
 
     def apply_language(self):
         self.lbl_esc.config(text=self.t("bar_hint"))

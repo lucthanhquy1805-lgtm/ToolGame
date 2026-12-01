@@ -786,7 +786,9 @@ def test_walk_offset():
     # the go_home dead zone, and the rule that must not hold a melee class in the field
     check(ex.GO_HOME_START == 4 and ex.GO_HOME_STOP == 2.0, "go_home: 4 steps out, back to 2 steps (rc12.5)")
     esrc = open(os.path.join(ROOT, "lineage_auto", "features", "exploration.py"), encoding="utf-8").read()
-    check("self.targeting.ranged()" in esrc and "and self._monster_in_reach()" in esrc,
+    # rc13.3: the rule moved into ExplorationFeature.home_ok (monster in reach / fight within 5 s / no minimap)
+    check("self.targeting.ranged()" in esrc and "ranged and not self.home_ok(away)" in esrc
+          and "if self._monster_in_reach():" in esrc,
           'the "no walk home while a monster is in reach" rule is for a ranged class only')
 
 

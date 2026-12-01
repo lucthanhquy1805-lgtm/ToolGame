@@ -172,6 +172,14 @@ def pick_chase_center(last_xy, hits, char_xy=None, chase_radius=None):
     return pool[0][2], pool[0][3]
 
 
+def pick_nearest(last_xy, hits, radius):
+    """rc13.3: the hit nearest ``last_xy`` within ``radius`` px, or None."""
+    best = min(hits, key=lambda p: math.hypot(p[0] - last_xy[0], p[1] - last_xy[1]), default=None)
+    if best is None or math.hypot(best[0] - last_xy[0], best[1] - last_xy[1]) > radius:
+        return None
+    return int(best[0]), int(best[1])
+
+
 def pick_retarget_stage(near_hit, full_hit):
     """Prefer a near living hit; otherwise use the full-window living hit."""
     return near_hit if near_hit is not None else full_hit
@@ -875,8 +883,11 @@ class TargetingFeature(Feature):
                                     dist=round(d), sec=MEMBER_BAN_SEC)
             self.ctx.recorder.count("member_ban")
 
-    def track_current(self, rect, last_xy, search_radius=None, char=None):
-        """Follow the locked YOLOX box. None if it is gone."""
+    def track_current(self, rect, last_xy, search_radius=None, char=None, follow_px=None):
+        """Follow the locked YOLOX box. None if it is gone.
+
+        rc13.3 ``follow_px`` (a ranged fight): the nearest box within follow_px of the lock, whichever way it walks
+        (the chase lane is for a lock walking TO us: 214113 kept a point 58 px off an orc walking past)."""
         radius = search_radius if search_radius is not None else CHASE_RADIUS
         origin = char if char is not None else last_xy
         scan_r = play_max_radius(rect.w, rect.h, origin[0], origin[1])
@@ -887,14 +898,19 @@ class TargetingFeature(Feature):
         self.last_monsters = list(hits)
         self.last_figures = list(figures)
         self.last_dies = list(dies)
-        picked = pick_chase_center(last_xy, hits, char_xy=char, chase_radius=radius)
+        def pick(points):
+            if follow_px is None:
+                return pick_chase_center(last_xy, points, char_xy=char, chase_radius=radius)
+            return pick_nearest(last_xy, points, follow_px)
+
+        picked = pick(hits)
         # PLAN 0.43: a scan without the box keeps the lock on the remembered point (self.tracked), but
         # ``lock_live`` says it is not a real box: only a real one counts as melee / as progress toward it.
         if picked is not None and getattr(self, "lock_live", True) is False and self.ctx.recorder:
             self.ctx.recorder.count("lock_flicker")  # rc13.2: the lock's box came back after a scan without it
         self.lock_live = picked is not None  # shortcut: not reset between fights, lock_flicker may count one extra per fight
         if picked is None and self.tracked:
-            picked = pick_chase_center(last_xy, self.tracked, char_xy=char, chase_radius=radius)
+            picked = pick(self.tracked)
 
         if picked is None:
             return None

@@ -379,6 +379,36 @@ Lệnh (quy tắc mới, cỡ lấy từ config máy game):
 `python tests/eval_detection.py --maps blessed_orc,blessed_orc_v2 --split test --labels records_game/<rec>/labels.json
 --images records_game/<rec> --config records_game/<hunt mới nhất>/lineage_auto_config.json`.
 
+### 6.11 Orc cung thủ 타락한 축복의 땅 — dữ liệu từ video khách (rc13.3, 01/12) — CHƯA TRAIN
+
+Nguồn: `records_game/LC_2026_12_01_214230_Screen.mp4` (Elf, mùa xuân, ban ngày), 743 ảnh 1 fps đã cắt ở
+`records_game/hard_cases/work/video_20261201_214230/`. Đã chạy (không cần chạy lại):
+
+    python train/video_batches.py records_game/hard_cases/work/video_20261201_214230 --map "타락한 축복의 땅의 봄"
+    python tests/prelabel.py --train records_game/hard_cases/work/video_20261201_214230_b1:999 ... _b6:999 --n-test 0 --gap 0 --map-model fallen_blessed --yolox-conf 0.3 --glow none
+
+→ 6 đợt `_b1` .. `_b6` (123-124 ảnh, prelabel chọn 630/743 ảnh — bỏ ảnh gần trùng), 3169 khung gợi ý của orc_v3
+(5,0/ảnh). `--glow purple` KHÔNG dùng: hoa anh đào tím ra 3650 khung rác. Prelabel chạy khi vùng che còn rộng (x < 215, y 120-500): hàng tên Party không có khung gợi ý (đúng: không phải quái).
+
+Duyệt (mỗi đợt ~15-20 phút, phím như 7.1; nhớ gán lớp 4 = orc_archer cho orc cầm cung):
+
+    python tests/label_tool.py records_game/hard_cases/work/video_20261201_214230_b1 --review
+    ... _b2 .. _b6
+
+Train orc_v5 (sau khi duyệt xong; từ orc_v3, + 6 đợt video + hard case cũ):
+
+    .venv_train\Scripts\python.exe -c "import torch; c=torch.load('train/YOLOX_outputs/orc_v3/best_ckpt.pth', weights_only=False); torch.save({'model': c['model']}, 'train/orc_v3_init.pth')"
+    powershell -ExecutionPolicy Bypass -Command "& .\train\train_orc.ps1 -Epochs 40 -Name orc_v5 -Out model\yolox_tiny_fallen_blessed_v5.onnx -Init '..\orc_v3_init.pth' -Train @(<11 bản ghi của orc_v3 ở 6.9>,'records_game\hard_cases\work\all\DESKTOP-6TSP63T','records_game\hard_cases\work\all\DESKTOP-G1RN30H','records_game\hard_cases\work\video_20261201_214230_b1','records_game\hard_cases\work\video_20261201_214230_b2','records_game\hard_cases\work\video_20261201_214230_b3','records_game\hard_cases\work\video_20261201_214230_b4','records_game\hard_cases\work\video_20261201_214230_b5') -Test @()" > train\train_orc_v5.log 2>&1
+    (train\YOLOX) python ..\export_onnx.py -f ..\exps\orc_tiny.py -c ..\YOLOX_outputs\orc_v5\best_ckpt.pth -o ..\..\model\yolox_tiny_fallen_blessed_v5_416.onnx --size 416   (và 320)
+
+Đợt `_b6` (cuối video) để làm bộ so sánh, không train. So sánh (cùng quy tắc 7.2: recall gần tăng, box sai không
+tăng, ms <= 1,2 lần):
+
+    python train/compare_models.py model/yolox_tiny_fallen_blessed.onnx model/yolox_tiny_fallen_blessed_v5.onnx --map fallen_blessed --size 416 --hard records_game/hard_cases/work/video_20261201_214230_b6 records_game/hard_cases/work/all/DESKTOP-6TSP63T records_game/hard_cases/work/all/DESKTOP-G1RN30H --zone 타락한
+
+Số liệu khởi điểm (371 khung 0,5 fps, conf 0,3): orc_v3_416 4,33 box/khung (13 khung 0 box), orc_v4_416 4,59 (11),
+orc_v3_640 4,62 (10), orc_v1_416 0,87 (161).
+
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
     python train/hard_cases_prep.py          # zip của các máy ở records_game/hard_cases/<máy>_<ngày>.zip

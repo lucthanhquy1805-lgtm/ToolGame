@@ -1,7 +1,7 @@
 """rc12.6 (rc12.5 field records: elf mSKCU724/20261130_093335, prince mG1RN30H/20261130_113557).
 
-A. elf / wizard (move_range 0): a hand attack is ONE short click, then wait - again only RECLICK_SEC later on a box
-   that stood still; never a held button (not even with no spell); fight_end "melee" false; the brake reads at
+A. elf / wizard (move_range 0): a hand attack is a short click (rc13.3: one per scan.attack_click_sec, see
+   tests/test_rc13_3.py - rc12.6's "one click, then wait" was wrong: 1 click = 1 shot); never a held button (not even with no spell); fight_end "melee" false; the brake reads at
    0.15 s; 2 brakes in 60 s = no hand attack + event walk_on_attack. The record: clicks per fight before each brake.
 A2. the anchor: minimap AND ground must agree >= 1.5 steps; a click >= 60 px; <= 2 clicks a try; opposite = stop;
    3 failed tries = the spot here is the anchor; home_dist = the anchor's own odometry.
@@ -75,21 +75,22 @@ def _fight(point, frames, cap=3.0, tg=None, ctx=None, cls="elf"):
 
 
 def test_one_click():
-    """A1: a box standing still 3 s: the first click, then one per >= RECLICK_SEC; a walking box: one click only;
-    no hold; fight_end melee false (elf and wizard)."""
+    """A1: short clicks, never a hold; fight_end melee false (elf and wizard). rc13.3 changed the pace on purpose
+    (214113: 5.7 clicks a kill at either pace = 1 click is 1 shot): a click every attack_click_sec 0.7 s, a walking
+    monster too (was: one click per RECLICK_SEC 1 s on a still box, ONE click on a walker)."""
     tex = texture()
     for cls, point in (("elf", (CHAR[0] + 150, CHAR[1])), ("wizard", (CHAR[0] + 50, CHAR[1]))):
         ctx, cf, _tg, clicks = _fight(point, [tex], cap=3.0, cls=cls)
         end = ctx.recorder.kinds("fight_end")[-1]
         print(f"   {cls} still: {len(clicks)} clicks in 3 s, melee {end['melee']}")
-        check(1 <= len(clicks) <= 3 and not [x for x in ctx.input.log if x[0] == "hold"],
-              f"{cls}: a box standing still 3 s -> <= 3 short clicks (was 5 at 0.6 s), never a hold")
+        check(4 <= len(clicks) <= 5 and not [x for x in ctx.input.log if x[0] == "hold"],
+              f"{cls}: a box standing still 3 s -> 4-5 short clicks (one per 0.7 s), never a hold")
         check(end["melee"] is False and end["clicks"] == len(clicks), f"{cls}: fight_end melee false")
     ctx = Ctx("elf")
     ctx, cf, _tg, clicks = _fight((CHAR[0] + 250, CHAR[1]), [tex], cap=3.0,
                                   tg=MovingTg(ctx, (CHAR[0] + 250, CHAR[1]), 40), ctx=ctx)
     print(f"   walking box: {len(clicks)} clicks, outcome {cf.last_outcome}")
-    check(len(clicks) == 1, "a monster walking toward us: ONE click, then wait (093335: 24 clicks on a walker)")
+    check(4 <= len(clicks) <= 5, "a monster walking toward us: still one click per 0.7 s (rc13.3)")
 
 
 def test_click_is_short():

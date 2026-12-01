@@ -216,6 +216,7 @@ INPUT_SIZES = (320, 416, 640)
 ATTACK_RANGE_MAX = 25
 MOVE_RANGES = (0, 1, 3, 5, 8, 10, 15, 20, 30)  # Giai đoạn A: walking range in steps; 0 = never walk
 SEARCH_RANGE_MAX = 30
+CLICK_SEC_MIN, CLICK_SEC_MAX = 0.4, 1.5  # rc13.3: Hunt tab "click pace (s)"
 MOVE_RANGE_MELEE = 8  # a knight / prince guards the leader this close when nothing says otherwise
 # rc12.4 (mG1RN30H/r235758: 215 boxes skipped at ~177 px with 5): a melee config saved before this rev with the
 # old default 5 reads as 8, once (ScanSettings.move_range_rev)
@@ -318,6 +319,8 @@ class ScanSettings:
     # next to us.
     lock_keep: int = -1
     lock_keep_hp: int = 50
+    # rc13.3: a ranged hand attack (elf / reach prince) clicks the lock this often - 1 click = 1 shot (214113)
+    attack_click_sec: float = 0.7
 
     @staticmethod
     def _detect_v15(data):
@@ -398,6 +401,7 @@ class ScanSettings:
             spell_min_mp_pct=min(100, max(0, int(data.get("spell_min_mp_pct", 70)))),
             lock_keep=min(1, max(-1, int(data.get("lock_keep", -1)))),
             lock_keep_hp=min(90, max(10, int(data.get("lock_keep_hp", 50)))),
+            attack_click_sec=min(CLICK_SEC_MAX, max(CLICK_SEC_MIN, float(data.get("attack_click_sec", 0.7)))),
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),
         )

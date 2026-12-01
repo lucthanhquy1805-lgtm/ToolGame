@@ -1,6 +1,24 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 01/12/2026 (bản 21rc13.2 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261201_v21rc13.2.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 01/12/2026 (bản 21rc13.3 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261201_v21rc13.3.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc13.3 — ELF (VÀ QUÂN CHỦ ĐÁNH XA) BẮN LIÊN TỤC, KHÔNG KHỰNG, KHÔNG BỎ QUÁI:
+      · 1 click = 1 phát bắn. Bot click con đang đánh đều đặn theo ô mới ở Tab Săn "Nhịp click (giây)"
+        (mặc định 0,7; chỉnh 0,4–1,5). Bản trước chờ quái đứng yên mới click lại (~2,3 giây/click).
+        Vẫn chỉ click khi con trỏ ngay trước đó là thanh kiếm; quái dời > 12 px khỏi chỗ đọc ra kiếm thì rê chuột
+        dò lại trước khi click.
+      · Không còn đi bộ về giữa trận: Elf/Pháp sư chỉ đi về khi 5 giây liền không đánh và không có quái trong tầm,
+        và chỉ khi minimap (hoặc vương miện trưởng nhóm) cho biết vị trí; không thì đứng yên (event home_skip).
+        Tầm di chuyển 0 = không bao giờ đi về (như cũ).
+      · Bám đúng con quái đang đi (box gần nhất trong 80 px mỗi lần nhận diện). 8 giây không có dấu hiệu gây sát
+        thương → bỏ con đó, né chỗ đó 10 giây, chọn con khác (event fight_end no_damage_lock). Trận bắn xa tối đa
+        12 giây (trước 26).
+      · Đỡ giật game: Elf không còn bị ép nhận diện cỡ 640 trên GPU; tìm quái theo "cỡ đầu vào", khi đánh dùng 320,
+        tối đa 2 lần/giây. CPU của bot > 85 % suốt 10 giây → tự giảm nhịp nhận diện (event cpu_throttle).
+      · Vùng ngay dưới minimap (nút + / − của bảng Party) không còn bị nhận nhầm là quái. Pháp sư hỗ trợ vẫn đọc
+        và click bảng Party như cũ.
+      · Bãi săn đã chọn khác bản đồ đang đứng (vd chọn 오크의 땅 khi đứng ở 타락한 축복의 땅) → DÒNG ĐỎ ở thanh dưới:
+        hãy đổi bãi săn ở Tab Chính.
+      · summary.json thêm clicks_per_min, kill_fight_avg_s, clicks_per_kill; meta.json: version rc13.3.
   ★★★ MỚI Ở BẢN 21rc13.2 — QUÂN CHỦ / KỊ SĨ ĐÁNH XA (tầm đánh > 1) TRONG SĂN NHÓM:
       · Quái nằm trong TẦM ĐÁNH (đo từ nhân vật) luôn được đánh tại chỗ, dù cách vương miện xa hơn tầm di chuyển.
         Tầm di chuyển chỉ còn giới hạn quái phải đi bộ tới. Tầm tìm quái nhỏ hơn tầm đánh không cắt tầm đánh nữa.

@@ -279,7 +279,7 @@ def test_summary():
         acc = AccountSettings.from_dict({"character_class": "prince", "scan": {"attack_range": 20}})
         rec = Recorder(acc, "hunt", root=root)
         meta = json.load(open(os.path.join(rec.path, "meta.json"), encoding="utf-8"))
-        check(meta["version"] == BUILD == "rc13.2" and meta["lock_keep_enabled"] is True, "meta version + lock_keep")
+        check(meta["version"] == BUILD and meta["lock_keep_enabled"] is True, "meta version + lock_keep")
         rec.frame(None, [(1, 1), (2, 2)])
         rec.frame(None, [])
         rec.hover((0, 0), "attack")
