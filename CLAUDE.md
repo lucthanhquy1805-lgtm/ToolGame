@@ -129,6 +129,12 @@ The dev machine has no game; the bot will run on a separate game PC.
   no input for 10-20 s: every 011014 gap overlapped a fight) and ends when a beat engages. `loop_stall` event + log
   when a beat step (not engage / walk_home / wander / support) takes > `session.STALL_SEC` 2 s, with every step's s.
   detect_stats search fps is per mode over the minute (fight + search ~= 2/s): a low search fps = mostly fighting.
+- rc13.4: `python tests/test_rc13_4.py` (elf m6TSP63T/20261202_005257: 6 of 11 fights no_damage_lock at 8 s, the
+  dropped orc died 4 clicks later) — `LOCK_NO_DAMAGE_SEC` only for fights without a hand click (spells); an elf
+  (`engage_ranged` bow) keeps the lock: kill / corpse, box gone `_gone_sec(keep=True)` + `rehover_last` None, out of
+  reach, `_keep_lock(force=True)` (HP < lock_keep_hp + monster <= MELEE_DIST), `RANGED_CAP_BOW_SEC` 25;
+  `NO_SWORD_LOCK_N` 6 hovers without the sword = `no_sword_lock` + ban `NO_SWORD_BAN_SEC` 5; event `lock_move`
+  > `LOCK_MOVE_PX` 40; summary kills_per_min / fights_per_kill / lock_leave. Wizard keeps 12 s cap / 3 hovers.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

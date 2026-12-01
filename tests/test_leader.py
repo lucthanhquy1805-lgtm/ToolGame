@@ -268,7 +268,7 @@ def _events(path):
 def _hand_fight(point, sword_at, kill_after=4):
     """An elf hand attack where the sword shows only when the mouse is within 6 px of ``sword_at`` (or nowhere)."""
     ctx = Ctx("elf")
-    ctx.account.scan.move_range, ctx.account.scan.melee_max_sec = 10, 3.0
+    ctx.account.scan.move_range, ctx.account.scan.melee_max_sec = 10, 4.5  # rc13.4: 6 hovers fit
     ctx.account.health.use_skill = False
     ctx.frames = [texture()]
     mouse = [None]
@@ -292,8 +292,8 @@ def _hand_fight(point, sword_at, kill_after=4):
 def test_hand_cursor():
     far = (CHAR[0] + 150, CHAR[1] + 40)
     ctx, cf = _hand_fight(far, None, kill_after=None)
-    check(not [x for x in ctx.input.log if x[0] == "click"] and cf.last_outcome == "lost"
-          and cf._skipped.get("no_sword") == cb.HAND_NO_SWORD,
+    check(not [x for x in ctx.input.log if x[0] == "click"] and cf.last_outcome == "no_sword_lock"
+          and cf._skipped.get("no_sword") == cb.NO_SWORD_LOCK_N,  # rc13.4: elf 6 hovers
           f"no sword anywhere on a box 155 px off: hovers only, 0 clicks, the lock dropped ({cf.last_outcome})")
     head = (far[0], far[1] - 34)
     ctx, cf = _hand_fight(far, head)

@@ -96,18 +96,10 @@ def test_pace():
 
 
 def test_no_damage_lock():
-    """3: no damage sign for LOCK_NO_DAMAGE_SEC -> no_damage_lock, spot skipped; caps 8 / 12 s."""
+    """3: no damage sign for LOCK_NO_DAMAGE_SEC -> no_damage_lock, spot skipped; caps 8 / 12 s.
+    rc13.4: spell fights only, a hand attack never ends no_damage_lock - behaviour in tests/test_rc13_4.py."""
     check(cb.LOCK_NO_DAMAGE_SEC == 8.0 and cb.NO_DAMAGE_BAN_SEC == 10.0 and cb.RANGED_CAP_SEC == 12.0,
           "8 s without damage, ban 10 s, ranged cap 12 s (was scan.melee_max_sec 26)")
-    old = cb.LOCK_NO_DAMAGE_SEC
-    cb.LOCK_NO_DAMAGE_SEC = 1.0  # same rule, shorter wait for the test
-    try:
-        ctx, cf, tg, clicks = _fight((CHAR[0] + 150, CHAR[1]), [texture()], cap=26.0)
-    finally:
-        cb.LOCK_NO_DAMAGE_SEC = old
-    end = ctx.recorder.kinds("fight_end")[-1]
-    print(f"   {end['outcome']} after {end['seconds']} s, {end['clicks']} clicks, blocked {tg.blocked}")
-    check(end["outcome"] == "no_damage_lock" and end["seconds"] < 2 and tg.blocked, "lock dropped, spot blocked")
 
 
 def test_follow():

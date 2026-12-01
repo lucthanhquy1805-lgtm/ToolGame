@@ -46,8 +46,9 @@ def test_fast_death():
     t0 = time.time()
     cf.engage(_target(ctx, point), ctx.rect(), CHAR)
     end = ctx.recorder.kinds("fight_end")[-1]
-    check(end["outcome"] in ("gone", "vanished") and end["box_seen_last_s"] < cb.BOX_GONE_SEC,
-          f"box gone {end['box_seen_last_s']} s + no attack cursor -> {end['outcome']} (not {cb.BOX_GONE_SEC} s)")
+    # rc13.4: an elf waits GONE_DETECTS detections (no period known: GONE_MIN_SEC) + a hover without the sword
+    check(end["outcome"] in ("gone", "vanished") and cb.GONE_MIN_SEC <= end["box_seen_last_s"] < cb.GONE_MIN_SEC + 0.5,
+          f"box gone {end['box_seen_last_s']} s + no attack cursor -> {end['outcome']} (rc13.4: {cb.GONE_MIN_SEC} s)")
     died, signal = ctx.state["death"]
     check(signal == "cursor" and t0 <= died <= time.time(), f"death kept for the next click (signal {signal})")
     ctx.state["death"] = (time.time() - 0.3, "chat")
@@ -93,7 +94,7 @@ def test_switch_to_adjacent():
     tg.closer_than = lambda anchor, char, hurt=False: near if hurt else None
     tg.next_points = []
     cf = cb.CombatFeature(ctx, targeting=tg, health=types.SimpleNamespace(
-        hp_falling=lambda: True, check_death=lambda r: False))
+        hp_falling=lambda: True, check_death=lambda r: False, last_hp=20))  # rc13.4: elf switches under lock_keep_hp
     cb.CursorProbe.current_hash = staticmethod(lambda: "sword")
     cf.engage(_target(ctx, far), ctx.rect(), CHAR)
     check(cf.last_outcome == "switch" and tg.next_points == [near], "hit by the one next to us -> switch to it")

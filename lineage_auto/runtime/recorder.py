@@ -302,6 +302,11 @@ class Recorder:
             "kill_fight_avg_s": (round(sum(t for n, t, k in self._fights.values() if k) / kill_n, 1)
                                  if (kill_n := sum(n for n, _t, k in self._fights.values() if k)) else None),
             "clicks_per_kill": round(self.counts.get("kill_clicks", 0) / kill_n, 1) if kill_n else None,
+            # rc13.4: kills a minute, fights a kill, why a lock was left (non-kill outcomes)
+            "kills_per_min": round(60 * kill_n / max(1e-6, self.clock() - self.started), 2),
+            "fights_per_kill": (round(sum(n for n, _t, _k in self._fights.values()) / kill_n, 2)
+                                if kill_n else None),
+            "lock_leave": {o: n for o, (n, _t, k) in self._fights.items() if not k},
             "fight_endings": self.fight_summary()[0],
             "fight_credit": self.credit_summary(),  # rc12.3: our kills vs the party's vs unknown
             "chat_kill_lines": self.counts.get("chat_kill_lines", 0),  # every kill line the chat showed

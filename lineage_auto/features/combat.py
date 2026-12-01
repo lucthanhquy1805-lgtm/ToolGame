@@ -158,6 +158,15 @@ RANGED_FOLLOW_PX = 80
 LOCK_NO_DAMAGE_SEC = 8.0
 NO_DAMAGE_BAN_SEC = 10.0
 RANGED_CAP_SEC = 12.0
+# rc13.4 (m6TSP63T/20261202_005257: 6 of 11 fights ended no_damage_lock at 8 s / 8 clicks, a dropped orc died 4
+# clicks later = the arrows hit; a bow fires no spell, so "no damage sign" was every bow fight): a hand attack never
+# ends no_damage_lock. A bow (elf) keeps its lock until it dies / leaves the reach / RANGED_CAP_BOW_SEC; the box gone
+# counts only after GONE_DETECTS detections + a hover without the sword; NO_SWORD_LOCK_N hovers in a row without
+# the sword at the newest box = no_sword_lock (spot skipped NO_SWORD_BAN_SEC); event lock_move every LOCK_MOVE_PX.
+RANGED_CAP_BOW_SEC = 25.0
+NO_SWORD_LOCK_N = 6
+NO_SWORD_BAN_SEC = 5.0
+LOCK_MOVE_PX = 40
 HAND_CLICK_SEC = 0.6  # hovers for the sword at most this often (PLAN 1.11 pace, now only the hover retry)
 # rc12.6: WALK_ON_ATTACK_N brakes within WALK_ON_ATTACK_SEC = the hand attack walks anyway -> no hand attack until
 # the hunt is started again, red UI line, event walk_on_attack.
@@ -615,7 +624,8 @@ class CombatFeature(Feature):
                       "pull_danger": "danger while pulling, walking back to the start",
                       "range_walk": "hand attack walked, out of the attack range",
                       "brake": "the click started a walk, stopped on our own feet",
-                      "no_damage_lock": "no sign of damage, lock dropped, spot skipped"}
+                      "no_damage_lock": "no sign of damage, lock dropped, spot skipped",
+                      "no_sword_lock": "no attack cursor on the lock, dropped, spot skipped"}
                      .get(outcome, outcome) + note)
         rec = getattr(self.ctx, "recorder", None)
         if rec:
@@ -772,7 +782,9 @@ class CombatFeature(Feature):
         damage_t = started  # rc13.3: last sign of damage (a fired spell); none for LOCK_NO_DAMAGE_SEC = drop it
         follow = {"follow_px": RANGED_FOLLOW_PX} if isinstance(self.targeting, TargetingFeature) else {}
         self.input.release_left()
-        melee_max = min(self.account.melee_cap(), RANGED_CAP_SEC)
+        bow = getattr(self.character, "key", None) == "elf"  # rc13.4: keep the lock until it dies (wizard unchanged)
+        moved_from = anchor
+        melee_max = min(self.account.melee_cap(), RANGED_CAP_BOW_SEC if bow else RANGED_CAP_SEC)
         while self.ctx.running and time.time() - started < melee_max:
             poll_escape(self.ctx)
             if not self.ctx.running:
@@ -791,8 +803,12 @@ class CombatFeature(Feature):
             if updated is not None:
                 anchor, box_t = updated.local, now
                 self._note_lock(anchor)
+                px = math.hypot(anchor[0] - moved_from[0], anchor[1] - moved_from[1])
+                if px > LOCK_MOVE_PX:
+                    self._event("lock_move", px=round(px), to=list(anchor))
+                    moved_from = anchor
             self._dist = math.hypot(char[0] - anchor[0], char[1] - anchor[1])
-            if now - damage_t >= LOCK_NO_DAMAGE_SEC:
+            if not hand and now - damage_t >= LOCK_NO_DAMAGE_SEC:  # rc13.4: spell fights only
                 self.targeting.block(anchor, ttl=NO_DAMAGE_BAN_SEC)
                 return self._finish(target, "no_damage_lock", anchor,
                                     f"{now - damage_t:.0f}s without a sign of damage, {self._clicks} clicks")
@@ -814,7 +830,14 @@ class CombatFeature(Feature):
                     if ring_strikes >= self._ring_strikes():
                         return self._finish(target, "ring_gone", anchor,
                                             f"{ring_strikes} cursor reads without a sword")
-            elif (updated is None and now - box_t >= BOX_GONE_FAST
+            elif bow and updated is None and now - box_t >= BOX_GONE_FAST and (
+                    self._die_near(anchor) or (now - box_t >= self._gone_sec(keep=True)
+                                               and self.targeting.rehover_last(rect) is None)):
+                self._signal = "box" if self._die_near(anchor) else "cursor"
+                gone =self._chat_readable() and self.account.loot.mode == "auto"
+                return self._finish(target, "gone" if gone else "vanished", anchor,
+                                    f"box gone {now - box_t:.1f}s, no sword")
+            elif (not bow and updated is None and now - box_t >= BOX_GONE_FAST
                   and (self._dead_signal(rect, anchor) if now - box_t < self._gone_sec()
                        else not self._near_hold(rect, anchor, char, now - box_t))):
                 gone = self._chat_readable() and self.account.loot.mode == "auto"
@@ -826,7 +849,7 @@ class CombatFeature(Feature):
                 # rc12.2: something next to us is hitting us while we shoot a far one - that one first
                 near = self.targeting.closer_than(anchor, char, hurt=True)
                 if (near is not None and math.hypot(near[0] - char[0], near[1] - char[1]) <= MELEE_DIST
-                        and not self._keep_lock(near, char, self._dist)):
+                        and not self._keep_lock(near, char, self._dist, force=bow)):
                     self.targeting.next_points = [near]
                     return self._finish(target, "switch", anchor, f"{near} next to us, lock {self._dist:.0f}px")
             in_reach = self._hand_reach(anchor, char, rect, ring)
@@ -845,7 +868,11 @@ class CombatFeature(Feature):
                         if not sword:
                             no_sword += 1
                             self._skipped["no_sword"] = self._skipped.get("no_sword", 0) + 1
-                            if no_sword >= HAND_NO_SWORD:
+                            if bow and no_sword >= NO_SWORD_LOCK_N:
+                                self.targeting.block(anchor, ttl=NO_SWORD_BAN_SEC)
+                                return self._finish(target, "no_sword_lock", anchor,
+                                                    f"{no_sword} hovers without the attack cursor")
+                            if not bow and no_sword >= HAND_NO_SWORD:
                                 return self._finish(target, "lost", anchor,
                                                     f"{no_sword} hovers without the attack cursor, no click")
                             continue  # Giai đoạn A: no attack cursor = no click, not even next to us (it can walk)
@@ -1136,10 +1163,10 @@ class CombatFeature(Feature):
         keep = getattr(self.targeting, "lock_keep", None)
         return bool(keep and keep())
 
-    def _gone_sec(self):
+    def _gone_sec(self, keep=False):
         """Seconds without the lock's box before the fight ends as gone: BOX_GONE_SEC, or with lock_keep
         GONE_DETECTS real detection periods of this fight (never under GONE_MIN_SEC)."""
-        if not self._keeping():
+        if not (keep or self._keeping()):
             return BOX_GONE_SEC
         period = getattr(self.targeting, "detect_period", lambda: None)()
         return min(GONE_MAX_SEC, max(GONE_MIN_SEC, GONE_DETECTS * period)) if period else GONE_MIN_SEC
@@ -1158,11 +1185,11 @@ class CombatFeature(Feature):
         reach = getattr(self.targeting, "reach_melee", None)
         return bool(reach and reach() and self.targeting.in_hand_reach(anchor, char, rect))
 
-    def _keep_lock(self, near, char, lock_dist):
+    def _keep_lock(self, near, char, lock_dist, force=False):
         """rc13.2: "keep the target until it dies" - True = the switch to ``near`` is skipped (event lock_keep).
         It still switches when our HP is under scan.lock_keep_hp with ``near`` next to us (<= MELEE_DIST)."""
         keep = getattr(self.targeting, "lock_keep", None)
-        if not (keep and keep()):
+        if not (force or (keep and keep())):
             return False
         hp = getattr(self.health, "last_hp", None) if self.health is not None else None
         hp = self.ctx.state.get("hp") if hp is None else hp

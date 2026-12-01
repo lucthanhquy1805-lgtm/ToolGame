@@ -93,6 +93,8 @@ def _elf_replay(rec):
             hand.append(local)
         elif cur == "cast":
             spell.append(local)
+        elif local == char:
+            pass  # rc13.4: a stop click on our own feet (range_walk / brake: the recorded frames moved), not a walk
         else:
             walk.append((cur, local, round(r.clock.now, 1)))
         click(x, y)
