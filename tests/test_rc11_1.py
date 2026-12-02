@@ -72,7 +72,8 @@ def test_reach_learning():
     scan = ctx.account.scan
     check(not scan.learn_reach, "Giai đoạn A: the learned reach is OFF by default")
     cf._learn_reach(129, now=999.0)
-    check(not ctx.recorder.kinds("reach_hold") and not ctx.recorder.kinds("reach_learned"), "off: learns nothing")
+    check(not ctx.recorder.kinds("reach_learned") and scan.attack_range_px_learned == 0,
+          "off: 129 px (< 60 % of 340) learns nothing (rc13.6: only a walk >= 60 % sets the reach)")
     scan.learn_reach = True  # the rc11.1 rules below still hold when it is turned on (Advanced)
     t0 = 1000.0
     cf._learn_reach(129, now=t0)  # 023102 t=24.4: 129 px, drift 4.5

@@ -1,6 +1,27 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 02/12/2026 (bản 21rc13.5 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261202_v21rc13.5.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 02/12/2026 (bản 21rc13.6 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261202_v21rc13.6.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc13.6 — ELF BẮN KHÔNG KHỰNG, ĐÚNG TẦM, HẾT CẢNH BÁO SAI CLASS:
+      · 1 CLICK RỒI ĐỂ GAME TỰ BẮN: quái đi lại KHÔNG còn bị click lại (bản 13.5 click lại mỗi lần quái dời 12 px →
+        Elf giương cung lại từ đầu, không ra tên). Chỉ click lại khi 3 giây không có dấu hiệu đang bắn, hoặc rê chuột
+        vào quái thấy mất con trỏ tấn công rồi lại có (đã đổi mục tiêu). Cận chiến (kiếm) cùng quy tắc.
+        Event reclick ghi lý do (idle / retarget / buff).
+      · Bắn cung không còn bị cắt theo "Giới hạn trận cận chiến" (bản ghi 203819: cắt ở 5,8 giây) – tối đa 25 giây.
+      · Tab Chính có ô "Vũ khí: Cung / Kiếm" (mặc định theo Class: Yêu tinh = Cung, Quân Chủ / Kị sĩ = Kiếm).
+        Cung → đứng bắn theo tầm đánh; Kiếm → cận chiến. Class ở Tab Chính là quyết định cuối cùng: icon Party
+        chỉ cảnh báo khi CHẮC CHẮN khác (icon bình xuất hiện ở cả Elf 마도활 lẫn Pháp sư → không cảnh báo nữa).
+      · TẦM ĐÁNH THẬT: với Cung phải ĐO tầm trước khi săn (chưa đo → không bắt đầu, dòng đỏ ở Tab Chính).
+        Tab Săn: "Đo tầm đánh" (tự động) nay thử con XA NHẤT trước, nhân vật đi bộ thì phanh rồi thử con gần hơn.
+        Nút mới "Đo bằng tay": bot chỉ quan sát – bạn tự click quái trong game (gần, xa…), từng con một, chờ 1,5 giây;
+        bảng hiện px | đi bộ? | trúng đòn?; Esc hoặc "Kết thúc đo" = xong. Tầm = click XA NHẤT không đi bộ và có con
+        trỏ tấn công (có click gần hơn mà đi bộ → dòng đỏ chú ý). Ô "Tầm px" nhập tay được.
+      · Đang săn mà click làm nhân vật đi bộ ở khoảng cách ≥ 60 % tầm → tầm đang dùng hạ ngay còn (khoảng cách − 20 px).
+      · Chọn mục tiêu (Cung, đứng yên): con trong 150 px quanh nhân vật trước (gần nhất trước); không có thì con XA
+        NHẤT còn trong tầm (event target_pick near/far).
+      · Phép tấn công (tuỳ chọn, mặc định tắt): bật ở Tab Kỹ năng và MP ≥ "MP tối thiểu cho phép" → bắn phép lên con
+        đang khoá cả khi đứng yên (như bản 20261127: 93 kill / 15 phút với 에너지 볼트).
+      · Tầm di chuyển 0 → tự tắt "đi lang thang" (roam). Model orc_v1 không còn chọn được ở bãi orc tím (0–0,13
+        box/khung); cấu hình cũ tự chuyển về model mặc định + dòng đỏ. meta.json: version rc13.6.
   ★★★ MỚI Ở BẢN 21rc13.5 — HẾT KHỰNG, GẦN TRƯỚC XA SAU, LUÔN Ở GẦN PHÁP SƯ, BUFF ĐÚNG LỊCH:
       · Tab Con trỏ có 2 ô đăng ký con trỏ tấn công: "Tấn công – kiếm" (cận chiến) và "Tấn công – mũi tên" (cung).
         Cả hai đều là con trỏ tấn công; bot chỉ dùng để biết nhân vật đang cầm gì. 5 lần rê chuột liên tiếp ra

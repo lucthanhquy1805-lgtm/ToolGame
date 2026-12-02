@@ -106,15 +106,20 @@ MAPS = (
 # rc12.1: every orc model on both orc grounds (acceptance 3.1 at 오크의 땅: orc_v3 ~90 % vs orc_v1 83 %, fewer
 # wrong boxes). The model keeps its own file / conf / channels, the ground its names / mp_hungry; defaults unchanged.
 _ORC = {m.variant: m for m in MAPS if m.variant}
+# rc13.6 (mSKCU724 202202..203026: orc_v1 on the purple orcs found 0-0.13 boxes a frame): a model that does not see
+# that ground is not offered; a config that saved it loads the ground's default (red line on the Main tab).
+BLOCKED = {"fallen_blessed_v1": "orc_v1"}
 MAPS += tuple(
     replace(_ORC[v], key=f"{g.key}_{v[4:]}", name_ko=g.name_ko, name_en=g.name_en, mp_hungry=g.mp_hungry,
             variant_of=g.key, variant=v)
     for g in MAPS if g.key in ("blessed_orc", "fallen_blessed") for v in _ORC
-    if v != g.variant and f"{g.key}_{v[4:]}" not in {m.key for m in MAPS})
+    if v != g.variant and f"{g.key}_{v[4:]}" not in {m.key for m in MAPS} and f"{g.key}_{v[4:]}" not in BLOCKED)
 
 _BY_KEY = {m.key: m for m in MAPS}
 # v18-v19 saved orc_v1 as the variant "blessed_orc_v1"; it is the ground's default from v20 (PLAN 0.39)
 _BY_KEY["blessed_orc_v1"] = _BY_KEY["blessed_orc"]
+for _k in BLOCKED:
+    _BY_KEY[_k] = _BY_KEY[_k.rsplit("_", 1)[0]]
 
 
 def all_maps():

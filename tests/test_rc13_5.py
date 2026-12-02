@@ -144,11 +144,11 @@ def test_one_click_melee():
     ctx, cf, clicks, end = melee(p, alive=True)
     check(len(clicks) == 1 and not [x for x in ctx.input.log if x[0] == "hold"],
           f"melee, the body moving (fighting): ONE click in 3 s, never a hold ({len(clicks)})")
-    ctx, cf, clicks, end = melee(p, alive=False)
+    ctx, cf, clicks, end = melee(p, alive=False, cap=4.0)
     check(len(clicks) == 2 and end["skipped"].get("reclick_idle") == 1,
-          f"no sign of fighting for 2 s: one idle re-click ({len(clicks)}, {end['skipped']})")
+          f"no sign of fighting for 3 s (rc13.6): one idle re-click ({len(clicks)}, {end['skipped']})")
     ctx, cf, clicks, end = melee(p, alive=True, path=lambda t: (p[0] + (20 if t > 1.0 else 0), p[1]))
-    check(len(clicks) == 2 and end["skipped"].get("reclick_moved") == 1, "the box moved 20 px: one re-click")
+    check(len(clicks) == 1 and not end["skipped"].get("reclick_moved"), "rc13.6: the box moved 20 px: no re-click")
     cb.CursorProbe.current_hash = staticmethod(lambda: "ground")
     ctx = Ctx("prince")
     ctx.cursors, ctx.account.scan.melee_max_sec = Cursors(), 1.0
@@ -168,12 +168,16 @@ def test_one_click_ranged():
     brakes = []
     cf._brake = lambda *a: brakes.append(1)
     cb.CursorProbe.current_hash = staticmethod(lambda: "sword")
-    cf.engage_ranged(types.SimpleNamespace(local=p, screen=ctx.rect().to_screen(*p)), ctx.rect(), CHAR)
+    old, cb.RANGED_CAP_BOW_SEC = cb.RANGED_CAP_BOW_SEC, 4.0  # rc13.6: a bow ignores melee_max_sec
+    try:
+        cf.engage_ranged(types.SimpleNamespace(local=p, screen=ctx.rect().to_screen(*p)), ctx.rect(), CHAR)
+    finally:
+        cb.RANGED_CAP_BOW_SEC = old
     clicks = [x for x in ctx.input.log if x[0] == "click"]
     end = ctx.recorder.kinds("fight_end")[-1]
-    print(f"   elf pace 0: {len(clicks)} clicks in 3 s ({end['skipped']}), {len(brakes)} brake checks")
+    print(f"   elf pace 0: {len(clicks)} clicks in 4 s ({end['skipped']}), {len(brakes)} brake checks")
     check(len(clicks) == 2 and end["skipped"].get("reclick_idle") == 1,
-          "elf pace 0, a still box with no sign: first click + one idle re-click in 3 s (rc13.4: 4-5)")
+          "elf pace 0, a still box with no sign: first click + one idle re-click in 4 s (rc13.4: 4-5)")
     check(len(brakes) == len(clicks), "move_range 0: every click is still followed by the brake check")
 
 
@@ -433,7 +437,7 @@ def test_config_and_summary():
     check(not old.pull_mode, "an old config with pull_mode + leader: off")
     again = ScanSettings.from_dict(dict(ScanSettings().__dict__, pull_mode=True))
     check(again.pull_mode, "switched on again by hand (pull_rev saved): kept")
-    check(BUILD == "rc13.5", f"meta version {BUILD}")
+    check(BUILD.startswith("rc13."), f"meta version {BUILD}")
     ev = [{"kind": "fight_end", "t": 10.0, "seconds": 8.0, "outcome": "chat_kill"},
           {"kind": "out_of_range_skip", "t": 15.0},
           {"kind": "fight_end", "t": 30.0, "seconds": 5.0, "outcome": "lost"},

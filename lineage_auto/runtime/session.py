@@ -22,7 +22,7 @@ from ..features.support import IDLE_SLEEP as SUPPORT_IDLE, SupportFeature
 from ..features.survival import HealthFeature
 from ..features.targeting import TargetingFeature
 from ..vision.geometry import play_max_radius
-from ..vision.party_bars import looks_wizard, own_class
+from ..vision.party_bars import icon_fits, looks_wizard, own_class
 from ..vision.hud_numbers import percent
 from ..vision.map_name import MapNameReader
 from ..vision.name_reader import KillWatcher, NameReader, save_crop
@@ -220,6 +220,16 @@ class AccountSession:
             # rc13.1: a support wizard never walks (041633 ran as prince with move_range 8: 15 melee fights)
             self.ctx.log(f"wizard: move_range {self.account.scan.move_range} -> 0")
             self.account.scan.move_range = 0
+        scan = self.account.scan
+        if not scan.move_range and scan.roam:
+            # rc13.6 (mSKCU724 202808..203026: move 0 + roam = 8-12 wanders a hunt): move_range 0 wins
+            self.ctx.log("move_range 0: roam -> off")
+            scan.roam = False
+        weapon_kind = getattr(self.account, "weapon_kind", None)
+        if callable(weapon_kind) and weapon_kind() == "bow" and not scan.attack_range_px:
+            # rc13.6 (203905: 20 steps = 400 px set, the bow walked at 282 px): the real reach first
+            self.ctx.log("bow: measure the attack range first (Hunt tab, 'measure attack range') - not starting")
+            return False  # the Main tab shows warn_need_range (control_panel) until it is measured
         bad = fit_client(self.ctx.window, self.ctx.log)
         if bad:
             self.ctx.log(f"WARNING: game window {bad[0]}x{bad[1]}, the bot needs {CLIENT_SIZE[0]}x{CLIENT_SIZE[1]} "
@@ -745,7 +755,7 @@ class AccountSession:
         self._class_t = now
         frame = self.ctx.grabber.grab_bgr(rect)
         seen = own_class(frame)
-        if seen and seen != self.account.character_class and not self.ctx.state.get("class_suspect"):
+        if seen and not icon_fits(seen, self.account.character_class) and not self.ctx.state.get("class_suspect"):
             self.ctx.state["class_suspect"] = seen
             self.ctx.log(f"WARNING: the party panel shows the {seen} icon on our row but class = "
                          f"{self.account.character_class} - check the class")
@@ -756,6 +766,8 @@ class AccountSession:
             return
         if self.account.character_class == "wizard" or self.ctx.state.get("wizard_suspect"):
             return
+        if not icon_fits(seen, "wizard"):
+            return  # rc13.6: our icon says it is not a wizard - the crown + MP is a leading elf / prince
         if looks_wizard(frame):
             self.ctx.state["wizard_suspect"] = True
             self.ctx.log(f"WARNING: party row 1 has MP + the leader crown (a wizard?) but class = "

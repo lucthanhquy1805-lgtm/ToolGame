@@ -82,8 +82,22 @@ class ScanPanel(Panel):
         reach.pack(fill="x", pady=(2, 0))
         self.btn_range = ttk.Button(reach, text="", command=self.toggle_range)
         self.btn_range.pack(side="left")
+        # rc13.6: measured by hand - the tool only watches the player's own clicks (features/range_probe.watch_clicks)
+        self._manual_stop, self._manual_rows = None, []
+        self.btn_manual = ttk.Button(reach, text="", command=self.toggle_manual)
+        self.btn_manual.pack(side="left", padx=(4, 0))
+        # rc13.6: the reach typed in px (0 = steps x 20 px)
+        self.lbl_px = ttk.Label(reach, text="")
+        self.lbl_px.pack(side="left", padx=(8, 2))
+        self.var_px = tk.IntVar()
+        self.spin_px = ttk.Spinbox(reach, width=5, from_=0, to=800, increment=10, textvariable=self.var_px,
+                                   command=self.tab.request_save)
+        self.spin_px.pack(side="left")
+        self.spins.append(self.spin_px)
         self.lbl_range = ttk.Label(reach, text="")
         self.lbl_range.pack(side="left", padx=6)
+        self.lbl_manual = ttk.Label(self.frame, text="", font=("Consolas", 9), justify="left")
+        self.lbl_manual.pack(anchor="w")
         self.btn_adv = ttk.Button(self.frame, text="", command=self.toggle_advanced)
         self.btn_adv.pack(anchor="w", pady=(4, 0))
         self.advanced = ttk.Frame(self.frame)
@@ -242,17 +256,70 @@ class ScanPanel(Panel):
         print(f"[RANGE] result {steps} steps / {px} px ({why}) {rows}")
         self.frame.after(0, self._range_done, steps, px, why)
 
+    def toggle_manual(self):
+        """rc13.6: start watching the player's clicks in the game, or finish (ESC in the game finishes too)."""
+        if self._manual_stop is not None:
+            self._manual_stop.set()
+            return
+        if self.tab.session.running or not self.tab.session.window.attached:
+            self.lbl_range.config(text=self.t("warn_window"))
+            return
+        self._manual_stop, self._manual_rows = threading.Event(), []
+        self.btn_manual.config(text=self.t("range_manual_done"))
+        self.lbl_manual.config(text=self.t("range_manual_help"))
+        threading.Thread(target=self._manual_run, args=(self._manual_stop,), daemon=True).start()
+
+    def _manual_run(self, stop):
+        ctx = self.tab.session.ctx
+        try:
+            rows = range_probe.watch_clicks(ctx, stop, on_row=lambda r: self.frame.after(0, self._manual_row, r))
+        except Exception as exc:
+            print(f"[RANGE] manual error {exc}")
+            rows = []
+        print(f"[RANGE] manual {rows}")
+        self.frame.after(0, self._manual_done, rows)
+
+    def _manual_table(self, rows):
+        yes, no = self.t("yes"), self.t("no")
+        lines = [self.t("range_manual_head")] + [
+            f"{r['px']:>5} | {yes if r['walked'] else no:^7} | {yes if r['attack'] and not r['walked'] else no}"
+            for r in rows]
+        return "\n".join(lines)
+
+    def _manual_row(self, row):
+        self._manual_rows.append(row)
+        self.lbl_manual.config(text=self._manual_table(self._manual_rows))
+
+    def _manual_done(self, rows):
+        self._manual_stop = None
+        self.btn_manual.config(text=self.t("range_manual"))
+        px, nearer = range_probe.manual_result(rows)
+        text = self._manual_table(rows)
+        if px is None:
+            self.lbl_manual.config(text=text + "\n" + self.t("range_fail", why="no_hit"))
+            return
+        if nearer:
+            text += "\n" + self.t("range_manual_warn", px=", ".join(map(str, nearer)))
+        self.lbl_manual.config(text=text, foreground="#d32f2f" if nearer else "")
+        self._set_px(px)
+
+    def _set_px(self, px):
+        """rc13.6: a reach in px (measured or typed) -> scan.attack_range_px + the matching steps."""
+        scan = self.account.scan
+        scan.attack_range_px = int(px)
+        scan.attack_range = max(1, round(px / drift.reach_px(1)))
+        scan.attack_range_px_learned = 0
+        self.var_px.set(int(px))
+        self.vars["attack_range"].set(scan.attack_range)
+        self.tab.request_save()
+        self.range_label()
+
     def _range_done(self, steps, px, why):
         self._range_stop = None
         if steps is None:
             self.lbl_range.config(text=self.t("range_fail", why=why))
             return
-        self.account.scan.attack_range = steps
-        self.account.scan.attack_range_px = int(px or 0)  # PLAN 1.11: keep what was really measured
-        self.account.scan.attack_range_px_learned = 0  # 3.0-L v2: a fresh measurement replaces what was learned
-        self.vars["attack_range"].set(steps)
-        self.tab.request_save()
-        self.range_label()
+        self._set_px(px or drift.reach_px(steps))  # PLAN 1.11: keep what was really measured (learned dropped)
 
     def range_label(self):
         """PLAN 1.11 (user 28/11): the step count means nothing without px - one step is 20 px on screen, so
@@ -290,6 +357,7 @@ class ScanPanel(Panel):
             elif name == "lock_keep":
                 value = int(self.account.lock_keep_on())  # rc13.2: what the bot will use
             self.vars[name].set(round(value, 2) if isinstance(_lo, float) else int(round(value * scale)))
+        self.var_px.set(scan.attack_range_px)
         if self._measure is None:  # PLAN 1.2: the step in use (measured or the default)
             self.lbl_step.config(text=self.t("step_value", px=f"{scan.step_mm or minimap.STEP_MM:.1f}"))
         if self._range_stop is None:  # PLAN 1.11: the reach in use, in steps AND px
@@ -322,8 +390,15 @@ class ScanPanel(Panel):
             setattr(scan, name, value)
         if self.combo_provider.current() >= 0:
             scan.detect_provider = PROVIDERS[self.combo_provider.current()]
-        if not scan.learn_reach:
-            scan.attack_range_px_learned = 0  # rc12.3: learning off = the learned reach is gone, not parked
+        try:
+            px = max(0, min(800, int(self.var_px.get())))
+        except (tk.TclError, ValueError):
+            px = scan.attack_range_px
+        if px != scan.attack_range_px:  # rc13.6: typed in px
+            scan.attack_range_px, scan.attack_range_px_learned = px, 0
+            if px:
+                scan.attack_range = max(1, round(px / drift.reach_px(1)))
+                self.vars["attack_range"].set(scan.attack_range)
 
     def apply_language(self):
         self.frame.config(text=f" {self.t('sec_scan')} ")
@@ -343,6 +418,8 @@ class ScanPanel(Panel):
                 text=self.t("step_value", px=f"{self.account.scan.step_mm or minimap.STEP_MM:.1f}"))
         self.btn_adv.config(text=("▾ " if self._adv_open else "▸ ") + self.t("scan_advanced"))
         self.btn_range.config(text=self.t("range_measure"))
+        self.btn_manual.config(text=self.t("range_manual_done" if self._manual_stop is not None else "range_manual"))
+        self.lbl_px.config(text=self.t("range_px"))
 
     def set_busy(self, running):
         for spin in self.spins:
@@ -350,6 +427,7 @@ class ScanPanel(Panel):
         self.btn_step.config(state="disabled" if running else "normal")
         self.btn_step_default.config(state="disabled" if running else "normal")
         self.btn_range.config(state="disabled" if running else "normal")
+        self.btn_manual.config(state="disabled" if running else "normal")
         self.combo_provider.config(state="disabled" if running else "readonly")
         if running:
             self.combo_model.config(state="disabled")

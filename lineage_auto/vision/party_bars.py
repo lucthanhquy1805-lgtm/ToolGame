@@ -221,7 +221,11 @@ def selected_row(rows):
 # rc13.5: the class icon on row 1 of the party panel (us) - prince = crown, elf = wing, wizard = flask; cut from
 # records_game/new/20261202_034542_hunt/f_00010 (data/class_icons). No knight picture yet: a knight reads None.
 CLASS_ICON_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "class_icons")
-CLASS_SCORE = 0.6
+CLASS_SCORE = 0.75  # rc13.6: 0.6 -> 0.75, and the best must beat the next by CLASS_MARGIN, else None (unsure)
+CLASS_MARGIN = 0.2
+# rc13.6 (mSKCU724 202202..203905: the elf 마도활 shows the flask, 0.86-0.88, like the wizard 길이다; m6TSP63T shows
+# 마도활 with the flask too): an icon -> the classes it may stand for. A class in the list = no warning.
+ICON_CLASSES = {"wizard": ("wizard", "elf"), "elf": ("elf",), "prince": ("prince",)}
 _CLASS_ICONS = {}
 
 
@@ -257,5 +261,12 @@ def own_class(frame):
     if gold.sum() < GOLD_MIN:
         return None
     scores = {k: float(cv2.matchTemplate(gold, t, cv2.TM_CCOEFF_NORMED).max()) for k, t in _class_icons().items()}
+    ranked = sorted(scores.values(), reverse=True) + [0.0]
     best = max(scores, key=scores.get, default=None)
-    return best if best is not None and scores[best] >= CLASS_SCORE else None
+    sure = best is not None and scores[best] >= CLASS_SCORE and ranked[0] - ranked[1] >= CLASS_MARGIN
+    return best if sure else None
+
+
+def icon_fits(seen, cls):
+    """rc13.6: the class set on the Main tab is final - only an icon that can NOT be that class says otherwise."""
+    return seen is None or cls in ICON_CLASSES.get(seen, (seen,))

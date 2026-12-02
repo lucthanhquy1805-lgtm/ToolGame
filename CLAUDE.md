@@ -152,6 +152,19 @@ The dev machine has no game; the bot will run on a separate game PC.
   `repeat_sec` / `period()`), cleared at start, schedule anchored at the due time, `tick_fight` = one press a fight
   beat; support: target "self" = key only, a timed buff is booked at the key press (`_booked`, `buff_unconfirmed`),
   `RECAST_MIN_SEC` 10, `FAIL_PAUSE_N` 3 -> spell paused 60 s, `SupportMember.buffs` [icon, on, every_s].
+- rc13.6: `python tests/test_rc13_6.py` (elf mSKCU724/20261202_203819 + 203905, 202835, 003555) — ONE click: never again
+  because the lock moved (203819: 6 clicks / fight on a walking archer, 0 kills); again only after `combat.RECLICK_IDLE_SEC`
+  3 s without a sign or "retarget" (a hover at the moved lock lost the attack cursor, then found it: `_sword_read`),
+  event `reclick {why}`; a bow ignores scan.melee_max_sec (`RANGED_CAP_BOW_SEC` 25). `AccountSettings.weapon` bow / sword
+  ("" = class default; Main tab) overrides the class style (`character` property, `weapon_kind()`; wizard: none).
+  `party_bars.own_class` needs 0.75 + a 0.2 margin; `icon_fits` (the flask = wizard OR elf: 마도활 shows it) - the
+  Main tab class is final. Reach: `scan.attack_range_px` (measured / typed in px on the Hunt tab) beats steps x 20;
+  a range_walk / brake at >= `WALK_LEARN_SHARE` 60 % of it sets the reach in use to dist - 20 (always, floor 60 % - 20);
+  a bow does not start unmeasured (`warn_need_range`). `targeting.far_first` (bow standing): within NEAR_FIRST_PX
+  nearest first, then the FARTHEST in hand reach (`pick_order`, event `target_pick`). `range_probe.measure` goes far ->
+  near (brake, next nearer); `watch_clicks` / `manual_result` = "measure by hand" (the player's own clicks: px, walked,
+  attack; reach = farthest standing click). move_range 0 turns roam off at start; `hunt_maps.BLOCKED`
+  fallen_blessed_v1 (orc_v1 on purple orcs) -> loads fallen_blessed + `map_blocked` red line.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

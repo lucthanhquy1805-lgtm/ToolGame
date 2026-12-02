@@ -117,8 +117,9 @@ def test_stand_still():
     ctx2, cf2, _ = _fight((CHAR[0] + 210, CHAR[1]), list(walk), ctx=ctx)
     real = TargetingFeature(ctx)
     check(not ctx.state.get("drift_cap_px") and not ctx.recorder.kinds("reach_cap")
-          and real.in_hand_reach((CHAR[0] + 300, CHAR[1]), CHAR),
-          "rc12.4: two walks never cut the hand reach (300 px still hit)")
+          and not real.in_hand_reach((CHAR[0] + 300, CHAR[1]), CHAR)
+          and ctx.account.scan.attack_range_px_learned == 190,
+          "rc13.6: walks at 240 / 210 px (>= 60 % of 340) cut the reach in use to 210 - 20 = 190 px")
 
     # the monster we hit walks out of the hand reach -> dropped at once, no more clicks
     ctx = Ctx("elf")

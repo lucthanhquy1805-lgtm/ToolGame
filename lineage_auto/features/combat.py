@@ -171,8 +171,13 @@ LOCK_MOVE_PX = 40
 # rc13.5 (customer: ONE click attacks until it dies, sword and arrow alike): a click again only when the lock moved
 # > RECLICK_MOVE_PX from the last click, or RECLICK_IDLE_SEC went by without a sign of fighting (the body at the lock
 # moving / walking closer / a fired spell / a kill line). Every click still reads the cursor right before it.
+# rc13.6 (mSKCU724/203819: an orc archer walking, a click every 12 px moved = the elf drew the bow again each time,
+# 3 fights x 6 clicks, 0 kills; 203905: 1 click on a standing orc = kill in 3.3 s): the game follows the target after
+# ONE click - a moving lock is never clicked again. Again only after RECLICK_IDLE_SEC without a sign, or when a cursor
+# read at the newest box lost the attack cursor and then found it again ("retarget"). RECLICK_MOVE_PX = how far the
+# lock moves before the cursor is read there again (hover only, no click).
 RECLICK_MOVE_PX = 12
-RECLICK_IDLE_SEC = 2.0
+RECLICK_IDLE_SEC = 3.0
 SIGN_CHECK_SEC = 0.5  # ranged: the body at the lock is compared this often (crop motion)
 MELEE_CAP_KEEP_SEC = 20.0  # rc13.5: a melee fight that keeps its lock ends at 20 s (ranged: RANGED_CAP_BOW_SEC)
 NO_SWORD_KEEP_SEC = 3.0  # rc13.5: melee keep - no attack cursor on the lock this long = no_sword_lock (6 reads x 0.5 s)
@@ -200,6 +205,8 @@ REACH_QUIET_SEC = 180.0
 # 34-90 px, then saved and started from): a walk under SHORT_WALK_SHARE of the set reach is no proof of the reach
 # (the elf stepped for something else) and the learned reach never goes under LEARN_MIN_SHARE of the set reach.
 SHORT_WALK_SHARE = 0.6
+WALK_LEARN_SHARE = 0.6  # rc13.6: one range_walk this far out (share of the set reach) sets the reach in use
+WALK_LEARN_MARGIN = 20  # rc13.6: ... to the walk's distance less this
 LEARN_MIN_SHARE = 0.75
 # 3.0-L v2: a ranged hand attack clicks only on the attack cursor (a click on the ground walks - r232626:
 # cursor_last None in all 38 fights); this many hovers in a row without it = give the lock up and rescan.
@@ -495,28 +502,43 @@ class CombatFeature(Feature):
 
     def _reset_clicks(self, now):
         self._click_at, self._click_t, self._sign_t, self._reclick_now = None, 0.0, now, None
+        self._sword_lost = False
 
     def _reclick_why(self, point, now):
-        """rc13.5: why the lock at ``point`` gets a (new) click now, or None: first / moved / idle / buff."""
+        """rc13.5: why the lock at ``point`` gets a (new) click now, or None: first / idle / buff / retarget.
+        rc13.6: never because it moved (``point`` kept for the callers)."""
         if self._click_at is None:
             return "first"
         if self._reclick_now:
             return self._reclick_now
-        if math.hypot(point[0] - self._click_at[0], point[1] - self._click_at[1]) > RECLICK_MOVE_PX:
-            return "moved"
         if now - max(self._sign_t, self._click_t) >= RECLICK_IDLE_SEC:
             return "idle"
         return None
 
+    def _sword_read(self, attack):
+        """rc13.6: a cursor read at the lock between clicks - the attack cursor lost, then found again = the target
+        changed under the mouse -> the next click goes out ("retarget")."""
+        if not attack:
+            self._sword_lost = True
+        elif getattr(self, "_sword_lost", False):
+            self._sword_lost = False
+            if self._click_at is not None and not self._reclick_now:
+                self._reclick_now = "retarget"
+
+    def _moved_since_click(self, point):
+        return self._click_at is not None and math.hypot(
+            point[0] - self._click_at[0], point[1] - self._click_at[1]) > RECLICK_MOVE_PX
+
     def _clicked(self, point, why):
         """Book one attack click on ``point`` (the same coordinates as _reclick_why's)."""
-        self._click_at, self._click_t, self._reclick_now = point, time.time(), None
+        self._click_at, self._click_t, self._reclick_now, self._sword_lost = point, time.time(), None, False
         self._clicks += 1
         if why != "first":
             self._skipped[f"reclick_{why}"] = self._skipped.get(f"reclick_{why}", 0) + 1
             rec = getattr(self.ctx, "recorder", None)
             if rec:
                 rec.count(f"reclick_{why}")
+            self._event("reclick", why=why, clicks=self._clicks, dist=round(getattr(self, "_dist", 0) or 0))
 
     def _hold_and_drag(self, screen_x, screen_y):
         """rc13.5: a melee attack is ONE click on the lock with the attack cursor (sword / arrow), never a held button
@@ -524,7 +546,14 @@ class CombatFeature(Feature):
         clicks when _reclick_why says so and the cursor read right before the click is the attack cursor (a click on
         the ground walks, rc12.5). -> True when it clicked."""
         self.input.move(screen_x, screen_y)
-        why = self._reclick_why((screen_x, screen_y), time.time())
+        point = (screen_x, screen_y)
+        why = self._reclick_why(point, time.time())
+        if why is None and self._moved_since_click(point):
+            # rc13.6: it moved - read the cursor there (no click); lost and found again = retarget
+            time.sleep(HOLD_MOVE_SETTLE)
+            self._sword_read(self.ctx.cursors.is_attack(CursorProbe.current_hash()))
+            self._click_at = point  # the next read waits for another RECLICK_MOVE_PX
+            why = self._reclick_why(point, time.time())
         if why is None:
             return False
         time.sleep(HOLD_MOVE_SETTLE)
@@ -832,10 +861,13 @@ class CombatFeature(Feature):
         damage_t = started  # rc13.3: last sign of damage (a fired spell); none for LOCK_NO_DAMAGE_SEC = drop it
         follow = {"follow_px": RANGED_FOLLOW_PX} if isinstance(self.targeting, TargetingFeature) else {}
         self.input.release_left()
-        bow = getattr(self.character, "key", None) == "elf"  # rc13.4: keep the lock until it dies (wizard unchanged)
+        # rc13.4: keep the lock until it dies (wizard unchanged); rc13.6: the weapon picked on the Main tab
+        kind = getattr(self.account, "weapon_kind", None)
+        bow = kind() == "bow" if callable(kind) else getattr(self.character, "key", None) == "elf"
         moved_from = anchor
         body, sign_check = DeathWatch(), started  # rc13.5: the body at the lock moving = the arrows land
-        melee_max = min(self.account.melee_cap(), RANGED_CAP_BOW_SEC if bow else RANGED_CAP_SEC)
+        # rc13.6 (mSKCU724/203819: 3 bow fights cut at 5.8 s by scan.melee_max_sec 5): a bow ignores the melee cap
+        melee_max = RANGED_CAP_BOW_SEC if bow else min(self.account.melee_cap(), RANGED_CAP_SEC)
         while self.ctx.running and time.time() - started < melee_max:
             poll_escape(self.ctx)
             if not self.ctx.running:
@@ -917,14 +949,31 @@ class CombatFeature(Feature):
                 # > SAME_SPOT_PX from where the sword was READ (click_spot: set by a hover, not by a click) or
                 # the last read had no sword
                 moved = math.hypot(anchor[0] - click_spot[0], anchor[1] - click_spot[1]) > SAME_SPOT_PX
-                # rc13.5: pace 0 = one click, again only when it moved / went quiet (_reclick_why)
+                # rc13.5: pace 0 = one click; rc13.6: again only when it went quiet / was retargeted (_reclick_why)
                 why = ("pace" if now - last_click >= click_sec else None) if click_sec else self._reclick_why(anchor, now)
+                if (not why and not click_sec and self._click_at is not None and moved
+                        and now - last_try >= HAND_CLICK_SEC):
+                    # rc13.6: the lock moved - hover the newest box (no click: the game follows it); the attack
+                    # cursor lost and found again = another monster under it -> click ("retarget")
+                    sword, spot = self._hover_box(rect, anchor, char, spot)
+                    if sword == "corpse":
+                        return self._finish(target, "corpse_cursor", anchor)
+                    self._sword_read(bool(sword))
+                    armed, click_spot = bool(sword), anchor
+                    no_sword = 0 if sword else no_sword + 1
+                    if bow and no_sword >= NO_SWORD_LOCK_N:
+                        self.targeting.block(anchor, ttl=NO_SWORD_BAN_SEC)
+                        return self._finish(target, "no_sword_lock", anchor, f"{no_sword} hovers without the attack cursor")
+                    why = self._reclick_why(anchor, now)
+                    if not why:
+                        last_try = now
                 if why and now - last_try >= (min(HAND_CLICK_SEC, click_sec) if click_sec else HAND_CLICK_SEC):
                     last_try = now
                     if not armed or moved:
                         sword, spot = self._hover_box(rect, anchor, char, spot)
                         if sword == "corpse":
                             return self._finish(target, "corpse_cursor", anchor)
+                        self._sword_read(bool(sword))
                         if not sword:
                             no_sword += 1
                             self._skipped["no_sword"] = self._skipped.get("no_sword", 0) + 1
@@ -1092,6 +1141,7 @@ class CombatFeature(Feature):
                     ground=None if ground is None else round(ground, 2), cursor=self._cursor_last)
         self.log(f"brake: the click at {self._dist:.0f}px started a walk ({moved:.1f} steps in {BRAKE_SEC}s) - "
                  f"stopped on our own feet, monster skipped {DRIFT_SKIP_SEC:.0f}s")
+        self._learn_reach(self._dist, point=anchor, char=char)  # rc13.6: a click that walks = out of reach
         self._note_drift(self._dist, False)
         st, now = self.ctx.state, time.time()
         brakes = st["brake_log"] = [t for t in st.get("brake_log", ()) if now - t <= WALK_ON_ATTACK_SEC] + [now]
@@ -1149,7 +1199,8 @@ class CombatFeature(Feature):
                      f"{ARROWS_WINDOW:.0f} s - hand attacks stopped, reload arrows and start again")
 
     def _class_reach(self):
-        return reach_px(self.targeting.attack_steps())
+        """The set reach: the measured px (rc13.6), else steps x 20."""
+        return self.account.scan.attack_range_px or reach_px(self.targeting.attack_steps())
 
     def _set_reach(self, px, why, now, **data):
         scan = self.account.scan
@@ -1177,12 +1228,21 @@ class CombatFeature(Feature):
     def _learn_reach(self, dist, now=None, point=None, char=None, attack=True):
         """rc11.1: a range_walk at ``dist`` px. The reach drops only on the second one LEARN_GAP_SEC after an
         earlier one (another fight), by at most LEARN_DROP_MAX, never under the floor."""
-        if not self.account.scan.learn_reach:
-            return  # Giai đoạn A: learning is off by default (the range_walk event still says what happened)
         now = time.time() if now is None else now
         why = self._no_proof(point, char, attack) if point is not None else None
         if why:
             self._event("reach_hold", dist=round(dist), why=why)
+            return
+        if not self.account.scan.learn_reach:
+            # rc13.6 (mSKCU724/203905: walked at 282 px of a 400 px reach): a bow's walk at >= WALK_LEARN_SHARE of
+            # the set reach cuts the reach in use to dist - WALK_LEARN_MARGIN at once, for this hunt
+            cur = self.account.scan.attack_range_px_learned or self._class_reach()
+            if self.targeting.attack_steps() > 1 and dist >= WALK_LEARN_SHARE * self._class_reach():
+                px = int(dist - WALK_LEARN_MARGIN)
+                if px < cur:
+                    self._set_reach(px, "range_walk", now, dist=round(dist))
+            elif self.targeting.attack_steps() > 1:
+                self._event("reach_hold", dist=round(dist), why="short_walk")
             return
         if dist < SHORT_WALK_SHARE * self._class_reach():
             self._event("reach_hold", dist=round(dist), why="short_walk")

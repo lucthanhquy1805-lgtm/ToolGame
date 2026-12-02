@@ -48,7 +48,9 @@ def measure(ctx, stop=None, log=print, detect=None, sleep=time.sleep):
     char = ctx.char_pos(rect)
     frame = ctx.grabber.grab_bgr(rect)
     hits = [h for h in detect(frame, char) if not in_self(h, char)]
-    hits.sort(key=lambda h: math.hypot(h[0] - char[0], h[1] - char[1]))
+    # rc13.6 (customer: near packs stopped it before any far monster was tried): FARTHEST first; a walk is braked
+    # and the next nearer one is tried; the first one hit without walking is the reach
+    hits.sort(key=lambda h: -math.hypot(h[0] - char[0], h[1] - char[1]))
     one_step = reach_px(1, rect.w)  # PLAN 1.11: the reach is a px circle, so the result is px / one step
     if not hits:
         return None, None, "no_monster", []
@@ -78,17 +80,71 @@ def measure(ctx, stop=None, log=print, detect=None, sleep=time.sleep):
             ctx.input.click_at(*rect.to_screen(*char))  # a click where we stand ends the walk
             rows.append({"steps": round(steps, 1), "px": round(dist), "result": "walked",
                          "drift": round(walked, 1)})
-            log(f"[RANGE] {steps:.1f} steps: the character walked {walked:.1f} steps -> out of reach, stop")
-            break
+            log(f"[RANGE] {steps:.1f} steps: the character walked {walked:.1f} steps -> out of reach, try nearer")
+            sleep(HOVER_SETTLE)
+            continue
         now = ctx.grabber.grab_bgr(rect)
         box = _near_box(detect(now, char), last)
         sword = ctx.cursors.is_attack(CursorProbe.current_hash())
         hit = box is not None and sword
         rows.append({"steps": round(steps, 1), "px": round(dist), "result": "hit" if hit else "unclear"})
         log(f"[RANGE] {steps:.1f} steps: {'hit, standing still' if hit else 'stood still, no attack seen'}")
-        if hit and steps >= (best or 0.0):
+        if hit:
             best, best_px = steps, round(dist)
+            break  # rc13.6: far -> near, the first hit standing still is the farthest
     ctx.input.release_left()
     if best is None:
         return None, None, "no_hit", rows
     return max(1, int(best + 0.5)), best_px, "ok", rows
+
+
+# ---------------------------------------------------------------- rc13.6: measured by hand
+def manual_result(rows):
+    """rows [{px, walked, attack}] of the player's own clicks -> (reach px or None, [px of nearer clicks that
+    walked]). The reach = the FARTHEST click that had the attack cursor and did not walk."""
+    good = [r["px"] for r in rows if r["attack"] and not r["walked"]]
+    if not good:
+        return None, []
+    reach = max(good)
+    return reach, sorted(r["px"] for r in rows if r["walked"] and r["px"] < reach)
+
+
+def watch_clicks(ctx, stop, on_row=None, sleep=time.sleep, pressed=None, mouse=None, escape=None, clock=time.time):
+    """rc13.6 "measure by hand": the tool only WATCHES. Every left click the player makes inside the game window:
+    px from the character, the cursor right before it (attack?), and whether the character walked within
+    HIT_WATCH_SEC (vision/drift). Ends on ``stop`` / ESC. -> rows [{px, steps, attack, walked, drift}].
+    shortcut: polls the button state every POLL_SEC (no low-level hook); a second click during the 1.5 s watch is
+    not measured - the player clicks one monster at a time."""
+    from ..winapi.hotkeys import cursor_pos, key_is_down
+    pressed = pressed or (lambda: key_is_down(0x01))
+    escape = escape or (lambda: key_is_down(0x1B))
+    mouse = mouse or cursor_pos
+    rows, was_down, last_cursor = [], False, None
+    while not (stop is not None and stop.is_set()) and not escape():
+        down = pressed()
+        if not down:
+            last_cursor = CursorProbe.current_hash()  # the cursor right BEFORE the press
+        if down and not was_down:
+            rect = ctx.rect()
+            pos = mouse()
+            if pos and rect.x <= pos[0] < rect.x + rect.w and rect.y <= pos[1] < rect.y + rect.h:
+                char = ctx.char_pos(rect)
+                local = (pos[0] - rect.x, pos[1] - rect.y)
+                before = ctx.grabber.grab_bgr(rect)
+                walked, t0 = 0.0, clock()
+                while clock() - t0 < HIT_WATCH_SEC:
+                    sleep(WATCH_TICK)
+                    walked = max(walked, drift_steps(before, ctx.grabber.grab_bgr(rect)) or 0.0)
+                dist = math.hypot(local[0] - char[0], local[1] - char[1])
+                row = {"px": round(dist), "steps": round(dist / reach_px(1, rect.w), 1),
+                       "attack": bool(ctx.cursors.is_attack(last_cursor)), "walked": walked > WALK_STEPS,
+                       "drift": round(walked, 1)}
+                rows.append(row)
+                if on_row:
+                    on_row(row)
+        was_down = down
+        sleep(POLL_SEC)
+    return rows
+
+
+POLL_SEC = 0.01

@@ -75,7 +75,11 @@ def _fight(point, frames, cap=3.0, tg=None, ctx=None, cls="elf"):
     tg.ctx = ctx
     cf = cb.CombatFeature(ctx, targeting=tg)
     cb.CursorProbe.current_hash = staticmethod(lambda: "sword")
-    cf.engage_ranged(types.SimpleNamespace(local=point, screen=ctx.rect().to_screen(*point)), ctx.rect(), CHAR)
+    old, cb.RANGED_CAP_BOW_SEC = cb.RANGED_CAP_BOW_SEC, cap  # rc13.6: a bow ignores melee_max_sec
+    try:
+        cf.engage_ranged(types.SimpleNamespace(local=point, screen=ctx.rect().to_screen(*point)), ctx.rect(), CHAR)
+    finally:
+        cb.RANGED_CAP_BOW_SEC = old
     clicks = [x for x in ctx.input.log if x[0] == "click"]
     return ctx, cf, tg, clicks
 

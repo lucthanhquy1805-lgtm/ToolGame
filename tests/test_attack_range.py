@@ -420,8 +420,8 @@ def test_range_probe():
     ctx.grabber = types.SimpleNamespace(grab_bgr=grab)
     range_probe.CursorProbe.current_hash = staticmethod(lambda: "sword")
     steps, px, why, rows = range_probe.measure(ctx, detect=lambda f, c: list(boxes), sleep=lambda t: None)
-    check(steps == 6 and why == "ok" and rows[-1]["result"] == "walked",
-          f"measure: hits at 1/3/6 steps, walks at 8 -> 6 ({rows})")
+    check(steps == 6 and why == "ok" and rows[0]["result"] == "walked" and len(rows) == 2,
+          f"measure (rc13.6 far -> near): walks at 8 (braked), hits at 6 -> 6, 3 / 1 never tried ({rows})")
     # PLAN 1.11: the button keeps what it really measured, in px (scan.attack_range_px, shown next to the steps)
     check(px == round(math.hypot(*(boxes[2][i] - CHAR[i] for i in (0, 1)))) and all("px" in r for r in rows),
           f"measure: the farthest hit was {px} px away")

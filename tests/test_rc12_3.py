@@ -93,8 +93,8 @@ def test_elf_reach_r191609():
     check(scan.attack_range_px_learned == 0 and round(hand_reach_px(17, 1280, scan)) == 340,
           "learn_reach off: reach in use 340 px (17 steps), the saved 200 px gone")
     on = ScanSettings.from_dict(dict(json.load(open(os.path.join(ELF, "meta.json"), encoding="utf-8"))["scan"]))
-    check(round(hand_reach_px(17, 1280, on)) == 255,
-          "the game PC's saved 200 px reads as 75 % of 340 = 255 px (rc13.2 floor, learn_reach on)")
+    check(round(hand_reach_px(17, 1280, on)) == 200,
+          "rc13.6: the game PC's saved 200 px is above the 60 % - 20 px floor (184 px) of 340")
     dropped = kept = 0
     for f in r.frames:
         for p in f["hits"]:

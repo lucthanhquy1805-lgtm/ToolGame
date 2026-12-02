@@ -671,6 +671,8 @@ class AccountSettings:
     support: SupportSettings = field(default_factory=SupportSettings)  # Giai đoạn B/C (wizard)
     # rc13.5: which attack picture is the sword (melee) and which the arrow (bow): {aHash: "sword" | "bow"}
     weapon_cursors: dict = field(default_factory=dict)
+    # rc13.6: the weapon held - "bow" (stand and shoot) / "sword" (melee); "" = the class default (elf bow, else sword)
+    weapon: str = ""
 
     def __post_init__(self):
         for kind in CURSOR_KINDS:
@@ -681,7 +683,22 @@ class AccountSettings:
 
     @property
     def character(self):
-        return characters.get(self.character_class)
+        """The class, with the combat style of the weapon picked on the Main tab (rc13.6; the wizard keeps its own)."""
+        c = characters.get(self.character_class)
+        if self.weapon in WEAPONS and c.key != "wizard":
+            from dataclasses import replace
+            from ..characters.base import CombatStyle
+            bow = self.weapon == "bow"
+            if (c.style != CombatStyle.MELEE) != bow:
+                c = replace(c, style=CombatStyle.HYBRID if bow else CombatStyle.MELEE,
+                            attack_range=characters.get("elf").attack_range if bow else 1)
+        return c
+
+    def weapon_kind(self):
+        """rc13.6: "bow" / "sword" (None for the wizard: spells)."""
+        if self.character_class == "wizard":
+            return None
+        return self.weapon if self.weapon in WEAPONS else ("bow" if self.character_class == "elf" else "sword")
 
     def melee_cap(self):
         """PLAN 1.10: seconds one fight may last - scan.melee_max_sec, or the class default when it is 0."""
@@ -784,6 +801,7 @@ class AccountSettings:
             "home_page": self.home_page,
             "support": asdict(self.support),
             "weapon_cursors": dict(self.weapon_cursors),
+            "weapon": self.weapon,
         }
 
     @classmethod
@@ -841,7 +859,10 @@ class AccountSettings:
             home_page=("" if data.get("home_page") == "" else hotbar_page(data.get("home_page"))),
             support=SupportSettings.from_dict(data.get("support")),
             weapon_cursors={str(k): v for k, v in (data.get("weapon_cursors") or {}).items() if v in WEAPONS},
+            weapon=str(data.get("weapon") or "") if data.get("weapon") in WEAPONS else "",
         )
+        if data.get("hunt_map") in hunt_maps.BLOCKED:
+            account.map_blocked = data["hunt_map"]  # rc13.6: loaded as the ground's default model (red line)
         return account
 
 

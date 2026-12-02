@@ -123,10 +123,15 @@ def hand_reach_px(steps, client_w, scan):
     1 step = MELEE_DIST. 3.0-L v2 learned reach only with scan.learn_reach (rc12.3: never read when it is off)."""
     if steps <= 1:
         return MELEE_DIST
-    reach = max(MELEE_DIST, reach_px(steps, client_w))
-    learned = scan.attack_range_px_learned if scan.learn_reach else 0
-    # rc13.2: never under 75 % of the set reach (combat.LEARN_MIN_SHARE), whatever an old config saved
-    return min(reach, max(MELEE_DIST, learned, int(0.75 * reach))) if learned else reach
+    # rc13.6: the reach the Hunt tab's "measure attack range" found, not steps x 20 (mSKCU724/203905: 20 steps =
+    # 400 px, the bow walked at 282 px)
+    reach = max(MELEE_DIST, scan.attack_range_px * client_w / 1280 if scan.attack_range_px else reach_px(steps, client_w))
+    learned = scan.attack_range_px_learned
+    if not learned:
+        return reach
+    # rc13.6: a range_walk at >= 60 % of the reach sets it (combat.WALK_LEARN_SHARE) - never under that, whatever
+    # an old config saved (rc13.2 kept 75 %; the learn_reach gate is gone: it is learned in every hunt)
+    return min(reach, max(MELEE_DIST, learned, int(0.6 * reach) - 20))
 # PLAN 1.7: a caster / archer (wizard, elf) with a hunt range shoots from the start point and never walks to a
 # monster; this is the farthest a spell is ever aimed on screen, whatever the range in steps says.
 IN_PLACE_SHOT_PX = 350
@@ -667,7 +672,7 @@ class TargetingFeature(Feature):
     def preselect_next(self, dead, char):
         """rc12.2: the next monster, picked from the fight's last detection while the lock dies - in the attack /
         hunt range, not blocked, not the corpse, nearest the character first."""
-        pts = sorted(self.last_monsters, key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]))
+        pts = self.pick_order(self.last_monsters, char)
         self.next_points = [(int(p[0]), int(p[1])) for p in pts
                             if math.hypot(p[0] - dead[0], p[1] - dead[1]) > LOCK_FOLLOW_RADIUS
                             and not in_self(p, char)
@@ -811,6 +816,8 @@ class TargetingFeature(Feature):
             # PLAN 0.31: never ahead of a monster next to the character (rc13.5: within NEAR_FIRST_PX).
             unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX and not self.minimap.clear_to(char, p))
         unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX)
+        if self.far_first():
+            unique = self.pick_order(unique, char)  # rc13.6: the bow takes the farthest in reach after the near ones
         # rc12.4: no party-aware order any more (rc12.3 took a member's monster last; the whole party should hit ONE
         # target, and the bar reader can be wrong) - vision/party_bars only feeds fight_end "finisher" (combat).
         if skipped_px:
@@ -1081,12 +1088,32 @@ class TargetingFeature(Feature):
             return Target(local_x, local_y, screen_x, screen_y)
         return None
 
+    def far_first(self):
+        """rc13.6: a bow standing still - nearest within NEAR_FIRST_PX first, else the FARTHEST in the hand reach."""
+        kind = getattr(self.ctx.account, "weapon_kind", None)
+        return callable(kind) and kind() == "bow" and self.in_place() and self.attack_steps() > 1
+
+    def pick_order(self, pts, char):
+        """``pts`` in the order they are tried: nearest first; a bow standing (far_first) takes the boxes within
+        NEAR_FIRST_PX nearest first, then those in the hand reach FARTHEST first, then the rest (spell reach)."""
+        dist = lambda p: math.hypot(p[0] - char[0], p[1] - char[1])  # noqa: E731
+        pts = sorted(pts, key=dist)
+        if char is None or not self.far_first():
+            return pts
+        near = [p for p in pts if dist(p) <= NEAR_FIRST_PX]
+        hand = [p for p in pts if dist(p) > NEAR_FIRST_PX and self.in_hand_reach(p, char)]
+        return near + hand[::-1] + [p for p in pts if p not in near and p not in hand]
+
     def acquire(self, rect, char):
         """Motion scan, then hover until the attack cursor shows."""
         t0 = time.perf_counter()
         points, _ = self.candidates(rect, char)
         t1 = time.perf_counter()
         target = self.probe(points, rect)
+        if target and self.far_first() and self.ctx.recorder:
+            d = math.hypot(target.local[0] - char[0], target.local[1] - char[1])
+            self.ctx.recorder.event("target_pick", rule="near" if d <= NEAR_FIRST_PX else "far", dist=round(d),
+                                    boxes=len(points))
         probe_ms = 1000 * (time.perf_counter() - t1)
         timing = f"detect {1000 * (t1 - t0):.0f}ms probe {probe_ms:.0f}ms"
         if self.ctx.recorder:

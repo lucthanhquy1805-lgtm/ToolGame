@@ -218,7 +218,7 @@ def test_learn_152244():
     check(in_use >= 300 and not ctx.recorder.kinds("reach_learned") and holds.count("short_walk") == len(walks),
           f"152244: {len(walks)} range_walks -> reach in use {in_use} px, holds {holds}")
     ctx.account.scan.attack_range_px_learned = 200  # an old config's saved value
-    check(hand_reach_px(20, 1280, ctx.account.scan) == 300, "a saved 200 px reads as 75 % of 400 = 300")
+    check(hand_reach_px(20, 1280, ctx.account.scan) == 220, "rc13.6: a saved 200 px reads as 60 % of 400 - 20 = 220")
     ctx.account.scan.attack_range_px_learned = 0
     for _ in range(4):  # walks just over 60 % again and again
         cf._range_walks = [(0.0, 250)]
