@@ -1,0 +1,63 @@
+"""rc13.5: how much of a hunt was fighting, and how long the waits were - from events.jsonl alone, so the same numbers
+come out of summary.json (Recorder.summary) and out of tests/rc13_5_report.py for recordings made by older builds.
+
+A fight = [fight_end.t - seconds, fight_end.t]. A gap = the time between two fights (and before the first one).
+A gap "with boxes" had a box on screen during it: an idle_reason / out_of_range_skip event inside it, or a saved
+frame (frames.jsonl) with hits.
+"""
+import bisect
+
+KILL_ENDS = ("corpse_cursor", "die_box", "frozen", "chat_kill", "vanished", "gone")
+GAP_LONG = 8.0
+
+
+def fights(events):
+    return sorted((e["t"] - (e.get("seconds") or 0.0), e["t"], e.get("outcome"))
+                  for e in events if e.get("kind") == "fight_end")
+
+
+def gaps(events, duration):
+    """[(start, end, outcome of the fight before or None)]."""
+    out, prev_end, prev_out = [], 0.0, None
+    for start, end, outcome in fights(events):
+        if start > prev_end:
+            out.append((prev_end, start, prev_out))
+        prev_end, prev_out = max(prev_end, end), outcome
+    if duration > prev_end:
+        out.append((prev_end, duration, prev_out))
+    return out
+
+
+def metrics(events, duration, kills=None, frames=None):
+    duration = max(1e-6, float(duration or 0.0))
+    fs = fights(events)
+    fight_s = sum(min(end, duration) - max(0.0, start) for start, end, _o in fs)
+    box_t = sorted([e["t"] for e in events if e.get("kind") in ("idle_reason", "out_of_range_skip")]
+                   + [f["t"] for f in (frames or ()) if f.get("hits")])
+
+    def has_box(a, b):
+        i = bisect.bisect_left(box_t, a)
+        return i < len(box_t) and box_t[i] <= b
+
+    gs = gaps(events, duration)
+    long_ = [b - a for a, b, _o in gs if b - a > GAP_LONG]
+    # a gap after a kill that ends with the hunt (no next fight) is the stop, not a wait
+    after_kill = [b - a for a, b, o in gs if o in KILL_ENDS and b < duration]
+    if kills is None:
+        kills = sum(1 for _s, _e, o in fs if o in KILL_ENDS)
+    cpu = [e["cpu_pct"] for e in events if e.get("kind") == "detect_stats" and e.get("cpu_pct") is not None]
+    buffs = {}
+    for e in events:
+        if e.get("kind") == "buff_cast":
+            buffs[str(e.get("skill"))] = buffs.get(str(e.get("skill")), 0) + 1
+    return {
+        "kills_per_15min": round(900.0 * kills / duration, 1),
+        "fight_time_pct": round(100.0 * fight_s / duration, 1),
+        "idle_with_boxes_s": round(sum(b - a for a, b, _o in gs if has_box(a, b)), 1),
+        "gaps_over_8s": {"n": len(long_), "s": round(sum(long_), 1), "max": round(max(long_, default=0.0), 1)},
+        "gap_after_kill_avg_s": round(sum(after_kill) / len(after_kill), 2) if after_kill else None,
+        "buff_casts": buffs,
+        "weapon_mismatch": sum(1 for e in events if e.get("kind") == "weapon_mismatch"),
+        "leader_return": sum(1 for e in events if e.get("kind") == "leader_return"),
+        "cpu_pct": round(sum(cpu) / len(cpu), 1) if cpu else None,
+    }

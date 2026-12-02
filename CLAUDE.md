@@ -135,6 +135,23 @@ The dev machine has no game; the bot will run on a separate game PC.
   reach, `_keep_lock(force=True)` (HP < lock_keep_hp + monster <= MELEE_DIST), `RANGED_CAP_BOW_SEC` 25;
   `NO_SWORD_LOCK_N` 6 hovers without the sword = `no_sword_lock` + ban `NO_SWORD_BAN_SEC` 5; event `lock_move`
   > `LOCK_MOVE_PX` 40; summary kills_per_min / fights_per_kill / lock_leave. Wizard keeps 12 s cap / 3 hovers.
+- rc13.5: `python tests/test_rc13_5.py` (034542 knight / arrow, 190245 support shield simulated) + before -> after
+  estimate `python tests/rc13_5_report.py` (runtime/hunt_metrics on events.jsonl: fight_time_pct, gaps_over_8s,
+  gap_after_kill_avg_s, idle_with_boxes_s - also written to summary.json). `features/weapon.py`: sword c0e07830 /
+  arrow c0c02018 (both kind attack, `AccountSettings.weapon_cursors`, Cursor tab rows attack_sword / attack_bow),
+  5 mismatched attack hovers = `state["weapon_mismatch"]`; `party_bars.own_class` (class icon on our party row,
+  data/class_icons) -> `state["class_suspect"]`. Melee = ONE click (`combat._hold_and_drag` clicks, never holds):
+  again only past `RECLICK_MOVE_PX` 12 / `RECLICK_IDLE_SEC` 2 s without a sign (body motion at the lock, walking
+  closer, a spell) / after a buff (`_reclick_now`); ranged `scan.attack_click_sec` 0 (default) = the same rule.
+  `lock_keep_on` default = every class but the wizard (melee cap `MELEE_CAP_KEEP_SEC` 20, `NO_SWORD_KEEP_SEC`);
+  detector FIGHT_FPS_KEEP only for reach melee. `targeting.NEAR_FIRST_PX` 150: nearest the character first, a melee
+  guard always takes boxes that close; `guard_zone` = `scan.guard_px` (300 screen px) around the leader crown;
+  `session._leader_return` (> move_range steps: walk back first, crown lost: stand), `_idle_reason` every 5 s, no
+  idle ring / wander while `last_monsters` (not roam). Crown read on the minimap first. pull_mode off for an old
+  config with home_mode leader (`scan.pull_rev`). Buffs in SECONDS (`BuffSkillSetting.duration_sec` /
+  `repeat_sec` / `period()`), cleared at start, schedule anchored at the due time, `tick_fight` = one press a fight
+  beat; support: target "self" = key only, a timed buff is booked at the key press (`_booked`, `buff_unconfirmed`),
+  `RECAST_MIN_SEC` 10, `FAIL_PAUSE_N` 3 -> spell paused 60 s, `SupportMember.buffs` [icon, on, every_s].
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

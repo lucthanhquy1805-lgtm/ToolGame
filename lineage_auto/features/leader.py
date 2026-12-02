@@ -95,8 +95,8 @@ class LeaderHome:
     def update(self, frame, client_w, minimap_on=True, char=None, odo=None):
         """One picture: read the panel and the crown; when the crown is there, offset = character - leader.
 
-        rc12.5: the crown over the leader's HP bar on screen first (exact at short range), the minimap crown
-        else; neither -> right next to us when the last read was within NEAR_SNAP, else the last position + the
+        rc13.5: the minimap crown first, the crown over the leader's HP bar on screen else (rc12.5 had it the other
+        way round); neither -> right next to us when the last read was within NEAR_SNAP, else the last position + the
         odometry (``odo``); nothing at all -> not seen (lost after LOST_SEC)."""
         if not self.wanted():
             return
@@ -114,7 +114,8 @@ class LeaderHome:
         if mm is not None and scr is not None and self.steps(mm) >= LEARN_MIN:
             self._bar = (self._bar + [self.bar_dy + (mm[1] - scr[1]) * minimap.SCALE])[-LEARN_N:]
             self.bar_dy = statistics.median(self._bar)  # this leader's sprite height (px at 1280)
-        vec, src = (scr, "screen") if scr is not None else (mm, "minimap") if mm is not None else (None, None)
+        # rc13.5: the minimap crown first (034542: 134 of 140 reads came from the screen crown, 5 from the minimap)
+        vec, src = (mm, "minimap") if mm is not None else (scr, "screen") if scr is not None else (None, None)
         if vec is not None and odo is not None and odo.pos is not None:
             self.world = (odo.epoch, (odo.pos[0] + vec[0], odo.pos[1] + vec[1]))
         now = self.clock()

@@ -396,7 +396,9 @@ def check_092741(rec):
     caps = [e for e in ends if e["outcome"] == "cap"]
     print(f"   longest fight {worst:.1f}s (v14: 25.2s); box gone at the end at most {gone:.1f}s; "
           f"caps {len(caps)} (v14: 16)")
-    assert gone <= r.cb.BOX_GONE_SEC + BEAT_COST + 0.5, [e for e in ends if (e.get("box_seen_last_s") or 0) > 1.5][:3]
+    # rc13.5: every hand class keeps its lock -> a box gone ends the fight after 3 detections (<= GONE_MAX_SEC)
+    limit = r.cb.GONE_MAX_SEC if r.ctx.account.lock_keep_on() else r.cb.BOX_GONE_SEC
+    assert gone <= limit + BEAT_COST + 0.5, [e for e in ends if (e.get("box_seen_last_s") or 0) > 1.5][:3]
     assert worst <= r.ctx.account.melee_cap() + 2 * BEAT_COST + 1, worst
     assert all(e.get("cursor_last") for e in ends), ends[:1]  # the new event keys are written
 
@@ -492,7 +494,8 @@ def check_idle_101941(rec):
     (idle_before, spells_before), (idle_after, spells_after) = results["before"], results["after"]
     # rc12.2: 10 -> 9 - a fight whose box AND attack cursor are gone ends after combat.BOX_GONE_FAST (72 windows,
     # was 69); the one spell less was cast at a spot with nothing left on it
-    assert spells_before == 0 and spells_after >= 9, results
+    # rc13.5: 9 -> 8 - every hand class keeps its lock (fewer, longer fights: 133.7 s idle vs 147.3 before)
+    assert spells_before == 0 and spells_after >= 8, results
     # PLAN 1.10 moved this from 0.899 to 0.910: in a crowd the box of the lock can vanish while the sword
     # cursor sits on a NEIGHBOUR, and combat._near_hold now keeps that fight up to NEAR_HOLD_SEC. One of the 75
     # fight windows swallows the next hover (74 now) and ~2 s more of the measured idle falls inside a fight.
@@ -507,6 +510,8 @@ def check_range(rec):
     """
     from lineage_auto.characters import get as get_class
     from lineage_auto.features import exploration as ex
+    from lineage_auto.features.targeting import NEAR_FIRST_PX
+    import math
 
     for steps in (5, 10):
         r = Replay(rec, hunt_map="fallen_blessed", zone="타락한 축복의 땅의 봄")
@@ -528,8 +533,10 @@ def check_range(rec):
             for p in tgt.last_monsters:
                 if tgt.out_of_range(p, CHAR):
                     skipped += 1
-                else:
+                elif math.hypot(p[0] - CHAR[0], p[1] - CHAR[1]) > NEAR_FIRST_PX:
                     kept.append(tgt.from_home(p, CHAR) / step)
+                else:
+                    kept.append(0.0)  # rc13.5: next to us (NEAR_FIRST_PX) is fought whatever the range
         outside = [d for d in kept if d > steps + 0.01]
         print(f"   range {steps} steps ({steps * step:.0f} px): {len(kept)} monsters kept, {skipped} out of "
               f"range")

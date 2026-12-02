@@ -10,7 +10,7 @@ from ..config.models import CAST_ORDERS, HOTBAR_PAGES, AttackSkillSetting, BuffS
 from ..skills.catalog import get_catalog
 from ..skills.policy import HEAL_SKILL_ID, is_modal_assignable
 from .skill_icons import load_photo_icon
-from .skill_summary import (BUFF_MAX_SEC, BUFF_MIN_SEC, BUFF_STEP_SEC, buff_duration_min, buff_seconds,
+from .skill_summary import (BUFF_MAX_SEC, BUFF_MIN_SEC, BUFF_STEP_SEC, buff_duration_sec, buff_seconds,
                             validate_skill_draft)
 
 
@@ -191,7 +191,7 @@ class SkillSetupModal:
         if role == "buff":
             duration = tk.IntVar(
                 master=self.window,
-                value=buff_seconds(current.duration_min if current is not None else default_duration),
+                value=buff_seconds(current.duration_sec if current is not None else default_duration * 60),
             )
             ttk.Spinbox(
                 row,
@@ -203,6 +203,12 @@ class SkillSetupModal:
             ).pack(side="left", padx=(4, 1))
             ttk.Label(row, text=self.tab.t("unit_sec")).pack(side="left")
             row_state["duration"] = duration
+            # rc13.5: press again exactly this often (0 = by the duration)
+            repeat = tk.IntVar(master=self.window, value=int(current.repeat_sec) if current is not None else 0)
+            ttk.Label(row, text=self.tab.t("buff_repeat"), foreground="gray").pack(side="left", padx=(6, 1))
+            ttk.Spinbox(row, from_=0, to=BUFF_MAX_SEC, increment=BUFF_STEP_SEC, textvariable=repeat,
+                        width=6).pack(side="left")
+            row_state["repeat"] = repeat
 
         if role == "attack":
             # PLAN 1.6: this slot's own gates. 0 = no limit; cooldown 0 = the class default beat.
@@ -248,14 +254,19 @@ class SkillSetupModal:
                     missing_key_name = row["skill"].get("name_vi") or skill_id
                 if role == "buff":
                     try:
-                        duration = buff_duration_min(row["duration"].get())
+                        duration = buff_duration_sec(row["duration"].get())
                     except (tk.TclError, TypeError, ValueError):
-                        duration = 20.0
+                        duration = 1200.0
+                    try:
+                        repeat = max(0.0, min(BUFF_MAX_SEC, float(row["repeat"].get())))
+                    except (tk.TclError, TypeError, ValueError, KeyError):
+                        repeat = 0.0
                     setting = BuffSkillSetting(
                         enabled=enabled,
                         skill_id=skill_id,
-                        duration_min=duration,
+                        duration_sec=duration,
                         page=hotbar_page(row["f_page"].get()),
+                        repeat_sec=repeat,
                     )
                 else:
                     setting = AttackSkillSetting(enabled=enabled, skill_id=skill_id,
@@ -334,8 +345,9 @@ class SkillSetupModal:
                 buff_map[setting.f_key] = BuffSkillSetting(
                     enabled=True,
                     skill_id=setting.skill_id,
-                    duration_min=setting.duration_min,
+                    duration_sec=setting.duration_sec,
                     page=setting.page,
+                    repeat_sec=setting.repeat_sec,
                 )
         for setting in utility_draft.values():
             if setting.enabled and setting.f_key in HOTKEYS:

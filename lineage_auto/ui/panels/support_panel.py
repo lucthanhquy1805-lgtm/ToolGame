@@ -2,7 +2,8 @@
 
 Each row: on/off, role, icon (data/support/icons), page, key, target (us / party / both), duration (0 = measured on
 our own buff column, the measured seconds shown next to it), order (rc13.1: key -> click the name, or click the
-name -> key), up/down = priority.
+name -> key), up/down = priority. rc13.5: target "self" = the key only; "every (s)" = press again exactly that
+long after the last press (0 = the duration / measured), per spell and per member.
 rc13.1 "per member": a member is known by the picture of its name (party_bars.sig_image, shown here; the user types
 a name for it), with its own buff order / on-off and heal %. Members come from "read the party panel" or a hunt."""
 import os
@@ -75,7 +76,8 @@ class SupportPanel(Panel):
             v = {"enabled": tk.BooleanVar(value=spell.enabled), "role": tk.StringVar(),
                  "icon": tk.StringVar(value=spell.icon), "page": tk.StringVar(value=spell.page),
                  "key": tk.StringVar(value=spell.key), "target": tk.StringVar(),
-                 "duration": tk.IntVar(value=int(spell.duration)), "learned": spell.learned, "order": tk.StringVar()}
+                 "duration": tk.IntVar(value=int(spell.duration)), "learned": spell.learned, "order": tk.StringVar(),
+                 "repeat": tk.IntVar(value=int(spell.repeat_sec))}
             v["role"].set(self._role_labels()[SUPPORT_ROLES.index(spell.role)])
             v["order"].set(self._order_labels()[SUPPORT_ORDERS.index(spell.order)])
             v["target"].set(self._target_labels()[SUPPORT_TARGETS.index(spell.target)])
@@ -92,8 +94,10 @@ class SupportPanel(Panel):
             ttk.Spinbox(self.table, from_=0, to=7200, increment=10, textvariable=v["duration"], width=5,
                         command=save).grid(row=i, column=7, padx=1)
             ttk.Label(self.table, text=f"{spell.learned:.0f}s" if spell.learned else "", width=5).grid(row=i, column=8)
-            ttk.Button(self.table, text="↑", width=2, command=lambda i=i: self.move(i, -1)).grid(row=i, column=9)
-            ttk.Button(self.table, text="↓", width=2, command=lambda i=i: self.move(i, 1)).grid(row=i, column=10)
+            ttk.Spinbox(self.table, from_=0, to=7200, increment=10, textvariable=v["repeat"], width=5,
+                        command=save).grid(row=i, column=9, padx=1)  # rc13.5: every (s)
+            ttk.Button(self.table, text="↑", width=2, command=lambda i=i: self.move(i, -1)).grid(row=i, column=10)
+            ttk.Button(self.table, text="↓", width=2, command=lambda i=i: self.move(i, 1)).grid(row=i, column=11)
             self.rows.append(v)
 
     def _spells(self):
@@ -103,12 +107,16 @@ class SupportPanel(Panel):
                 duration = float(v["duration"].get())
             except (tk.TclError, ValueError):
                 duration = 0.0
+            try:
+                repeat = float(v["repeat"].get())
+            except (tk.TclError, ValueError):
+                repeat = 0.0
             out.append(SupportSpell.from_dict({
                 "role": SUPPORT_ROLES[max(0, v["role_box"].current())],
                 "icon": v["icon"].get(), "page": v["page"].get(), "key": v["key"].get(),
                 "target": SUPPORT_TARGETS[v["target_box"].current()] if v["target_box"].current() >= 0
                 else "party", "duration": duration, "learned": v["learned"], "enabled": v["enabled"].get(),
-                "order": SUPPORT_ORDERS[max(0, v["order_box"].current())]}))
+                "order": SUPPORT_ORDERS[max(0, v["order_box"].current())], "repeat_sec": repeat}))
         return out
 
     def move(self, i, step):
@@ -217,19 +225,33 @@ class SupportPanel(Panel):
         self._member_draw()
 
     def _member_buffs(self, m):
-        """[icon, on] for every buff that can go on this member, in its order (missing ones after, on)."""
+        """[icon, on, every_s] for every buff that can go on this member, in its order (missing ones after, on)."""
         targets = ("self", "both") if m.sig == "self" else ("party", "both")
         icons = [s.icon for s in self.account.support.spells if s.role == "buff" and s.icon and s.target in targets]
-        own = [[i, on] for i, on in m.buffs if i in icons]
-        return own + [[i, True] for i in icons if i not in [b[0] for b in own]]
+        own = [[b[0], b[1], b[2] if len(b) > 2 else 0.0] for b in m.buffs if b[0] in icons]
+        return own + [[i, True, 0.0] for i in icons if i not in [b[0] for b in own]]
 
     def _member_draw(self):
         for child in self.mtable.winfo_children():
             child.destroy()
         m = self._current
         buffs = self._member_buffs(m)
-        for i, (icon, on) in enumerate(buffs):
+        for i, (icon, on, every) in enumerate(buffs):
             var = tk.BooleanVar(value=on)
+            every_var = tk.IntVar(value=int(every))
+
+            def set_every(i=i, every_var=every_var):
+                b = self._member_buffs(m)
+                try:
+                    b[i][2] = max(0.0, float(every_var.get()))
+                except (tk.TclError, ValueError):
+                    return
+                m.buffs = b
+                self.tab.request_save()
+            spin = ttk.Spinbox(self.mtable, from_=0, to=7200, increment=10, textvariable=every_var, width=5,
+                               command=set_every)
+            spin.grid(row=i, column=3, padx=(6, 0))  # rc13.5: this member's own every (s), 0 = the spell's
+            spin.bind("<FocusOut>", lambda _e, f=set_every: f())
 
             def toggle(i=i, var=var):
                 b = self._member_buffs(m)

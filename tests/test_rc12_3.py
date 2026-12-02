@@ -150,6 +150,9 @@ def test_crown_r211558():
     check(seen >= 74, "the crown on the leader's orange dot is read (frames 9-20)")
 
 
+tgm_near = __import__("lineage_auto.features.targeting", fromlist=["NEAR_FIRST_PX"]).NEAR_FIRST_PX
+
+
 def test_knight_guard_r211558():
     if not os.path.exists(os.path.join(KNIGHT, "frames.jsonl")):
         print("skip: r211558 not on this machine")
@@ -157,7 +160,7 @@ def test_knight_guard_r211558():
     r, th = _replay(KNIGHT, "knight")
     tg, scan = r.targeting, r.ctx.account.scan
     check(scan.move_range == 10 and scan.home_mode == "leader" and tg.guard(), "knight: guard, move_range 10")
-    limit = scan.move_range * tg.step_px()
+    limit = tg.guard_px()  # rc13.5: the guard zone (scan.guard_px around the crown) replaced move_range px
     frames = took = far_kept = 0
     wrong = []
     for f in r.frames:
@@ -169,13 +172,14 @@ def test_knight_guard_r211558():
         for p in map(tuple, f["hits"]):
             home = tg.from_home(p, th.CHAR)
             ok = not tg.out_of_range(p, th.CHAR)
-            if ok != (home <= limit or tg.in_hand_reach(p, th.CHAR)):  # rc13.2: hand reach never out of range
+            near = math.hypot(p[0] - th.CHAR[0], p[1] - th.CHAR[1]) <= tgm_near  # rc13.5: next to us = fought
+            if ok != (home <= limit or near or tg.in_hand_reach(p, th.CHAR)):  # rc13.2: hand reach never out
                 wrong.append((f["file"], p, round(home), ok))
             took += ok
             far_kept += ok and math.hypot(p[0] - th.CHAR[0], p[1] - th.CHAR[1]) > 200
     print(f"   {frames} crowned frames: {took} boxes within move_range of the crown, {far_kept} of them > 200 px "
           "from the knight (the attack range does not limit a melee class)")
-    check(not wrong, f"kept = within move_range of the crown, on every box: {wrong[:5]}")
+    check(not wrong, f"kept = within the guard zone of the crown / 150 px of us, on every box: {wrong[:5]}")
     check(frames >= 50 and far_kept > 0, "boxes beyond the knight's own 200 px but near the leader are targets")
 
 

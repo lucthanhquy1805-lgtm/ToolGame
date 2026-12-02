@@ -41,7 +41,7 @@ NEAR_EVERY_SEC = 2.0
 # rc13.3 (elf m6TSP63T/20261201_214113 on DirectML: forced to 640, fight 2-3.5/s, process CPU 78-98 %, the game
 # stuttered): an elf searches at scan.input_size and fights at ELF_FIGHT_SIZE (when the map has that export), at
 # most ELF_FIGHT_FPS a second.
-ELF_FIGHT_SIZE = 320
+ELF_FIGHT_SIZE = 416  # rc13.5: 320 lost ~25 % of the boxes at night (mG1RN30H/005134: 2.59 vs 3.45 a frame)
 ELF_FIGHT_FPS = 2
 # rc13.3: process CPU over CPU_HIGH % for a whole CPU_CHECK_SEC window -> both rates one step down (never under
 # 1/s), event cpu_throttle.
@@ -82,7 +82,11 @@ class DetectorThread:
         # its own thread count; a fight runs the cheap crop and keeps one thread next to the game.
         self.threads = {"search": max(1, scan.search_threads), "fight": max(1, scan.detect_threads)}
         keep = getattr(ctx.account, "lock_keep_on", None)
-        self.floor = dict(FPS_FLOOR, fight=2) if keep and keep() else dict(FPS_FLOOR)
+        # rc13.2's faster fight detection is for the reach melee (prince / knight with a bow) only - rc13.5 made the
+        # lock keep the default of every hand class, which must not raise everyone's CPU
+        reach = (ctx.account.character_class in ("prince", "knight") and hasattr(ctx.account, "attack_steps")
+                 and ctx.account.attack_steps() > 1)
+        self.floor = dict(FPS_FLOOR, fight=2) if keep and keep() and reach else dict(FPS_FLOOR)
         self.fps = {mode: max(self.floor[mode], scan.detect_fps) for mode in FPS_FLOOR}
         if self.floor["fight"] > FPS_FLOOR["fight"]:
             self.fps["fight"] = max(self.fps["fight"], FIGHT_FPS_KEEP)

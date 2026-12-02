@@ -168,7 +168,7 @@ def main():
             panel.set_busy(True)
         for widget in (tab.zone.combo_map, tab.grid.chk_grid, tab.grid.spin_grid_step, tab.record.spin_interval,
                        tab.record.chk_no_model, tab.scan.spins[0], tab.window.btn_refresh, tab.character.combo,
-                       tab.status.radios["observe"], tab.cursor.buttons["attack"]):
+                       tab.status.radios["observe"], tab.cursor.buttons["attack_sword"]):
             assert str(widget.cget("state")) == "disabled", widget
         for panel in tab.panels():
             panel.set_busy(False)

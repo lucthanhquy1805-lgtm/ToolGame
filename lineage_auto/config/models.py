@@ -15,6 +15,7 @@ from ..characters.base import HOTKEYS
 # PLAN 0.34: "cast" is the aiming ellipse the client shows after a spell hotkey is pressed - seeing it is how
 # the bot knows the spell is armed and it may click the monster.
 CURSOR_KINDS = ("attack", "corpse", "ground", "npc", "cast")
+WEAPONS = ("sword", "bow")  # rc13.5: the two attack cursors (both kind "attack")
 
 # v1/v2 config names for the same cursors.
 LEGACY_CURSOR_ALIASES = {
@@ -87,21 +88,31 @@ class AttackSkillSetting:
 
 @dataclass
 class BuffSkillSetting:
+    """rc13.5: durations in SECONDS (a config before rc13.5 kept minutes: duration_min x 60). ``repeat_sec`` > 0 =
+    press again exactly this long after the last press, whatever the icon says; 0 = by the duration."""
+
     enabled: bool = False
-    duration_min: float = 20.0
+    duration_sec: float = 1200.0
     skill_id: str = ""
     page: str = HOTBAR_PAGES[0]
+    repeat_sec: float = 0.0
 
     @classmethod
     def from_dict(cls, data):
         data = data or {}
-        duration = float(data.get("duration_min", 20.0))
+        sec = (float(data["duration_sec"]) if "duration_sec" in data
+               else 60.0 * float(data.get("duration_min", 20.0)))
         return cls(
             enabled=bool(data.get("enabled", False)),
-            duration_min=max(0.1, duration),
+            duration_sec=min(BUFF_SEC_MAX, max(BUFF_SEC_MIN, sec)),
             skill_id=str(data.get("skill_id", "")),
             page=hotbar_page(data.get("page")),
+            repeat_sec=min(BUFF_SEC_MAX, max(0.0, float(data.get("repeat_sec", 0) or 0))),
         )
+
+    def period(self):
+        """Seconds from one press to the next."""
+        return self.repeat_sec or self.duration_sec
 
 
 def _empty_attack_map():
@@ -130,7 +141,7 @@ def migrate_legacy_skills(skills_dict):
         if not enabled:
             continue
         if self_cast:
-            buff[key] = BuffSkillSetting(enabled=True, duration_min=20.0)
+            buff[key] = BuffSkillSetting(enabled=True, duration_sec=1200.0)
         else:
             attack[key] = AttackSkillSetting(enabled=True)
     return attack, buff
@@ -216,7 +227,10 @@ INPUT_SIZES = (320, 416, 640)
 ATTACK_RANGE_MAX = 25
 MOVE_RANGES = (0, 1, 3, 5, 8, 10, 15, 20, 30)  # Giai đoạn A: walking range in steps; 0 = never walk
 SEARCH_RANGE_MAX = 30
-CLICK_SEC_MIN, CLICK_SEC_MAX = 0.4, 1.5  # rc13.3: Hunt tab "click pace (s)"
+CLICK_SEC_MIN, CLICK_SEC_MAX = 0.4, 1.5  # rc13.3: Hunt tab "click pace (s)"; rc13.5: 0 = one click (below MIN)
+BUFF_SEC_MIN, BUFF_SEC_MAX = 6.0, 86400.0  # rc13.5: buff duration / repeat in seconds
+GUARD_PX_MIN, GUARD_PX_MAX = 100, 600  # rc13.5: guard zone around the leader, screen px
+PULL_REV = 1  # rc13.5: configs before it had pull_mode on with home_mode leader (021116 / 005134) -> off once
 MOVE_RANGE_MELEE = 8  # a knight / prince guards the leader this close when nothing says otherwise
 # rc12.4 (mG1RN30H/r235758: 215 boxes skipped at ~177 px with 5): a melee config saved before this rev with the
 # old default 5 reads as 8, once (ScanSettings.move_range_rev)
@@ -320,7 +334,12 @@ class ScanSettings:
     lock_keep: int = -1
     lock_keep_hp: int = 50
     # rc13.3: a ranged hand attack (elf / reach prince) clicks the lock this often - 1 click = 1 shot (214113)
-    attack_click_sec: float = 0.7
+    # rc13.5 (customer: one click attacks until it dies): 0 = click once, again only when the box moved or the fight
+    # went quiet (combat.RECLICK_IDLE_SEC); 0.4-1.5 kept to compare
+    attack_click_sec: float = 0.0
+    # rc13.5: a melee guard always fights boxes within this many screen px of the leader's crown (+ NEAR_FIRST_PX of us)
+    guard_px: int = 300
+    pull_rev: int = PULL_REV
 
     @staticmethod
     def _detect_v15(data):
@@ -363,6 +382,8 @@ class ScanSettings:
     def from_dict(cls, data, ranged=False):
         data = data or {}
         move_range, pull_mode = cls._ranges_a(data, ranged)
+        if int(data.get("pull_rev", 0)) < PULL_REV and data.get("home_mode") != "start":
+            pull_mode = False  # rc13.5: gather trips off with a leader; switched on again only by hand (warning)
         return cls(
             misses_before_wander=max(1, int(data.get("misses_before_wander", 2))),
             max_probe_points=min(MAX_PROBE_POINTS, max(1, int(data.get("max_probe_points", 2)))),
@@ -401,10 +422,18 @@ class ScanSettings:
             spell_min_mp_pct=min(100, max(0, int(data.get("spell_min_mp_pct", 70)))),
             lock_keep=min(1, max(-1, int(data.get("lock_keep", -1)))),
             lock_keep_hp=min(90, max(10, int(data.get("lock_keep_hp", 50)))),
-            attack_click_sec=min(CLICK_SEC_MAX, max(CLICK_SEC_MIN, float(data.get("attack_click_sec", 0.7)))),
+            attack_click_sec=_click_sec(data.get("attack_click_sec", 0.0)),
+            guard_px=min(GUARD_PX_MAX, max(GUARD_PX_MIN, int(data.get("guard_px", 300)))),
+            pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),
         )
+
+
+def _click_sec(value):
+    """rc13.5: 0 (or anything under CLICK_SEC_MIN) = one click; else the rc13.3 pace, clamped."""
+    sec = float(value or 0)
+    return 0.0 if sec < CLICK_SEC_MIN else min(CLICK_SEC_MAX, sec)
 
 
 @dataclass
@@ -475,6 +504,7 @@ class SupportSpell:
     learned: float = 0.0  # seconds measured on our own buff column (kept across runs)
     enabled: bool = True
     order: str = "key_click"
+    repeat_sec: float = 0.0  # rc13.5: press again this long after the last press (0 = duration / measured)
 
     @classmethod
     def from_dict(cls, data):
@@ -489,6 +519,7 @@ class SupportSpell:
             learned=min(7200.0, max(0.0, float(data.get("learned", 0) or 0))),
             enabled=bool(data.get("enabled", True)),
             order=data.get("order") if data.get("order") in SUPPORT_ORDERS else "key_click",
+            repeat_sec=min(7200.0, max(0.0, float(data.get("repeat_sec", 0) or 0))),
         )
 
 
@@ -496,7 +527,8 @@ class SupportSpell:
 class SupportMember:
     """rc13.1: one party member's own buff list, kept by the picture of the NAME (vision.party_bars.name_sig),
     so a member keeps it when the party rows move. sig "self" = us (row 1). buffs = [[icon, on], ...] in order;
-    a spell missing from it comes after, on. heal_pct 0 = SupportSettings.heal_pct."""
+    a spell missing from it comes after, on. heal_pct 0 = SupportSettings.heal_pct. rc13.5: [icon, on, every_s] - a
+    third value > 0 = this member's own repeat for that spell (0 / missing = the spell's)."""
 
     sig: str = ""
     name: str = ""  # what the user typed (no OCR of the Korean name)
@@ -508,8 +540,12 @@ class SupportMember:
         data = data or {}
         return cls(sig=str(data.get("sig", "")), name=str(data.get("name", "")),
                    heal_pct=min(95, max(0, int(data.get("heal_pct", 0) or 0))),
-                   buffs=[[str(b[0]), bool(b[1])] for b in data.get("buffs") or []
-                          if isinstance(b, (list, tuple)) and len(b) == 2])
+                   buffs=[[str(b[0]), bool(b[1])] + ([max(0.0, float(b[2] or 0))] if len(b) > 2 else [])
+                          for b in data.get("buffs") or [] if isinstance(b, (list, tuple)) and len(b) in (2, 3)])
+
+    def every(self, icon):
+        """rc13.5: this member's own repeat (s) for a spell, 0 = none."""
+        return next((float(b[2]) for b in self.buffs if b[0] == icon and len(b) > 2), 0.0)
 
 
 def _default_support_spells():
@@ -633,6 +669,8 @@ class AccountSettings:
     # PLAN 0.34: page to go back to when a fight ends (the page with heal / potions). "" = stay where we are.
     home_page: str = HOTBAR_PAGES[0]
     support: SupportSettings = field(default_factory=SupportSettings)  # Giai đoạn B/C (wizard)
+    # rc13.5: which attack picture is the sword (melee) and which the arrow (bow): {aHash: "sword" | "bow"}
+    weapon_cursors: dict = field(default_factory=dict)
 
     def __post_init__(self):
         for kind in CURSOR_KINDS:
@@ -654,10 +692,11 @@ class AccountSettings:
         return self.scan.attack_range or self.character.attack_range or 1
 
     def lock_keep_on(self):
-        """rc13.2: keep the lock until it dies - scan.lock_keep, or the class default (melee with reach > 1)."""
+        """rc13.2: keep the lock until it dies - scan.lock_keep, or the class default. rc13.5: every class that
+        attacks by hand (prince / knight / elf), not the wizard (034542: 17 switches, 7 kills)."""
         if self.scan.lock_keep >= 0:
             return bool(self.scan.lock_keep)
-        return self.character.style.name == "MELEE" and self.attack_steps() > 1
+        return self.character_class != "wizard"
 
     def ensure_skill_maps(self):
         for key in HOTKEYS:
@@ -744,6 +783,7 @@ class AccountSettings:
             "aim_wait_sec": self.aim_wait_sec,
             "home_page": self.home_page,
             "support": asdict(self.support),
+            "weapon_cursors": dict(self.weapon_cursors),
         }
 
     @classmethod
@@ -800,6 +840,7 @@ class AccountSettings:
             aim_wait_sec=max(0.0, min(5.0, float(data.get("aim_wait_sec", 1.8) or 0.0))),
             home_page=("" if data.get("home_page") == "" else hotbar_page(data.get("home_page"))),
             support=SupportSettings.from_dict(data.get("support")),
+            weapon_cursors={str(k): v for k, v in (data.get("weapon_cursors") or {}).items() if v in WEAPONS},
         )
         return account
 

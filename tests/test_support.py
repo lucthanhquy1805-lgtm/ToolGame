@@ -83,6 +83,10 @@ class Party:
             return
         spell = next(s for s in spells if s.key == k and s.page == self.page)
         self.log.append(("key", clock.now))
+        if spell.role == "buff" and spell.target == "self":  # rc13.5: a self buff goes out on the key alone
+            if not self.dead_key:
+                self._apply(spell, self.rows[0], clock)
+            return
         if spell.order == "key_click":
             if not self.dead_key:
                 self.armed, self.arm_t = spell, clock.now + self.ARM_SEC

@@ -50,7 +50,7 @@ def test_config():
     check(AccountSettings.from_dict({"character_class": "prince", "scan": {}}).scan.move_range == MOVE_RANGE_MELEE,
           f"v21 'no limit' (0) / a new melee config -> {MOVE_RANGE_MELEE}")
     check(AccountSettings.from_dict({"character_class": "wizard"}).scan.move_range == 0, "a new wizard -> 0")
-    s = ScanSettings.from_dict({"move_range": 3, "search_range": 12, "pull_mode": True, "roam": True,
+    s = ScanSettings.from_dict({"move_range": 3, "search_range": 12, "pull_mode": True, "roam": True, "pull_rev": 1,
                                 "learn_reach": True}, ranged=True)
     again = ScanSettings.from_dict(asdict(s), ranged=True)
     check(again == s and (s.move_range, s.search_range, s.pull_mode) == (3, 12, True),

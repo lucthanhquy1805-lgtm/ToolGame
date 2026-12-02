@@ -1,12 +1,14 @@
-"""Auto buff upkeep: start casts, timer rebuff, and an instant recast when the chat says a buff ran out.
+"""Auto buff upkeep: a schedule in SECONDS per slot, start casts, and an instant recast when the chat says a buff ran
+out.
 
-A press always starts the duration timer. The buff-bar icon is only used
-to wait out the ~1s hotbar spin before the next F-key, so F11 is not eaten
-by F10's cast. Icon match can fail on scaled HUDs; that must not unblock
-mid-fight recasts every 8s. Rebuff is countdown-only.
-
-Cast times survive Stop/Start: the clock is wall time and the table is not
-cleared, so restarting the session does not recast buffs that are still up.
+rc13.5 (customer: "spell A every 120 s, spell B every 150 s" did nothing): every press is booked at the moment of the
+key, and the slot is pressed again ``BuffSkillSetting.period()`` seconds later - ``repeat_sec`` when set (whatever the
+icon says), else the duration (catalog / typed). Durations are seconds now (they were minutes: 120 typed in the old
+Skills panel meant 120 minutes). A hunt start casts every enabled buff at once: the cast times are NOT kept across
+Stop / Start any more (a restarted hunt believed the buffs were still up). Two buffs due together go out
+CAST_GAP_SEC apart, neither is dropped; during a fight (``tick_fight``) at most one press per call and no wait for
+the icon, so a fight is never held longer than CAST_GAP_SEC. Events buff_cast / buff_skip.
+The buff-bar icon is only used to wait out the ~1 s hotbar spin before the next key outside a fight.
 Entries are keyed by (F-key, skill_id) so reassigning a slot starts fresh.
 """
 
@@ -24,9 +26,9 @@ CAST_WAIT_SEC = 2.5
 CAST_POLL = 0.15
 # Kept for callers that used the old name.
 CAST_SETTLE = CAST_WAIT_SEC
-# Never retry the same slot faster than this, even if its timer says expired.
+# A press that did not go out (no MP) is tried again after this.
 REBUFF_FLOOR_SEC = 8.0
-# Minimum spacing between two buff presses so the next F-key is not eaten.
+# Minimum spacing between two buff presses so the next F-key is not eaten (also the longest a fight is held).
 CAST_GAP_SEC = 1.2
 
 
@@ -42,17 +44,21 @@ class BuffFeature(Feature):
         icon_present=None,
         cast_wait=None,
         cast_gap=None,
+        sleep=time.sleep,
     ):
         super().__init__(ctx)
         self.health = health
         self.clock = clock
+        self.sleep = sleep
         self.catalog = catalog
         self._icon_present = icon_present
         self._cast_wait = CAST_WAIT_SEC if cast_wait is None else float(cast_wait)
         self._cast_gap = CAST_GAP_SEC if cast_gap is None else float(cast_gap)
-        # (key, skill_id) -> clock() of the last completed cast.
+        # (key, skill_id) -> clock() of the last press.
         self.last_cast = {}
         self._last_attempt = {}
+        self._last_press = None
+        self._skip_said = {}
 
     def enabled_keys(self):
         """F-keys with maintain_buff skills allowed in the current product phase."""
@@ -72,22 +78,18 @@ class BuffFeature(Feature):
         return key, self.account.buff(key).skill_id
 
     def elapsed(self, key, now=None):
-        """Seconds since this slot's current skill was last cast."""
+        """Seconds since this slot's current skill was last pressed."""
         last = self.last_cast.get(self._slot(key))
         if last is None:
             return None
         return (self.clock() if now is None else now) - last
 
     def remaining(self, key, now=None):
-        """Seconds of buff left, or 0 when expired / never cast."""
+        """Seconds until the next press, 0 when due / never pressed."""
         elapsed = self.elapsed(key, now)
         if elapsed is None:
             return 0.0
-        duration_sec = self.account.buff(key).duration_min * 60
-        return max(0.0, duration_sec - elapsed)
-
-    def _mark_cast(self, key):
-        self.last_cast[self._slot(key)] = self.clock()
+        return max(0.0, self.account.buff(key).period() - elapsed)
 
     def _icon_up(self, key):
         skill_id = self.account.buff(key).skill_id
@@ -107,19 +109,56 @@ class BuffFeature(Feature):
     def _still_running(self):
         return bool(getattr(self.ctx, "running", True))
 
-    def _try_cast(self, key):
+    def _event(self, kind, **data):
+        rec = getattr(self.ctx, "recorder", None)
+        if rec:
+            rec.count(kind)
+            rec.event(kind, **data)
+
+    def _skip(self, key, why):
+        """buff_skip once per slot and reason until the slot goes out again."""
+        if self._skip_said.get(key) == why:
+            return
+        self._skip_said[key] = why
+        self._event("buff_skip", who="self", skill=self.account.buff(key).skill_id, key=key, why=why)
+
+    def _due(self, now):
+        due = []
+        for key in self.enabled_keys():
+            if self.remaining(key, now) > 0:
+                continue
+            last_try = self._last_attempt.get(self._slot(key))
+            if last_try is not None and now - last_try < REBUFF_FLOOR_SEC:
+                continue
+            due.append(key)
+        return due
+
+    def _try_cast(self, key, fight=False):
         if not self._still_running():
             return False
-        skill_id = self.account.buff(key).skill_id
+        setting = self.account.buff(key)
+        skill_id = setting.skill_id
+        self._last_attempt[self._slot(key)] = self.clock()
         if not self.ctx.can_cast(skill_id, self.ctx.rect()):
             self.log(f"{key} skip buff {skill_id} (no MP)")
+            self._skip(key, "no_mp")
             return False
 
-        self.ctx.press_slot(self.account.buff(key).page, key, double=True)
+        self.ctx.press_slot(setting.page, key, double=True)
         pressed_at = time.monotonic()
-        self._last_attempt[self._slot(key)] = self.clock()
-        self.log(f"{key} buff {self.account.buff(key).skill_id} (self-cast)")
+        self._last_press = now = self.clock()
+        # rc13.5: the schedule runs from the press - from the time it was DUE when it went out within a period of
+        # it (a tick / a fight / the gap made it a little late), so the lateness never adds up over a long hunt
+        last = self.last_cast.get(self._slot(key))
+        due = None if last is None else last + setting.period()
+        self.last_cast[self._slot(key)] = due if due is not None and 0 <= now - due < setting.period() else now
+        self._skip_said.pop(key, None)
+        self.log(f"{key} buff {skill_id} (self-cast, every {setting.period():.0f}s)")
+        self._event("buff_cast", who="self", skill=skill_id, key=key, every_s=round(setting.period(), 1),
+                    next_in_s=round(setting.period(), 1), fight=fight)
         self.cancel_aim(f"buff {skill_id}")  # PLAN 1.10
+        if fight:
+            return True  # no icon wait in a fight: the next press waits CAST_GAP_SEC via _last_press
         deadline = pressed_at + self._cast_wait
         while self._still_running():
             poll_escape(self.ctx)
@@ -130,23 +169,22 @@ class BuffFeature(Feature):
             if time.monotonic() >= deadline:
                 self.log(f"{key} icon not seen, timer started anyway")
                 break
-            time.sleep(CAST_POLL)
+            self.sleep(CAST_POLL)
         gap_left = self._cast_gap - (time.monotonic() - pressed_at)
         if gap_left > 0 and self._still_running():
-            time.sleep(gap_left)
-        self._mark_cast(key)
+            self.sleep(gap_left)
         return True
 
     def on_start(self):
-        """Cast buffs whose duration timer is not still running."""
+        """rc13.5: "Start hunt" casts every enabled buff now - nothing is kept from the last run."""
+        self.last_cast.clear()
+        self._last_attempt.clear()
+        self._skip_said.clear()
+        self._last_press = None
         for key in self.enabled_keys():
             if not self._still_running():
                 self.log("buff cast aborted")
                 return
-            left = self.remaining(key)
-            if left > 0:
-                self.log(f"{key} still buffed ({int(left)}s left)")
-                continue
             self._try_cast(key)
 
     def expired_from_chat(self):
@@ -168,20 +206,32 @@ class BuffFeature(Feature):
             self._last_attempt.pop(self._slot(key), None)
             self.log(f"chat: buff {skill_id} ran out -> recast {key} now")
 
+    def _healing(self):
+        return (self.health is not None and self.health.active
+                and self.health.last_hp < self.health.settings.threshold_pct)
+
     def tick(self, rect):
-        if self.health is not None and self.health.active and self.health.last_hp < self.health.settings.threshold_pct:
+        """Between fights: every due buff, CAST_GAP_SEC apart."""
+        due = self._due(self.clock())
+        if self._healing():
             # Healing has priority; do not spend a turn on buffs at low HP (the chat lines wait in the state).
+            for key in due:
+                self._skip(key, "low_hp")
             return
         self.expired_from_chat()
-        now = self.clock()
-        for key in self.enabled_keys():
-            if self.remaining(key, now) > 0:
-                continue
-            last_try = self._last_attempt.get(self._slot(key))
-            if last_try is not None and now - last_try < REBUFF_FLOOR_SEC:
-                continue
+        for key in self._due(self.clock()):
             self._try_cast(key)
 
+    def tick_fight(self, rect):
+        """rc13.5: inside a fight - at most ONE due buff, never sooner than CAST_GAP_SEC after the last press.
+        True when a key went out (the fight clicks its lock again)."""
+        now = self.clock()
+        if self._last_press is not None and now - self._last_press < self._cast_gap:
+            return False
+        due = self._due(now)
+        if not due or self._healing():
+            return False
+        return self._try_cast(due[0], fight=True)
+
     def on_stop(self):
-        """Keep cast times: buffs keep running while the session is stopped."""
         pass

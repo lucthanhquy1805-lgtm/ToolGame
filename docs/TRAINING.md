@@ -409,6 +409,26 @@ tăng, ms <= 1,2 lần):
 Số liệu khởi điểm (371 khung 0,5 fps, conf 0,3): orc_v3_416 4,33 box/khung (13 khung 0 box), orc_v4_416 4,59 (11),
 orc_v3_640 4,62 (10), orc_v1_416 0,87 (161).
 
+### 6.12 Bộ ĐÊM cho orc_v5 — mG1RN30H/20261202_005134 (rc13.5, 02/12) — CHƯA CHẠY, CHƯA TRAIN
+
+Ban đêm model 320 mất ~25 % box (005134: 2,59 so với 3,45 box/khung; 25/457 khung 0 box) → rc13.5 cho Elf đánh ở
+416 (`detector.ELF_FIGHT_SIZE`) và cảnh báo vàng khi `scan.input_size` < 416 trên bãi orc. 461 ảnh đêm đã chép ở
+`records_game/hard_cases/work/night_20261202_005134/` (kèm events / frames / meta của bản ghi). Chia đợt và gợi ý
+khung giống bộ ngày (6.11):
+
+    python train/video_batches.py records_game/hard_cases/work/night_20261202_005134 --map "타락한 축복의 땅 (봄/여름/가을/겨울) - 오크" --per 115
+    python tests/prelabel.py --train records_game/hard_cases/work/night_20261202_005134_b1:999 --train records_game/hard_cases/work/night_20261202_005134_b2:999 --train records_game/hard_cases/work/night_20261202_005134_b3:999 --train records_game/hard_cases/work/night_20261202_005134_b4:999 --n-test 0 --gap 0 --map-model fallen_blessed --yolox-conf 0.25 --glow none
+
+(conf 0,25 thay vì 0,3: ảnh tối, model hiện tại cho điểm thấp hơn; khung thừa sẽ bị xoá khi duyệt.) Duyệt:
+
+    python tests/label_tool.py records_game/hard_cases/work/night_20261202_005134_b1 --review
+    ... _b2 .. _b4
+
+Khi train orc_v5 (6.11) thêm `'records_game\hard_cases\work
+ight_20261202_005134_b1'` .. `_b3` vào -Train; giữ `_b4`
+làm bộ so sánh ĐÊM cho compare_models (cùng lệnh 6.11, thêm `records_game/hard_cases/work/night_20261202_005134_b4`
+vào --hard). Điều kiện nhận model: box/khung ban đêm ở 416 >= 3,4 (mức 640 hiện tại), không thêm box sai.
+
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
     python train/hard_cases_prep.py          # zip của các máy ở records_game/hard_cases/<máy>_<ngày>.zip

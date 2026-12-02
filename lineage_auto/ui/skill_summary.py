@@ -13,25 +13,26 @@ def _tr(translator, key, default):
     return text if text != key else default
 
 
-# A buff duration is typed in seconds (27/11, 10 s steps, label "giây"); the setting keeps minutes
-# (``BuffSkillSetting.duration_min``), so an older config needs no migration: 11.5 min reads as 690 s.
+# A buff duration is typed in seconds (27/11, 10 s steps, label "giây"). rc13.5: the setting keeps seconds too
+# (``BuffSkillSetting.duration_sec``; a config with minutes is read x 60 by BuffSkillSetting.from_dict).
 BUFF_STEP_SEC = 10
 BUFF_MIN_SEC = 10
 BUFF_MAX_SEC = 86400
 
 
-def buff_seconds(duration_min):
+def buff_seconds(duration_sec):
     """The stored buff duration as whole seconds (what the UI shows)."""
-    return int(round(duration_min * 60))
+    return int(round(duration_sec))
 
 
-def buff_duration_min(seconds):
-    """Seconds typed in the UI back to the stored minutes, clamped to the spinbox range."""
-    return max(BUFF_MIN_SEC, min(BUFF_MAX_SEC, float(seconds))) / 60.0
+def buff_duration_sec(seconds):
+    """Seconds typed in the UI, clamped to the spinbox range."""
+    return max(BUFF_MIN_SEC, min(BUFF_MAX_SEC, float(seconds)))
 
 
-def _format_duration_minutes(duration_min):
-    return f"{buff_seconds(duration_min)}s"
+def _format_duration(buff):
+    every = f", every {buff_seconds(buff.repeat_sec)}s" if buff.repeat_sec else ""
+    return f"{buff_seconds(buff.duration_sec)}s{every}"
 
 
 def _slot(setting, key):
@@ -73,7 +74,7 @@ def format_skill_summary(account, catalog, t=None):
         buff = account.buff(key)
         if buff.enabled and buff.skill_id and is_auto_enabled(buff.skill_id):
             name = _skill_name(catalog, buff.skill_id)
-            duration = _format_duration_minutes(buff.duration_min)
+            duration = _format_duration(buff)
             buff_parts.append(f"{_slot(buff, key)} {name} ({duration})")
 
         attack = account.attack(key)

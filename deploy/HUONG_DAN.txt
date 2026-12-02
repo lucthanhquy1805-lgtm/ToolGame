@@ -1,6 +1,42 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 02/12/2026 (bản 21rc13.4 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261202_v21rc13.4.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 02/12/2026 (bản 21rc13.5 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261202_v21rc13.5.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc13.5 — HẾT KHỰNG, GẦN TRƯỚC XA SAU, LUÔN Ở GẦN PHÁP SƯ, BUFF ĐÚNG LỊCH:
+      · Tab Con trỏ có 2 ô đăng ký con trỏ tấn công: "Tấn công – kiếm" (cận chiến) và "Tấn công – mũi tên" (cung).
+        Cả hai đều là con trỏ tấn công; bot chỉ dùng để biết nhân vật đang cầm gì. 5 lần rê chuột liên tiếp ra
+        MŨI TÊN mà Class là Kị sĩ/Quân Chủ tầm đánh 1 (hoặc ra KIẾM mà Class là Elf) → DÒNG ĐỎ "Vũ khí không khớp
+        Class/tầm đánh" (event weapon_mismatch). Bản ghi 034542: Class đặt Kị sĩ tầm 1 nhưng 72/72 lần là mũi tên.
+      · Bảng Party hàng 1 có icon Class của mình (vương miện = Quân Chủ, cánh = Elf, bình = Pháp sư). Khác Class đã
+        chọn → DÒNG ĐỎ ở Tab Chính "Bảng Party hiện icon … nhưng Class đang là …" (event wrong_class).
+      · MỘT CLICK = ĐÁNH TỚI CHẾT: cận chiến không còn giữ chuột / kéo; chỉ 1 click khi con trỏ là kiếm/mũi tên.
+        Đánh xa: Tab Săn "Nhịp click (giây)" có thêm giá trị 0 = click một lần (MẶC ĐỊNH 0); 0,4–1,5 vẫn chọn được
+        để so sánh. Chỉ click lại khi: quái dời > 12 px khỏi chỗ click trước, hoặc 2 giây không có dấu hiệu đang
+        đánh (quái không động / không lại gần). Mỗi lần click vẫn đọc con trỏ ngay trước đó (chống đi bộ).
+      · GIỮ MỤC TIÊU TỚI KHI CHẾT cho mọi class đánh tay (Quân Chủ, Kị sĩ, Elf; Pháp sư không): chỉ rời khi chết,
+        mất box 3 lần nhận diện VÀ chỗ cuối không ra con trỏ tấn công, ra ngoài tầm, HP dưới ngưỡng VÀ có quái sát
+        người, quá 20 giây (cận chiến) / 25 giây (đánh xa), hoặc không ra con trỏ tấn công liên tục (no_sword_lock).
+      · GẦN TRƯỚC – XA SAU: luôn đánh con gần NHÂN VẬT nhất; con xa hơn 150 px chỉ khi không còn con nào trong
+        150 px. Còn box trong vùng thì không đi lang thang / không quét vòng.
+      · VÙNG CANH QUANH PHÁP SƯ (Quân Chủ/Kị sĩ, về theo trưởng nhóm): Tab Săn ô mới "Vùng canh (px quanh Pháp sư)",
+        mặc định 300 px trên màn hình. Quái trong vùng LUÔN được đánh; quái ngoài vùng nhưng cách nhân vật ≤ 150 px
+        cũng đánh. Cách Pháp sư xa hơn Tầm di chuyển → thôi săn, đi về cạnh Pháp sư (≤ 2–3 bước) rồi săn tiếp
+        (event leader_return). Mất vương miện → đứng yên, không đi mò. Vương miện đọc trên MINIMAP trước.
+        Elf tầm di chuyển 0 vẫn đứng yên tuyệt đối.
+      · Kéo quái (pull/lure) TẮT khi về theo trưởng nhóm (cấu hình cũ tự tắt). Bật lại bằng tay → dòng cam cảnh báo.
+      · BUFF THEO LỊCH (GIÂY): tab Kỹ năng mỗi buff có "Lặp lại mỗi (giây)": bấm lại đúng chu kỳ đó tính từ lần
+        bấm trước, không phụ thuộc icon (0 = theo thời gian hiệu lực như cũ). Thời gian hiệu lực giờ lưu bằng GIÂY
+        (cấu hình cũ tính phút được tự nhân 60). "Bắt đầu săn" = buff ngay mọi buff đã bật. Hai buff cùng tới giờ
+        thì cách nhau 1,2 giây, không bỏ cái nào; đang đánh thì buff chen vào tối đa 1,2 giây rồi click lại quái.
+      · PHÁP SƯ HỖ TRỢ: mỗi phép có cột "Lặp (giây)" và mỗi thành viên (phần "Theo thành viên") có ô giây riêng
+        cho từng buff (0 = theo phép). Mục tiêu "Chỉ mình (bấm phím)" = chỉ bấm phím: không click tên, không chờ con
+        trỏ, không click phải (sửa lỗi bản ghi 190245: khiên 1800 giây bị bấm 6 lần trong 9 giây). Buff có thời
+        gian cài: tính giờ từ lúc bấm phím, thấy icon / đếm ngược hay không cũng vậy (không thấy → event
+        buff_unconfirmed, không phải target_fail). Không bao giờ bấm cùng một buff 2 lần trong 10 giây. Một phép
+        fail 3 lần liên tiếp → tạm dừng phép đó 60 giây + dòng đỏ. Hồi máu vẫn xác nhận bằng HP tăng như cũ.
+      · Nhận diện: Elf đánh ở cỡ 416 (trước 320: ban đêm mất ~25 % box). Bãi orc mà "Cỡ đầu vào" < 416 → dòng cam.
+      · summary.json thêm: kills_per_15min, fight_time_pct, idle_with_boxes_s, gaps_over_8s, gap_after_kill_avg_s,
+        reclick (moved / idle / buff), buff_casts, weapon_mismatch, leader_return, cpu_pct; event idle_reason mỗi
+        5 giây đứng chờ mà màn hình còn box (lý do bỏ từng box); meta.json: version rc13.5.
   ★★★ MỚI Ở BẢN 21rc13.4 — ELF HẠ GỤC MỤC TIÊU RỒI MỚI ĐỔI CON KHÁC:
       · Bỏ luật "8 giây không gây sát thương thì bỏ con đó" khi bắn cung / đánh tay (bản 13.3 bỏ cả con đang trúng
         tên). Luật này chỉ còn cho trận dùng phép.

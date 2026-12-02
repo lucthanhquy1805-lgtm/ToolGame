@@ -22,7 +22,7 @@ from ..features.support import IDLE_SLEEP as SUPPORT_IDLE, SupportFeature
 from ..features.survival import HealthFeature
 from ..features.targeting import TargetingFeature
 from ..vision.geometry import play_max_radius
-from ..vision.party_bars import looks_wizard
+from ..vision.party_bars import looks_wizard, own_class
 from ..vision.hud_numbers import percent
 from ..vision.map_name import MapNameReader
 from ..vision.name_reader import KillWatcher, NameReader, save_crop
@@ -73,6 +73,7 @@ RING_IDLE_SEC = 5.0
 RING_DEFEND_PX = 100
 # rc12.7: a beat step slower than this = event loop_stall (engage = a fight, walk_home / wander = walking)
 STALL_SEC = 2.0
+IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
 STALL_FREE = ("engage", "walk_home", "wander", "support")  # support waits the shared countdown
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
@@ -251,7 +252,8 @@ class AccountSession:
         for key in ("pull", "go_home", "home", "ring_first", "follow_counts",
                     # rc12.1: walks / reach cap / no damage / out of arrows last until the bot is started again
                     "drift_log", "drift_warned", "near_caps", "kill_t", "no_damage", "out_of_arrows",
-                    "brake_log", "walk_on_attack", "wizard_suspect"):  # rc12.6, rc13.1
+                    "brake_log", "walk_on_attack", "wizard_suspect",  # rc12.6, rc13.1
+                    "weapon_bad_n", "weapon_mismatch", "class_suspect", "leader_return"):  # rc13.5
             self.ctx.state.pop(key, None)
         self.ctx.state["hotbar_page"] = None
         self.ctx.goto_page(self.account.home_page or "F1")
@@ -734,17 +736,83 @@ class AccountSession:
             self._idle_open = ref
 
     def _class_check(self, rect):
-        """rc13.1: the party panel says we are the wizard leader (row 1: MP bar + crown) but the class is not."""
+        """rc13.1: the party panel says we are the wizard leader (row 1: MP bar + crown) but the class is not.
+        rc13.5: the class icon on our row (crown = prince, wing = elf, flask = wizard) differs from the class set
+        (034542: crown icon, class knight) -> state["class_suspect"] (red line on the Main tab), event wrong_class."""
         now = time.monotonic()
-        if self.account.character_class == "wizard" or self.ctx.state.get("wizard_suspect") or                 now - self._class_t < CLASS_CHECK_SEC:
+        if now - self._class_t < CLASS_CHECK_SEC:
             return
         self._class_t = now
-        if looks_wizard(self.ctx.grabber.grab_bgr(rect)):
+        frame = self.ctx.grabber.grab_bgr(rect)
+        seen = own_class(frame)
+        if seen and seen != self.account.character_class and not self.ctx.state.get("class_suspect"):
+            self.ctx.state["class_suspect"] = seen
+            self.ctx.log(f"WARNING: the party panel shows the {seen} icon on our row but class = "
+                         f"{self.account.character_class} - check the class")
+            if self.ctx.recorder:
+                self.ctx.recorder.event("wrong_class", cls=self.account.character_class, seen=seen)
+            if seen == "wizard":
+                self.ctx.state["wizard_suspect"] = True
+            return
+        if self.account.character_class == "wizard" or self.ctx.state.get("wizard_suspect"):
+            return
+        if looks_wizard(frame):
             self.ctx.state["wizard_suspect"] = True
             self.ctx.log(f"WARNING: party row 1 has MP + the leader crown (a wizard?) but class = "
                          f"{self.account.character_class} - check the class")
             if self.ctx.recorder:
                 self.ctx.recorder.event("wrong_class", cls=self.account.character_class)
+
+    def _idle_reason(self, now=None):
+        """rc13.5: waiting (no target this beat) while the newest scan had boxes -> every IDLE_REASON_SEC an event
+        idle_reason with why each box was not taken (034542: 13 waits >= 8 s with 1.7-6.2 boxes a frame)."""
+        reasons = list(getattr(self.targeting, "last_reasons", None) or ())
+        kept = list(getattr(self.targeting, "last_monsters", None) or ())
+        if not reasons and not kept:
+            return
+        now = time.monotonic() if now is None else now
+        if now - getattr(self, "_reason_t", -1e9) < IDLE_REASON_SEC:
+            return
+        self._reason_t = now
+        rec = self.ctx.recorder
+        if rec:
+            why = {}
+            for _px, r in reasons:
+                why[r] = why.get(r, 0) + 1
+            rec.count("idle_reason")
+            rec.event("idle_reason", boxes=len(reasons) + len(kept), kept=len(kept), why=why,
+                      nearest=min([px for px, _r in reasons], default=None), limit=self.targeting._limit_name()
+                      if hasattr(self.targeting, "_limit_name") else None)
+
+    def _leader_return(self, rect):
+        """rc13.5: a melee guard farther from the leader's crown than move_range stops hunting and walks back to it
+        (<= ARRIVE_STEPS); the crown lost = stand (no walk by counted clicks), once per loss. Event leader_return.
+        -> True when this beat walked."""
+        tg, scan, st = self.targeting, self.account.scan, self.ctx.state
+        guard = getattr(tg, "guard", None)
+        if not callable(guard) or not guard() or self.lure.active:
+            return False
+        lead = tg.leader
+        rec = self.ctx.recorder
+        if st.get("leader_lost"):
+            if not st.get("leader_return"):
+                st["leader_return"] = "lost"
+                if rec:
+                    rec.count("leader_return")
+                    rec.event("leader_return", why="lost", steps=None)
+            return False
+        if st.get("leader_return") == "lost":
+            st.pop("leader_return", None)
+        steps = lead.steps() if lead.active() and lead.vec is not None else None
+        if steps is None or steps <= scan.move_range:
+            return False
+        if rec:
+            rec.count("leader_return")
+            rec.event("leader_return", why="far", steps=round(steps, 1), move_range=scan.move_range)
+        self.ctx.log(f"leader {steps:.1f} steps away (> move range {scan.move_range}): walking back before hunting")
+        st["go_home"] = True
+        self._walk_home(rect)
+        return True
 
     def _stall_check(self, steps):
         """rc12.7: one beat step (not the fight itself, not a walk) over STALL_SEC -> event loop_stall + log."""
@@ -829,6 +897,10 @@ class AccountSession:
                                 if not acted:
                                     self.ctx.sleep(SUPPORT_IDLE)
                                 continue  # stands still: no target, no walk (attack_idle off)
+                        if self._leader_return(rect):
+                            mark("walk_home")
+                            self._stall_check(steps)
+                            continue
                         # PLAN 0.50: danger no longer pauses the hunt - health heals / drinks, we keep fighting
                         falling = self._hp_falling()
                         target = self.targeting.rehover_last(rect)
@@ -860,11 +932,16 @@ class AccountSession:
                         if target is None and not luring:
                             target = self._defend(rect, char, falling)
                             ring_hit = target is not None  # PLAN 0.46: a ring target has no box to follow
-                        if target is None and time.monotonic() - last_target > RING_IDLE_SEC and not luring:
+                        # rc13.5: boxes left in the zone (not the old free hunt) = no idle ring / wander, look again
+                        zone = bool(self.targeting.last_monsters) and not self.account.scan.roam
+                        if (target is None and time.monotonic() - last_target > RING_IDLE_SEC and not luring
+                                and not zone):
                             target = self.ring.sweep(rect, char, "idle")
                             ring_hit = target is not None
                         mark("defend_ring")
                         self._idle_watch(char, falling, acting=target is not None)
+                        if target is None:
+                            self._idle_reason()
 
                         rec = self.ctx.recorder
                         if target is not None:
@@ -882,7 +959,8 @@ class AccountSession:
                             self.ctx.state.pop("home_fight", None)  # rc12.4: the blocker / attacker fought
                             self._walk_home(rect)  # PLAN 1.7: a fight in the field ends at the start point
                             mark("walk_home")
-                        elif self.targeting.should_rescan():
+                        elif self.targeting.should_rescan() or zone:
+                            # rc13.5: a box still in the zone - look again next beat, never walk off / wander
                             # Detected but not confirmed: rescan a few times
                             # (scan.misses_before_wander), then walk away.
                             if rec:

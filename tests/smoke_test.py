@@ -148,7 +148,7 @@ assert AccountSettings.from_dict({'loot':{'enabled':True}}).loot.mode=='walk_f4'
 from lineage_auto.features.loot import suggest_mode
 assert suggest_mode(3,3) is None and suggest_mode(10,9)=='auto' and suggest_mode(10,1)=='walk_f4'
 print('loot: modes + F4 after kill OK')
-acc.buff('F9').enabled=True; acc.buff('F9').skill_id='385'; acc.buff('F9').duration_min=20
+acc.buff('F9').enabled=True; acc.buff('F9').skill_id='385'; acc.buff('F9').duration_sec=1200
 ctx2=Ctx(acc,100); b=BuffFeature(ctx2,health=None,icon_present=lambda sid:True,cast_gap=0)
 b.on_start(); assert ctx2.input.log==[('dbl','F9')] and b.remaining('F9')>1190
 b.tick(None); assert len(ctx2.input.log)==1
@@ -224,6 +224,8 @@ from lineage_auto.features.lure import LureFeature
 sess.lure=LureFeature(tctx)  # PLAN 0.50 (off: no hunt range)
 from lineage_auto.features.support import SupportFeature
 sess.support=SupportFeature(tctx)  # B/C: a prince -> inactive
+from lineage_auto.features.ring_probe import RingProbeFeature
+sess.ring=RingProbeFeature(tctx); sess.ring.targeting=tf  # rc13.5: the session reads self.ring (was missing here)
 orig_acquire=tf.acquire
 def counted(r,c): calls.append('scan'); return orig_acquire(r,c)
 tf.acquire=counted

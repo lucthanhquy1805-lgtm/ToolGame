@@ -45,15 +45,17 @@ def test_range():
     check(not tg.out_of_range((CHAR[0] + 300, CHAR[1]), CHAR), "search_range 5 < attack_range 20 does not cut it")
     ctx, tg = _prince(attack_range=1)
     tg.from_home = lambda p, c=None: 12 * tg.step_px()
-    check(tg.out_of_range((CHAR[0] + 60, CHAR[1]), CHAR), "attack_range 1: the old move_range rule, unchanged")
+    check(tg.out_of_range((CHAR[0] + 200, CHAR[1]), CHAR), "attack_range 1: the old move_range rule past 150 px")
+    check(not tg.out_of_range((CHAR[0] + 60, CHAR[1]), CHAR), "rc13.5: a box within NEAR_FIRST_PX of us is fought")
 
 
 def test_lock_keep():
     check(AccountSettings.from_dict({"character_class": "prince", "scan": {"attack_range": 20}}).lock_keep_on(),
           "default on: prince attack_range 20")
-    for cls, scan in (("prince", {}), ("elf", {"attack_range": 15}), ("wizard", {})):
-        check(not AccountSettings.from_dict({"character_class": cls, "scan": scan}).lock_keep_on(),
-              f"default off: {cls} {scan}")
+    # rc13.5: on for every hand class (prince / knight / elf), off for the wizard only
+    for cls, scan, want in (("prince", {}, True), ("elf", {"attack_range": 15}, True), ("wizard", {}, False)):
+        check(AccountSettings.from_dict({"character_class": cls, "scan": scan}).lock_keep_on() is want,
+              f"default {'on' if want else 'off'}: {cls} {scan}")
     check(AccountSettings.from_dict({"character_class": "elf", "scan": {"lock_keep": 1}}).lock_keep_on(),
           "the option set by hand wins over the class")
     check(ScanSettings.from_dict({"lock_keep": 0, "lock_keep_hp": 40}).lock_keep_hp == 40, "lock_keep_hp read back")
@@ -69,7 +71,10 @@ def test_lock_keep():
     check(cf._keep_lock((CHAR[0] + 90, CHAR[1]), CHAR, 300), "HP 40 % but nothing within MELEE_DIST: keep")
     ctx = Ctx("elf")
     cf = CombatFeature(ctx, targeting=TargetingFeature(ctx), health=types.SimpleNamespace(last_hp=80))
-    check(not cf._keep_lock(near, CHAR, 300) and not ctx.recorder.kinds("lock_keep"), "elf: switch as before")
+    check(cf._keep_lock(near, CHAR, 300), "rc13.5: the elf keeps its lock too (HP 80 %)")
+    ctx = Ctx("wizard")
+    cf = CombatFeature(ctx, targeting=TargetingFeature(ctx), health=types.SimpleNamespace(last_hp=80))
+    check(not cf._keep_lock(near, CHAR, 300) and not ctx.recorder.kinds("lock_keep"), "wizard: switch as before")
 
 
 def test_members():
@@ -184,10 +189,10 @@ def test_slow_detect():
     check(cf._ring_box((705, 382)) and not cf._ring_box((900, 380)), "a box at the ring lock keeps it")
     check(cf._reach_hit((CHAR[0] + 150, CHAR[1]), CHAR, ctx.rect()), "prince in reach at 150 px = hitting")
     check(not cf._dead_signal(ctx.rect(), (900, 380)), "no sword under the cursor is no death sign")
-    ctx = Ctx("elf")
+    ctx = Ctx("wizard")  # rc13.5: the elf keeps its lock now - the wizard is the class without it
     cf = CombatFeature(ctx, targeting=TargetingFeature(ctx))
     check(cf._gone_sec() == cb.BOX_GONE_SEC and cf._ring_strikes() == cb.RING_CHECK_STRIKES
-          and not cf._ring_box((705, 382)), "elf: unchanged")
+          and not cf._ring_box((705, 382)), "wizard: unchanged")
 
 
 REC_152244 = os.path.join(ROOT, "records_game", "m6TSP63T", "20261201_152244_hunt")

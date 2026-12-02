@@ -27,6 +27,12 @@ from lineage_auto.features import combat as cb  # noqa: E402
 REC = os.path.join(ROOT, "records_game", "m6TSP63T", "20261202_005257_hunt")
 
 
+class Ctx(Ctx):  # noqa: F811 - rc13.5 made 0 (one click) the default pace; these tests check the paced mode
+    def __init__(self, cls="wizard"):
+        super().__init__(cls)
+        self.account.scan.attack_click_sec = 0.7
+
+
 class KillTg(Tg):
     """The orc dies after ``n`` clicks (None = never); after ``gone_after`` s the box leaves the detection."""
 

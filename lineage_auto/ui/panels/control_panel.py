@@ -97,6 +97,18 @@ class ControlPanel(Panel):
             st = self.tab.session.ctx.state
             red = [self.t(k) for k in ("warn_out_of_arrows", "warn_no_damage", "warn_walk_on_attack",
                                        "warn_wizard_suspect") if st.get(k[5:])]
+            if st.get("weapon_mismatch"):  # rc13.5: arrow with a 1-step melee class / sword with an elf
+                red.append(self.t("warn_weapon_mismatch", weapon=self.t(f"cursor_attack_{st['weapon_mismatch']}")))
+            if st.get("class_suspect"):  # rc13.5: 034542 - crown (prince) icon on our row, class knight
+                red.append(self.t("warn_class_suspect", seen=self.t(f"class_{st['class_suspect']}"),
+                                  cls=self.t(f"class_{self.account.character_class}")))
+            if st.get("support_paused"):
+                red.append(self.t("warn_support_paused", spells=", ".join(st["support_paused"])))
+            scan = self.account.scan
+            if scan.pull_mode and scan.home_mode == "leader":  # rc13.5: off by default, on only by hand
+                warnings.append(self.t("warn_pull_leader"))
+            if scan.input_size < 416 and hunt_maps.base_key(self.account.hunt_map) in ("blessed_orc", "fallen_blessed"):
+                warnings.append(self.t("warn_input_small", size=scan.input_size))  # rc13.5: night 320 lost ~25 %
             ground = self._ground_of_map()
             if ground:  # rc13.3: several 01/12 hunts ran the blessed_orc model on 타락한 축복의 땅
                 red.append(self.t("warn_wrong_map", map=self.account.record.real_map,

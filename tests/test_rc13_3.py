@@ -35,16 +35,22 @@ REC = os.path.join(ROOT, "records_game", "m6TSP63T", "20261201_214113_hunt")
 VIDEO = os.path.join(ROOT, "records_game", "hard_cases", "work", "video_20261201_214230")
 
 
+class Ctx(Ctx):  # noqa: F811 - rc13.5 made 0 (one click) the default pace; these tests check the paced mode
+    def __init__(self, cls="wizard"):
+        super().__init__(cls)
+        self.account.scan.attack_click_sec = 0.7
+
+
 def events(rec):
     with open(os.path.join(rec, "events.jsonl"), encoding="utf-8") as f:
         return [json.loads(line) for line in f]
 
 
 def test_config():
-    s = ScanSettings.from_dict({})
-    check(s.attack_click_sec == 0.7, "scan.attack_click_sec default 0.7 s")
-    check(ScanSettings.from_dict({"attack_click_sec": 0.1}).attack_click_sec == 0.4
-          and ScanSettings.from_dict({"attack_click_sec": 9}).attack_click_sec == 1.5, "clamped to 0.4-1.5 s")
+    s = ScanSettings.from_dict({"attack_click_sec": 0.7})
+    check(ScanSettings.from_dict({}).attack_click_sec == 0.0, "rc13.5: scan.attack_click_sec default 0 (one click)")
+    check(ScanSettings.from_dict({"attack_click_sec": 0.1}).attack_click_sec == 0.0
+          and ScanSettings.from_dict({"attack_click_sec": 9}).attack_click_sec == 1.5, "under 0.4 = 0, max 1.5 s")
     check(ScanSettings.from_dict(s.__dict__).attack_click_sec == 0.7, "config round trip")
     from lineage_auto.ui import i18n
     for lang in ("ko", "en", "vi"):

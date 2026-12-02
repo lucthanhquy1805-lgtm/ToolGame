@@ -5,6 +5,8 @@ magenta-red (H ~172-176, S 145-240) filled from the left by their HP. Our own ba
 it (mSKCU724/r191609 f_00003: a member's bar at y 271-274 over x 565-634, ours at 293-296 with blue at 297-300,
 the character anchor (640, 380) 86 px under ours). A member's body anchor = bar left + BAR_W / 2, bar top + BODY_DY.
 """
+import os
+
 import cv2
 import numpy as np
 
@@ -214,3 +216,46 @@ def looks_wizard(frame):
 
 def selected_row(rows):
     return next((r["row"] for r in rows if r["selected"]), None)
+
+
+# rc13.5: the class icon on row 1 of the party panel (us) - prince = crown, elf = wing, wizard = flask; cut from
+# records_game/new/20261202_034542_hunt/f_00010 (data/class_icons). No knight picture yet: a knight reads None.
+CLASS_ICON_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "class_icons")
+CLASS_SCORE = 0.6
+_CLASS_ICONS = {}
+
+
+def _gold(bgr):
+    hsv = cv2.cvtColor(np.ascontiguousarray(bgr[:, :, :3]), cv2.COLOR_BGR2HSV)
+    return (((np.abs(hsv[..., 0].astype(int) - 25) < 10) & (hsv[..., 1] > 100) & (hsv[..., 2] > 120))
+            .astype(np.float32))
+
+
+def _class_icons():
+    if not _CLASS_ICONS and os.path.isdir(CLASS_ICON_DIR):
+        for name in sorted(os.listdir(CLASS_ICON_DIR)):
+            img = cv2.imread(os.path.join(CLASS_ICON_DIR, name))
+            if img is not None:
+                _CLASS_ICONS[os.path.splitext(name)[0]] = _gold(img)[3:-3, 3:-3]  # margin: +-3 px shift
+    return _CLASS_ICONS
+
+
+def own_class(frame):
+    """"prince" / "elf" / "wizard" from the class icon on OUR row of the party panel, or None (no panel / grey /
+    no picture is close enough)."""
+    if frame is None:
+        return None
+    f = frame.shape[1] / BASE_W
+    x0, x1, dy0, dy1 = (round(v * f) for v in ICON_BOX)
+    top = row_top(0, f)
+    icon = frame[top + dy0:top + dy1, x0:x1]
+    if icon.size == 0:
+        return None
+    if f != 1.0:
+        icon = cv2.resize(icon, (ICON_BOX[1] - ICON_BOX[0], ICON_BOX[3] - ICON_BOX[2]))
+    gold = _gold(icon)
+    if gold.sum() < GOLD_MIN:
+        return None
+    scores = {k: float(cv2.matchTemplate(gold, t, cv2.TM_CCOEFF_NORMED).max()) for k, t in _class_icons().items()}
+    best = max(scores, key=scores.get, default=None)
+    return best if best is not None and scores[best] >= CLASS_SCORE else None

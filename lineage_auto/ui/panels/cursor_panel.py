@@ -17,6 +17,7 @@ import numpy as np
 
 from ... import app_paths
 from ...config.models import CURSOR_KINDS
+from ...features.weapon import weapon_of
 from ...runtime.cursor_profile import CursorProfile
 from ...winapi.cursor import CAPTURE_SECONDS, CursorProbe, image_print, is_windows_cursor, save_png
 from ...winapi.hotkeys import HotkeyListener, beep
@@ -31,6 +32,13 @@ COLLECT_TICK = 0.05  # <= 20 reads/s (PLAN 0.14)
 SEEN_REFRESH_MS = 2000
 IGNORE = "ignore"
 MULTI_PICTURE_KINDS = ("attack",)
+# rc13.5: the attack cursor is registered in two rows - the sword (melee) and the arrow (bow); both are kind "attack",
+# the account remembers which picture is which (AccountSettings.weapon_cursors).
+UI_KINDS = ("attack_sword", "attack_bow") + tuple(k for k in CURSOR_KINDS if k != "attack")
+
+
+def real_kind(kind):
+    return "attack" if kind.startswith("attack_") else kind
 
 
 def cursor_png_path(account_id, kind):
@@ -115,11 +123,11 @@ class CursorPanel(Panel):
         self.chk_hotkeys.pack(side="left")
         self.lbl_mode = ttk.Label(self.frame, text="", foreground="blue", wraplength=390)
 
-        for kind in CURSOR_KINDS:
+        for kind in UI_KINDS:
             cell = ttk.Frame(self.frame)
             cell.pack(fill="x", pady=1)
 
-            name = ttk.Label(cell, width=13)
+            name = ttk.Label(cell, width=17)  # rc13.5: "Tấn công – mũi tên"
             name.pack(side="left")
             self.name_labels[kind] = name
 
@@ -173,6 +181,8 @@ class CursorPanel(Panel):
 
     # ---- helpers --------------------------------------------------------------
     def _label_key(self, kind):
+        if kind.startswith("attack_"):
+            return f"cursor_{kind}"
         if kind == "attack":
             return self.account.character.attack_cursor_label
         return f"cursor_{kind}"
@@ -198,6 +208,14 @@ class CursorPanel(Panel):
                 return image
         return None
 
+    def _pictures(self, kind):
+        """Pictures of a UI row: an attack row shows only its weapon (an unknown attack picture: the sword row)."""
+        pictures = self._profile().pictures(real_kind(kind))
+        if not kind.startswith("attack_"):
+            return pictures
+        want = kind[len("attack_"):]
+        return [p for p in pictures if (weapon_of(self.account, p.split(",")[0]) or "sword") == want]
+
     def _kind_image(self, kind):
         """First picture of a kind (comparison popup)."""
         pictures = self._profile().pictures(kind)
@@ -215,15 +233,15 @@ class CursorPanel(Panel):
     def refresh_status(self):
         clash = self._profile().duplicate_kinds()
         for kind, label in self.status_labels.items():
-            registered = bool(self.account.cursor_hashes.get(kind))
-            if kind in clash:
+            registered = bool(self._pictures(kind))
+            if real_kind(kind) in clash:
                 label.config(text=self.t("status_redo"), foreground="orange red")
             elif registered:
                 label.config(text=self.t("status_ok"), foreground="green")
             else:
                 label.config(text=self.t("status_none"), foreground="gray")
             self._show_pictures(kind)
-            self.key_labels[kind].config(text=self.account.cursor_keys.get(kind, ""))
+            self.key_labels[kind].config(text=self.account.cursor_keys.get(real_kind(kind), ""))
         lines = []
         if clash:
             names = ", ".join(self._kind_name(k) for k in CURSOR_KINDS if k in clash)
@@ -242,8 +260,8 @@ class CursorPanel(Panel):
         for child in frame.winfo_children():
             child.destroy()
         photos = self._photos[kind] = []
-        for signature in self._profile().pictures(kind):
-            photo = photo_from_image(self._picture_image(kind, signature))
+        for signature in self._pictures(kind):
+            photo = photo_from_image(self._picture_image(real_kind(kind), signature))
             photos.append(photo)
             ttk.Label(frame, image=photo or "", text="?" if photo is None else "").pack(side="left")
             button = ttk.Button(frame, text=self.t("clear"), width=4,
@@ -264,9 +282,10 @@ class CursorPanel(Panel):
                                    parent=self.frame):
             return
         self._forget(signature)
-        self._profile().remove(kind, signature)
+        self._profile().remove(real_kind(kind), signature)
+        self.account.weapon_cursors.pop(signature.split(",")[0], None)
         print(f"[CURSOR] {self.account.name}: one {kind} picture deleted, "
-              f"{len(self._profile().pictures(kind))} left")
+              f"{len(self._profile().pictures(real_kind(kind)))} left")
         self.tab.request_save()
         self.refresh_status()
         self._refresh_seen(force=True)
@@ -288,7 +307,11 @@ class CursorPanel(Panel):
 
     def _finish_capture(self, kind, signature, image, quiet=False):
         """Validate + save one registration. Returns True when saved."""
-        label = self.status_labels[kind]
+        row = kind
+        if kind == "attack":  # a hotkey / an old caller: the row of the weapon the picture looks like
+            row = f"attack_{weapon_of(self.account, (signature or '').split(',')[0]) or 'sword'}"
+        kind = real_kind(kind)
+        label = self.status_labels[row]
         if not signature:
             label.config(text=self.t("status_unstable"), foreground="red")
             if not quiet:
@@ -315,6 +338,8 @@ class CursorPanel(Panel):
             self._forget(self.account.cursor_hashes.get(kind))  # replaced on purpose
         self._profile().register(kind, signature, add=kind in MULTI_PICTURE_KINDS)
         ahash = signature.split(",")[0]
+        if row.startswith("attack_"):
+            self.account.weapon_cursors[ahash] = row[len("attack_"):]  # rc13.5: sword / bow
         if image_print(image) == ahash:
             save_png(cursor_png_path(self.account.id, ahash), image)
         # The hash itself stays out of the log on purpose.

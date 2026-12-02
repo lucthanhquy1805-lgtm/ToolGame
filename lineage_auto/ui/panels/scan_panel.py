@@ -6,8 +6,8 @@ import tkinter as tk
 from tkinter import ttk
 
 from ... import hunt_maps
-from ...config.models import (ATTACK_RANGE_MAX, CLICK_SEC_MAX, CLICK_SEC_MIN, INPUT_SIZES, MAX_PROBE_POINTS,
-                              MOVE_RANGES, PROVIDERS, SEARCH_RANGE_MAX)
+from ...config.models import (ATTACK_RANGE_MAX, CLICK_SEC_MAX, GUARD_PX_MAX, GUARD_PX_MIN, INPUT_SIZES,
+                              MAX_PROBE_POINTS, MOVE_RANGES, PROVIDERS, SEARCH_RANGE_MAX)
 from ...features import range_probe
 from ...features.targeting import hand_reach_px
 from ...vision import drift
@@ -35,7 +35,9 @@ FIELDS = (
     ("spell_min_mp_pct", "scan_spell_mp", 0, 100, 5, 1),  # PLAN 1.9
     ("lock_keep", "scan_lock_keep", 0, 1, 1, 1),  # rc13.2: -1 saved = the class default
     ("lock_keep_hp", "scan_lock_keep_hp", 10, 90, 5, 1),
-    ("attack_click_sec", "scan_click_sec", CLICK_SEC_MIN, CLICK_SEC_MAX, 0.1, 1),  # rc13.3: seconds (float)
+    # rc13.3: seconds (float); rc13.5: 0 = one click until it dies (default)
+    ("attack_click_sec", "scan_click_sec", 0.0, CLICK_SEC_MAX, (0.0, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2, 1.5), 1),
+    ("guard_px", "scan_guard_px", GUARD_PX_MIN, GUARD_PX_MAX, 25, 1),  # rc13.5: zone around the leader
     ("miss_ttl", "scan_miss_ttl", 0, 30, 1, 1),
     ("hover_settle", "scan_settle_ms", 0, 300, 10, 1000),
     ("hover_retry", "scan_retry_ms", 0, 300, 10, 1000),
@@ -55,7 +57,7 @@ FIELDS = (
 # Shown at once; the rest (timings, threshold) sits in the collapsed "Advanced" box (UI v7).
 # Giai đoạn A: the gather trip (pull_mode, lure_*, guard_steps) is Advanced and off.
 BASIC = ("search_range", "move_range", "attack_range", "misses_before_wander", "max_probe_points",
-         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "attack_click_sec")
+         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "attack_click_sec", "guard_px")
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
 # follows the minimap. Auto-walking cannot do it: a walk click is given in px, which is what we measure.

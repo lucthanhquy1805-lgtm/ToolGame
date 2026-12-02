@@ -23,6 +23,7 @@ from ..vision import minimap, party_bars, yolox_mobs
 from ..vision.yolox_mobs import detect_centers
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
+from . import weapon
 from .base import Feature
 from .leader import LeaderHome
 
@@ -89,6 +90,10 @@ def in_self(p, char):
     return ((p[0] - char[0]) / SELF_W) ** 2 + ((p[1] - cy) / ry) ** 2 <= 1.0
 # Monsters this close to the character are never skipped (miss / blacklist) and come first, whatever the minimap says.
 NEAR_KEEP = 100
+# rc13.5: nearest first - a box farther than this from the character is taken only when none is within it
+# (elf 214113 / 222441 / 154040: 4-6 fights of 46-85 took a box > 60 px farther than the nearest), and a melee guard
+# always fights a box this close, even outside the guard zone (it is walking into the group).
+NEAR_FIRST_PX = 150
 # Extra rescans (instead of wandering off) while something stays detected within NEAR_KEEP.
 NEAR_RESCANS = 3
 # Another monster under this share of the lock's distance, inside MELEE_DIST, is fought first (combat switches).
@@ -215,6 +220,7 @@ class TargetingFeature(Feature):
         self.lure = None  # PLAN 0.50: LureFeature (session) - sets the melee range while gathering
         self.last_scan_points = 0
         self.last_monsters = []
+        self.last_reasons = []  # rc13.5: (px, why) of the boxes the last scan did not take
         self.last_near = []  # PLAN 0.46 B2.1: extra candidates from the native-resolution near crop
         self.last_figures = []
         self.last_dies = []
@@ -541,8 +547,24 @@ class TargetingFeature(Feature):
             return False  # the old free hunt: no limit
         if not steps:
             return not self.in_hand_reach(local, char)  # Giai đoạn A: move_range 0 = never walk to a target
+        if not lure and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) <= NEAR_FIRST_PX:
+            return False  # rc13.5: next to us = coming into the group, always fought
         away = self.from_home(local, char)
+        if self.guard_zone():
+            # rc13.5 (034542: 44 % of the time fighting, every wait had 1.7-6.2 boxes 144-190 px off, all dropped by
+            # "move_range 8 from leader" = 160 px): the guard zone is scan.guard_px SCREEN px around the leader
+            return away is not None and away > self.guard_px()
         return away is not None and away > steps * self.step_px()
+
+    def guard_zone(self):
+        """rc13.5: a melee guard with the leader's crown in sight measures its targets from the crown in screen px."""
+        lead = getattr(self, "leader", None)
+        return (self.guard() and lead is not None and lead.active() and not self.ctx.state.get("leader_lost")
+                and not (self.lure is not None and self.lure.active))
+
+    def guard_px(self, rect=None):
+        rect = rect or self.ctx.rect()
+        return self.scan.guard_px * rect.w / 1280.0
 
     def _limit_name(self):
         """rc12.3: which rule out_of_range applied, for the skip event ("steps" alone read as the attack range)."""
@@ -552,6 +574,8 @@ class TargetingFeature(Feature):
             return "roam"
         if not self.scan.move_range:
             return "hand_reach"
+        if self.guard_zone():
+            return f"guard {self.scan.guard_px}px around leader"
         home = "leader" if self.leader.active() else "start"
         return f"move_range {self.scan.move_range} from {home}"
 
@@ -746,19 +770,23 @@ class TargetingFeature(Feature):
             rec.begin_scan()
             rec.frame(frame, hits, char=char, detect_ms=detect_ms, extra=self._rec_extra())
         near = lambda p: math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_KEEP  # noqa: E731
+        dist = lambda p: math.hypot(p[0] - char[0], p[1] - char[1])  # noqa: E731
         self._near_hit = any(near(p) for p in hits)
         skipped_px = []  # PLAN 1.11: how far the boxes the range dropped really were, to measure the reach later
+        reasons = self.last_reasons = []  # rc13.5: (px from us, why) of every box not taken (event idle_reason)
         for tx, ty in hits:
             # Corpse skipping is disabled (see mark_corpse); kept as a hook.
             if self._is_corpse_blob((tx, ty)):
                 continue
             # A standing box on a lying ("die") box is the corpse being drawn, not a new monster.
             if any(math.hypot(tx - dx, ty - dy) < CORPSE_SKIP_RADIUS for dx, dy in dies):
+                reasons.append((round(dist((tx, ty))), "corpse"))
                 continue
             if in_self((tx, ty), char):
                 continue  # rc13.2: our own body (the crowd / danger counts in _detect still see it)
             if self.out_of_range((tx, ty), char):  # PLAN 1.2: outside the hunt range
                 self.last_skipped += 1
+                reasons.append((round(dist((tx, ty))), "out_of_range"))
                 if rec:
                     rec.count("out_of_range_skip")
                     skipped_px.append(round(math.hypot(tx - char[0], ty - char[1])))
@@ -766,20 +794,23 @@ class TargetingFeature(Feature):
             if self.is_banned((tx, ty)) or (not near((tx, ty)) and (self._recent_miss((tx, ty))
                                                                     or self.is_blocked((tx, ty)))):
                 self.last_skipped += 1
+                reasons.append((round(dist((tx, ty))), "banned" if self.is_banned((tx, ty)) else
+                                "missed" if self._recent_miss((tx, ty)) else "blocked"))
                 continue
             if any(math.hypot(tx - ax, ty - ay) < MOTION_DEDUPE for ax, ay in unique):
                 continue
             unique.append((tx, ty))
         self._read_team(frame, char)
         unique = self._member_split(unique)
-        if self.guard() and unique and not self.lock_keep() and not (self.lure is not None and self.lure.active):
-            # Giai đoạn A: a guard takes the monster nearest the leader first (the one on the elf / wizard)
-            unique.sort(key=lambda p: self.from_home(p, char) or 0.0)
+        # rc13.5: nearest the CHARACTER first (the Giai đoạn A "nearest the leader" order is gone), and nothing beyond
+        # NEAR_FIRST_PX ahead of a box within it
+        unique.sort(key=dist)
         if self.minimap is not None:
             # PLAN 0.27: same side of the fence first; only ordering, the walk itself decides "unreachable".
             # Straight-line test only: a BFS per box would cost up to ~30 ms each.
-            # PLAN 0.31: never ahead of a monster next to the character.
-            unique.sort(key=lambda p: not near(p) and not self.minimap.clear_to(char, p))  # stable: nearest first
+            # PLAN 0.31: never ahead of a monster next to the character (rc13.5: within NEAR_FIRST_PX).
+            unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX and not self.minimap.clear_to(char, p))
+        unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX)
         # rc12.4: no party-aware order any more (rc12.3 took a member's monster last; the whole party should hit ONE
         # target, and the bar reader can be wrong) - vision/party_bars only feeds fight_end "finisher" (combat).
         if skipped_px:
@@ -993,10 +1024,13 @@ class TargetingFeature(Feature):
 
     def _record_hover(self, local_xy, cursor):
         classify = getattr(self.ctx.cursors, "classify", None)
-        self._note_cast_stuck((classify(cursor) if callable(classify) else None) or "unknown")
+        kind = (classify(cursor) if callable(classify) else None) or "unknown"
+        self._note_cast_stuck(kind)
+        # rc13.5: which attack cursor - the sword or the arrow (weapon_mismatch after 5 in a row that do not fit)
+        arm = weapon.note(self.ctx, cursor) if kind == "attack" and hasattr(self.ctx, "state") else None
         rec = self.ctx.recorder
         if rec:
-            rec.hover(local_xy, (classify(cursor) if callable(classify) else None) or "unknown", cursor=cursor)
+            rec.hover(local_xy, kind, cursor=cursor, **({"weapon": arm} if arm else {}))
             seen = getattr(self.ctx, "seen", None)
             if seen is not None and cursor and CursorProbe.last_print == cursor:
                 seen.add(cursor, CursorProbe.last_legacy, CursorProbe.last_image, local_xy,

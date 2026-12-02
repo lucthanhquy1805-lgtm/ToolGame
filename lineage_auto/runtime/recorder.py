@@ -24,6 +24,7 @@ from dataclasses import asdict
 import cv2
 
 from .. import BUILD, app_paths, hunt_maps, monsters
+from . import hunt_metrics
 from ..vision import drift, minimap, yolox_mobs
 from ..vision.name_reader import NIGHT_BRIGHTNESS
 from ..winapi.cursor import CursorProbe, image_print, save_png
@@ -243,7 +244,7 @@ class Recorder:
         })
         return name
 
-    def hover(self, local_xy, kind, src="probe", cursor=None):
+    def hover(self, local_xy, kind, src="probe", cursor=None, weapon=None):
         """One hover result. kind: attack / corpse / ground / npc / unknown; src: probe or grid."""
         # Grid hovers get their own counters so hover_confirm_rate stays about YOLOX detections.
         self.count(f"{'hover' if src == 'probe' else src}_{kind}")
@@ -256,6 +257,7 @@ class Recorder:
             "kind": kind,
             "src": src,
             "hash": cursor,
+            **({"weapon": weapon} if weapon else {}),  # rc13.5: sword / bow
         })
 
     def event(self, kind, **data):
@@ -307,6 +309,8 @@ class Recorder:
             "fights_per_kill": (round(sum(n for n, _t, _k in self._fights.values()) / kill_n, 2)
                                 if kill_n else None),
             "lock_leave": {o: n for o, (n, _t, k) in self._fights.items() if not k},
+            # rc13.5: why a lock was clicked again (one click attacks until it dies)
+            "reclick": {k[8:]: v for k, v in self.counts.items() if k.startswith("reclick_")},
             "fight_endings": self.fight_summary()[0],
             "fight_credit": self.credit_summary(),  # rc12.3: our kills vs the party's vs unknown
             "chat_kill_lines": self.counts.get("chat_kill_lines", 0),  # every kill line the chat showed
@@ -318,8 +322,26 @@ class Recorder:
             "avg_ms": {k: round(total / n, 1) for k, (total, n) in self._timings.items() if n},
         }
 
+    def _jsonl(self, name):
+        rows = []
+        try:
+            with open(os.path.join(self.path, name), encoding="utf-8") as fh:
+                for line in fh:
+                    try:
+                        rows.append(json.loads(line))
+                    except ValueError:
+                        pass
+        except OSError:
+            pass
+        return rows
+
     def close(self):
         summary = self.summary()
+        try:  # rc13.5: fight time %, waits, buffs ... (runtime/hunt_metrics) from what this recording wrote
+            summary.update(hunt_metrics.metrics(self._jsonl("events.jsonl"), summary["duration_sec"],
+                                                kills=summary["kills_total"], frames=self._jsonl("frames.jsonl")))
+        except Exception as exc:
+            summary["metrics_error"] = repr(exc)
         self._write_json("summary.json", summary)
         return summary
 

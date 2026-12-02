@@ -32,6 +32,12 @@ ELF = os.path.join(RG, "mSKCU724", "20261130_093335_hunt")
 PRINCE = os.path.join(RG, "mG1RN30H", "20261130_113557_hunt")
 
 
+class Ctx(Ctx):  # noqa: F811 - rc13.5 made 0 (one click) the default pace; these tests check the paced mode
+    def __init__(self, cls="wizard"):
+        super().__init__(cls)
+        self.account.scan.attack_click_sec = 0.7
+
+
 def img(rec, n):
     return cv2.imread(os.path.join(rec, f"f_{n:05d}.jpg"))
 

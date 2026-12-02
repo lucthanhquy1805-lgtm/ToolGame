@@ -197,13 +197,13 @@ class BuffSkillsPanel(_CatalogSkillPanel):
                 "<<ComboboxSelected>>", lambda _event, k=key: self._on_skill_selected(k)
             )
             duration = ttk.Spinbox(
-                row, from_=0.1, to=180, increment=0.5, width=5,
+                row, from_=10, to=86400, increment=10, width=6,
                 textvariable=holders["duration"], command=self.tab.request_save,
             )
             duration.pack(side="left", padx=(2, 1))
             duration.bind("<FocusOut>", self._on_duration_changed)
             duration.bind("<Return>", self._on_duration_changed)
-            unit = ttk.Label(row, text="min", foreground="gray")
+            unit = ttk.Label(row, text="s", foreground="gray")  # rc13.5: seconds
             unit.pack(side="left")
             self.rows[key] = {
                 "enabled": enabled,
@@ -217,7 +217,7 @@ class BuffSkillsPanel(_CatalogSkillPanel):
         for key, holders in self.vars.items():
             setting = self.account.buff(key)
             self._load_skill(key, setting)
-            holders["duration"].set(setting.duration_min)
+            holders["duration"].set(int(setting.duration_sec))
 
     def store(self):
         for key, holders in self.vars.items():
@@ -229,16 +229,16 @@ class BuffSkillsPanel(_CatalogSkillPanel):
             try:
                 duration = float(holders["duration"].get())
             except (tk.TclError, TypeError, ValueError):
-                duration = setting.duration_min
-            setting.duration_min = max(0.1, min(180.0, duration))
+                duration = setting.duration_sec
+            setting.duration_sec = max(10.0, min(86400.0, duration))
 
     def _on_skill_selected(self, key):
         setting = self.account.buff(key)
         setting.skill_id = self._selected_skill_id(key)
         default_duration = self.catalog.default_duration_min(setting.skill_id)
         if default_duration is not None:
-            self.vars[key]["duration"].set(default_duration)
-            setting.duration_min = default_duration
+            self.vars[key]["duration"].set(int(default_duration * 60))
+            setting.duration_sec = default_duration * 60
         self.tab.request_save()
 
     def _on_buff_toggle(self, key):

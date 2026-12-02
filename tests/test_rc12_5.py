@@ -163,7 +163,8 @@ def test_screen_crown():
         lh.update(frame, 1280, char=CHAR)
         print(f"   {os.path.basename(rec)} f_{n:05d}: minimap {party_minimap.read(frame)}, screen "
               f"{party_screen.find(frame, CHAR)} -> {lh.steps():.1f} steps ({lh.src})")
-        check(lh.vec is not None and lh.src == "screen", f"f_{n:05d}: the leader read on screen")
+        want = "minimap" if party_minimap.read(frame) is not None else "screen"  # rc13.5: the minimap first
+        check(lh.vec is not None and lh.src == want, f"f_{n:05d}: the leader read ({want})")
     ctx, _clock, lh = _leader()
     lh.update(img(PRINCE_B, 113), 1280, char=CHAR)
     # the sprites overlap on screen, but 93 frames where both read the crown fix the wizard's bar 137 px over its
