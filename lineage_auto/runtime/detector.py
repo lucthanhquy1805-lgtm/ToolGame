@@ -41,6 +41,7 @@ NEAR_EVERY_SEC = 2.0
 # rc13.3 (elf m6TSP63T/20261201_214113 on DirectML: forced to 640, fight 2-3.5/s, process CPU 78-98 %, the game
 # stuttered): an elf searches at scan.input_size and fights at ELF_FIGHT_SIZE (when the map has that export), at
 # most ELF_FIGHT_FPS a second.
+SEARCH_MIN_SIZE = 416
 ELF_FIGHT_SIZE = 416  # rc13.5: 320 lost ~25 % of the boxes at night (mG1RN30H/005134: 2.59 vs 3.45 a frame)
 ELF_FIGHT_FPS = 2
 # rc13.3: process CPU over CPU_HIGH % for a whole CPU_CHECK_SEC window -> both rates one step down (never under
@@ -93,7 +94,7 @@ class DetectorThread:
         self.elf = ctx.account.character_class == "elf"
         if self.elf:
             self.fps["fight"] = min(self.fps["fight"], ELF_FIGHT_FPS)
-        sess = yolox_mobs.ensure_session(self.map_key, scan.input_size, self.threads["search"])
+        sess = yolox_mobs.ensure_session(self.map_key, max(scan.input_size, SEARCH_MIN_SIZE), self.threads["search"])
         self.device = yolox_mobs.session_device(sess)
         self.gpu = self.device == "DmlExecutionProvider"
         self.size = yolox_mobs.session_size(sess)  # 640 when this map has no export at input_size
@@ -216,7 +217,9 @@ class DetectorThread:
             return self.latest
 
     def _step_down(self, avg_ms):
-        smaller = [s for s in yolox_mobs.EXPORT_SIZES if s < self.size and yolox_mobs.model_path(self.map_key, s)]
+        # rc13.7: the search never steps under SEARCH_MIN_SIZE (320 lost ~25 % of the boxes at night)
+        smaller = [s for s in yolox_mobs.EXPORT_SIZES if SEARCH_MIN_SIZE <= s < self.size
+                   and yolox_mobs.model_path(self.map_key, s)]
         if self._stepped or avg_ms <= max(SLOW_MS, 1000 * self.period("search")) or not smaller:
             self._stepped = True
             return

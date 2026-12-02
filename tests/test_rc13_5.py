@@ -2,7 +2,7 @@
 
 1. weapon: the sword / the arrow attack cursor, weapon_mismatch after 5 attack hovers that do not fit (034542:
    arrow 72/72 with class knight range 1); the class icon on our party row (034542: crown = prince) -> wrong_class
-2. one click until it dies: melee clicks once (never a hold / drag), again only when the box moved > 12 px or 2 s
+2. one click until it dies (rc13.7: one hold + drag until it dies, tests/test_rc13_7.py)
    went by without a sign of fighting; a ranged pace 0 = the same; the cursor is read before every click
 3. every hand class keeps its lock (prince / knight / elf), not the wizard; melee cap 20 s, no_sword_lock
 4. nearest the character first: nothing past NEAR_FIRST_PX ahead of a box within it
@@ -140,28 +140,28 @@ def melee(point, cls="prince", cap=3.0, cursor=SWORD, **tg_kw):
 
 
 def test_one_click_melee():
+    """rc13.7: melee = ONE hold + drag that stays down (body moving, still, or the box moving 20 px)."""
     p = (CHAR[0] + 40, CHAR[1])
-    ctx, cf, clicks, end = melee(p, alive=True)
-    check(len(clicks) == 1 and not [x for x in ctx.input.log if x[0] == "hold"],
-          f"melee, the body moving (fighting): ONE click in 3 s, never a hold ({len(clicks)})")
-    ctx, cf, clicks, end = melee(p, alive=False, cap=4.0)
-    check(len(clicks) == 2 and end["skipped"].get("reclick_idle") == 1,
-          f"no sign of fighting for 3 s (rc13.6): one idle re-click ({len(clicks)}, {end['skipped']})")
-    ctx, cf, clicks, end = melee(p, alive=True, path=lambda t: (p[0] + (20 if t > 1.0 else 0), p[1]))
-    check(len(clicks) == 1 and not end["skipped"].get("reclick_moved"), "rc13.6: the box moved 20 px: no re-click")
+    for kw in ({"alive": True}, {"alive": False, "cap": 4.0},
+               {"alive": True, "path": lambda t: (p[0] + (20 if t > 1.0 else 0), p[1])}):
+        ctx, cf, clicks, end = melee(p, **kw)
+        holds = [x for x in ctx.input.log if x[0] == "hold"]
+        kinds = [x[0] for x in ctx.input.log if x[0] in ("hold", "release")]
+        check(len(holds) == 1 and not clicks and end["clicks"] == 1 and kinds[kinds.index("hold") + 1:][:1] == ["release"]
+              and "hold" not in kinds[kinds.index("hold") + 1:],
+              f"melee {sorted(kw)}: one hold, no click, let go only at the end ({len(holds)} holds, {len(clicks)} clicks)")
     cb.CursorProbe.current_hash = staticmethod(lambda: "ground")
     ctx = Ctx("prince")
     ctx.cursors, ctx.account.scan.melee_max_sec = Cursors(), 1.0
     cf = cb.CombatFeature(ctx, targeting=MeleeTg(ctx, p))
     cf.engage(types.SimpleNamespace(local=p, screen=ctx.rect().to_screen(*p)), ctx.rect(), CHAR, force_melee=True)
-    check(not [x for x in ctx.input.log if x[0] == "click"], "no attack cursor before the click = no click")
+    check(not [x for x in ctx.input.log if x[0] in ("click", "hold")], "no attack cursor = no hold, no click")
 
 
 def test_one_click_ranged():
     p = (CHAR[0] + 150, CHAR[1])
     ctx = Ctx("elf")
     ctx.account.scan.move_range, ctx.account.scan.melee_max_sec = 0, 3.0
-    check(ctx.account.scan.attack_click_sec == 0.0, "pace default 0 = one click")
     ctx.frames = [texture()]
     tg = Tg(ctx, p)
     cf = cb.CombatFeature(ctx, targeting=tg)
@@ -173,12 +173,12 @@ def test_one_click_ranged():
         cf.engage_ranged(types.SimpleNamespace(local=p, screen=ctx.rect().to_screen(*p)), ctx.rect(), CHAR)
     finally:
         cb.RANGED_CAP_BOW_SEC = old
-    clicks = [x for x in ctx.input.log if x[0] == "click"]
+    holds = [x for x in ctx.input.log if x[0] == "hold"]
     end = ctx.recorder.kinds("fight_end")[-1]
-    print(f"   elf pace 0: {len(clicks)} clicks in 4 s ({end['skipped']}), {len(brakes)} brake checks")
-    check(len(clicks) == 2 and end["skipped"].get("reclick_idle") == 1,
-          "elf pace 0, a still box with no sign: first click + one idle re-click in 4 s (rc13.4: 4-5)")
-    check(len(brakes) == len(clicks), "move_range 0: every click is still followed by the brake check")
+    print(f"   elf: {len(holds)} holds in 4 s ({end['skipped']}), {len(brakes)} brake checks")
+    check(len(holds) == 1 and not [x for x in ctx.input.log if x[0] == "click"],
+          "elf, a still box with no sign: one hold for 4 s (rc13.6: click + idle re-click)")
+    check(len(brakes) == 1, "move_range 0: the hold is followed by the brake check")
 
 
 def test_keep_lock():

@@ -120,7 +120,7 @@ def test_elf_drift_r191609():
         ctx = Ctx("elf")
         ctx.account.scan.move_range = move_range
         ctx.account.melee_max_sec = 6.0
-        ctx.frames = [real[0]] * 2 + real[1:]  # one frame per grab: one drift check every DRIFT_CHECK_SEC
+        ctx.frames = [real[0]] * 2 + real[1:]  # one frame per grab: one drift check every HOLD_DRIFT_SEC
         tg = Tg(ctx, near)
         cf = cb.CombatFeature(ctx, targeting=tg)
         cb.CursorProbe.current_hash = staticmethod(lambda: "sword")

@@ -42,13 +42,15 @@ def test_fast_death():
         return types.SimpleNamespace(local=point, local_x=point[0], local_y=point[1]) if seen["n"] <= 3 else None
     tg.track_current = track  # the box is gone from the 4th detection; rehover_last (the double) = no sword
     cf = cb.CombatFeature(ctx, targeting=tg)
-    cb.CursorProbe.current_hash = staticmethod(lambda: "sword")
+    # rc13.7: held - the cursor read where the mouse sits loses the sword once the box is gone (it died)
+    cb.CursorProbe.current_hash = staticmethod(lambda: "sword" if seen["n"] <= 3 else "ground")
     t0 = time.time()
     cf.engage(_target(ctx, point), ctx.rect(), CHAR)
+    cb.CursorProbe.current_hash = staticmethod(lambda: "sword")
     end = ctx.recorder.kinds("fight_end")[-1]
-    # rc13.4: an elf waits GONE_DETECTS detections (no period known: GONE_MIN_SEC) + a hover without the sword
-    check(end["outcome"] in ("gone", "vanished") and cb.GONE_MIN_SEC <= end["box_seen_last_s"] < cb.GONE_MIN_SEC + 0.5,
-          f"box gone {end['box_seen_last_s']} s + no attack cursor -> {end['outcome']} (rc13.4: {cb.GONE_MIN_SEC} s)")
+    # rc13.7: after the drag the hover_probe reads the ground twice (0.18 s apart) -> dead in under a second
+    check(end["outcome"] in ("gone", "vanished") and end["box_seen_last_s"] < 1.0,
+          f"box gone {end['box_seen_last_s']} s + no attack cursor -> {end['outcome']} (rc13.7: < 1 s)")
     died, signal = ctx.state["death"]
     check(signal == "cursor" and t0 <= died <= time.time(), f"death kept for the next click (signal {signal})")
     ctx.state["death"] = (time.time() - 0.3, "chat")

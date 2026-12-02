@@ -165,6 +165,21 @@ The dev machine has no game; the bot will run on a separate game PC.
   near (brake, next nearer); `watch_clicks` / `manual_result` = "measure by hand" (the player's own clicks: px, walked,
   attack; reach = farthest standing click). move_range 0 turns roam off at start; `hunt_maps.BLOCKED`
   fallen_blessed_v1 (orc_v1 on purple orcs) -> loads fallen_blessed + `map_blocked` red line.
+- rc13.7: `python tests/test_rc13_7.py` (225134 elf 240 px: 26 lost at 241-252 px -> 0, idle with boxes 258 -> ~138 s;
+  003555 / 090350 hand fights = one drag) - every hand attack, bow and sword, is ONE `combat._drag_to_chat`: attack
+  cursor read, button down on the box, `DRAG_STEPS` moves over `DRAG_MOVE_SEC` to `scan.chat_drop_x/_y` (px at
+  1280x960, Hunt tab "Điểm thả (chat)" + "Chọn điểm"), button up - the game attacks until it dies; never again on that
+  lock (click pace / reclick / DRAG_OFFSET / `_keep_lock` gone). Death < 1 s (`_dead_after_drag`): `hover_probe`
+  every `PROBE_SEC` 0.18 (mouse on the lock, no button, back to the drop; `probe_kind`: attack / corpse / ground x
+  `PROBE_GROUND_N` 2 incl. the nearest box within 40 px / aim skipped), chat kill line, HUD EXP % change
+  (`vision/exp_watch`, crop x 120-216 y 772-796, outcome `exp_tick` unless a probe still sees the attack cursor),
+  box gone `BOX_GONE_SEC` 0.3 with no attack probe for `PROBE_ALIVE_SEC`. Keys after the drop need nothing
+  (`cast_after_drop {key, ok}`); `InputController.press` lets a held button go first. Reach hysteresis
+  (`targeting.REACH_PICK` 1.15 to pick, `REACH_KEEP` 1.35 to keep, `in_hand_reach(keep=)` / `out_of_range(keep=)`;
+  none past a learned reach). Switch only on HP falling + nearer than `SWITCH_HURT_SHARE` 0.5 x the lock.
+  `session.attacks()`: a wizard runs support only (no attack_idle). `session._reach_step`: 3 s no pick + boxes past
+  the reach -> 2 steps toward the nearest if the leader crown stays within move_range. Detector search >= 416.
+  record.max_frames < 100 = automatic. Summary next_target_ms p50/p90, death_signal_counts, drags_per_kill, fight_hz.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

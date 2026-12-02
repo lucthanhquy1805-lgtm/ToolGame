@@ -52,7 +52,7 @@ from lineage_auto.config.models import AccountSettings, ScanSettings  # noqa: E4
 from lineage_auto.features import combat as cb  # noqa: E402
 from lineage_auto.features import range_probe  # noqa: E402
 from lineage_auto.features.survival import HealthFeature  # noqa: E402
-from lineage_auto.features.targeting import MELEE_DIST, TargetingFeature  # noqa: E402
+from lineage_auto.features.targeting import MELEE_DIST, REACH_PICK, TargetingFeature  # noqa: E402
 from lineage_auto.runtime import detector as det  # noqa: E402
 from lineage_auto.runtime.context import HotbarPages, WalkOffset  # noqa: E402
 from lineage_auto.vision import drift  # noqa: E402
@@ -98,6 +98,7 @@ class In:
 
     def move(self, x, y):
         self.log.append(("move", x, y))
+        self.at = (x, y)
 
     def click_at(self, x, y, settle=0.0):
         self.log.append(("click", x, y))
@@ -106,7 +107,10 @@ class In:
         self.log.append(("press", k))
 
     def hold_left(self):
-        self.log.append(("hold",))
+        self.log.append(("hold",) + tuple(getattr(self, "at", ())))  # rc13.7: where the button went down
+
+    def release_left(self):
+        self.log.append(("release",))
 
     def __getattr__(self, name):
         return lambda *a, **k: None
@@ -138,6 +142,8 @@ class Ctx(HotbarPages, WalkOffset):
         self.mp = 50
 
     def _grab(self, rect):
+        if rect.w < 1280:  # rc13.7: a small crop (the HUD EXP) never takes a frame off the list
+            return self.frames[0]
         return self.frames.pop(0) if len(self.frames) > 1 else self.frames[0]
 
     def rect(self):
@@ -177,7 +183,7 @@ class Tg:
     def ranged(self):
         return True
 
-    def out_of_range(self, local, char=None):
+    def out_of_range(self, local, char=None, keep=False):
         return False
 
     def track_current(self, rect, anchor, char=None):
@@ -243,8 +249,10 @@ def test_in_hand_reach():
           "reach_px (what the UI shows): elf 17 steps = 340 px, the UI maximum 25 = 500 px")
     for dx, dy in ((330, 0), (-330, 0), (0, 330), (233, 233)):
         check(elf.in_hand_reach((640 + dx, 380 + dy)), f"elf: 340 px reaches ({dx}, {dy})")
-    for dx, dy in ((350, 0), (0, -350), (260, 260)):
-        check(not elf.in_hand_reach((640 + dx, 380 + dy)), f"elf: and not ({dx}, {dy}), past 340 px")
+    for dx, dy in ((400, 0), (0, -400), (290, 290)):  # rc13.7: picked within 340 x REACH_PICK 1.15 = 391 px
+        check(not elf.in_hand_reach((640 + dx, 380 + dy)), f"elf: and not ({dx}, {dy}), past 391 px")
+    check(elf.in_hand_reach((640 + 450, 380), keep=True) and not elf.in_hand_reach((640 + 470, 380), keep=True),
+          "elf: a lock is kept to 340 x REACH_KEEP 1.35 = 459 px")
     ctx.account.scan.attack_range = 2  # a melee class that measured 2 steps still hits what stands next to it
     check(tg.in_hand_reach((640 + MELEE_DIST - 1, 380)) and not tg.in_hand_reach((640 + MELEE_DIST + 5, 380)),
           "the reach is never shorter than MELEE_DIST")
@@ -303,10 +311,10 @@ def test_engage_hand_first():
     ctx, cf, _tg = _wizard_fight(mp=50)
     presses = [x for x in ctx.input.log if x[0] == "press" and x[1] == "F5"]
     box = ctx.rect().to_screen(680, 400)
-    # PLAN 1.11: a standing class CLICKS the box (a hold drags the character after a monster that walks off)
+    # rc13.7: a standing class HOLDS + drags on the box (the customer's way; PLAN 1.11 clicked)
     check(cf.last_outcome == "chat_kill" and ctx.recorder.kinds("melee_attack") and not presses
-          and ("hold",) not in ctx.input.log and ("click", box[0], box[1]) in ctx.input.log,
-          "MP 50 %: monster next to the wizard killed by hand (clicks, never a hold), no spell")
+          and ("hold", box[0], box[1]) in ctx.input.log and not [x for x in ctx.input.log if x[0] == "click"],
+          "MP 50 %: monster next to the wizard killed by hand (one hold + drag, no click), no spell")
     check(cf._skipped.get("hand_first", 0) >= 1, "the ready spell was held back (skipped hand_first)")
     ctx, cf, _tg = _wizard_fight(mp=80)
     casts = ctx.recorder.kinds("spell_cast")
@@ -365,13 +373,13 @@ def test_elf_far_boxes():
         ctx.account.scan.attack_range = steps
         tg = Tg(ctx, far[0])
         inside = [p for p in far if tg.in_hand_reach(p, CHAR, ctx.rect())]
-        want = [p for p in far if math.hypot(p[0] - CHAR[0], p[1] - CHAR[1]) <= drift.reach_px(steps)]
-        check(inside == want and inside, f"range {steps}: {len(inside)}/{len(far)} in reach (<= "
-              f"{drift.reach_px(steps):.0f} px)")
+        pick = drift.reach_px(steps) * REACH_PICK  # rc13.7: a target is picked within reach x 1.15
+        want = [p for p in far if math.hypot(p[0] - CHAR[0], p[1] - CHAR[1]) <= pick]
+        check(inside == want and inside, f"range {steps}: {len(inside)}/{len(far)} in reach (<= {pick:.0f} px)")
         if steps == 25:
             out = [p for p in far if p not in inside]
-            check(all(math.hypot(p[0] - 640, p[1] - 380) > 500 for p in out),
-                  f"range 25 = 500 px: only the {len(out)} boxes past that are out")
+            check(all(math.hypot(p[0] - 640, p[1] - 380) > pick for p in out),
+                  f"range 25 = 500 px (x 1.15): only the {len(out)} boxes past that are out")
         cases = inside[:1] + [p for p in far if p not in inside][:1]
         for point in cases:
             fctx = Ctx("elf")
@@ -383,13 +391,13 @@ def test_elf_far_boxes():
             cb.CursorProbe.current_hash = staticmethod(lambda: "sword")
             cf.engage(types.SimpleNamespace(local=point, screen=fctx.rect().to_screen(*point)), fctx.rect(), CHAR)
             box = fctx.rect().to_screen(*point)
-            clicks = [x for x in fctx.input.log if x[0] == "click" and x[1:] == box]
-            held = ("hold",) in fctx.input.log
+            clicks = [x for x in fctx.input.log if x[0] == "click"]
+            held = [x for x in fctx.input.log if x[0] == "hold"]
             if point in inside:
-                check(clicks and not held and cf.last_outcome == "chat_kill"
+                check(held == [("hold",) + box] and not clicks and cf.last_outcome == "chat_kill"
                       and fctx.recorder.kinds("melee_attack"),
                       f"range {steps}: box {point} ({drift.screen_steps(point[0] - 640, point[1] - 380):.1f} steps) "
-                      f"shot from where it stands with clicks, never a hold")
+                      f"shot from where it stands with ONE hold + drag (rc13.7), no click")
             else:
                 check(not held and not clicks and cf.last_outcome == "no_spell",
                       f"range {steps}: box {point} ({drift.screen_steps(point[0] - 640, point[1] - 380):.1f} steps) "
@@ -963,11 +971,11 @@ def test_reach_142729():
     reach = drift.reach_px(17)
     check(tg.attack_steps() == 17 and reach == 340, "the elf class default: 17 steps = 340 px")
     out = [(d, p) for d, p, _o in pairs if not tg.in_hand_reach(p, CHAR, tg.ctx.rect())]
-    check(len(out) == 13 and all(d > 340 for d, _p in out),
-          f"{len(out)} of the 118 are out of the 340 px reach")
+    check(len(out) == 9 and all(d > reach * REACH_PICK for d, _p in out),
+          f"{len(out)} of the 118 are out of the 340 x 1.15 = 391 px pick reach (rc13.7)")
     kept = sorted(d for d, p, o in pairs if tg.in_hand_reach(p, CHAR, tg.ctx.rect())
                   and o in ("chat_kill", "corpse_cursor"))
-    check(kept == kills[:-1], f"every kill but the 367 px one is still in reach ({len(kept)} of {len(kills)})")
+    check(kept == kills, f"every kill is in the pick reach, the 367 px one too ({len(kept)} of {len(kills)})")
     check(not any(tg.in_hand_reach(p, CHAR, tg.ctx.rect()) for d, p, o in pairs
                   if o == "range_walk" and d >= 402), "the three real walks (402-445 px) are out of reach")
 

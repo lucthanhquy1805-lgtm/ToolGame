@@ -31,15 +31,12 @@ class SupportPanel(Panel):
         self.enabled = tk.BooleanVar(value=True)
         self.heal_pct = tk.IntVar(value=70)
         self.mp_low = tk.IntVar(value=30)
-        self.attack_idle = tk.BooleanVar(value=False)
         self.frame = ttk.LabelFrame(self.parent, text=" ", padding=6)
         self.frame.pack(fill="x", padx=8, pady=3)
         top = ttk.Frame(self.frame)
         top.pack(fill="x")
         self.chk_enabled = ttk.Checkbutton(top, variable=self.enabled, command=self.tab.request_save)
         self.chk_enabled.pack(side="left")
-        self.chk_idle = ttk.Checkbutton(top, variable=self.attack_idle, command=self.tab.request_save)
-        self.chk_idle.pack(side="left", padx=(10, 0))
         row = ttk.Frame(self.frame)
         row.pack(fill="x", pady=(3, 0))
         self.lbl_heal = ttk.Label(row)
@@ -135,13 +132,12 @@ class SupportPanel(Panel):
         self.enabled.set(s.enabled)
         self.heal_pct.set(s.heal_pct)
         self.mp_low.set(s.mp_low_pct)
-        self.attack_idle.set(s.attack_idle)
         self._draw(s.spells)
         self._members_pick()
 
     def store(self):
         s = self.account.support
-        s.enabled, s.attack_idle = self.enabled.get(), self.attack_idle.get()
+        s.enabled = self.enabled.get()  # rc13.7: attack_idle gone - a wizard never attacks
         try:
             s.heal_pct = min(95, max(5, int(self.heal_pct.get())))
             s.mp_low_pct = min(90, max(0, int(self.mp_low.get())))
@@ -316,7 +312,6 @@ class SupportPanel(Panel):
     def apply_language(self):
         self.frame.config(text=f" {self.t('sec_support')} ")
         self.chk_enabled.config(text=self.t("support_enabled"))
-        self.chk_idle.config(text=self.t("support_attack_idle"))
         self.lbl_heal.config(text=self.t("support_heal_pct"))
         self.lbl_mp.config(text=self.t("support_mp_low"))
         self.btn_add.config(text=self.t("support_add"))

@@ -266,7 +266,8 @@ def test_frame_cap_follows_timer():
     assert RecordSettings.from_dict({"max_frames": 250}).frame_cap() == 250
     assert RecordSettings.from_dict({}).frame_cap() is None  # PLAN 0.38: 24/7 default, no cap
     account = AccountSettings(name="t")
-    account.record = RecordSettings.from_dict({"max_frames": 20})
+    account.record = RecordSettings.from_dict({})
+    account.record.max_frames = 20  # rc13.7: a saved cap under MIN_FRAMES reads as automatic - set for the test
     rec = recmod.Recorder(account, "observe", root=tempfile.mkdtemp())
     img = np.zeros((8, 8, 3), np.uint8)
     for i in range(30):

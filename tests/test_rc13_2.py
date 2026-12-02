@@ -60,21 +60,7 @@ def test_lock_keep():
           "the option set by hand wins over the class")
     check(ScanSettings.from_dict({"lock_keep": 0, "lock_keep_hp": 40}).lock_keep_hp == 40, "lock_keep_hp read back")
 
-    ctx, tg = _prince()
-    cf = CombatFeature(ctx, targeting=tg, health=types.SimpleNamespace(last_hp=80))
-    near = (CHAR[0] + 40, CHAR[1])
-    check(cf._keep_lock(near, CHAR, 300), "lock_keep on, HP 80 %: no switch to a monster next to us")
-    ev = ctx.recorder.kinds("lock_keep")[-1]
-    check((ev["near_dist"], ev["lock_dist"], ev["hp"]) == (40, 300, 80), f"event lock_keep {ev}")
-    cf.health.last_hp = 40
-    check(not cf._keep_lock(near, CHAR, 300), "HP 40 % + a monster next to us: switch")
-    check(cf._keep_lock((CHAR[0] + 90, CHAR[1]), CHAR, 300), "HP 40 % but nothing within MELEE_DIST: keep")
-    ctx = Ctx("elf")
-    cf = CombatFeature(ctx, targeting=TargetingFeature(ctx), health=types.SimpleNamespace(last_hp=80))
-    check(cf._keep_lock(near, CHAR, 300), "rc13.5: the elf keeps its lock too (HP 80 %)")
-    ctx = Ctx("wizard")
-    cf = CombatFeature(ctx, targeting=TargetingFeature(ctx), health=types.SimpleNamespace(last_hp=80))
-    check(not cf._keep_lock(near, CHAR, 300) and not ctx.recorder.kinds("lock_keep"), "wizard: switch as before")
+    # rc13.7: the switch rule (HP falling + nearer than half the lock) lives in tests/test_rc13_4.test_hurt_keep
 
 
 def test_members():

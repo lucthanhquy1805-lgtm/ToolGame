@@ -79,6 +79,8 @@ class InputController:
         return self._holding
 
     def press(self, key):
+        if self._holding:  # rc13.7: a key goes out with the button up; combat holds the lock again after it
+            self.release_left()
         self.last_key = (key, time.monotonic())
         self.last_action_t = self.last_key[1]
         self._held_keys.add(key)
@@ -91,7 +93,3 @@ class InputController:
         self.press(key)
         time.sleep(self.key_repeat_gap)
         self.press(key)
-
-    def drag_nudge(self, sx, sy, offset=10):
-        """Small pull while the button is held; keeps auto-attack running."""
-        self.move(sx, sy + offset)

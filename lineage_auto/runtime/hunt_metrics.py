@@ -6,8 +6,9 @@ A gap "with boxes" had a box on screen during it: an idle_reason / out_of_range_
 frame (frames.jsonl) with hits.
 """
 import bisect
+import math
 
-KILL_ENDS = ("corpse_cursor", "die_box", "frozen", "chat_kill", "vanished", "gone")
+KILL_ENDS = ("corpse_cursor", "die_box", "frozen", "chat_kill", "vanished", "gone", "exp_tick")
 GAP_LONG = 8.0
 
 
@@ -46,6 +47,12 @@ def metrics(events, duration, kills=None, frames=None):
     if kills is None:
         kills = sum(1 for _s, _e, o in fs if o in KILL_ENDS)
     cpu = [e["cpu_pct"] for e in events if e.get("kind") == "detect_stats" and e.get("cpu_pct") is not None]
+    next_ms = [e["ms"] for e in events if e.get("kind") == "kill_next" and e.get("ms") is not None]
+    signals = {}
+    for e in events:
+        if e.get("kind") == "kill_next":
+            signals[str(e.get("signal"))] = signals.get(str(e.get("signal")), 0) + 1
+    drags = sum(1 for e in events if e.get("kind") == "drag_chat")
     buffs = {}
     for e in events:
         if e.get("kind") == "buff_cast":
@@ -60,4 +67,16 @@ def metrics(events, duration, kills=None, frames=None):
         "weapon_mismatch": sum(1 for e in events if e.get("kind") == "weapon_mismatch"),
         "leader_return": sum(1 for e in events if e.get("kind") == "leader_return"),
         "cpu_pct": round(sum(cpu) / len(cpu), 1) if cpu else None,
+        # rc13.7: death -> next attack (kill_next ms), what told us it died, drags per kill
+        "next_target_ms": {"p50": _pct(next_ms, 50), "p90": _pct(next_ms, 90), "n": len(next_ms)},
+        "death_signal_counts": signals,
+        "drags_per_kill": round(drags / kills, 2) if kills else None,
     }
+
+
+def _pct(values, q):
+    """Nearest-rank percentile of ``values`` (None when empty)."""
+    if not values:
+        return None
+    v = sorted(values)
+    return v[min(len(v) - 1, max(0, math.ceil(q / 100.0 * len(v)) - 1))]

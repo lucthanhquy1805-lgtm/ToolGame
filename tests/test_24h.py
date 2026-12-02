@@ -52,7 +52,8 @@ def fake_session(account, root, clock):
 def test_cap_stops_recording_not_hunt():
     root, clock = tempfile.mkdtemp(), Clock()
     account = AccountSettings(name="t")
-    account.record = RecordSettings.from_dict({"max_frames": 20, "interval_sec": 1, "auto_stop_min": 75})
+    account.record = RecordSettings.from_dict({"interval_sec": 1, "auto_stop_min": 75})
+    account.record.max_frames = 20  # rc13.7: a saved cap under MIN_FRAMES reads as automatic - set for the test
     sess, logs = fake_session(account, root, clock)
     sess.ctx.recorder = sessmod.Recorder(account, "hunt")
     for i in range(12):

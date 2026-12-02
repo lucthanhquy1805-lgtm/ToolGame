@@ -120,9 +120,9 @@ def test_replay_reach_r235802():
 def test_ring_hand():
     spot = (CHAR[0] + 90, CHAR[1])
     ctx, cf, _tg = _fight(spot, [texture()], ring=True, cap=2.0)
-    clicks = [x for x in ctx.input.log if x[0] == "click"]
+    clicks = [x for x in ctx.input.log if x[0] == "hold"]  # rc13.7: hold + drag
     check(cf.last_outcome != "no_spell" and clicks and ctx.recorder.kinds("melee_attack"),
-          f"elf, no attack skill, ring spot at 90 px: shot by hand ({cf.last_outcome}, {len(clicks)} clicks)")
+          f"elf, no attack skill, ring spot at 90 px: shot by hand ({cf.last_outcome}, {len(clicks)} holds)")
     ctx, cf, _tg = _fight((CHAR[0] + 500, CHAR[1]), [texture()], cap=2.0)
     check(cf.last_outcome == "no_spell", "a box past the bow (500 px) with no spell is still no_spell")
 
@@ -160,7 +160,7 @@ def _stuck_session(boxes, move_range=8):
     tg.ranged = lambda: False
     tg._detect = lambda rect, char, radius, wait=0.0: (frame, list(boxes), [], [], None)
     tg.from_home = types.MethodType(TargetingFeature.from_home, tg)
-    tg.out_of_range = lambda p, char=None: tg.from_home(p, CHAR) > move_range * tg.step_px()  # rc12.5 guard
+    tg.out_of_range = lambda p, char=None, keep=False: tg.from_home(p, CHAR) > move_range * tg.step_px()  # rc12.5 guard
     expl = ex.ExplorationFeature(ctx, targeting=tg)
     dirs = []
     click = ctx.input.click_at

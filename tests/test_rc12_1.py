@@ -125,7 +125,7 @@ def test_stand_still():
     ctx = Ctx("elf")
     ctx.frames = [img]
     tg = Tg(ctx, (CHAR[0] + 100, CHAR[1]))
-    moves = iter([(CHAR[0] + 100, CHAR[1])] * 4 + [(CHAR[0] + 400, CHAR[1])] * 40)
+    moves = iter([(CHAR[0] + 100, CHAR[1])] * 4 + [(CHAR[0] + 500, CHAR[1])] * 400)  # past 340 x 1.35 (rc13.7)
 
     def track(rect, anchor, char=None):
         p = next(moves)

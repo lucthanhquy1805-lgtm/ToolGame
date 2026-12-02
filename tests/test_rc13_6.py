@@ -61,9 +61,11 @@ class PathTg(Tg):
         return self.rng.integers(0, 255, (80, 80), dtype=np.uint8)
 
 
-def bow_fight(path, cap, frames=None, kill_at=None, cursor="sword"):
+def bow_fight(path, cap, frames=None, kill_at=None, cursor="sword", setup=None):
     ctx = Ctx("elf")
     ctx.account.scan.move_range, ctx.account.scan.melee_max_sec = 0, 5.0  # 203819's settings
+    if setup:
+        setup(ctx)
     ctx.frames = frames or [texture()]
     tg = PathTg(ctx, path, kill_at)
     cf = cb.CombatFeature(ctx, targeting=tg)
@@ -82,7 +84,7 @@ def bow_fight(path, cap, frames=None, kill_at=None, cursor="sword"):
 
 # ---------------------------------------------------------------- 1. one click
 def test_constants():
-    check(cb.RECLICK_IDLE_SEC == 3.0 and cb.RANGED_CAP_BOW_SEC == 25.0, "idle re-click 3 s, bow cap 25 s")
+    check(cb.RANGED_CAP_BOW_SEC == 25.0, "bow cap 25 s")
     acc = AccountSettings(character_class="elf")
     acc.scan.melee_max_sec = 5.0
     check(acc.melee_cap() == 5.0, "the melee cap stays 5 s for melee")
@@ -105,8 +107,8 @@ def test_replay_203819():
         ctx, cf, new = bow_fight(path, end["seconds"], frames=[frame])
         print(f"   fight at t={t0}: rc13.5 {end['clicks']} clicks {end['skipped']} {end['outcome']} -> "
               f"rc13.6 {new['clicks']} clicks {new['skipped']} {new['outcome']}")
-        check(end["clicks"] == 6 and new["clicks"] <= 2 and "reclick_moved" not in new["skipped"],
-              "203819: a walking lock is not clicked again (<= 2 clicks a fight)")
+        check(end["clicks"] == 6 and new["clicks"] == 1 and not [x for x in ctx.input.log if x[0] == "click"],
+              "203819: a walking lock is held once (rc13.7), never clicked")
     check(any(e["kind"] == "wrong_class" and e.get("seen") == "wizard" for e in ev), "recorded: wrong_class elf / wizard")
 
 
@@ -134,30 +136,21 @@ def test_no_melee_cap_for_bow():
 
 
 def test_idle_and_retarget():
+    """rc13.7: no idle re-click and no retarget: ONE drag into the chat; the hover_probe reading the ground twice
+    ends the fight (it died / left) - the same lock is never dragged again."""
     p = (CHAR[0] + 150, CHAR[1])
-    ctx = Ctx("elf")
-    ctx.account.scan.move_range = 0
-    ctx.frames = [texture()]
-    tg = Tg(ctx, p)  # a still body: no sign
-    cf = cb.CombatFeature(ctx, targeting=tg)
-    cf._brake = lambda *a: None
-    old = cb.RANGED_CAP_BOW_SEC
-    cb.RANGED_CAP_BOW_SEC = 4.0
-    try:
-        cf.engage_ranged(types.SimpleNamespace(local=p, screen=ctx.rect().to_screen(*p)), ctx.rect(), CHAR)
-    finally:
-        cb.RANGED_CAP_BOW_SEC = old
+    ctx = bow_fight([(0.0, p)], 4.0)[0]
     end = ctx.recorder.kinds("fight_end")[-1]
-    re = ctx.recorder.kinds("reclick")
-    check(end["clicks"] == 2 and end["skipped"].get("reclick_idle") == 1 and re and re[0]["why"] == "idle",
-          f"no sign for 3 s: one idle re-click, event reclick why=idle ({end['clicks']}, {end['skipped']})")
-    # retarget: the lock moves, the cursor read there is the ground once, then the sword again
-    seq = iter(["sword"] * 3 + ["ground"] * 5 + ["sword"] * 1000)  # a hover reads up to 5 spots
-    path = [(0.0, p), (0.8, (p[0] + 30, p[1])), (1.6, (p[0] + 60, p[1])), (2.4, (p[0] + 90, p[1]))]
-    ctx, cf, end = bow_fight(path, 3.0, cursor=lambda: next(seq))
-    print(f"   retarget: {end['clicks']} clicks {end['skipped']}")
-    check(end["skipped"].get("reclick_retarget") == 1 and end["clicks"] == 2,
-          "attack cursor lost and back at the moving lock = one retarget click")
+    check(end["clicks"] == 1 and not ctx.recorder.kinds("reclick"), f"4 s still: one drag, no idle re-click ({end})")
+    reads = {"n": 0}
+
+    def cursor():  # the drag reads the sword, the probes then read the ground
+        reads["n"] += 1
+        return "sword" if reads["n"] <= 2 else "ground"
+    ctx, cf, end = bow_fight([(0.0, p), (0.8, (p[0] + 30, p[1]))], 4.0, cursor=cursor)
+    print(f"   ground after the drag: {end['outcome']} {end['detail']} {end['seconds']} s")
+    check(end["clicks"] == 1 and end["outcome"] in ("gone", "vanished") and end["seconds"] < 2.0,
+          "the probe lost the attack cursor twice: the fight ends at once, no second drag")
 
 
 def test_melee_one_click():
@@ -171,8 +164,9 @@ def test_melee_one_click():
         cb.CursorProbe.current_hash = staticmethod(lambda: "c0e0783028000000")
         cf.engage(types.SimpleNamespace(local=p, screen=ctx.rect().to_screen(*p)), ctx.rect(), CHAR, force_melee=True)
         cb.CursorProbe.current_hash = staticmethod(lambda: "sword")
-        clicks = [x for x in ctx.input.log if x[0] == "click"]
-        check(len(clicks) == want, f"melee (moved: {path is not None}): {want} click ({len(clicks)})")
+        holds = [x for x in ctx.input.log if x[0] == "hold"]
+        check(len(holds) == want and not [x for x in ctx.input.log if x[0] == "click"],
+              f"melee (moved: {path is not None}): {want} hold, no click ({len(holds)})")
 
 
 # ---------------------------------------------------------------- 2. class / weapon

@@ -12,7 +12,7 @@ import types
 
 from ..runtime.stats import bump, kill_name
 from ..skills.policy import is_auto_enabled
-from ..vision import minimap, party_bars
+from ..vision import exp_watch, minimap, party_bars
 from ..vision.drift import drift_steps, reach_px
 from ..vision.geometry import blocking_figure, detour_point, park_point
 from ..vision.motion_watch import DeathWatch
@@ -24,15 +24,15 @@ from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEE
 from .survival import DANGER_MOBS
 from .targeting import MEMBER_DY, MEMBER_PX, TargetingFeature, in_self
 
-DRAG_OFFSET = 15
 BURST_INTERVAL = 0.1
 NAMEPLATE_BODY_DROP = 25
-# Pauses inside hold+drag so the client registers each step.
+# Pauses inside the attack drag so the client registers each step.
 HOLD_MOVE_SETTLE = 0.02
 HOLD_DOWN_SETTLE = 0.04
 # PLAN 0.32: the lock must still be in the newest detection. Gone this long -> leave at once (092741: 16 fights
 # stood 25 s on a box that was no longer there while the cursor still read "attack").
-BOX_GONE_SEC = 1.0
+# rc13.7: after a drag, the box gone BOX_GONE_SEC with no hover_probe seeing the attack cursor = gone (safety net)
+BOX_GONE_SEC = 0.3
 # rc12.2: the box gone this long AND a second sign (no attack cursor on the lock / a lying "die" box) = dead now
 BOX_GONE_FAST = 0.4
 # rc13.2 (mG1RN30H 153638 / 155139: 65 / 60 of 101 / 89 fights left under 5 s as "box gone 1.0s" / ring_gone on a
@@ -60,12 +60,13 @@ DIE_NEAR_RADIUS = 40
 # engage() exits that count as a kill (vs lost / gone / unreachable / cap / stopped / char_dead / town).
 # PLAN 0.27: chat_kill = a new "아데나 (n) 획득: <name>" line during the fight; vanished = the box left the lock
 # and stayed away BOX_GONE_SEC s (zones whose chat cannot be read).
-KILL_OUTCOMES = ("corpse_cursor", "die_box", "frozen", "chat_kill", "vanished")
+KILL_OUTCOMES = ("corpse_cursor", "die_box", "frozen", "chat_kill", "vanished", "exp_tick")
 # PLAN 0.31 / 3: the backup kill signals (body / cursor), used when no kill line confirms the fight.
-CORPSE_OUTCOMES = ("corpse_cursor", "die_box", "frozen", "vanished")
+CORPSE_OUTCOMES = ("corpse_cursor", "die_box", "frozen", "vanished", "exp_tick")
 # rc12.2: the lock died (or walked off for good): preselect the next one, log "kill->next" at its first click
 DEATH_OUTCOMES = KILL_OUTCOMES + ("gone",)
-DEATH_SIGNAL = {"chat_kill": "chat", "corpse_cursor": "cursor", "die_box": "box", "frozen": "box"}
+DEATH_SIGNAL = {"chat_kill": "chat", "corpse_cursor": "cursor", "die_box": "box", "frozen": "box",
+                "exp_tick": "exp"}
 # A kill line this soon after a fight that ended without a kill belongs to that fight.
 LATE_KILL_SEC = 3.0
 # PLAN 0.27 / 3: no step closer for this long (beyond melee) = the target cannot be reached (wall, fence).
@@ -130,9 +131,8 @@ HEAL_MP_RESERVE = 25
 CROWD_SPELL_N = 2
 CROWD_SPELL_PX = 200
 CROWD_MP_FLOOR = HEAL_MP_RESERVE
-# PLAN 1.9: a hand attack from where we stand checks the picture this often; moved more than RANGE_WALK_STEPS
-# (game steps, vision/drift) = the character walked to the monster -> out of the hand reach, stop (range_walk).
-DRIFT_CHECK_SEC = 0.8
+# PLAN 1.9: moved more than RANGE_WALK_STEPS (game steps, vision/drift) while hand-attacking from where we stand =
+# the character walked to the monster -> out of the hand reach, stop (range_walk; rc13.7: read every HOLD_DRIFT_SEC).
 # rc12.4 (m6TSP63T/r235802: 4 range_walks of 2.0 steps on ONE read at 34-58 px in a crowd, f_00016->17 read 1.5
 # steps on the ground and 0 on the minimap): a walk = RANGE_WALK_READS reads in a row of >= RANGE_WALK_STEPS, and
 # the minimap (when it matches) must agree - under MM_STILL steps there = the picture shook, nobody walked.
@@ -145,11 +145,6 @@ MM_STILL = 1.0
 BRAKE_SEC = 0.15
 BRAKE_STEPS = 0.3
 BRAKE_GROUND = 1.0
-# rc13.3 (m6TSP63T/20261201_214113 vs 20261130_220938: ~5.7 clicks a kill in both = 1 click is 1 shot, NOT "one
-# click and the elf shoots until it dies" as rc12.6 believed): a ranged hand attack clicks the lock's NEWEST box every
-# scan.attack_click_sec (0.7 s). The hover over HOVER_SPOTS runs again only when the box moved > SAME_SPOT_PX since
-# the last click or the last read was not the sword; the cursor read right before each click stays (rc12.5).
-SAME_SPOT_PX = 12
 # rc13.3: the lock follows the nearest box within RANGED_FOLLOW_PX of the last one, every detection (214113 t=97-123:
 # an orc walked (648,86) -> (651,275) while the lock stayed at (593,281), 8 clicks into the grass in 26 s).
 RANGED_FOLLOW_PX = 80
@@ -168,20 +163,47 @@ RANGED_CAP_BOW_SEC = 25.0
 NO_SWORD_LOCK_N = 6
 NO_SWORD_BAN_SEC = 5.0
 LOCK_MOVE_PX = 40
-# rc13.5 (customer: ONE click attacks until it dies, sword and arrow alike): a click again only when the lock moved
-# > RECLICK_MOVE_PX from the last click, or RECLICK_IDLE_SEC went by without a sign of fighting (the body at the lock
-# moving / walking closer / a fired spell / a kill line). Every click still reads the cursor right before it.
-# rc13.6 (mSKCU724/203819: an orc archer walking, a click every 12 px moved = the elf drew the bow again each time,
-# 3 fights x 6 clicks, 0 kills; 203905: 1 click on a standing orc = kill in 3.3 s): the game follows the target after
-# ONE click - a moving lock is never clicked again. Again only after RECLICK_IDLE_SEC without a sign, or when a cursor
-# read at the newest box lost the attack cursor and then found it again ("retarget"). RECLICK_MOVE_PX = how far the
-# lock moves before the cursor is read there again (hover only, no click).
-RECLICK_MOVE_PX = 12
-RECLICK_IDLE_SEC = 3.0
+# rc13.7 (customer, checked by hand; mSKCU724/225134 rc13.6: 14 kills / 15 min, 17 one-click fights capped at 25 s
+# with the attack cursor and no damage): every hand attack, bow and sword, is ONE drag - press on the monster with the
+# attack cursor, move to the chat text (scan.chat_drop_x / _y) in DRAG_STEPS steps over DRAG_MOVE_SEC, let go: the
+# character attacks it until it dies. Never again on the same lock. Death in < 1 s: a hover_probe every PROBE_SEC
+# (mouse on the lock, no button, back to the chat): attack = alive, corpse = dead, ground there and on the nearest
+# box within PROBE_NEAR_PX PROBE_GROUND_N times = gone; plus kill lines, the HUD EXP % changing (exp_tick) and the
+# box gone BOX_GONE_SEC. Standing: the picture is read every HOLD_DRIFT_SEC; a walk = click our feet, ban
+# HOLD_WALK_BAN_SEC.
+DRAG_STEPS = 6
+DRAG_MOVE_SEC = 0.09
+PROBE_SEC = 0.18
+PROBE_NEAR_PX = 40
+PROBE_GROUND_N = 2
+PROBE_ALIVE_SEC = 0.5  # a probe this recent that saw the attack cursor vetoes the box-gone safety net
+HOLD_DRIFT_SEC = 0.3
+HOLD_WALK_BAN_SEC = 5.0
+# rc13.7: a fight switches only when HP falls and the other monster is nearer than SWITCH_HURT_SHARE x the lock's
+SWITCH_HURT_SHARE = 0.5
+# what a hover_probe reads when the account has no picture registered (real hashes, mSKCU724 / mG1RN30H)
+PROBE_DEFAULTS = {"c0c0201818000000": "attack", "c0e0783028000000": "attack", "f0f0f03800000000": "corpse",
+                  "80e0e0e060000000": "ground"}
+
+
+def probe_kind(cursors, cursor_hash):
+    """rc13.7: a hover_probe read -> "attack" / "corpse" / "aim" (a spell armed: skip) / "ground" (anything else)."""
+    if cursors.is_attack(cursor_hash):
+        return "attack"
+    if cursors.is_corpse(cursor_hash):
+        return "corpse"
+    classify = getattr(cursors, "classify", None)
+    kind = classify(cursor_hash) if callable(classify) else None
+    if kind == "cast" or str(cursor_hash or "").startswith("fc") and str(cursor_hash).endswith("fe3800000000"):
+        return "aim"
+    kind = PROBE_DEFAULTS.get(cursor_hash, kind)
+    return kind if kind in ("attack", "corpse") else "ground"
+
+
 SIGN_CHECK_SEC = 0.5  # ranged: the body at the lock is compared this often (crop motion)
 MELEE_CAP_KEEP_SEC = 20.0  # rc13.5: a melee fight that keeps its lock ends at 20 s (ranged: RANGED_CAP_BOW_SEC)
 NO_SWORD_KEEP_SEC = 3.0  # rc13.5: melee keep - no attack cursor on the lock this long = no_sword_lock (6 reads x 0.5 s)
-HAND_CLICK_SEC = 0.6  # hovers for the sword at most this often (PLAN 1.11 pace, now only the hover retry)
+HOVER_RETRY_SEC = 0.6  # hovers for the attack cursor at most this often before the drag
 # rc12.6: WALK_ON_ATTACK_N brakes within WALK_ON_ATTACK_SEC = the hand attack walks anyway -> no hand attack until
 # the hunt is started again, red UI line, event walk_on_attack.
 WALK_ON_ATTACK_N = 2
@@ -252,6 +274,9 @@ class CombatFeature(Feature):
         self._slot_turn = 0
         self._spells = 0  # spells cast in the fight under way
         self._clicks = 0  # rc12.3: hand clicks / holds of the fight under way
+        self._dragged, self._hold_t = None, 0.0  # rc13.7: (screen x, y) of the drag on the lock under way
+        self._last_release, self._exp = "first", exp_watch.ExpWatch()
+        self._probe_t = self._alive_t = 0.0
         self._skipped = {}  # why a slot was skipped, for the recording
         self._no_skill_said = False  # PLAN 0.44: the "no attack skill" warning is logged once
         self._range_walks = []  # rc11.1: (time, dist) of the range_walks not used for a drop yet
@@ -385,7 +410,7 @@ class CombatFeature(Feature):
         hover_key_click hovers the body first; click_key clicks to select and presses the key after. The order
         stays a setting (targeting flips it after SPELL_FAIL_STRIKES chat failures)."""
         setting = self.account.attack(key)
-        self.input.release_left()
+        self._end_attack("spell")
         time.sleep(0.05)
 
         target = self.targeting.reacquire_near(rect, char, anchor) if self.targeting else None
@@ -501,85 +526,179 @@ class CombatFeature(Feature):
         return "team" if near else "unknown"
 
     def _reset_clicks(self, now):
-        self._click_at, self._click_t, self._sign_t, self._reclick_now = None, 0.0, now, None
-        self._sword_lost = False
+        self._end_attack("new_fight")
+        self._hold_t = self._hold_check_t = now
+        self._hold_frame, self._hold_prev, self._hold_drifts = None, None, 0
+        self._probe_t, self._probe_ground, self._key_seen, self._cast_key = 0.0, 0, None, None
+        self._exp.reset()
+        self._beats, self._kept_said = 0, False
 
-    def _reclick_why(self, point, now):
-        """rc13.5: why the lock at ``point`` gets a (new) click now, or None: first / idle / buff / retarget.
-        rc13.6: never because it moved (``point`` kept for the callers)."""
-        if self._click_at is None:
-            return "first"
-        if self._reclick_now:
-            return self._reclick_now
-        if now - max(self._sign_t, self._click_t) >= RECLICK_IDLE_SEC:
-            return "idle"
-        return None
+    def _chat_drop(self, rect):
+        """rc13.7: where an attack drag lets go - scan.chat_drop_x / _y (px at 1280x960) in the chat text."""
+        scan = self.account.scan
+        return rect.to_screen(scan.chat_drop_x * rect.w / 1280.0, scan.chat_drop_y * rect.h / 960.0)
 
-    def _sword_read(self, attack):
-        """rc13.6: a cursor read at the lock between clicks - the attack cursor lost, then found again = the target
-        changed under the mouse -> the next click goes out ("retarget")."""
-        if not attack:
-            self._sword_lost = True
-        elif getattr(self, "_sword_lost", False):
-            self._sword_lost = False
-            if self._click_at is not None and not self._reclick_now:
-                self._reclick_now = "retarget"
-
-    def _moved_since_click(self, point):
-        return self._click_at is not None and math.hypot(
-            point[0] - self._click_at[0], point[1] - self._click_at[1]) > RECLICK_MOVE_PX
-
-    def _clicked(self, point, why):
-        """Book one attack click on ``point`` (the same coordinates as _reclick_why's)."""
-        self._click_at, self._click_t, self._reclick_now, self._sword_lost = point, time.time(), None, False
-        self._clicks += 1
-        if why != "first":
-            self._skipped[f"reclick_{why}"] = self._skipped.get(f"reclick_{why}", 0) + 1
-            rec = getattr(self.ctx, "recorder", None)
-            if rec:
-                rec.count(f"reclick_{why}")
-            self._event("reclick", why=why, clicks=self._clicks, dist=round(getattr(self, "_dist", 0) or 0))
-
-    def _hold_and_drag(self, screen_x, screen_y):
-        """rc13.5: a melee attack is ONE click on the lock with the attack cursor (sword / arrow), never a held button
-        or a drag (the old auto-attack). Called on every lock update: it only moves the mouse onto the lock, and
-        clicks when _reclick_why says so and the cursor read right before the click is the attack cursor (a click on
-        the ground walks, rc12.5). -> True when it clicked."""
-        self.input.move(screen_x, screen_y)
-        point = (screen_x, screen_y)
-        why = self._reclick_why(point, time.time())
-        if why is None and self._moved_since_click(point):
-            # rc13.6: it moved - read the cursor there (no click); lost and found again = retarget
-            time.sleep(HOLD_MOVE_SETTLE)
-            self._sword_read(self.ctx.cursors.is_attack(CursorProbe.current_hash()))
-            self._click_at = point  # the next read waits for another RECLICK_MOVE_PX
-            why = self._reclick_why(point, time.time())
-        if why is None:
+    def _drag_to_chat(self, screen_x, screen_y, why="first"):
+        """rc13.7 (customer, checked by hand): press on the monster, keep the button down, drag into the chat text
+        and let go there - the character attacks that monster until it dies, bow and sword alike (clicking again
+        and again stutters; 225134: 17 one-click fights capped at 25 s with no damage). The attack cursor is read
+        first (a press on the ground walks). Already dragged on this lock = nothing (the game follows it).
+        -> True when the drag went out."""
+        if self._dragged is not None:
             return False
+        t0 = time.time()
+        self.input.move(screen_x, screen_y)
         time.sleep(HOLD_MOVE_SETTLE)
         cursor = CursorProbe.current_hash()
-        if not self.ctx.cursors.is_attack(cursor):
+        if not self.ctx.cursors.is_attack(cursor):  # a press on the ground is a walk (rc12.5)
             self._skipped["sword_gone"] = self._skipped.get("sword_gone", 0) + 1
             return False
-        weapon.note(self.ctx, cursor)
-        self.input.click_at(screen_x, screen_y)
-        self._clicked((screen_x, screen_y), why)
+        w = weapon.note(self.ctx, cursor)
+        self._cursor_last = "attack"
+        rect = self.ctx.rect()
+        drop = self._chat_drop(rect)
+        self.input.hold_left()
+        time.sleep(HOLD_DOWN_SETTLE)
+        for i in range(1, DRAG_STEPS + 1):  # small steps, DRAG_MOVE_SEC in all: the client sees a drag
+            self.input.move(round(screen_x + (drop[0] - screen_x) * i / DRAG_STEPS),
+                            round(screen_y + (drop[1] - screen_y) * i / DRAG_STEPS))
+            time.sleep(DRAG_MOVE_SEC / DRAG_STEPS)
+        self.input.release_left()
+        self._dragged, self._hold_t = (screen_x, screen_y), time.time()
+        self._hold_frame, self._hold_prev, self._hold_check_t, self._hold_drifts = None, None, self._hold_t, 0
+        self._probe_t, self._probe_ground = self._hold_t, 0
+        self._alive_t = self._hold_t  # the attack cursor was read on it right before the press
+        self._key_seen = self._last_key()
+        self._clicks += 1
+        if why != "first":
+            self._skipped[f"redrag_{why}"] = self._skipped.get(f"redrag_{why}", 0) + 1
+        kind = getattr(self.account, "weapon_kind", None)
+        rec = getattr(self.ctx, "recorder", None)
+        if rec:
+            rec.count("drags")
+        self._event("drag_chat", target=[screen_x - rect.x, screen_y - rect.y], dist=round(self._dist or 0),
+                    weapon=w or (kind() if callable(kind) else None), why=why,
+                    ms_total=round(1000 * (time.time() - t0)))
         return True
 
-    def _rearm(self, screen_x, screen_y):
-        self._hold_and_drag(screen_x, screen_y)
+    def _end_attack(self, why):
+        """rc13.7: the fight with this lock is over (the button is already up after a drag; up again for safety)."""
+        self.input.release_left()
+        if getattr(self, "_dragged", None) is not None:
+            self._dragged, self._last_release = None, why
 
-    def _refresh_hold(self, screen_x, screen_y):
-        self._hold_and_drag(screen_x, screen_y)
+    def _rearm(self, screen_x, screen_y, why="key"):
+        """rc13.7: a key after the drop leaves the attack running (checked by hand: F5 goes out, the character goes
+        on hitting) - nothing to redo; a lock never dragged yet is dragged now."""
+        self._drag_to_chat(screen_x, screen_y, why=why)
 
-    def _resume_hold(self, screen_x, screen_y):
-        self._hold_and_drag(screen_x, screen_y)
+    def _last_key(self):
+        key = getattr(self.input, "last_key", None)
+        return key if isinstance(key, tuple) else None
+
+    def _sync_hold(self):
+        """rc13.7: a key pressed since the drag (heal / potion / buff) -> the next hover_probe says whether the
+        attack went on (event cast_after_drop {key, ok})."""
+        key = self._last_key()
+        if self._dragged is not None and key is not None and key != self._key_seen:
+            self._key_seen, self._cast_key = key, key[0]
+
+    def _probe(self, rect, anchor, now):
+        """rc13.7 hover_probe: every PROBE_SEC after the drag the mouse visits the lock's newest box (no click, no
+        button - checked by hand: the attack goes on) and goes back to the chat drop. -> "attack" / "corpse" /
+        "gone" (ground there AND on the nearest box within PROBE_NEAR_PX, PROBE_GROUND_N reads in a row) / None
+        (not due, aiming, ground once)."""
+        if self._dragged is None or now - self._probe_t < PROBE_SEC:
+            return None
+        self._probe_t = now
+        t0 = time.time()
+        kind = self._probe_at(rect, anchor)
+        if kind == "ground":
+            near = [p for p in (getattr(self.targeting, "last_monsters", None) or ())
+                    if 4 < math.hypot(p[0] - anchor[0], p[1] - anchor[1]) <= PROBE_NEAR_PX]
+            if near:
+                kind = self._probe_at(rect, min(near, key=lambda p: math.hypot(p[0] - anchor[0], p[1] - anchor[1])))
+        self.input.move(*self._chat_drop(rect))
+        self._event("hover_probe", cursor=kind, ms=round(1000 * (time.time() - t0)))
+        if self._cast_key is not None and kind in ("attack", "corpse", "ground"):
+            self._event("cast_after_drop", key=self._cast_key, ok=kind != "ground")
+            self._cast_key = None
+        if kind == "ground":
+            self._probe_ground += 1
+            return "gone" if self._probe_ground >= PROBE_GROUND_N else None
+        self._probe_ground = 0
+        if kind == "attack":
+            self._alive_t = now
+        return kind if kind in ("attack", "corpse") else None
+
+    def _probe_at(self, rect, point):
+        self.input.move(*rect.to_screen(*point))
+        time.sleep(HOLD_MOVE_SETTLE)
+        kind = probe_kind(self.ctx.cursors, CursorProbe.current_hash())
+        self._cursor_last = kind
+        return kind
+
+    def _exp_tick(self, rect, anchor, now):
+        """rc13.7: the HUD EXP % changed (ours or a party member's kill) - a kill unless a probe right now still
+        sees the attack cursor on the lock (someone else's kill)."""
+        if not self._exp.observe(self._exp_crop(rect)):
+            return False
+        self._event("exp_tick")
+        if self._dragged is None:
+            return False
+        self._probe_t = 0.0
+        return self._probe(rect, anchor, now) != "attack"
+
+    def _exp_crop(self, rect):
+        box = exp_watch.roi(rect)
+        try:
+            img = self.ctx.grabber.grab_bgr(box)
+        except Exception:
+            return None
+        if getattr(img, "shape", None) is not None and img.shape[0] > 2 * box.h:
+            img = exp_watch.crop(img)  # a grabber that ignores the box (replays) hands the whole client
+        return img
+
+    def _hold_walk(self, rect, now, stand=False):
+        """rc13.7: after the drag, standing - the picture is read every HOLD_DRIFT_SEC against the previous read
+        (``stand``, move_range 0: also against the first frame - a slow walk adds up, rc12.3); RANGE_WALK_READS reads
+        in a row >= RANGE_WALK_STEPS = the attack walks us. -> the steps walked, or None."""
+        if self._dragged is None or now - self._hold_check_t < HOLD_DRIFT_SEC:
+            return None
+        self._hold_check_t = now
+        frame = self._grab(rect)
+        if self._hold_frame is None:
+            self._hold_frame = self._hold_prev = frame
+            return None
+        walked = self._walked(self._hold_prev, frame)
+        if stand and frame is not None:
+            walked = max(walked or 0.0, self._walked(self._hold_frame, frame) or 0.0)
+        self._hold_prev = frame
+        self._hold_drifts = self._hold_drifts + 1 if walked is not None and walked >= RANGE_WALK_STEPS else 0
+        return walked if self._hold_drifts >= RANGE_WALK_READS else None
+
+    def _stop_hold_walk(self, rect, char, anchor, walked, ring=False):
+        """rc13.7: the attack walked us - a click on our own feet stops the walk, the reach in use drops (rc13.6
+        rule), the spot is banned HOLD_WALK_BAN_SEC. Events hold_walk + range_walk."""
+        self._end_attack("walk")
+        self.input.click_at(*rect.to_screen(*char))
+        self.ctx.note_walk(char, anchor, rect, steps=walked)
+        self.ctx.state["go_home"] = True
+        self.targeting.block(anchor, ttl=HOLD_WALK_BAN_SEC)
+        self._event("hold_walk", steps=round(walked, 1), dist=round(self._dist or 0))
+        self._event("range_walk", dist=round(self._dist or 0), drift_steps=round(walked, 1), reads=self._hold_drifts,
+                    attack_range=self.targeting.attack_steps(), ring=ring)
+        rec = getattr(self.ctx, "recorder", None)
+        if rec:
+            rec.count("hold_walks")
+        self._learn_reach(self._dist, point=anchor, char=char, attack=True)
+        self._note_drift(self._dist, ring)
 
     def _buff_in_fight(self, rect):
-        """rc13.5: a buff due during a fight goes out now (one press, <= CAST_GAP_SEC), then the lock is clicked again."""
+        """rc13.5: a buff due during a fight goes out now (one press, <= CAST_GAP_SEC); rc13.7: the press let the
+        button go (InputController.press), the caller holds the lock again."""
         tick = getattr(self.buff, "tick_fight", None)
         if callable(tick) and tick(rect):
-            self._reclick_now = "buff"
             return True
         return False
 
@@ -633,6 +752,15 @@ class CombatFeature(Feature):
             return True
         if sword is not None:
             return bool(sword)
+        return self._lock_alive(rect)
+
+    def _probe_alive(self, now):
+        return now - self._alive_t <= PROBE_ALIVE_SEC
+
+    def _lock_alive(self, rect):
+        """rc13.7: the attack cursor still on the lock? After the drag = a recent hover_probe, else one re-hover."""
+        if self._dragged is not None:
+            return self._probe_alive(time.time())
         return self.targeting is not None and self.targeting.rehover_last(rect) is not None
 
     def _die_near(self, anchor):
@@ -654,6 +782,7 @@ class CombatFeature(Feature):
 
         A chat_kill counts its ``lines`` kill lines (a splash can kill two), a body/cursor ending counts 1 until a
         kill line within LATE_KILL_SEC turns it into a chat kill (never 2 for one monster), the rest count 0."""
+        self._end_attack(outcome)
         self.last_outcome = outcome
         self._ended_at = time.time()
         seconds = self._ended_at - self._fight_start
@@ -716,12 +845,18 @@ class CombatFeature(Feature):
                       # rc12.3: did we attack, who finished it (monsters carry no HP bar: mob_hp stays None)
                       clicks=self._clicks, mob_hp=None, finisher=finisher,
                       # PLAN 1.10 B8: steps from the hunt start, to see whether the walk home ever happens
-                      home_steps=self._home_steps())
+                      home_steps=self._home_steps(),
+                      hz=round(getattr(self, "_beats", 0) / seconds, 1) if seconds > 0 else None)
             rec.fight(outcome, seconds, outcome in KILL_OUTCOMES)
-            if self._clicks:  # rc13.3: summary clicks_per_min / clicks_per_kill
+            if getattr(self, "_beats", 0) and seconds > 0:  # rc13.7: summary fight_hz
+                rec.count("fight_beats", self._beats)
+                rec.count("fight_ms", round(1000 * seconds))
+            if self._clicks:  # rc13.3: summary clicks_per_min / clicks_per_kill (rc13.7: drags)
                 rec.count("hand_clicks", self._clicks)
+                rec.count("hold_fights")  # rc13.7: summary hold_kill_pct (fights with a drag)
                 if outcome in KILL_OUTCOMES:
                     rec.count("kill_clicks", self._clicks)
+                    rec.count("hold_kill_fights")
             if hasattr(rec, "credit"):  # test doubles carry no credit counter
                 rec.credit(attacked=bool(self._clicks or self._spells), finisher=finisher)
             if outcome in KILL_OUTCOMES:
@@ -770,7 +905,7 @@ class CombatFeature(Feature):
         if kind != "detour":
             return False
         self.log(f"no progress, minimap way round via {waypoint}")
-        self.input.release_left()
+        self._end_attack("detour")
         self.input.click_at(*rect.to_screen(*waypoint))
         self.ctx.note_walk(self.ctx.char_pos(rect), waypoint, rect)  # PLAN 1.10 B8: the way back to the start
         self.ctx.sleep(DETOUR_WALK)
@@ -788,7 +923,7 @@ class CombatFeature(Feature):
         if self.targeting is not None:
             sides.sort(key=lambda p: self.targeting.route(p)[0] not in (None, "clear"))
         self.log(f"no progress, side step to {sides[0]}")
-        self.input.release_left()
+        self._end_attack("sidestep")
         self.input.click_at(*rect.to_screen(*sides[0]))
         self.ctx.note_walk(char, sides[0], rect)  # PLAN 1.10 B8: the way back to the start
         self.ctx.sleep(SIDESTEP_WALK)
@@ -803,7 +938,7 @@ class CombatFeature(Feature):
         the fight that followed stood still until the melee cap. Only an attack cursor there is a monster."""
         if self.targeting is None:
             return False
-        self.input.release_left()
+        # rc13.7: a hover only (checked by hand: the attack after the drag goes on) - the lock stays dragged
         if self.targeting.probe([point], rect) is not None:
             return True
         self.log(f"nearer box {point} is not attackable, staying on the lock")
@@ -825,17 +960,18 @@ class CombatFeature(Feature):
         """PLAN 1.2c / 1.9: fight the lock from where we stand.
 
         PLAN 1.9/1.11: a lock inside the hand reach (targeting.in_hand_reach: scan.attack_range steps) is
-        attacked by hand - one click per HAND_CLICK_SEC on the box, never a held button - and spells only join
+        attacked by hand - rc13.7: ONE hold + drag on the box with the attack cursor, kept until the fight ends
+        (the game follows a walking monster) - and spells only join
         when ``_spell_why`` allows (MP >= scan.spell_min_mp_pct, danger, a crowd). Outside the hand reach only
-        spells reach it (the aiming ellipse is required); none ready = wait, never a click. A hand attack that makes the PICTURE move more
-        than RANGE_WALK_STEPS on RANGE_WALK_READS checks in a row, for a monster farther than NEAR_KEEP (the
-        character walked: the monster was out of reach after all) is stopped at once, those steps are added to
-        the walk offset, the spot is blacklisted and we go home, event ``range_walk``. Ends on a kill line, the
+        spells reach it (the aiming ellipse is required); none ready = wait, never a click. A hold that makes the
+        PICTURE move more than RANGE_WALK_STEPS on RANGE_WALK_READS reads in a row (every HOLD_DRIFT_SEC) is let go at
+        once, our feet are clicked, the steps go to the walk offset, the spot is banned HOLD_WALK_BAN_SEC, events
+        ``hold_walk`` + ``range_walk``. Ends on a kill line, the
         box gone, the lock out of reach (PLAN 1.7) or the fight cap."""
         self.last_outcome = None
         skills, interval = self.active_skills(), self.character.skill_interval
         anchor = target.local
-        if not skills and not self._hand_reach(anchor, char, rect, ring):
+        if not skills and not self._hand_reach(anchor, char, rect, ring, keep=False):
             # PLAN 0.44: no enabled attack skill = a caster standing still can do NOTHING to this monster.
             # v21rc5 aimed in silence for the whole cap (20261127_101929_hunt: 68 fights, 0 spells, no record of
             # why). Say it once, hit by hand what is already next to us, and leave the rest alone.
@@ -852,20 +988,14 @@ class CombatFeature(Feature):
         self._spells, self._skipped = 0, {}
         last_skill = 0.0
         ring_t, ring_strikes = started, 0
-        watch = first = None  # PLAN 1.9/1.11: (time, frame) of the last drift check while hand-attacking
         stand = not self.account.scan.move_range and not self.account.scan.roam  # rc12.3: never a step
-        last_click, drifts, no_sword, spot = 0.0, 0, 0, 0
-        click_spot, hand, last_try = anchor, False, 0.0  # rc12.6: where the last hand click went; hit by hand?
-        hand_said, armed = False, False  # rc13.3: armed = the last cursor read at the lock was the sword
-        click_sec = self.account.scan.attack_click_sec
+        no_sword, spot, hand, last_try, hand_said = 0, 0, False, 0.0, False
         damage_t = started  # rc13.3: last sign of damage (a fired spell); none for LOCK_NO_DAMAGE_SEC = drop it
         follow = {"follow_px": RANGED_FOLLOW_PX} if isinstance(self.targeting, TargetingFeature) else {}
-        self.input.release_left()
         # rc13.4: keep the lock until it dies (wizard unchanged); rc13.6: the weapon picked on the Main tab
         kind = getattr(self.account, "weapon_kind", None)
         bow = kind() == "bow" if callable(kind) else getattr(self.character, "key", None) == "elf"
         moved_from = anchor
-        body, sign_check = DeathWatch(), started  # rc13.5: the body at the lock moving = the arrows land
         # rc13.6 (mSKCU724/203819: 3 bow fights cut at 5.8 s by scan.melee_max_sec 5): a bow ignores the melee cap
         melee_max = RANGED_CAP_BOW_SEC if bow else min(self.account.melee_cap(), RANGED_CAP_SEC)
         while self.ctx.running and time.time() - started < melee_max:
@@ -875,21 +1005,17 @@ class CombatFeature(Feature):
             rect = self.ctx.rect()
             char = self.ctx.char_pos(rect)
             self.ctx.state["fight_until"] = time.monotonic() + FIGHT_HINT_SEC
+            self._beats += 1  # rc13.7: fight loop rate (fight_end hz, summary fight_hz)
             if self.cure:
                 self.cure.tick(rect)
             if self.health and self.health.check_death(rect):
                 return self._finish(None, "town" if getattr(self.health, "returned", False) else "char_dead")
-            if self._buff_in_fight(rect):
-                armed = False  # the key moved nothing, but the next click re-reads the cursor
+            self._buff_in_fight(rect)
+            self._sync_hold()  # rc13.7: a key after the drop - cast_after_drop on the next probe
             time.sleep(BURST_INTERVAL)
             self._check_mp_pending(rect)
             updated = self.targeting.track_current(rect, anchor, char=char, **follow) if self.targeting else None
             now = time.time()
-            if not click_sec and hand and now - sign_check >= SIGN_CHECK_SEC:
-                sign_check = now
-                crop = self.targeting.crop_gray_at(rect, anchor) if hasattr(self.targeting, "crop_gray_at") else None
-                if body.observe(crop) == "alive":
-                    self._sign_t = now
             if updated is not None:
                 anchor, box_t = updated.local, now
                 self._note_lock(anchor)
@@ -910,19 +1036,22 @@ class CombatFeature(Feature):
                 if hand and learned and self._dist > learned:
                     self._raise_reach("kill_far")  # rc11.1: hit and killed from farther out than the reach
                 return self._finish(target, "chat_kill", anchor, kills[-1][1] or "", lines=len(kills))
+            dead = self._dead_after_drag(rect, anchor, now, box_t, updated, ring)
+            if dead:
+                return self._finish(target, *dead)
             if ring:
                 # PLAN 0.46 B2.3: no box to lose - the cursor at the spot decides. A ranged class does not hold
                 # the mouse there, so the spot is re-hovered (one hover, ~20 ms) every RING_CHECK_SEC.
                 if now - ring_t >= RING_CHECK_SEC:
                     ring_t = now
-                    ring_strikes = (0 if self.targeting.rehover_last(rect) is not None or self._ring_box(anchor)
+                    ring_strikes = (0 if self._lock_alive(rect) or self._ring_box(anchor)
                                     else ring_strikes + 1)
                     if ring_strikes >= self._ring_strikes():
                         return self._finish(target, "ring_gone", anchor,
                                             f"{ring_strikes} cursor reads without the attack cursor (sword/bow)")
             elif bow and updated is None and now - box_t >= BOX_GONE_FAST and (
                     self._die_near(anchor) or (now - box_t >= self._gone_sec(keep=True)
-                                               and self.targeting.rehover_last(rect) is None)):
+                                               and not self._lock_alive(rect))):
                 self._signal = "box" if self._die_near(anchor) else "cursor"
                 gone =self._chat_readable() and self.account.loot.mode == "auto"
                 return self._finish(target, "gone" if gone else "vanished", anchor,
@@ -932,77 +1061,48 @@ class CombatFeature(Feature):
                        else not self._near_hold(rect, anchor, char, now - box_t))):
                 gone = self._chat_readable() and self.account.loot.mode == "auto"
                 return self._finish(target, "gone" if gone else "vanished", anchor, f"box gone {now - box_t:.1f}s")
-            # PLAN 1.7: the lock left the hunt range (measured from the start) or is simply too far to aim at.
-            if self.targeting.out_of_range(anchor, char):
+            # PLAN 1.7: the lock left the hunt range or the reach - rc13.7: the KEEP reach (targeting.REACH_KEEP)
+            if self.targeting.out_of_range(anchor, char, keep=True):
                 return self._finish(target, "lost", anchor, f"out of range at {self._dist:.0f}px")
             if self._dist > MELEE_DIST and self._hurt():
-                # rc12.2: something next to us is hitting us while we shoot a far one - that one first
+                # rc13.7: something hitting us while we shoot another - that one only when it is nearer than
+                # SWITCH_HURT_SHARE x the lock's distance (the lock is killed first otherwise)
                 near = self.targeting.closer_than(anchor, char, hurt=True)
-                if (near is not None and math.hypot(near[0] - char[0], near[1] - char[1]) <= MELEE_DIST
-                        and not self._keep_lock(near, char, self._dist, force=bow)):
+                if (near is not None and math.hypot(near[0] - char[0], near[1] - char[1])
+                        <= SWITCH_HURT_SHARE * self._dist):
                     self.targeting.next_points = [near]
-                    return self._finish(target, "switch", anchor, f"{near} next to us, lock {self._dist:.0f}px")
+                    return self._finish(target, "switch", anchor, f"{near} hits us, lock {self._dist:.0f}px")
             in_reach = self._hand_reach(anchor, char, rect, ring)
-            if in_reach:
-                # PLAN 1.11: never a held button (a hold drags the character after the monster). rc13.3: a click
-                # every click_sec on the newest box; the spots are hovered again only when the newest box is
-                # > SAME_SPOT_PX from where the sword was READ (click_spot: set by a hover, not by a click) or
-                # the last read had no sword
-                moved = math.hypot(anchor[0] - click_spot[0], anchor[1] - click_spot[1]) > SAME_SPOT_PX
-                # rc13.5: pace 0 = one click; rc13.6: again only when it went quiet / was retargeted (_reclick_why)
-                why = ("pace" if now - last_click >= click_sec else None) if click_sec else self._reclick_why(anchor, now)
-                if (not why and not click_sec and self._click_at is not None and moved
-                        and now - last_try >= HAND_CLICK_SEC):
-                    # rc13.6: the lock moved - hover the newest box (no click: the game follows it); the attack
-                    # cursor lost and found again = another monster under it -> click ("retarget")
-                    sword, spot = self._hover_box(rect, anchor, char, spot)
-                    if sword == "corpse":
-                        return self._finish(target, "corpse_cursor", anchor)
-                    self._sword_read(bool(sword))
-                    armed, click_spot = bool(sword), anchor
-                    no_sword = 0 if sword else no_sword + 1
+            if in_reach and self._dragged is not None:
+                # rc13.7: dragged - the game follows the monster (it walking sends nothing); standing = walk check
+                walked = self._hold_walk(rect, now, stand) if (stand or ring or self._dist > NEAR_KEEP) else None
+                if walked is not None:
+                    self._stop_hold_walk(rect, char, anchor, walked, ring)
+                    return self._finish(target, "range_walk", anchor,
+                                        f"{walked:.1f} steps walked at {self._dist:.0f}px, stopped")
+            elif in_reach and now - last_try >= HOVER_RETRY_SEC:
+                # rc13.7: hover the newest box's spots for the attack cursor, then ONE drag into the chat
+                last_try = now
+                sword, spot = self._hover_box(rect, anchor, char, spot)
+                if sword == "corpse":
+                    return self._finish(target, "corpse_cursor", anchor)
+                if not sword:
+                    no_sword += 1
+                    self._skipped["no_sword"] = self._skipped.get("no_sword", 0) + 1
                     if bow and no_sword >= NO_SWORD_LOCK_N:
                         self.targeting.block(anchor, ttl=NO_SWORD_BAN_SEC)
-                        return self._finish(target, "no_sword_lock", anchor, f"{no_sword} hovers without the attack cursor")
-                    why = self._reclick_why(anchor, now)
-                    if not why:
-                        last_try = now
-                if why and now - last_try >= (min(HAND_CLICK_SEC, click_sec) if click_sec else HAND_CLICK_SEC):
-                    last_try = now
-                    if not armed or moved:
-                        sword, spot = self._hover_box(rect, anchor, char, spot)
-                        if sword == "corpse":
-                            return self._finish(target, "corpse_cursor", anchor)
-                        self._sword_read(bool(sword))
-                        if not sword:
-                            no_sword += 1
-                            self._skipped["no_sword"] = self._skipped.get("no_sword", 0) + 1
-                            if bow and no_sword >= NO_SWORD_LOCK_N:
-                                self.targeting.block(anchor, ttl=NO_SWORD_BAN_SEC)
-                                return self._finish(target, "no_sword_lock", anchor,
-                                                    f"{no_sword} hovers without the attack cursor")
-                            if not bow and no_sword >= HAND_NO_SWORD:
-                                return self._finish(target, "lost", anchor,
-                                                    f"{no_sword} hovers without the attack cursor, no click")
-                            continue  # Giai đoạn A: no attack cursor = no click, not even next to us (it can walk)
-                        no_sword, armed, click_spot = 0, True, anchor
-                    point = (anchor[0] + HOVER_SPOTS[spot][0], anchor[1] + HOVER_SPOTS[spot][1])
-                    sx, sy = rect.to_screen(*point)
-                    # rc12.5: the cursor read again right before the click (the mouse already sits there) - a
-                    # monster that died / stepped away in between leaves the ground under it, and a click on the
-                    # ground is a walk (20261130_020425 t=121: 12.5 steps toward a box gone 0.5 s later)
-                    cursor = CursorProbe.current_hash()
-                    if not self.ctx.cursors.is_attack(cursor):
-                        self._skipped["sword_gone"] = self._skipped.get("sword_gone", 0) + 1
-                        armed = False
-                        continue
-                    self.input.click_at(sx, sy)
-                    last_click = time.time()
-                    if click_sec:
-                        self._clicks += 1
-                    else:
-                        self._clicked(anchor, why)
-                    hand = True  # rc12.6: a bow / staff click, not melee - fight_end "melee" stays False
+                        return self._finish(target, "no_sword_lock", anchor,
+                                            f"{no_sword} hovers without the attack cursor")
+                    if not bow and no_sword >= HAND_NO_SWORD:
+                        return self._finish(target, "lost", anchor,
+                                            f"{no_sword} hovers without the attack cursor, no drag")
+                    continue  # Giai đoạn A: no attack cursor = no drag, not even next to us (it can walk)
+                no_sword = 0
+                point = (anchor[0] + HOVER_SPOTS[spot][0], anchor[1] + HOVER_SPOTS[spot][1])
+                # rc12.5: the cursor is read again right before the button goes down (a monster that died /
+                # stepped away leaves the ground under the mouse, and a press on the ground is a walk)
+                if self._drag_to_chat(*rect.to_screen(*point), why=self._last_release if hand else "first"):
+                    hand = True  # rc12.6: a bow / staff drag, not melee - fight_end "melee" stays False
                     self._kill_next()
                     if not hand_said:
                         hand_said = True
@@ -1013,37 +1113,8 @@ class CombatFeature(Feature):
                         if braked is not None:
                             return self._finish(target, "brake", anchor,
                                                 f"walk started at {self._dist:.0f}px ({braked:.1f} steps), stopped")
-                    if watch is None:
-                        watch = (now, self._grab(rect))
-                        first = watch[1]
-                if watch is not None and now - watch[0] >= DRIFT_CHECK_SEC:
-                    frame = self._grab(rect)
-                    walked = self._walked(watch[1], frame)
-                    if stand and first is not None and frame is not None:
-                        # rc12.3: a slow walk under one step per check still adds up (r191609: 14 steps in 8 s)
-                        walked = max(walked or 0.0, self._walked(first, frame) or 0.0)
-                    # rc12.1: a ring target has no box - a walk next to us is a walk, not the picture shaking.
-                    # rc12.3: move_range 0 checks every fight, near ones too (r191609: walked at 54-81 px)
-                    if walked is not None and walked >= RANGE_WALK_STEPS and (self._dist > NEAR_KEEP or ring or stand):
-                        drifts += 1
-                        if drifts >= RANGE_WALK_READS:
-                            # PLAN 1.11: it really walked - stop the walk with a click where we stand (a click
-                            # starts a walk that a release cannot stop), count the steps and go back.
-                            self.input.click_at(*rect.to_screen(*char))
-                            self.ctx.note_walk(char, anchor, rect, steps=walked)
-                            self.ctx.state["go_home"] = True
-                            self.targeting.block(anchor, ttl=DRIFT_SKIP_SEC)
-                            self._event("range_walk", dist=round(self._dist), drift_steps=round(walked, 1),
-                                        reads=drifts, attack_range=self.targeting.attack_steps(), ring=ring)
-                            self._learn_reach(self._dist, point=anchor, char=char, attack=bool(self._clicks))
-                            self._note_drift(self._dist, ring)
-                            return self._finish(target, "range_walk", anchor,
-                                                f"{walked:.1f} steps walked at {self._dist:.0f}px")
-                    else:
-                        drifts = 0
-                    watch = (now, frame)
-            elif hand:
-                # rc12.1: the monster we were hitting left the hand reach - drop it, no click, no follow
+            elif not in_reach and hand:
+                # rc12.1: the monster we were hitting left the hand reach - drop it, no follow
                 return self._finish(target, "lost", anchor, f"left the attack range at {self._dist:.0f}px")
             paused = now < self.ctx.state.get("skill_pause_until", 0.0)
             if paused:
@@ -1060,17 +1131,37 @@ class CombatFeature(Feature):
             anchor, fired, _hold = self._cast_at_target(key, rect, char, anchor, mp_before=mp)
             if fired:
                 self._kill_next()
-                damage_t = self._sign_t = time.time()  # rc13.3: a spell that went off is damage
-            watch, drifts, armed = None, 0, False  # the cast moved the mouse: fresh drift baseline, hover again
+                damage_t = time.time()  # rc13.3: a spell that went off is damage
             self._note_lock(anchor)
         return self._finish(target, "cap" if self.ctx.running else "stopped", anchor if self.ctx.running else None)
 
-    def _hand_reach(self, anchor, char, rect, ring):
+    def _dead_after_drag(self, rect, anchor, now, box_t, updated, ring):
+        """rc13.7: the death signs after the drag, whichever comes first -> (outcome, anchor, detail) or None:
+        hover_probe corpse / ground x PROBE_GROUND_N, the HUD EXP % ticking, the box gone BOX_GONE_SEC with no
+        probe seeing the attack cursor since (safety net)."""
+        if self._dragged is None:
+            return None
+        verdict = self._probe(rect, anchor, now)
+        if verdict == "corpse":
+            return "corpse_cursor", anchor, "hover_probe"
+        gone = "gone" if self._chat_readable() and self.account.loot.mode == "auto" else "vanished"
+        if verdict == "gone":
+            self._signal = "cursor"
+            return gone, anchor, f"hover_probe: ground {PROBE_GROUND_N}x"
+        if self._exp_tick(rect, anchor, now):
+            return "exp_tick", anchor, "HUD EXP changed"
+        if (updated is None and not ring and now - box_t >= BOX_GONE_SEC and not self._probe_alive(now)
+                and now - self._hold_t >= BOX_GONE_SEC):
+            self._signal = "box"
+            return gone, anchor, f"box gone {now - box_t:.1f}s, no attack cursor since"
+        return None
+
+    def _hand_reach(self, anchor, char, rect, ring, keep=True):
         """rc12.4: a ring spot was found by hovering next to us - the bow reaches it (r235802: 8 ring fights ended
         "no_spell" at 90 px); out of arrows still means no hand attack."""
         if ring and not self.ctx.state.get("out_of_arrows") and not self.ctx.state.get("walk_on_attack"):
             return True
-        return self.targeting.in_hand_reach(anchor, char, rect)
+        return self.targeting.in_hand_reach(anchor, char, rect, keep=keep)
 
     def _kill_next(self):
         """rc12.2: the first click on a new monster - log how long after the last death it came."""
@@ -1088,7 +1179,7 @@ class CombatFeature(Feature):
             return True
         if self._keeping():
             return False  # rc13.2: a cursor read without the sword is no death sign on a slow detector
-        if self.targeting is not None and self.targeting.rehover_last(rect) is None:
+        if self.targeting is not None and not self._lock_alive(rect):
             self._signal = "cursor"
             return True
         return False
@@ -1134,6 +1225,7 @@ class CombatFeature(Feature):
                 break
         else:
             return None
+        self._end_attack("brake")
         self.input.click_at(*rect.to_screen(*char))
         self.ctx.note_walk(char, anchor, rect, steps=moved)
         self.targeting.block(anchor, ttl=DRIFT_SKIP_SEC)
@@ -1308,21 +1400,7 @@ class CombatFeature(Feature):
 
     def _reach_hit(self, anchor, char, rect):
         reach = getattr(self.targeting, "reach_melee", None)
-        return bool(reach and reach() and self.targeting.in_hand_reach(anchor, char, rect))
-
-    def _keep_lock(self, near, char, lock_dist, force=False):
-        """rc13.2: "keep the target until it dies" - True = the switch to ``near`` is skipped (event lock_keep).
-        It still switches when our HP is under scan.lock_keep_hp with ``near`` next to us (<= MELEE_DIST)."""
-        keep = getattr(self.targeting, "lock_keep", None)
-        if not (force or (keep and keep())):
-            return False
-        hp = getattr(self.health, "last_hp", None) if self.health is not None else None
-        hp = self.ctx.state.get("hp") if hp is None else hp
-        near_d = math.hypot(near[0] - char[0], near[1] - char[1])
-        if hp is not None and hp < self.account.scan.lock_keep_hp and near_d <= MELEE_DIST:
-            return False
-        self._event("lock_keep", near_dist=round(near_d), lock_dist=round(lock_dist), hp=hp)
-        return True
+        return bool(reach and reach() and self.targeting.in_hand_reach(anchor, char, rect, keep=True))
 
     def _event(self, kind, **data):
         rec = getattr(self.ctx, "recorder", None)
@@ -1419,6 +1497,7 @@ class CombatFeature(Feature):
             self._event("pull_start", anchor=list(anchor), dist=round(self._dist),
                         steps=round((self.targeting.from_home(anchor, char) or 0) / self.targeting.step_px(), 1))
         melee_max = self.account.melee_cap()
+        stand = not self.account.scan.move_range and not self.account.scan.roam  # rc13.7: a hold must not walk
         keep = self._keeping() and not pull  # rc13.5: every hand class keeps its lock until it dies
         if keep and not self.account.scan.melee_max_sec:
             melee_max = MELEE_CAP_KEEP_SEC
@@ -1437,7 +1516,7 @@ class CombatFeature(Feature):
         reach_frame = (self._grab(rect) if getattr(self.targeting, "reach_melee", lambda: False)()
                        and self._dist > MELEE_DIST and self.targeting.in_hand_reach(anchor, char, rect) else None)
         reach_dist = self._dist
-        self._hold_and_drag(screen_x, screen_y)
+        self._drag_to_chat(screen_x, screen_y)
 
         last_skill = 0.0
         self._spells = 0
@@ -1460,26 +1539,31 @@ class CombatFeature(Feature):
                 char = self.ctx.char_pos(rect)
                 # PLAN 0.33: tells the detector thread a fight is running (play-area crop, lower rate).
                 self.ctx.state["fight_until"] = time.monotonic() + FIGHT_HINT_SEC
+                self._beats += 1  # rc13.7: fight loop rate (fight_end hz, summary fight_hz)
                 if self.cure and self.cure.tick(rect):
-                    self._rearm(screen_x, screen_y)
+                    self._rearm(screen_x, screen_y, why="cure")
                 if self.health and self.health.check_death(rect):
                     return self._finish(None, "town" if getattr(self.health, "returned", False) else "char_dead")
 
                 if self.health and getattr(self.health, "just_acted", False):
-                    self._rearm(screen_x, screen_y)
+                    self._rearm(screen_x, screen_y, why="heal")
                 if self._buff_in_fight(rect):
-                    self._rearm(screen_x, screen_y)
+                    self._rearm(screen_x, screen_y, why="buff")
+                self._sync_hold()  # rc13.7: a key after the drop - cast_after_drop on the next probe
                 # PLAN 0.50: danger no longer ends a fight - health heals / drinks and we keep hitting.
 
                 time.sleep(BURST_INTERVAL)
                 self._check_mp_pending(rect)
-                cursor = CursorProbe.current_hash()
-
-                sword = self.ctx.cursors.is_attack(cursor)
-                classify = getattr(self.ctx.cursors, "classify", None)
-                self._cursor_last = (classify(cursor) if callable(classify) else None) or "unknown"
-                if not sword and self.ctx.cursors.is_corpse(cursor):
-                    return self._finish(target, "corpse_cursor", anchor)
+                if self._dragged is None:
+                    # not dragged yet: the mouse sits on the lock
+                    cursor = CursorProbe.current_hash()
+                    sword = self.ctx.cursors.is_attack(cursor)
+                    classify = getattr(self.ctx.cursors, "classify", None)
+                    self._cursor_last = (classify(cursor) if callable(classify) else None) or "unknown"
+                    if not sword and self.ctx.cursors.is_corpse(cursor):
+                        return self._finish(target, "corpse_cursor", anchor)
+                else:
+                    sword = self._probe_alive(time.time())  # rc13.7: the mouse rests in the chat - the probes
 
                 updated = None
                 if self.targeting is not None:
@@ -1499,8 +1583,8 @@ class CombatFeature(Feature):
                         anchor = updated.local
                         screen_x, screen_y = updated.screen
                         self._note_lock(anchor)
-                        # rc13.5: moves the mouse with the box; a new click only past RECLICK_MOVE_PX / idle
-                        self._refresh_hold(screen_x, screen_y)
+                        # rc13.7: dragged = nothing sent (the game follows); not yet = drag it now
+                        self._drag_to_chat(screen_x, screen_y, why=self._last_release)
                         box_t = time.time()
 
                 dist = math.hypot(char[0] - anchor[0], char[1] - anchor[1])
@@ -1536,6 +1620,9 @@ class CombatFeature(Feature):
                     if not live and hard is not None:  # PLAN 0.46 / 5: killed what the detector had no box for
                         hard(rect, anchor, kind="chat_kill", src="chat")
                     return self._finish(target, "chat_kill", anchor, killed + match, lines=len(kills))
+                dead = self._dead_after_drag(rect, anchor, time.time(), box_t, updated, ring)
+                if dead:
+                    return self._finish(target, *dead)
 
                 # Body stopped moving under the lock and the sword is gone: dead.
                 crop = self.targeting.crop_gray_at(rect, anchor) if self.targeting is not None else None
@@ -1544,8 +1631,6 @@ class CombatFeature(Feature):
                     return self._finish(target, "frozen", anchor)
 
                 now = time.time()
-                if body == "alive":
-                    self._sign_t = now  # rc13.5: the body at the lock moves (hit / hitting) = the fight goes on
                 self._box_gone = round(now - box_t, 1)
                 if sword:
                     sword_t = now
@@ -1555,8 +1640,13 @@ class CombatFeature(Feature):
                                         f"no attack cursor (sword/bow) for {now - sword_t:.1f}s")
                 elif not keep and dist <= MELEE_DIST and now - sword_t >= NO_SWORD_SEC and not ring:
                     return self._finish(target, "lost", anchor, f"no attack cursor for {now - sword_t:.1f}s")
-                if keep and not ring and self.targeting.out_of_range(anchor, char):
+                if keep and not ring and self.targeting.out_of_range(anchor, char, keep=True):
                     return self._finish(target, "lost", anchor, f"out of range at {dist:.0f}px")
+                walked = self._hold_walk(rect, now, stand) if stand and dist > MELEE_DIST else None
+                if walked is not None:  # rc13.7: move_range 0 - the hold walked us: let go, stop, ban 5 s
+                    self._stop_hold_walk(rect, char, anchor, walked, ring)
+                    return self._finish(target, "range_walk", anchor,
+                                        f"{walked:.1f} steps walked at {dist:.0f}px, button let go")
                 if ring and now - ring_t >= RING_CHECK_SEC:
                     ring_t = now
                     ring_strikes = 0 if sword or self._ring_box(anchor) else ring_strikes + 1
@@ -1570,16 +1660,21 @@ class CombatFeature(Feature):
                 closer = (self.targeting.closer_than(anchor, char, hurt=hurt)
                           if self.targeting is not None and dist > MELEE_DIST
                           and not (pull and self.lure is not None) else None)
-                if closer is not None and not pull and self._keep_lock(closer, char, dist):
-                    closer = None  # rc13.2: keep the lock until it dies
+                if closer is not None and not pull and not (
+                        hurt and math.hypot(closer[0] - char[0], closer[1] - char[1]) <= SWITCH_HURT_SHARE * dist):
+                    closer = None  # rc13.7: kill the lock first; switch only when hit by one nearer than half
+                    if not self._kept_said:
+                        self._kept_said = True
+                        self._event("lock_keep", dist=round(dist), hurt=bool(hurt))
                 if closer is not None and pull and not hurt and self._confirm_switch(rect, closer):
                     # PLAN 1.10 [a]: on a pull trip a nearer monster must not start a fight out in the field
                     # (20261128_123218: 3 of 4 trips cut at 13.2 / 18.7 / 38.1 s). Hit it once so it follows
                     # too, then carry on home. Only HP falling (the `hurt` branch below) fights on the spot.
                     sx2, sy2 = rect.to_screen(*closer)
-                    self._hold_and_drag(sx2, sy2)
+                    self._end_attack("pull")
+                    self._drag_to_chat(sx2, sy2, why="pull")
                     self.ctx.sleep(BURST_INTERVAL)
-                    self.input.release_left()
+                    self._end_attack("pull")
                     self._event("pull_interrupt", why="closer", dist=round(
                         math.hypot(closer[0] - char[0], closer[1] - char[1])), lock_dist=round(dist),
                         hits=pull_hits)
@@ -1592,7 +1687,7 @@ class CombatFeature(Feature):
                     self._note_lock(closer)
                     return target
                 if closer is not None:
-                    self._hold_and_drag(screen_x, screen_y)  # the hover said no monster there: stay on the lock
+                    self._drag_to_chat(screen_x, screen_y)  # the hover said no monster there: stay on the lock
                 if pull:
                     reason = self._pull_danger()
                     if reason:
@@ -1616,7 +1711,7 @@ class CombatFeature(Feature):
                     fight_progress_t = progress_t = now  # hitting it: never no_progress / side step / unreachable
                 if live:
                     if dist < best - PROGRESS_PX:
-                        fight_progress_t = self._sign_t = now  # closer = progress (rc13.5: walking to it = fighting)
+                        fight_progress_t = now  # closer = progress
                     if dist <= MELEE_DIST or dist < best - PROGRESS_PX:
                         best, progress_t = min(best, dist), now
                     elif now - progress_t > UNREACH_SEC and dist > best + 4 * PROGRESS_PX:
@@ -1630,7 +1725,7 @@ class CombatFeature(Feature):
                     elif now - progress_t > DETOUR_AFTER and detours < MAX_DETOURS and self._try_detour(rect, anchor):
                         detours += 1
                         progress_t = time.time()
-                        self._hold_and_drag(screen_x, screen_y)
+                        self._drag_to_chat(screen_x, screen_y)
 
                 if dist > MELEE_DIST and now - fight_progress_t > NO_PROGRESS_SEC:
                     if self.targeting is not None:
@@ -1640,7 +1735,7 @@ class CombatFeature(Feature):
                 if dist > MELEE_DIST and now - fight_progress_t > SIDESTEP_AFTER and not sidestepped:
                     sidestepped = True
                     self._sidestep(rect, char, anchor)
-                    self._hold_and_drag(screen_x, screen_y)
+                    self._drag_to_chat(screen_x, screen_y)
 
                 if updated is None:
                     if self._die_near(anchor):
@@ -1661,7 +1756,6 @@ class CombatFeature(Feature):
                         gone = self._chat_readable() and self.account.loot.mode == "auto"
                         return self._finish(target, "gone" if gone else "vanished",
                                             anchor, f"box gone {now - box_t:.1f}s")
-                    self._refresh_hold(screen_x, screen_y)
 
                 now = time.time()
                 paused = now < self.ctx.state.get("skill_pause_until", 0.0)  # PLAN 0.29: "마법 사용: 실패"
@@ -1674,12 +1768,11 @@ class CombatFeature(Feature):
                         if self.ctx.can_cast(self.account.attack(key).skill_id, rect):
                             anchor, fired, hold = self._cast_at_target(key, rect, char, anchor, mp_before=mp)
                             if fired:
-                                self._sign_t = time.time()  # rc13.5: a fired spell is fighting
                                 screen_x, screen_y = hold
                                 # the same monster again (hand or the next spell); no "lost" while the hold restarts
                                 sword_t = max(sword_t, time.time() + CAST_GRACE)
                             self._note_lock(anchor)
-                            self._hold_and_drag(screen_x, screen_y)
+                            self._drag_to_chat(screen_x, screen_y)
                         else:
                             self._skipped["mp_empty"] = self._skipped.get("mp_empty", 0) + 1
 

@@ -5,7 +5,7 @@ import os
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from ...config.models import STOP_KEYS
+from ...config.models import MIN_FRAMES, STOP_KEYS
 from ...runtime import hard_cases, recorder
 from ...runtime.session import SessionState
 from .base import Panel
@@ -35,7 +35,7 @@ class RecordPanel(Panel):
         self.spin_interval.pack(side="left", padx=4)
         self.lbl_max = ttk.Label(top, text="")
         self.lbl_max.pack(side="left", padx=(12, 4))
-        self.spin_max = ttk.Spinbox(top, from_=0, to=5000, increment=50, width=6, textvariable=self.max_frames,
+        self.spin_max = ttk.Spinbox(top, from_=0, to=5000, increment=100, width=6, textvariable=self.max_frames,
                                     command=save)
         self.spin_max.pack(side="left")
         self.lbl_max_auto = ttk.Label(top, text="", foreground="gray")  # "0" = automatic, shows the number
@@ -104,7 +104,7 @@ class RecordPanel(Panel):
         try:
             rec.interval_sec = float(max(1, min(60, int(self.interval.get()))))
             frames = int(self.max_frames.get())
-            rec.max_frames = 0 if frames <= 0 else max(10, min(5000, frames))
+            rec.max_frames = 0 if frames < MIN_FRAMES else min(5000, frames)
             rec.auto_stop_min = max(0, min(600, int(self.auto_stop.get())))
             rec.max_gb = float(max(1, min(500, int(self.max_gb.get()))))
         except (tk.TclError, ValueError):

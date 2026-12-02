@@ -80,27 +80,26 @@ def _fight(point, frames, cap=3.0, tg=None, ctx=None, cls="elf"):
         cf.engage_ranged(types.SimpleNamespace(local=point, screen=ctx.rect().to_screen(*point)), ctx.rect(), CHAR)
     finally:
         cb.RANGED_CAP_BOW_SEC = old
-    clicks = [x for x in ctx.input.log if x[0] == "click"]
+    clicks = [x for x in ctx.input.log if x[0] == "hold"]  # rc13.7: the hand attack is a hold + drag
     return ctx, cf, tg, clicks
 
 
 def test_one_click():
-    """A1: short clicks, never a hold; fight_end melee false (elf and wizard). rc13.3 changed the pace on purpose
-    (214113: 5.7 clicks a kill at either pace = 1 click is 1 shot): a click every attack_click_sec 0.7 s, a walking
-    monster too (was: one click per RECLICK_SEC 1 s on a still box, ONE click on a walker)."""
+    """A1, rc13.7 (customer: hold + drag, never a click again and again): ONE hold + drag that stays down until the
+    fight ends, a walking monster too (the game follows it); fight_end melee false (elf and wizard)."""
     tex = texture()
     for cls, point in (("elf", (CHAR[0] + 150, CHAR[1])), ("wizard", (CHAR[0] + 50, CHAR[1]))):
-        ctx, cf, _tg, clicks = _fight(point, [tex], cap=3.0, cls=cls)
+        ctx, cf, _tg, holds = _fight(point, [tex], cap=3.0, cls=cls)
         end = ctx.recorder.kinds("fight_end")[-1]
-        print(f"   {cls} still: {len(clicks)} clicks in 3 s, melee {end['melee']}")
-        check(4 <= len(clicks) <= 5 and not [x for x in ctx.input.log if x[0] == "hold"],
-              f"{cls}: a box standing still 3 s -> 4-5 short clicks (one per 0.7 s), never a hold")
-        check(end["melee"] is False and end["clicks"] == len(clicks), f"{cls}: fight_end melee false")
+        print(f"   {cls} still: {len(holds)} holds in 3 s, melee {end['melee']}")
+        check(len(holds) == 1 and not [x for x in ctx.input.log if x[0] == "click"],
+              f"{cls}: a box standing still 3 s -> one hold + drag, no click")
+        check(end["melee"] is False and end["clicks"] == 1, f"{cls}: fight_end melee false")
     ctx = Ctx("elf")
-    ctx, cf, _tg, clicks = _fight((CHAR[0] + 250, CHAR[1]), [tex], cap=3.0,
-                                  tg=MovingTg(ctx, (CHAR[0] + 250, CHAR[1]), 40), ctx=ctx)
-    print(f"   walking box: {len(clicks)} clicks, outcome {cf.last_outcome}")
-    check(4 <= len(clicks) <= 5, "a monster walking toward us: still one click per 0.7 s (rc13.3)")
+    ctx, cf, _tg, holds = _fight((CHAR[0] + 250, CHAR[1]), [tex], cap=3.0,
+                                 tg=MovingTg(ctx, (CHAR[0] + 250, CHAR[1]), 40), ctx=ctx)
+    print(f"   walking box: {len(holds)} holds, outcome {cf.last_outcome}")
+    check(len(holds) == 1, "a monster walking toward us: still one hold (rc13.7)")
 
 
 def test_click_is_short():
@@ -134,7 +133,9 @@ def test_brake_and_walk_on_attack():
         ctx.input.log.clear()
         ctx, cf, tg, clicks = _fight(point, [still, walked], ctx=ctx)
         print(f"   fight {n}: outcome {cf.last_outcome}, clicks {len(clicks)}")
-        check(cf.last_outcome == "brake" and len(clicks) == 2, f"fight {n}: one attack click + one on our feet")
+        feet = [x for x in ctx.input.log if x[0] == "click"]
+        check(cf.last_outcome == "brake" and len(clicks) == 1 and len(feet) == 1,
+              f"fight {n}: one hold, let go, one click on our feet")
     check(ctx.state.get("walk_on_attack") and ctx.recorder.kinds("walk_on_attack"),
           "2 brakes in 60 s -> walk_on_attack (event)")
     ctx.input.log.clear()

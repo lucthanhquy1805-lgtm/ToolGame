@@ -309,8 +309,12 @@ class Recorder:
             "fights_per_kill": (round(sum(n for n, _t, _k in self._fights.values()) / kill_n, 2)
                                 if kill_n else None),
             "lock_leave": {o: n for o, (n, _t, k) in self._fights.items() if not k},
-            # rc13.5: why a lock was clicked again (one click attacks until it dies)
-            "reclick": {k[8:]: v for k, v in self.counts.items() if k.startswith("reclick_")},
+            # rc13.7: hand attacks are drags into the chat - share of those fights that ended in a kill, walks
+            "hold_kill_pct": (round(100 * self.counts.get("hold_kill_fights", 0) / self.counts["hold_fights"], 1)
+                              if self.counts.get("hold_fights") else None),
+            "hold_walks": self.counts.get("hold_walks", 0),
+            "fight_hz": (round(1000 * self.counts["fight_beats"] / self.counts["fight_ms"], 1)
+                         if self.counts.get("fight_ms") else None),  # rc13.7: fight loop beats a second (>= 5)
             "fight_endings": self.fight_summary()[0],
             "fight_credit": self.credit_summary(),  # rc12.3: our kills vs the party's vs unknown
             "chat_kill_lines": self.counts.get("chat_kill_lines", 0),  # every kill line the chat showed

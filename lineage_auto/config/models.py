@@ -227,7 +227,6 @@ INPUT_SIZES = (320, 416, 640)
 ATTACK_RANGE_MAX = 25
 MOVE_RANGES = (0, 1, 3, 5, 8, 10, 15, 20, 30)  # Giai đoạn A: walking range in steps; 0 = never walk
 SEARCH_RANGE_MAX = 30
-CLICK_SEC_MIN, CLICK_SEC_MAX = 0.4, 1.5  # rc13.3: Hunt tab "click pace (s)"; rc13.5: 0 = one click (below MIN)
 BUFF_SEC_MIN, BUFF_SEC_MAX = 6.0, 86400.0  # rc13.5: buff duration / repeat in seconds
 GUARD_PX_MIN, GUARD_PX_MAX = 100, 600  # rc13.5: guard zone around the leader, screen px
 PULL_REV = 1  # rc13.5: configs before it had pull_mode on with home_mode leader (021116 / 005134) -> off once
@@ -252,6 +251,11 @@ def _step_mm(value):
             print(msg.encode("ascii", "replace").decode())
         return 0.0
     return value
+
+
+# rc13.7: the attack drag ends in the chat text (1280x960 px: text x 225-950, y 810-930, typing line ~945)
+CHAT_DROP = (590, 865)
+CHAT_X, CHAT_Y = (230, 940), (800, 915)
 
 
 @dataclass
@@ -333,12 +337,11 @@ class ScanSettings:
     # next to us.
     lock_keep: int = -1
     lock_keep_hp: int = 50
-    # rc13.3: a ranged hand attack (elf / reach prince) clicks the lock this often - 1 click = 1 shot (214113)
-    # rc13.5 (customer: one click attacks until it dies): 0 = click once, again only when the box moved or the fight
-    # went quiet (combat.RECLICK_IDLE_SEC); 0.4-1.5 kept to compare
-    attack_click_sec: float = 0.0
     # rc13.5: a melee guard always fights boxes within this many screen px of the leader's crown (+ NEAR_FIRST_PX of us)
     guard_px: int = 300
+    # rc13.7: where an attack drag lets go - inside the chat TEXT (above the typing line), px at 1280x960
+    chat_drop_x: int = CHAT_DROP[0]
+    chat_drop_y: int = CHAT_DROP[1]
     pull_rev: int = PULL_REV
 
     @staticmethod
@@ -422,18 +425,13 @@ class ScanSettings:
             spell_min_mp_pct=min(100, max(0, int(data.get("spell_min_mp_pct", 70)))),
             lock_keep=min(1, max(-1, int(data.get("lock_keep", -1)))),
             lock_keep_hp=min(90, max(10, int(data.get("lock_keep_hp", 50)))),
-            attack_click_sec=_click_sec(data.get("attack_click_sec", 0.0)),
             guard_px=min(GUARD_PX_MAX, max(GUARD_PX_MIN, int(data.get("guard_px", 300)))),
+            chat_drop_x=min(CHAT_X[1], max(CHAT_X[0], int(data.get("chat_drop_x", CHAT_DROP[0])))),
+            chat_drop_y=min(CHAT_Y[1], max(CHAT_Y[0], int(data.get("chat_drop_y", CHAT_DROP[1])))),
             pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),
         )
-
-
-def _click_sec(value):
-    """rc13.5: 0 (or anything under CLICK_SEC_MIN) = one click; else the rc13.3 pace, clamped."""
-    sec = float(value or 0)
-    return 0.0 if sec < CLICK_SEC_MIN else min(CLICK_SEC_MAX, sec)
 
 
 @dataclass
@@ -584,12 +582,13 @@ class SupportSettings:
 
 
 OLD_DEFAULT_MAX_FRAMES = 600
+MIN_FRAMES = 100  # rc13.7: mSKCU724 had 10 saved = 10-30 s recordings; anything under this is "automatic"
 
 
 def _max_frames(value):
-    """0 = automatic; the old default 600 (v3-v8 configs) also becomes automatic."""
+    """0 = automatic; the old default 600 (v3-v8 configs) and a cap under MIN_FRAMES also become automatic."""
     value = max(0, int(value))
-    return 0 if value == OLD_DEFAULT_MAX_FRAMES else value
+    return 0 if value == OLD_DEFAULT_MAX_FRAMES or value < MIN_FRAMES else value
 
 
 @dataclass

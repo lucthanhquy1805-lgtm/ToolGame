@@ -56,7 +56,7 @@ def _fight(point, frames, cursor, cap=3.0):
     cf = cb.CombatFeature(ctx, targeting=tg)
     cb.CursorProbe.current_hash = staticmethod(cursor)
     cf.engage_ranged(types.SimpleNamespace(local=point, screen=ctx.rect().to_screen(*point)), ctx.rect(), CHAR)
-    clicks = [x for x in ctx.input.log if x[0] == "click"]
+    clicks = [x for x in ctx.input.log if x[0] == "hold"]  # rc13.7: the hand attack is a hold + drag
     return ctx, cf, tg, clicks
 
 
@@ -85,8 +85,9 @@ def test_brake_020425():
     feet = ctx.rect().to_screen(*CHAR)
     check(cf.last_outcome == "brake" and brakes and brakes[0]["mm"] >= cb.BRAKE_STEPS,
           "a walk started by the click -> brake (minimap)")
-    check(len(clicks) == 2 and tuple(clicks[-1][1:3]) == tuple(feet) and tg.blocked == [point],
-          "one attack click, then one click on our own feet; the monster is skipped")
+    feet_clicks = [x[1:3] for x in ctx.input.log if x[0] == "click"]
+    check(len(clicks) == 1 and feet_clicks == [tuple(feet)] and ("release",) in ctx.input.log
+          and tg.blocked == [point], "one hold, let go, one click on our own feet; the monster is skipped")
     ctx, cf, tg, clicks = _fight(point, [img(ELF, 1), img(ELF, 2)], lambda: "sword", cap=2.0)
     check(cf.last_outcome != "brake" and not ctx.recorder.kinds("brake"), "standing still (f_00001 -> 02): no brake")
 

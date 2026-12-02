@@ -1,6 +1,22 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 02/12/2026 (bản 21rc13.6 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261202_v21rc13.6.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 03/12/2026 (bản 21rc13.7 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261203_v21rc13.7.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc13.7 — ĐÁNH KIỂU NGƯỜI CHƠI: KÉO VÀO CHAT, BIẾT QUÁI CHẾT DƯỚI 1 GIÂY:
+      · Mọi class đánh (Elf, Quân Chủ, Kị sĩ), cả cung lẫn kiếm: rê lên quái → thấy con trỏ tấn công → nhấn giữ
+        chuột trái → kéo vào KHUNG CHỮ CHAT → thả. Nhân vật tự đánh con đó tới chết. Không click lại con đó nữa.
+      · Tab Săn có "Điểm thả (chat)" (x, y theo cửa sổ 1280x960, mặc định 590, 865 = giữa vùng chữ chat, trên ô gõ
+        chữ). Nút "Chọn điểm": trong 3 giây đặt chuột lên chữ trong khung chat → bot ghi điểm đó.
+      · Biết quái chết nhanh: cứ ~0,2 giây bot rê chuột qua con đang đánh (không click) rồi về chat: con trỏ tấn công
+        = còn sống, con trỏ xác = chết, mặt đất 2 lần = mất; thêm dòng chat giết quái, % EXP ở HUD thay đổi, box mất
+        0,3 giây. Chết là chọn con kế tiếp ngay.
+      · Tầm: chọn quái trong tầm × 1,15, chỉ bỏ khi ra ngoài tầm × 1,35 (240 px → chọn ≤ 276, bỏ khi > 324).
+        Đổi mục tiêu giữa chừng chỉ khi HP đang tụt và con kia gần hơn một nửa khoảng cách.
+      · 3 giây không có quái trong tầm mà vẫn thấy quái xa: bước 2 bước về con gần nhất, chỉ khi vẫn trong
+        "Tầm di chuyển" quanh Pháp sư (vương miện trên minimap). Tầm di chuyển 0 = đứng yên.
+      · Pháp sư (Class ở Tab Chính) KHÔNG BAO GIỜ đánh quái: chỉ buff / hồi máu party (ô "Rảnh thì đánh quái" đã bỏ).
+      · Tab Dữ liệu: "Tối đa (khung)" dưới 100 = tự động (máy từng đặt 10 → bản ghi chỉ 10–30 giây).
+      · Ô "Nhịp click" đã bỏ. Event mới: drag_chat, hover_probe, cast_after_drop, exp_tick, reach_step; summary.json:
+        next_target_ms (p50/p90), death_signal_counts, drags_per_kill, fight_hz. meta.json: version rc13.7.
   ★★★ MỚI Ở BẢN 21rc13.6 — ELF BẮN KHÔNG KHỰNG, ĐÚNG TẦM, HẾT CẢNH BÁO SAI CLASS:
       · 1 CLICK RỒI ĐỂ GAME TỰ BẮN: quái đi lại KHÔNG còn bị click lại (bản 13.5 click lại mỗi lần quái dời 12 px →
         Elf giương cung lại từ đầu, không ra tên). Chỉ click lại khi 3 giây không có dấu hiệu đang bắn, hoặc rê chuột

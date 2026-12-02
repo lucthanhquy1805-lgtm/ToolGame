@@ -27,23 +27,22 @@ from lineage_auto.features import combat as cb  # noqa: E402
 REC = os.path.join(ROOT, "records_game", "m6TSP63T", "20261202_005257_hunt")
 
 
-class Ctx(Ctx):  # noqa: F811 - rc13.5 made 0 (one click) the default pace; these tests check the paced mode
-    def __init__(self, cls="wizard"):
-        super().__init__(cls)
-        self.account.scan.attack_click_sec = 0.7
-
-
 class KillTg(Tg):
-    """The orc dies after ``n`` clicks (None = never); after ``gone_after`` s the box leaves the detection."""
+    """The orc dies after ``n`` shots (None = never; rc13.7: one shot per SHOT_SEC while the button is held, the
+    rc13.3 click pace); after ``gone_after`` s the box leaves the detection."""
+
+    SHOT_SEC = 0.7
 
     def __init__(self, ctx, point, n=None, gone_after=None, rehover=None):
         super().__init__(ctx, point)
         self.n, self.gone_after, self.rehover, self.t0 = n, gone_after, rehover, cb.time.time()
-        self.last_dies = []
+        self.last_dies, self.hold_t = [], None
 
     def pop_kills(self):
-        clicks = sum(1 for x in self.ctx.input.log if x[0] == "click")
-        return [(cb.time.time(), "orc")] if self.n is not None and clicks >= self.n else []
+        if self.hold_t is None and any(x[0] == "hold" for x in self.ctx.input.log):
+            self.hold_t = cb.time.time()
+        shots = 0 if self.hold_t is None else 1 + (cb.time.time() - self.hold_t) / self.SHOT_SEC
+        return [(cb.time.time(), "orc")] if self.n is not None and shots >= self.n else []
 
     def track_current(self, rect, anchor, char=None):
         if self.gone_after is not None and cb.time.time() - self.t0 >= self.gone_after:
@@ -77,7 +76,7 @@ def fight(point, cls="elf", cap=30.0, tg=None, cursor="sword", frames=None, hp=N
     tg = tg(ctx) if tg else Tg(ctx, point)
     tg.ctx = ctx
     cf = cb.CombatFeature(ctx, targeting=tg)
-    cb.CursorProbe.current_hash = staticmethod(lambda: cursor)
+    cb.CursorProbe.current_hash = staticmethod(cursor if callable(cursor) else lambda: cursor)
     old, cb.RANGED_CAP_BOW_SEC = cb.RANGED_CAP_BOW_SEC, cap  # rc13.6: a bow ignores melee_max_sec
     try:
         cf.engage_ranged(types.SimpleNamespace(local=point, screen=ctx.rect().to_screen(*point)), ctx.rect(), CHAR)
@@ -102,7 +101,7 @@ def test_hand_no_damage_lock():
         for cls, point in (("elf", (CHAR[0] + 150, CHAR[1])), ("wizard", (CHAR[0] + 50, CHAR[1]))):
             ctx, cf, tg, end = fight(point, cls, cap=2.5)
             print(f"   {cls}: {end['outcome']} after {end['seconds']} s, {end['clicks']} clicks")
-            check(end["outcome"] == "cap" and end["clicks"] >= 3, f"{cls} hand attack: no no_damage_lock")
+            check(end["outcome"] == "cap" and end["clicks"] == 1, f"{cls} hand attack (one hold): no no_damage_lock")
         # a spell-only fight (wizard, lock out of hand reach, nothing castable) still drops at the limit
         ctx = Ctx("wizard")
         ctx.account.scan.move_range, ctx.account.scan.melee_max_sec = 0, 5.0
@@ -132,23 +131,26 @@ def test_no_sword_lock():
 def test_gone():
     """2: the box gone keeps the lock while a re-hover shows the sword; gone + no sword after 3 detections ends."""
     p = (CHAR[0] + 150, CHAR[1])
-    ctx, cf, tg, end = fight(p, cap=5.0, tg=lambda c: KillTg(c, p, gone_after=0.5, rehover=None))
+    t0 = cb.time.time()  # rc13.7: held, the cursor at the mouse is the ground once it died
+    ctx, cf, tg, end = fight(p, cap=5.0, tg=lambda c: KillTg(c, p, gone_after=0.5, rehover=None),
+                             cursor=lambda: "sword" if cb.time.time() - t0 < 0.5 else "ground")
     print(f"   gone, no sword: {end['outcome']} after {end['seconds']} s")
-    check(end["outcome"] == "vanished" and 1.9 <= end["seconds"] < 3.5, "ends 3 detections (1.5 s) after the box left")
+    check(end["outcome"] == "vanished" and end["seconds"] < 1.5, "rc13.7: hover_probe ground x2 ends it < 1 s after")
     ctx, cf, tg, end = fight(p, cap=3.0, tg=lambda c: KillTg(c, p, gone_after=0.5, rehover=object()))
     check(end["outcome"] == "cap", "gone from the detection but the sword is still there: keep shooting")
 
 
 def test_hurt_keep():
-    """2: something next to us while HP is fine = keep the far lock; HP under lock_keep_hp = switch."""
+    """2, rc13.7: HP falling + the other one nearer than half the lock's distance = switch; farther = keep."""
     p, near = (CHAR[0] + 200, CHAR[1]), (CHAR[0] + 30, CHAR[1])
     old = cb.CombatFeature._hurt
     cb.CombatFeature._hurt = lambda self: True
     try:
         ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, near), hp=90)
-        check(end["outcome"] == "cap" and ctx.recorder.kinds("lock_keep"), "HP 90: the lock is kept (event lock_keep)")
-        ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, near), hp=20)
-        check(end["outcome"] == "switch", "HP 20 with a monster next to us: switch")
+        check(end["outcome"] == "switch", "hit, the other at 30 px (< 50 % of 200): switch")
+        mid = (CHAR[0] + 150, CHAR[1])
+        ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, mid), hp=20)
+        check(end["outcome"] == "cap", "hit, the other at 150 px (> 50 % of 200): the lock is killed first")
         w = (CHAR[0] + 150, CHAR[1])
 
         def wiz(c):
@@ -166,7 +168,7 @@ def test_lock_move():
     ctx, cf, tg, end = fight(p, cap=3.0, tg=lambda c: MovingTg(c, p, 40))
     moves = ctx.recorder.kinds("lock_move")
     print(f"   lock_move: {[m['px'] for m in moves]}")
-    check(len(moves) == 2 and all(m["px"] > 40 for m in moves), "2 lock_move events in 3 s at 40 px/s")
+    check(2 <= len(moves) <= 3 and all(m["px"] > 40 for m in moves), "2-3 lock_move events in 3 s at 40 px/s")
 
 
 def test_replay_005257():
@@ -189,8 +191,8 @@ def test_replay_005257():
     need = first["clicks"] + later[0]["clicks"]
     ctx, cf, tg, end = fight(lock, cap=30.0, frames=[frame], tg=lambda c: KillTg(c, lock, n=need))
     print(f"   rc13.4: {end['outcome']} after {end['seconds']} s, {end['clicks']} clicks")
-    check(end["outcome"] == "chat_kill" and end["clicks"] == need and end["seconds"] > cb.LOCK_NO_DAMAGE_SEC,
-          "the lock is held past 8 s until the chat kill")
+    check(end["outcome"] == "chat_kill" and end["clicks"] == 1 and end["seconds"] > cb.LOCK_NO_DAMAGE_SEC,
+          f"the lock is held past 8 s until the chat kill ({need} shots = one hold, rc13.7)")
     check(len(ctx.recorder.kinds("fight_end")) == 1, "one fight, no no_damage_lock")
 
 

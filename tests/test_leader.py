@@ -32,6 +32,7 @@ from test_attack_range import (CHAR, Ctx, Tg, _elf_fight, _lure_ctx, _start_trip
 from lineage_auto.features import combat as cb  # noqa: E402
 from lineage_auto.features import exploration as ex  # noqa: E402
 from lineage_auto.features import leader as ld  # noqa: E402
+from lineage_auto.features import targeting as tgm  # noqa: E402
 from lineage_auto.features.leader import LeaderHome  # noqa: E402
 from lineage_auto.features.targeting import TargetingFeature  # noqa: E402
 from lineage_auto.vision import minimap, party_minimap  # noqa: E402
@@ -297,9 +298,10 @@ def test_hand_cursor():
           f"no sword anywhere on a box 155 px off: hovers only, 0 clicks, the lock dropped ({cf.last_outcome})")
     head = (far[0], far[1] - 34)
     ctx, cf = _hand_fight(far, head)
-    clicks = [x[1:] for x in ctx.input.log if x[0] == "click"]
-    check(clicks and all(c == ctx.rect().to_screen(*head) for c in clicks),
-          f"sword only on the head spot: {len(clicks)} clicks, all on the head (not the box centre)")
+    clicks = [x[1:] for x in ctx.input.log if x[0] == "hold"]  # rc13.7: the attack is a hold + drag
+    check(clicks and all(c == ctx.rect().to_screen(*head) for c in clicks)
+          and not [x for x in ctx.input.log if x[0] == "click"],
+          f"sword only on the head spot: {len(clicks)} holds, all on the head (not the box centre)")
     near = (CHAR[0] + 40, CHAR[1] + 10)  # r010326: 33-103 px, centre over our own character
     ctx, cf = _hand_fight(near, None)
     check(not [x for x in ctx.input.log if x[0] == "click"],
@@ -340,8 +342,9 @@ def test_r232626_reach():
     tgf.char = CHAR
     d = lambda p: math.hypot(p[0] - CHAR[0], p[1] - CHAR[1])  # noqa: E731
     out = [p for p in hits if tgf.out_of_range(p, CHAR)]
-    check(out and all(d(p) > learned for p in out) and all(d(p) <= learned for p in hits if p not in out),
-          f"{len(out)} of the record's {len(hits)} boxes are past {learned} px now -> out_of_range_skip")
+    pick = learned * tgm.REACH_PICK  # rc13.7: picked within the reach x 1.15
+    check(out and all(d(p) > pick for p in out) and all(d(p) <= pick for p in hits if p not in out),
+          f"{len(out)} of the record's {len(hits)} boxes are past {pick:.0f} px now -> out_of_range_skip")
 
 
 def main():

@@ -432,9 +432,10 @@ ev=[json.loads(l) for l in open(os.path.join(recmod.latest_record(rroot),'events
 assert ev[-1]['melee'] is False and ev[-1]['dist']==122 and ev[-1]['kill_source']=='none', ev[-1]
 cb.NO_PROGRESS_SEC=99; o=fight('attack',[(760,400)]*500,start=(760,400)); assert o[0]=='cap' and o[2]['sidestep']==1, o
 cb.UNREACH_SEC=1.5; cb.SIDESTEP_AFTER=5.0; cb.NO_PROGRESS_SEC=8.0
-# PLAN 0.31 / 2: a monster much closer than the lock, next to the character -> leave for it (lock moved there)
-sw=FakeTg([(760,400)]*20,[]); sw.closer=(660,392); o=fight('attack',[],tgo=sw,start=(760,400))
-assert o[0]=='switch' and sw.locks[-1]==(660,392) and o[1]==0 and sw.probed==[(660,392)], (o,sw.locks)
+# rc13.7: a monster much closer than the lock but HP not falling -> the lock is killed first (event lock_keep once);
+# the switch itself (HP falling + nearer than half) is tests/test_rc13_4.test_hurt_keep
+sw=FakeTg([(760,400)]*500,[]); sw.closer=(660,392); o=fight('attack',[],tgo=sw,start=(760,400))
+assert o[0]=='cap' and sw.locks[-1]==(760,400) and o[2].get('lock_keep')==1, (o,sw.locks)
 # PLAN 0.32: the same box with no attack cursor on it (own sprite / pet / another player) -> stay on the lock
 sw=FakeTg([(760,400)]*500,[]); sw.closer=(660,392); sw.probe_ok=False; o=fight('attack',[],tgo=sw,start=(760,400))
 assert o[0]=='cap' and sw.locks[-1]==(760,400), (o,sw.locks)

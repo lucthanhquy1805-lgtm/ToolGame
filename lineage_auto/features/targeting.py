@@ -116,6 +116,13 @@ MEMBER_FOLLOW_PX = 80  # a banned member is the nearest member of the next frame
 HOME_FIGHT_PX = 160  # rc12.4: session._home_fight - boxes this close are fought on a stuck walk home
 
 
+# rc13.7 (mSKCU724/225134: 26 fights picked at 239 px and dropped at 241-252 px "out of range" in 0.2-0.4 s,
+# 1754 out_of_range_skips with the nearest box at 248/287/326 px q25/50/75): a box is PICKED within the reach in use
+# x REACH_PICK and KEPT until it is past x REACH_KEEP (240 px -> pick <= 276, drop > 324).
+REACH_PICK = 1.15
+REACH_KEEP = 1.35
+
+
 def hand_reach_px(steps, client_w, scan):
     """Screen px a hand attack of ``steps`` reaches (the Hunt tab shows this number as "in use").
 
@@ -226,6 +233,7 @@ class TargetingFeature(Feature):
         self.last_scan_points = 0
         self.last_monsters = []
         self.last_reasons = []  # rc13.5: (px, why) of the boxes the last scan did not take
+        self.last_out_points = []
         self.last_near = []  # PLAN 0.46 B2.1: extra candidates from the native-resolution near crop
         self.last_figures = []
         self.last_dies = []
@@ -499,8 +507,9 @@ class TargetingFeature(Feature):
         on = getattr(self.ctx.account, "lock_keep_on", None)
         return bool(on and on())
 
-    def in_hand_reach(self, local, char=None, rect=None):
-        """PLAN 1.9: a hand attack (click / hold) on this point hits from where we stand.
+    def in_hand_reach(self, local, char=None, rect=None, keep=False):
+        """PLAN 1.9: a hand attack (click / hold) on this point hits from where we stand. rc13.7: a bow's reach x
+        REACH_PICK to take a target, x REACH_KEEP (``keep``) for the lock of the fight under way.
 
         One step = the melee rule (MELEE_DIST: an adjacent monster's box sits up to ~1.5 cells away on screen);
         more = the bow, a circle of ``steps`` * 20 px measured on a real hunt (vision/drift.reach_px)."""
@@ -513,10 +522,15 @@ class TargetingFeature(Feature):
         if self.ctx.state.get("out_of_arrows") or self.ctx.state.get("walk_on_attack"):
             return False  # rc12.1: a click would walk to it (rc12.6: or did, twice in a minute)
         rect = rect or self.ctx.rect()
-        reach = hand_reach_px(steps, rect.w, self.scan)  # rc12.4: never cut in the hunt (no drift cap)
+        reach = hand_reach_px(steps, rect.w, self.scan)
+        if reach > MELEE_DIST:  # the melee rule itself is never stretched
+            if self.scan.attack_range_px_learned:  # a walk proved the reach in use: never picked past it
+                reach *= REACH_KEEP / REACH_PICK if keep else 1.0
+            else:
+                reach *= REACH_KEEP if keep else REACH_PICK
         return math.hypot(local[0] - char[0], local[1] - char[1]) <= reach
 
-    def out_of_range(self, local, char=None):
+    def out_of_range(self, local, char=None, keep=False):
         """Point the bot must not take as a target (False when nothing limits it).
 
         PLAN 1.7b: the hunt range in steps is about WALKING, so it only limits a class that walks to its
@@ -530,17 +544,17 @@ class TargetingFeature(Feature):
                 and math.hypot(local[0] - char[0], local[1] - char[1]) <= HOME_FIGHT_PX):
             return False  # rc12.4: stuck on the way home - what blocks it / hits us is fought wherever the crown is
         if (self.reach_melee() and not (self.lure is not None and self.lure.active)
-                and self.in_hand_reach(local, char)):
+                and self.in_hand_reach(local, char, keep=keep)):
             return False  # rc13.2: hit from where we stand - move_range / search_range only limit a walk to it
         if self.scan.search_range and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) > (
                 reach_px(self.scan.search_range, self.ctx.rect().w)):
             return True  # Giai đoạn A: search_range = a circle of steps around the character (as attack_range)
         if self.in_place():
             if not self.has_spell():  # no spell: only the hand reaches (0.44 no_spell every beat otherwise)
-                return not self.in_hand_reach(local, char)
+                return not self.in_hand_reach(local, char, keep=keep)
             # PLAN 1.9: in reach of the spells OR of the hand attack (a bow reaches farther than a spell's 350 px)
             return (char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) > self.shot_reach()
-                    and not self.in_hand_reach(local, char))
+                    and not self.in_hand_reach(local, char, keep=keep))
         steps = self.scan.move_range
         lure = self.lure.range_steps() if self.lure is not None else None
         if lure:  # PLAN 0.50: guard_steps around the start, lure_steps out on a trip
@@ -551,7 +565,7 @@ class TargetingFeature(Feature):
         if self.scan.roam and not lure:
             return False  # the old free hunt: no limit
         if not steps:
-            return not self.in_hand_reach(local, char)  # Giai đoạn A: move_range 0 = never walk to a target
+            return not self.in_hand_reach(local, char, keep=keep)  # Giai đoạn A: move_range 0 = never walk to a target
         if not lure and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) <= NEAR_FIRST_PX:
             return False  # rc13.5: next to us = coming into the group, always fought
         away = self.from_home(local, char)
@@ -779,6 +793,7 @@ class TargetingFeature(Feature):
         self._near_hit = any(near(p) for p in hits)
         skipped_px = []  # PLAN 1.11: how far the boxes the range dropped really were, to measure the reach later
         reasons = self.last_reasons = []  # rc13.5: (px from us, why) of every box not taken (event idle_reason)
+        self.last_out_points = []  # rc13.7: the boxes dropped as out of range (session._reach_step)
         for tx, ty in hits:
             # Corpse skipping is disabled (see mark_corpse); kept as a hook.
             if self._is_corpse_blob((tx, ty)):
@@ -792,6 +807,7 @@ class TargetingFeature(Feature):
             if self.out_of_range((tx, ty), char):  # PLAN 1.2: outside the hunt range
                 self.last_skipped += 1
                 reasons.append((round(dist((tx, ty))), "out_of_range"))
+                self.last_out_points.append((tx, ty))
                 if rec:
                     rec.count("out_of_range_skip")
                     skipped_px.append(round(math.hypot(tx - char[0], ty - char[1])))

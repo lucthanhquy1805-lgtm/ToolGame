@@ -1,8 +1,7 @@
 """rc13.3 (elf m6TSP63T/20261201_214113 + customer video LC_2026_12_01_214230): shoot without pauses, never walk home
 in the middle of a hunt, follow the right orc and drop a lock that takes no damage, a lighter detector.
 
-1. pace: a ranged hand attack clicks the newest box every scan.attack_click_sec (0.7 s), a walking monster too; the
-   spots are hovered again only when the box moved > SAME_SPOT_PX or the last read had no sword.
+1. pace: (rc13.7: gone - a hand attack is one hold + drag, tests/test_rc13_7.py)
 2. go_home: a standing class walks home only from wander, after HOME_QUIET_SEC with no fight / monster in reach and
    with a minimap position (else event home_skip). Replay of the 57 go_home walks of 214113.
 3. the lock follows the nearest box within RANGED_FOLLOW_PX; LOCK_NO_DAMAGE_SEC with no damage sign = no_damage_lock
@@ -35,70 +34,20 @@ REC = os.path.join(ROOT, "records_game", "m6TSP63T", "20261201_214113_hunt")
 VIDEO = os.path.join(ROOT, "records_game", "hard_cases", "work", "video_20261201_214230")
 
 
-class Ctx(Ctx):  # noqa: F811 - rc13.5 made 0 (one click) the default pace; these tests check the paced mode
-    def __init__(self, cls="wizard"):
-        super().__init__(cls)
-        self.account.scan.attack_click_sec = 0.7
-
-
 def events(rec):
     with open(os.path.join(rec, "events.jsonl"), encoding="utf-8") as f:
         return [json.loads(line) for line in f]
 
 
 def test_config():
-    s = ScanSettings.from_dict({"attack_click_sec": 0.7})
-    check(ScanSettings.from_dict({}).attack_click_sec == 0.0, "rc13.5: scan.attack_click_sec default 0 (one click)")
-    check(ScanSettings.from_dict({"attack_click_sec": 0.1}).attack_click_sec == 0.0
-          and ScanSettings.from_dict({"attack_click_sec": 9}).attack_click_sec == 1.5, "under 0.4 = 0, max 1.5 s")
-    check(ScanSettings.from_dict(s.__dict__).attack_click_sec == 0.7, "config round trip")
+    # rc13.7: the click pace is gone (every hand attack is one hold + drag); an old config with it still loads
+    check(not hasattr(ScanSettings.from_dict({"attack_click_sec": 0.7}), "attack_click_sec"),
+          "rc13.7: scan.attack_click_sec dropped, an old config still loads")
     from lineage_auto.ui import i18n
     for lang in ("ko", "en", "vi"):
-        check("scan_click_sec" in i18n.I18N[lang] and "warn_wrong_map" in i18n.I18N[lang], f"UI strings {lang}")
+        check("scan_click_sec" not in i18n.I18N[lang] and "warn_wrong_map" in i18n.I18N[lang], f"UI strings {lang}")
     from lineage_auto.ui.panels import scan_panel
-    check(any(f[0] == "attack_click_sec" for f in scan_panel.FIELDS) and "attack_click_sec" in scan_panel.BASIC,
-          "Hunt tab: click pace (s) in the basic box")
-
-
-def _gaps(clicks_t):
-    return [b - a for a, b in zip(clicks_t, clicks_t[1:])]
-
-
-class TimedIn:
-    """Wraps the double's input log with click times."""
-
-    def __init__(self, inp):
-        self.inp, self.times = inp, []
-
-    def click_at(self, x, y, settle=0.0):
-        self.times.append(time.time())
-        self.inp.click_at(x, y)
-
-    def __getattr__(self, name):
-        return getattr(self.inp, name)
-
-
-def _timed_fight(point, cap, tg_factory=None):
-    ctx = Ctx("elf")
-    timed = ctx.input = TimedIn(ctx.input)
-    tg = tg_factory(ctx) if tg_factory else None
-    ctx, cf, tg, clicks = _fight(point, [texture()], cap=cap, tg=tg, ctx=ctx)
-    return ctx, cf, timed
-
-
-def test_pace():
-    """1: still box 4 s -> a click every ~0.7 s (<= 1 s), ONE hover; a walking box -> clicks keep coming."""
-    ctx, cf, timed = _timed_fight((CHAR[0] + 150, CHAR[1]), 4.0)
-    gaps = _gaps(timed.times)
-    moves = [x for x in timed.inp.log if x[0] == "move"]
-    print(f"   still: {len(timed.times)} clicks in 4 s, gaps {[round(g, 2) for g in gaps]}, hovers {len(moves)}")
-    check(len(timed.times) >= 5 and max(gaps) <= 1.0, "still box: <= 1 s a click (214113: ~2.3 s)")
-    check(len(moves) == 1, "still box: the spots are hovered once, not before every click")
-    ctx, cf, timed = _timed_fight((CHAR[0] + 250, CHAR[1]), 4.0,
-                                  lambda c: MovingTg(c, (CHAR[0] + 250, CHAR[1]), 40))
-    gaps = _gaps(timed.times)
-    print(f"   walking: {len(timed.times)} clicks, gaps {[round(g, 2) for g in gaps]}")
-    check(len(timed.times) >= 5 and max(gaps) <= 1.0, "a walking monster is shot at the same pace (rc12.6: 1 click)")
+    check(not any(f[0] == "attack_click_sec" for f in scan_panel.FIELDS), "Hunt tab: no click pace box")
 
 
 def test_no_damage_lock():

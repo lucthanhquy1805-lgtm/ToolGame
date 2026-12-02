@@ -73,6 +73,11 @@ RING_IDLE_SEC = 5.0
 RING_DEFEND_PX = 100
 # rc12.7: a beat step slower than this = event loop_stall (engage = a fight, walk_home / wander = walking)
 STALL_SEC = 2.0
+# rc13.7: no box within the pick reach for REACH_STEP_IDLE s while boxes are seen farther -> up to REACH_STEP_STEPS
+# steps toward the nearest, only when the leader (minimap crown) stays within move_range steps after it (triangle
+# bound: leader steps now + the step); move_range 0 / no crown = stand. Event reach_step.
+REACH_STEP_IDLE = 3.0
+REACH_STEP_STEPS = 2
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
 STALL_FREE = ("engage", "walk_home", "wander", "support")  # support waits the shared countdown
@@ -186,6 +191,11 @@ class AccountSession:
         self.ctx.state["kills_corpse_only"] = 0  # PLAN 0.31: corpse cursor / fall without a kill line
         minutes = self.account.record.auto_stop_min
         self._deadline = time.monotonic() + 60 * minutes if minutes else None
+
+    def attacks(self):
+        """rc13.7: only the hitting classes (elf, prince, knight ...) run the fight code; the wizard (Main tab class)
+        heals / buffs the party and never picks, drags or probes a monster."""
+        return self.account.character_class != "wizard"
 
     def _limit_reached(self):
         """Auto stop (PLAN 0.7): time limit, or the recording hit max_frames."""
@@ -775,6 +785,30 @@ class AccountSession:
             if self.ctx.recorder:
                 self.ctx.recorder.event("wrong_class", cls=self.account.character_class)
 
+    def _reach_step(self, rect, char, last_target, now=None):
+        """rc13.7: see REACH_STEP_IDLE. -> True when it stepped."""
+        now = time.monotonic() if now is None else now
+        tg, scan = self.targeting, self.account.scan
+        far = list(getattr(tg, "last_out_points", None) or ())
+        if (not self.attacks() or not far or not scan.move_range or now - last_target < REACH_STEP_IDLE
+                or now - getattr(self, "_step_t", -1e9) < REACH_STEP_IDLE):
+            return False
+        lead = getattr(tg, "leader", None)
+        lead_steps = lead.steps() if lead is not None and lead.active() and lead.vec is not None else None
+        if lead_steps is None or lead_steps + REACH_STEP_STEPS > scan.move_range:
+            return False
+        p = min(far, key=lambda q: math.hypot(q[0] - char[0], q[1] - char[1]))
+        d = math.hypot(p[0] - char[0], p[1] - char[1]) or 1.0
+        px = min(REACH_STEP_STEPS * tg.step_px(rect), d)
+        point = (round(char[0] + (p[0] - char[0]) * px / d), round(char[1] + (p[1] - char[1]) * px / d))
+        self.ctx.input.click_at(*rect.to_screen(*point))
+        self.ctx.note_walk(char, point, rect)
+        self._step_t = now
+        if self.ctx.recorder:
+            self.ctx.recorder.event("reach_step", from_dist=round(d), to_dist=round(d - px),
+                                    leader_dist=round(lead_steps, 1))
+        return True
+
     def _idle_reason(self, now=None):
         """rc13.5: waiting (no target this beat) while the newest scan had boxes -> every IDLE_REASON_SEC an event
         idle_reason with why each box was not taken (034542: 13 waits >= 8 s with 1.7-6.2 boxes a frame)."""
@@ -901,14 +935,14 @@ class AccountSession:
                         self._class_check(rect)
                         self.buff.tick(rect)
                         mark("buff")
-                        if self.support.active():
-                            acted = self.support.tick(rect)
+                        if not self.attacks():
+                            # rc13.7: a wizard never attacks - party heals / buffs on schedule, stands with the party
+                            acted = self.support.tick(rect) if self.support.active() else False
                             mark("support")
-                            if acted or not self.account.support.attack_idle:
-                                self._stall_check(steps)
-                                if not acted:
-                                    self.ctx.sleep(SUPPORT_IDLE)
-                                continue  # stands still: no target, no walk (attack_idle off)
+                            self._stall_check(steps)
+                            if not acted:
+                                self.ctx.sleep(SUPPORT_IDLE)
+                            continue
                         if self._leader_return(rect):
                             mark("walk_home")
                             self._stall_check(steps)
@@ -971,6 +1005,8 @@ class AccountSession:
                             self.ctx.state.pop("home_fight", None)  # rc12.4: the blocker / attacker fought
                             self._walk_home(rect)  # PLAN 1.7: a fight in the field ends at the start point
                             mark("walk_home")
+                        elif self._reach_step(rect, char, last_target):
+                            mark("reach_step")
                         elif self.targeting.should_rescan() or zone:
                             # rc13.5: a box still in the zone - look again next beat, never walk off / wander
                             # Detected but not confirmed: rescan a few times

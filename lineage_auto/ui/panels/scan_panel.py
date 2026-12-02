@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from ... import hunt_maps
-from ...config.models import (ATTACK_RANGE_MAX, CLICK_SEC_MAX, GUARD_PX_MAX, GUARD_PX_MIN, INPUT_SIZES,
+from ...config.models import (ATTACK_RANGE_MAX, CHAT_X, CHAT_Y, GUARD_PX_MAX, GUARD_PX_MIN, INPUT_SIZES,
                               MAX_PROBE_POINTS, MOVE_RANGES, PROVIDERS, SEARCH_RANGE_MAX)
 from ...features import range_probe
 from ...features.targeting import hand_reach_px
@@ -35,8 +35,6 @@ FIELDS = (
     ("spell_min_mp_pct", "scan_spell_mp", 0, 100, 5, 1),  # PLAN 1.9
     ("lock_keep", "scan_lock_keep", 0, 1, 1, 1),  # rc13.2: -1 saved = the class default
     ("lock_keep_hp", "scan_lock_keep_hp", 10, 90, 5, 1),
-    # rc13.3: seconds (float); rc13.5: 0 = one click until it dies (default)
-    ("attack_click_sec", "scan_click_sec", 0.0, CLICK_SEC_MAX, (0.0, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2, 1.5), 1),
     ("guard_px", "scan_guard_px", GUARD_PX_MIN, GUARD_PX_MAX, 25, 1),  # rc13.5: zone around the leader
     ("miss_ttl", "scan_miss_ttl", 0, 30, 1, 1),
     ("hover_settle", "scan_settle_ms", 0, 300, 10, 1000),
@@ -57,7 +55,7 @@ FIELDS = (
 # Shown at once; the rest (timings, threshold) sits in the collapsed "Advanced" box (UI v7).
 # Giai đoạn A: the gather trip (pull_mode, lure_*, guard_steps) is Advanced and off.
 BASIC = ("search_range", "move_range", "attack_range", "misses_before_wander", "max_probe_points",
-         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "attack_click_sec", "guard_px")
+         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px")
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
 # follows the minimap. Auto-walking cannot do it: a walk click is given in px, which is what we measure.
@@ -96,6 +94,21 @@ class ScanPanel(Panel):
         self.spins.append(self.spin_px)
         self.lbl_range = ttk.Label(reach, text="")
         self.lbl_range.pack(side="left", padx=6)
+        # rc13.7: where the attack drag lets go (chat text), px at 1280x960; "pick" = the mouse 3 s later
+        drop = ttk.Frame(self.frame)
+        drop.pack(fill="x", pady=(2, 0))
+        self.lbl_drop = ttk.Label(drop, text="")
+        self.lbl_drop.pack(side="left", padx=(0, 4))
+        self.var_drop = (tk.IntVar(), tk.IntVar())
+        for var, (lo, hi) in zip(self.var_drop, (CHAT_X, CHAT_Y)):
+            spin = ttk.Spinbox(drop, width=5, from_=lo, to=hi, increment=5, textvariable=var,
+                               command=self.tab.request_save)
+            spin.pack(side="left", padx=(0, 2))
+            self.spins.append(spin)
+        self.btn_drop = ttk.Button(drop, text="", command=self.pick_drop)
+        self.btn_drop.pack(side="left", padx=(4, 0))
+        self.lbl_drop_wait = ttk.Label(drop, text="")
+        self.lbl_drop_wait.pack(side="left", padx=6)
         self.lbl_manual = ttk.Label(self.frame, text="", font=("Consolas", 9), justify="left")
         self.lbl_manual.pack(anchor="w")
         self.btn_adv = ttk.Button(self.frame, text="", command=self.toggle_advanced)
@@ -338,6 +351,25 @@ class ScanPanel(Panel):
         short = in_use < round(hand_reach_px(steps, width or drift.BASE_W, type(self.account.scan)()))
         self.lbl_range.config(text=text, foreground="#b8860b" if short else "")
 
+    def pick_drop(self, n=3):
+        """rc13.7: count down ``n`` s, then the mouse position inside the game client = the chat drop point."""
+        if n > 0:
+            self.lbl_drop_wait.config(text=self.t("chat_drop_wait", n=n))
+            self.frame.after(1000, self.pick_drop, n - 1)
+            return
+        self.lbl_drop_wait.config(text="")
+        from ...winapi.hotkeys import cursor_pos
+        pos = cursor_pos()
+        if pos is None or not self.tab.session.window.attached:
+            return
+        rect = self.tab.session.ctx.rect()
+        x = round((pos[0] - rect.x) * 1280 / rect.w)
+        y = round((pos[1] - rect.y) * 960 / rect.h)
+        if CHAT_X[0] <= x <= CHAT_X[1] and CHAT_Y[0] <= y <= CHAT_Y[1]:
+            self.var_drop[0].set(x)
+            self.var_drop[1].set(y)
+            self.tab.request_save()
+
     def toggle_advanced(self):
         self._adv_open = not self._adv_open
         if self._adv_open:
@@ -358,6 +390,8 @@ class ScanPanel(Panel):
                 value = int(self.account.lock_keep_on())  # rc13.2: what the bot will use
             self.vars[name].set(round(value, 2) if isinstance(_lo, float) else int(round(value * scale)))
         self.var_px.set(scan.attack_range_px)
+        self.var_drop[0].set(scan.chat_drop_x)
+        self.var_drop[1].set(scan.chat_drop_y)
         if self._measure is None:  # PLAN 1.2: the step in use (measured or the default)
             self.lbl_step.config(text=self.t("step_value", px=f"{scan.step_mm or minimap.STEP_MM:.1f}"))
         if self._range_stop is None:  # PLAN 1.11: the reach in use, in steps AND px
@@ -391,6 +425,11 @@ class ScanPanel(Panel):
         if self.combo_provider.current() >= 0:
             scan.detect_provider = PROVIDERS[self.combo_provider.current()]
         try:
+            scan.chat_drop_x = min(CHAT_X[1], max(CHAT_X[0], int(self.var_drop[0].get())))
+            scan.chat_drop_y = min(CHAT_Y[1], max(CHAT_Y[0], int(self.var_drop[1].get())))
+        except (tk.TclError, ValueError):
+            pass  # half-typed box: keep the saved point
+        try:
             px = max(0, min(800, int(self.var_px.get())))
         except (tk.TclError, ValueError):
             px = scan.attack_range_px
@@ -420,6 +459,8 @@ class ScanPanel(Panel):
         self.btn_range.config(text=self.t("range_measure"))
         self.btn_manual.config(text=self.t("range_manual_done" if self._manual_stop is not None else "range_manual"))
         self.lbl_px.config(text=self.t("range_px"))
+        self.lbl_drop.config(text=self.t("chat_drop"))
+        self.btn_drop.config(text=self.t("chat_drop_pick"))
 
     def set_busy(self, running):
         for spin in self.spins:
@@ -428,6 +469,7 @@ class ScanPanel(Panel):
         self.btn_step_default.config(state="disabled" if running else "normal")
         self.btn_range.config(state="disabled" if running else "normal")
         self.btn_manual.config(state="disabled" if running else "normal")
+        self.btn_drop.config(state="disabled" if running else "normal")
         self.combo_provider.config(state="disabled" if running else "readonly")
         if running:
             self.combo_model.config(state="disabled")
