@@ -9,6 +9,7 @@ import time
 
 from ..characters.base import HOTKEYS
 from ..vision.poison import PresentStreak
+from . import mana
 from .base import Feature
 
 CURE_SKILL_ID = "388"
@@ -48,6 +49,8 @@ class CurePoisonFeature(Feature):
             return False
 
         if not self.ctx.can_cast(CURE_SKILL_ID, rect):
+            return False
+        if not mana.ok(self.ctx, self.account.utility(key).page, key):  # rc13.10
             return False
 
         # A held attack button would turn the self-cast into a target cast.

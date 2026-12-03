@@ -329,6 +329,14 @@ class Recorder:
             "kills_total": self.counts.get("kills_chat", 0) + self.counts.get("kills_corpse_only", 0),
             "detections_per_min": round(60 * self.counts.get("detections", 0) / max(1e-6, self.clock() - self.started), 1),
             "avg_ms": {k: round(total / n, 1) for k, (total, n) in self._timings.items() if n},
+            # rc13.10: our sprite moving after a drag (self_active), drags again, spells held / failed for MP
+            "self_active_pct": (round(100 * self.counts.get("self_active_reads", 0) / self.counts["self_reads"], 1)
+                                if self.counts.get("self_reads") else None),
+            "attack_refresh_n": self.counts.get("attack_refresh", 0),
+            "spell_wait_mp_n": self.counts.get("spell_wait_mp", 0),
+            "spell_fail_n": self.counts.get("spell_fail", 0),
+            "mp_low_s": round(self.counts.get("mp_low_s", 0), 1),
+            "group_threat_kills": self.counts.get("group_threat_kills", 0),  # rc13.10 knight
         }
 
     def _jsonl(self, name):

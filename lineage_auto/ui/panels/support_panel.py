@@ -74,7 +74,7 @@ class SupportPanel(Panel):
                  "icon": tk.StringVar(value=spell.icon), "page": tk.StringVar(value=spell.page),
                  "key": tk.StringVar(value=spell.key), "target": tk.StringVar(),
                  "duration": tk.IntVar(value=int(spell.duration)), "learned": spell.learned, "order": tk.StringVar(),
-                 "repeat": tk.IntVar(value=int(spell.repeat_sec))}
+                 "repeat": tk.IntVar(value=int(spell.repeat_sec)), "mp_need": tk.IntVar(value=int(spell.mp_need))}
             v["role"].set(self._role_labels()[SUPPORT_ROLES.index(spell.role)])
             v["order"].set(self._order_labels()[SUPPORT_ORDERS.index(spell.order)])
             v["target"].set(self._target_labels()[SUPPORT_TARGETS.index(spell.target)])
@@ -93,8 +93,10 @@ class SupportPanel(Panel):
             ttk.Label(self.table, text=f"{spell.learned:.0f}s" if spell.learned else "", width=5).grid(row=i, column=8)
             ttk.Spinbox(self.table, from_=0, to=7200, increment=10, textvariable=v["repeat"], width=5,
                         command=save).grid(row=i, column=9, padx=1)  # rc13.5: every (s)
-            ttk.Button(self.table, text="↑", width=2, command=lambda i=i: self.move(i, -1)).grid(row=i, column=10)
-            ttk.Button(self.table, text="↓", width=2, command=lambda i=i: self.move(i, 1)).grid(row=i, column=11)
+            ttk.Spinbox(self.table, from_=0, to=999, increment=1, textvariable=v["mp_need"], width=4,
+                        command=save).grid(row=i, column=10, padx=1)  # rc13.10: MP cost (0 = learned)
+            ttk.Button(self.table, text="↑", width=2, command=lambda i=i: self.move(i, -1)).grid(row=i, column=11)
+            ttk.Button(self.table, text="↓", width=2, command=lambda i=i: self.move(i, 1)).grid(row=i, column=12)
             self.rows.append(v)
 
     def _spells(self):
@@ -108,12 +110,17 @@ class SupportPanel(Panel):
                 repeat = float(v["repeat"].get())
             except (tk.TclError, ValueError):
                 repeat = 0.0
+            try:
+                need = int(v["mp_need"].get())
+            except (tk.TclError, ValueError):
+                need = 0
             out.append(SupportSpell.from_dict({
                 "role": SUPPORT_ROLES[max(0, v["role_box"].current())],
                 "icon": v["icon"].get(), "page": v["page"].get(), "key": v["key"].get(),
                 "target": SUPPORT_TARGETS[v["target_box"].current()] if v["target_box"].current() >= 0
                 else "party", "duration": duration, "learned": v["learned"], "enabled": v["enabled"].get(),
-                "order": SUPPORT_ORDERS[max(0, v["order_box"].current())], "repeat_sec": repeat}))
+                "order": SUPPORT_ORDERS[max(0, v["order_box"].current())], "repeat_sec": repeat,
+                "mp_need": need}))
         return out
 
     def move(self, i, step):

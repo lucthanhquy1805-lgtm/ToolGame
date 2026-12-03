@@ -33,7 +33,6 @@ from lineage_auto.runtime.recorder import Recorder  # noqa: E402
 from lineage_auto.runtime.session import AccountSession, wrong_client_size  # noqa: E402
 from lineage_auto.runtime.stats import Stats  # noqa: E402
 from lineage_auto.winapi.window import ClientRect  # noqa: E402
-from lineage_auto.features import targeting as tgm_sane  # noqa: E402  (rc13.9 bow sanity cap)
 
 REC = os.path.join(ROOT, "records_game", "m6TSP63T", "20261129_023102_hunt")
 
@@ -71,7 +70,6 @@ def _cf(cls="elf"):
 def test_reach_learning():
     ctx, cf = _cf()
     scan = ctx.account.scan
-    tgm_sane.BOW_SANE_MAX_PX = 500  # rc13.9 caps a bow at 320 px; this test checks the reach maths on the recorded 340 / 400 px
     scan.attack_range_px = 340  # rc13.8: 023102's elf measured 340 px (the steps no longer convert)
     check(not scan.learn_reach, "Giai đoạn A: the learned reach is OFF by default")
     cf._learn_reach(129, now=999.0)

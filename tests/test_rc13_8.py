@@ -10,7 +10,7 @@ Evidence (rc13.7 run on the game PC, records_game/):
 1. targets nearest first, no 'far' rule left
 2. the probe reading ground + a box within REANCHOR_PX = reanchor, never "gone"
 3. home = the leader: past move_range + FOLLOW_SLACK steps the hunt stops and follows (leader_follow)
-4. the bow reach is the measured px, picks capped at BOW_PICK_MAX_PX
+4. the bow reach is the measured px (rc13.10: no pick cap any more)
 5. replay 024358 / 055832: the before / after table
 Run: python tests/test_rc13_8.py
 """
@@ -102,7 +102,7 @@ def test_ground_check_points():
     cf = cb.CombatFeature(ctx, targeting=tg)
     cf._dragged, cf._lock_hist = (1, 1), [(anchor[0] - 30, anchor[1]), anchor]
     moved = (anchor[0] + 20, anchor[1])
-    cf._reanchor = lambda rect, a: (setattr(cf, "_probe_to", moved), moved)[1]
+    cf._reanchor = lambda rect, a, *_r: (setattr(cf, "_probe_to", moved), moved)[1]
     probed = []
     cf._probe_at = lambda rect, p: (probed.append(tuple(p)), "ground")[1]
     kind = cf._ground_check(ctx.rect(), anchor, cb.time.time())
@@ -111,7 +111,7 @@ def test_ground_check_points():
           f"the new anchor and the predicted point are probed ({probed})")
     check(kind == "alive" and cf._probe_to == moved, "a box was found: the fight follows it, no 'gone'")
     # nothing anywhere: the first read only starts the clock
-    cf._reanchor = lambda rect, a: None
+    cf._reanchor = lambda rect, a, *_r: None
     now = cb.time.time()
     check(cf._ground_check(ctx.rect(), anchor, now) is None, "the first ground read alone is not 'gone'")
     check(cf._ground_check(ctx.rect(), anchor, now + cb.GONE_HOLD_SEC + 0.1) == "ground",
@@ -186,9 +186,8 @@ def test_bow_reach():
     ctx = Ctx("elf")
     ctx.account.scan.attack_range, ctx.account.scan.attack_range_px = 20, 300
     tg = Tg(ctx, (CHAR[0] + 100, CHAR[1]))
-    check(not tg.in_hand_reach((CHAR[0] + 310, CHAR[1]), CHAR), "a bow picks nothing past 300 px")
-    check(tg.in_hand_reach((CHAR[0] + 380, CHAR[1]), CHAR, keep=True), "a lock is kept past the pick cap")
-    check(tgm.BOW_PICK_MAX_PX == 300, "the pick cap is 300 px")
+    check(not tg.in_hand_reach((CHAR[0] + 350, CHAR[1]), CHAR), "a bow picks nothing past 300 x 1.15 px")
+    check(tg.in_hand_reach((CHAR[0] + 380, CHAR[1]), CHAR, keep=True), "a lock is kept to x REACH_KEEP")
 
 
 # ---------------------------------------------------------------- 5. the replays
@@ -219,7 +218,7 @@ def _table(rec, name):
     kept = [e for e in gone if reanchors(e)]
     picks = [e for e in ev if e["kind"] == "target_pick"]
     far = [e for e in picks if e.get("rule") == "far"]
-    far_after = [e for e in far if e.get("dist", 0) <= tgm.BOW_PICK_MAX_PX and e.get("rank") == 0]
+    far_after = [e for e in far if e.get("dist", 0) <= 300 and e.get("rank") == 0]  # rc13.8's 300 px pick cap
     steps = [e for e in ev if e["kind"] == "reach_step"]
     far_steps = [e for e in steps if (e.get("from_dist") or 0) > 360]
     lead = [e for e in ev if e["kind"] == "leader_steps" and e.get("steps") is not None]

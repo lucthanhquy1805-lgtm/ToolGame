@@ -29,6 +29,9 @@ FPS_FLOOR = {"search": 2, "fight": 1}
 # rc13.2: lock_keep (a reach prince, mG1RN30H 153638: the box "gone" between two detects at ~2/s) - the fight runs
 # at FIGHT_FPS_KEEP (the 320 export, ~35 ms on DML) and never falls under 2/s
 FIGHT_FPS_KEEP = 4
+# rc13.10 (m6TSP63T/20261203_225311, DML: fight max_fps 1 from the game PC's old scan.detect_fps 1, a fight detect
+# costs ~50 ms of GPU): on the GPU a fight detects at least this often, whatever the config says
+FIGHT_FPS_GPU = 6
 # PLAN 0.43: a fight must still see the WHOLE screen at least this often, whatever the rate has fallen to
 # (seq % 2 gave ~1/s at 2/s, but nothing at all once the CPU guard dropped a fight to 1/s).
 FULL_EVERY = 1.0
@@ -94,12 +97,20 @@ class DetectorThread:
                  and ctx.account.attack_steps() > 1)
         self.floor = dict(FPS_FLOOR, fight=2) if keep and keep() and reach else dict(FPS_FLOOR)
         self.fps = {mode: max(self.floor[mode], scan.detect_fps) for mode in FPS_FLOOR}
+        self._probes_n = self._rings_n = 0  # rc13.10: counts at the last detect_stats
+        # rc13.10: why each rate is what it is (detect_stats fps_why)
+        self.fps_why = {mode: ("config detect_fps" if scan.detect_fps >= self.floor[mode] else "floor")
+                        for mode in FPS_FLOOR}
         if self.floor["fight"] > FPS_FLOOR["fight"]:
             self.fps["fight"] = max(self.fps["fight"], FIGHT_FPS_KEEP)
+            self.fps_why["fight"] = "reach melee keep"
         self.elf = ctx.account.character_class == "elf"
         sess = yolox_mobs.ensure_session(self.map_key, max(scan.input_size, SEARCH_MIN_SIZE), self.threads["search"])
         self.device = yolox_mobs.session_device(sess)
         self.gpu = self.device == "DmlExecutionProvider"
+        if self.gpu and self.fps["fight"] < FIGHT_FPS_GPU:
+            self.fps["fight"], self.fps_why["fight"] = FIGHT_FPS_GPU, "gpu"
+            self.floor["fight"] = FIGHT_FPS_GPU  # ms on DML is GPU time: the CPU share rule must not undo it
         self.size = yolox_mobs.session_size(sess)  # 640 when this map has no export at input_size
         # PLAN 0.33: while a fight runs only boxes next to the character matter, so EVERY OTHER detect crops the
         # play area and uses the next smaller export when the map has one (~35 ms instead of ~180 ms); the full
@@ -199,6 +210,7 @@ class DetectorThread:
         duty = avg_ms / 1000.0 * achieved_fps * self.threads[mode]
         if duty > CPU_SHARE and self.fps[mode] > self.floor[mode]:
             self.fps[mode] -= 1
+            self.fps_why[mode] = f"cpu share {duty * 100:.0f}% > {CPU_SHARE * 100:.0f}%"
             self.ctx.log(f"[detect] {mode} {duty * 100:.0f}% of a core > {CPU_SHARE * 100:.0f}% "
                          f"-> {self.fps[mode]}/s")
         return duty
@@ -208,6 +220,7 @@ class DetectorThread:
         if cpu_pct <= CPU_HIGH or all(fps <= 1 for fps in self.fps.values()):
             return False
         self.fps = {mode: max(1, fps - 1) for mode, fps in self.fps.items()}
+        self.fps_why = {mode: f"process cpu {cpu_pct:.0f}%" for mode in self.fps}
         self.floor = {mode: min(self.floor[mode], self.fps[mode]) for mode in self.floor}  # _slow_down never lifts it
         self.ctx.log(f"[detect] process cpu {cpu_pct:.0f}% > {CPU_HIGH:.0f}% for {CPU_CHECK_SEC:.0f}s -> "
                      f"search {self.fps['search']}/s, fight {self.fps['fight']}/s")
@@ -258,6 +271,7 @@ class DetectorThread:
         log_t = time.monotonic() - LOG_EVERY + FIRST_LOG  # first line soon after the start, then every minute
         cpu_t = time.process_time()  # whole-process CPU seconds: no psutil needed for the bot's CPU %
         guard_t, guard_cpu = time.monotonic(), cpu_t  # rc13.3: the CPU_CHECK_SEC window of _cpu_guard
+        thr_t = time.thread_time()  # rc13.10: this (detector) thread's own CPU - the rest of the process is the bot
         try:
             while not self._stop and ctx.running:
                 start = time.perf_counter()
@@ -308,7 +322,8 @@ class DetectorThread:
                 now = time.monotonic()
                 if now - guard_t >= CPU_CHECK_SEC:
                     cpu_now = time.process_time()
-                    self._cpu_guard(100.0 * (cpu_now - guard_cpu) / (now - guard_t))
+                    ctx.state["cpu_pct"] = 100.0 * (cpu_now - guard_cpu) / (now - guard_t)  # rc13.10: ring_probe reads it
+                    self._cpu_guard(ctx.state["cpu_pct"])
                     guard_t, guard_cpu = now, cpu_now
                 if now - log_t >= LOG_EVERY:
                     # PLAN 0.33/0.34: one line a minute per mode (searching vs fighting) with the rate really
@@ -317,6 +332,8 @@ class DetectorThread:
                     window = now - log_t
                     cpu_now = time.process_time()
                     cpu_pct = 100.0 * (cpu_now - cpu_t) / window
+                    thr_now = time.thread_time()
+                    det_pct = 100.0 * (thr_now - thr_t) / window
                     rec = ctx.recorder
                     parts, data = [], {}
                     for name, b in stats.items():
@@ -334,7 +351,7 @@ class DetectorThread:
                                      f"{per_frame:.2f} boxes{near_part}")
                         data[name] = {"ms": round(avg_ms), "fps": round(real_fps, 2), "duty": round(duty, 2),
                                       "boxes_per_frame": round(per_frame, 2), "threads": self.threads[name],
-                                      "max_fps": self.fps[name],
+                                      "max_fps": self.fps[name], "fps_why": self.fps_why.get(name),
                                       # PLAN 0.47: near_ms / boxes per crop that RAN, near_runs how many;
                                       # ms_total = (full + near) averaged over every detect of this mode
                                       "near_runs": b["near_n"], "near_ms": round(near_avg, 1),
@@ -357,10 +374,18 @@ class DetectorThread:
                                   fight_hz=(round(1000 * rec.counts.get("fight_beats", 0) / rec.counts["fight_ms"], 1)
                                             if rec.counts.get("fight_ms") else None),
                                   probe_interval_ms=(round(1000 * gaps[len(gaps) // 2]) if gaps else None),
+                                  # rc13.10 (004836: 86-94 % cpu, 3 throttles): the cost of a detect and who
+                                  # burns the CPU - this detector thread vs the rest of the bot (probes, grabs, UI)
+                                  detect_ms=slowest["ms_total"] if slowest else None,
+                                  load={"detector_pct": round(det_pct), "bot_pct": round(max(0.0, cpu_pct - det_pct)),
+                                        "probes": rec.counts.get("hover_probe", 0) - self._probes_n,
+                                        "ring_probes": rec.counts.get("ring_probe", 0) - self._rings_n},
                                   **data)
+                        self._probes_n = rec.counts.get("hover_probe", 0)
+                        self._rings_n = rec.counts.get("ring_probe", 0)
                         ctx.state["probe_gaps"] = []
                     stats = {mode_: _bucket() for mode_ in FPS_FLOOR}
-                    log_t, cpu_t = now, cpu_now
+                    log_t, cpu_t, thr_t = now, cpu_now, thr_now
                 rest = self.period(mode) - (time.perf_counter() - start)
                 if rest > 0:
                     time.sleep(rest)

@@ -18,11 +18,13 @@ from ..vision.geometry import blocking_figure, detour_point, park_point
 from ..vision.motion_watch import DeathWatch
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
-from . import weapon
+from . import mana, tank, weapon
+from .self_active import SelfActive
 from .base import Feature
 from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP, TEAM_PX
 from .survival import DANGER_MOBS
-from .targeting import MEMBER_DY, MEMBER_PX, TargetingFeature, in_self, set_reach_px
+from .targeting import (MEMBER_DY, MEMBER_PX, SHOT_RAISE_MAX, TargetingFeature, in_self, iso_dist,
+                        set_reach_px)
 
 BURST_INTERVAL = 0.1
 NAMEPLATE_BODY_DROP = 25
@@ -180,6 +182,15 @@ PROBE_NEAR_PX = 40
 # the near detector looks for the box that walked (REANCHOR_PX), the probe follows it, and "gone" needs the ground
 # on the new anchor, the old one and the point the lock was heading for, with no box, for GONE_HOLD_SEC.
 REANCHOR_PX = 120
+# rc13.10 (002259: a 25.4 s cap with the elf standing still in a crowd, every probe 'attack' on another orc):
+# our own sprite still for SELF_IDLE_SEC while the fight is alive = drag again (attack_refresh) - the lock if it still
+# shows the attack cursor, else the nearest box that does. A crowd (>= CLUSTER_N boxes within CLUSTER_PX of us or of
+# the crown) follows a walked lock only within CLUSTER_REANCHOR_PX and drags again every CLUSTER_CAP_SEC without a kill.
+SELF_IDLE_SEC = 1.2
+CLUSTER_N = 3
+CLUSTER_PX = 150
+CLUSTER_REANCHOR_PX = 40
+CLUSTER_CAP_SEC = 8.0
 REANCHOR_CROP = 320
 REANCHOR_SIZE = 416
 GONE_HOLD_SEC = 0.8
@@ -278,7 +289,10 @@ REACH_QUIET_SEC = 180.0
 # (the elf stepped for something else) and the learned reach never goes under LEARN_MIN_SHARE of the set reach.
 SHORT_WALK_SHARE = 0.6
 WALK_LEARN_SHARE = 0.6  # rc13.6: one range_walk this far out (share of the set reach) sets the reach in use
-WALK_LEARN_MARGIN = 20  # rc13.6: ... to the walk's distance less this
+WALK_LEARN_MARGIN = 20  # rc13.6: ... to the walk's distance less this (learn_reach on only)
+# rc13.10: a drag that walked us = the reach in use becomes REACH_WALK_SHARE x its isometric distance; a kill
+# shot standing from farther than the reach in use raises it to that distance (event reach_learn).
+REACH_WALK_SHARE = 0.9
 LEARN_MIN_SHARE = 0.75
 # 3.0-L v2: a ranged hand attack clicks only on the attack cursor (a click on the ground walks - r232626:
 # cursor_last None in all 38 fights); this many hovers in a row without it = give the lock up and rescan.
@@ -620,11 +634,14 @@ class CombatFeature(Feature):
             time.sleep(DRAG_MOVE_SEC / DRAG_STEPS)
         self.input.release_left()
         self._dragged, self._hold_t = (screen_x, screen_y), time.time()
+        char = self.ctx.char_pos(rect)
+        self._drag_d = iso_dist((screen_x - rect.x, screen_y - rect.y), char) if char else None  # rc13.10
         self._hold_frame, self._hold_prev, self._hold_check_t, self._hold_drifts = None, None, self._hold_t, 0
         self._probe_t, self._probe_ground = self._hold_t, 0
         self._probe_to, self._ground_t, self._ground_at = None, None, None
         self._lock_hist, self._reanchor_t = [], 0.0
         self._alive_t = self._hold_t  # the attack cursor was read on it right before the press
+        self._self().reset(self._hold_t)  # rc13.10: idle counts from this drag
         self._key_seen = self._last_key()
         self._clicks += 1
         if why != "first":
@@ -697,7 +714,8 @@ class CombatFeature(Feature):
         REANCHOR_PX becomes the new anchor (event ``reanchor``) and is probed at once. The old anchor and the
         point the lock was heading for are probed too. -> "attack" / "corpse" (alive / dead), "alive" (a box is
         there), None (not sure yet) or "ground" (nothing anywhere for GONE_HOLD_SEC)."""
-        moved = self._box_near(anchor, REANCHOR_PX) or self._reanchor(rect, anchor)
+        px = CLUSTER_REANCHOR_PX if getattr(self, "_cluster", False) else REANCHOR_PX
+        moved = self._box_near(anchor, px) or self._reanchor(rect, anchor, px)
         points = ([moved] if moved is not None else []) + [anchor]
         ahead = self._ahead(anchor)
         if ahead is not None:
@@ -720,6 +738,70 @@ class CombatFeature(Feature):
             return "ground"  # GONE_STUCK_SEC of ground on a box that never moved: a corpse still drawn
         return "alive"  # it is there, the cursor just missed it: keep fighting
 
+    def _group_threat(self, anchor):
+        """rc13.10: the lock stood within tank.THREAT_STEPS of a party member (knight only)."""
+        tg = self.targeting
+        group = tg.group() if tg is not None and hasattr(tg, "group") and tg.tank() else None
+        return bool(group) and min(tank.steps(anchor, g) for g in group) <= tank.THREAT_STEPS
+
+    def _self(self):
+        """rc13.10: the SelfActive reader of this hunt (its calibration lives across fights)."""
+        sa = self.ctx.state.get("self_active")
+        if not isinstance(sa, SelfActive):
+            sa = self.ctx.state["self_active"] = SelfActive()
+        return sa
+
+    def _crowd_n(self, char):
+        """Boxes within CLUSTER_PX of us or of the leader on screen (its feet, under the crown)."""
+        body = getattr(self.targeting, "leader_body", None)
+        crown = body() if callable(body) else None
+        pts = [p for p in (getattr(self.targeting, "last_monsters", None) or ())]
+        return sum(1 for p in pts if math.hypot(p[0] - char[0], p[1] - char[1]) <= CLUSTER_PX
+                   or (crown and math.hypot(p[0] - crown[0], p[1] - crown[1]) <= CLUSTER_PX))
+
+    def _keep_attacking(self, rect, char, anchor, now):
+        """rc13.10: after the drag - our sprite still SELF_IDLE_SEC, or CLUSTER_CAP_SEC in a crowd without a kill =
+        attack_refresh. -> the anchor (a new one when the drag went to another box)."""
+        sa = self._self()
+        change = sa.read(self._grab(rect), char, now, since_drag=now - self._hold_t)
+        rec = getattr(self.ctx, "recorder", None)
+        if rec and change is not None:
+            rec.count("self_reads")
+            rec.count("self_active_reads", 1 if sa.last_active == now else 0)
+        if not self._cluster and self._crowd_n(char) >= CLUSTER_N:
+            self._cluster = True
+            if rec:
+                rec.count("cluster_fights")
+        idle = sa.idle_s(now)
+        why = ("self_idle" if idle >= SELF_IDLE_SEC and sa.calibrated() else
+               "cluster_cap" if self._cluster and now - self._refresh_t >= CLUSTER_CAP_SEC else None)
+        if why is None or now - self._refresh_t < SELF_IDLE_SEC:
+            return anchor
+        return self._attack_refresh(rect, char, anchor, idle, why)
+
+    def _attack_refresh(self, rect, char, anchor, idle, why):
+        """Drag again: the lock if it still shows the attack cursor, else the nearest box (by us) that does."""
+        self._refresh_t = time.time()
+        others = sorted((tuple(map(int, p)) for p in (getattr(self.targeting, "last_monsters", None) or ())
+                         if not in_self(p, char) and math.hypot(p[0] - anchor[0], p[1] - anchor[1]) > PROBE_NEAR_PX),
+                        key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]))
+        was = self._dragged
+        for p in [tuple(anchor)] + others[:2]:
+            self._dragged = None
+            if self._drag_to_chat(*rect.to_screen(*p), why="refresh"):
+                same = p == tuple(anchor)
+                self._event("attack_refresh", idle_s=round(idle, 1), dist=round(math.hypot(p[0] - char[0],
+                                                                                          p[1] - char[1])),
+                            same_target=same, why=why)
+                rec = getattr(self.ctx, "recorder", None)
+                if rec:
+                    rec.count("attack_refresh")
+                if not same:
+                    self._lock_hist = []
+                return p
+        self._dragged = was
+        return anchor
+
     def _box_near(self, anchor, px):
         """rc13.8: the nearest box of the newest detection within ``px`` of the anchor (free: no inference)."""
         near = [p for p in (getattr(self.targeting, "last_monsters", None) or ())
@@ -732,7 +814,7 @@ class CombatFeature(Feature):
             self._probe_to = to  # it walked: the fight's anchor follows
         return to
 
-    def _reanchor(self, rect, anchor):
+    def _reanchor(self, rect, anchor, radius=REANCHOR_PX):
         """rc13.8: the nearest box within REANCHOR_PX of the anchor, from one crop detect around it. The fight's
         anchor follows it (``_probe_to``, picked up by the engage loop). At most once per REANCHOR_EVERY s: the
         crop costs ~80 ms on the game PC, and the probe pace comes first."""
@@ -748,10 +830,10 @@ class CombatFeature(Feature):
         size = REANCHOR_SIZE if yolox_mobs.model_path(map_key, REANCHOR_SIZE) else yolox_mobs.NEAR_SIZE
         try:
             pts = yolox_mobs.detect_near(frame, anchor[0], anchor[1], conf=self.account.scan.near_conf or None,
-                                         map_key=map_key, size=size, crop=REANCHOR_CROP, radius=REANCHOR_PX)
+                                         map_key=map_key, size=size, crop=REANCHOR_CROP, radius=radius)
         except Exception:
             return None
-        pts = [p for p in pts if math.hypot(p[0] - anchor[0], p[1] - anchor[1]) <= REANCHOR_PX]
+        pts = [p for p in pts if math.hypot(p[0] - anchor[0], p[1] - anchor[1]) <= radius]
         if not pts:
             return None
         to = min(pts, key=lambda p: math.hypot(p[0] - anchor[0], p[1] - anchor[1]))
@@ -933,6 +1015,13 @@ class CombatFeature(Feature):
 
         A chat_kill counts its ``lines`` kill lines (a splash can kill two), a body/cursor ending counts 1 until a
         kill line within LATE_KILL_SEC turns it into a chat kill (never 2 for one monster), the rest count 0."""
+        if outcome in KILL_OUTCOMES and anchor is not None and self._group_threat(anchor):
+            rec = getattr(self.ctx, "recorder", None)
+            if rec:
+                rec.count("group_threat_kills")  # rc13.10: a knight killed a monster next to the wizard / elf
+        drag_d, self._drag_d = getattr(self, "_drag_d", None), None
+        if drag_d and outcome in KILL_OUTCOMES:
+            self._reach_shot(drag_d)  # rc13.10: it died while we stood - the shot reached
         self._end_attack(outcome)
         self.last_outcome = outcome
         self._ended_at = time.time()
@@ -996,7 +1085,7 @@ class CombatFeature(Feature):
                       # rc12.3: did we attack, who finished it (monsters carry no HP bar: mob_hp stays None)
                       clicks=self._clicks, mob_hp=None, finisher=finisher,
                       # PLAN 1.10 B8: steps from the hunt start, to see whether the walk home ever happens
-                      home_steps=self._home_steps(),
+                      home_steps=self._home_steps(), cluster=getattr(self, "_cluster", False),
                       hz=round(getattr(self, "_beats", 0) / seconds, 1) if seconds > 0 else None)
             rec.fight(outcome, seconds, outcome in KILL_OUTCOMES)
             if getattr(self, "_beats", 0) and seconds > 0:  # rc13.7: summary fight_hz
@@ -1144,6 +1233,7 @@ class CombatFeature(Feature):
         switch_t = started
         damage_t = started  # rc13.3: last sign of damage (a fired spell); none for LOCK_NO_DAMAGE_SEC = drop it
         follow = {"follow_px": RANGED_FOLLOW_PX} if isinstance(self.targeting, TargetingFeature) else {}
+        self._cluster, self._refresh_t = False, started  # rc13.10
         # rc13.4: keep the lock until it dies (wizard unchanged); rc13.6: the weapon picked on the Main tab
         kind = getattr(self.account, "weapon_kind", None)
         bow = kind() == "bow" if callable(kind) else getattr(self.character, "key", None) == "elf"
@@ -1164,8 +1254,12 @@ class CombatFeature(Feature):
                 return self._finish(None, "town" if getattr(self.health, "returned", False) else "char_dead")
             self._buff_in_fight(rect)
             self._sync_hold()  # rc13.7: a key after the drop - cast_after_drop on the next probe
+            # rc13.10 (225311: fight_hz 2.0, probe 457-489 ms = the 0.3 s wait for a new detection every beat): once
+            # dragged the game does the attack - the beat uses the newest detection without waiting for one
             time.sleep(BURST_INTERVAL)
             self._check_mp_pending(rect)
+            if self._dragged is not None and follow:  # a TargetingFeature (test doubles take no wait)
+                follow = dict(follow, wait=0.0)
             updated = self.targeting.track_current(rect, anchor, char=char, **follow) if self.targeting else None
             now = time.time()
             if updated is not None:
@@ -1234,6 +1328,8 @@ class CombatFeature(Feature):
                     self._stop_hold_walk(rect, char, anchor, walked, ring)
                     return self._finish(target, "range_walk", anchor,
                                         f"{walked:.1f} steps walked at {self._dist:.0f}px, stopped")
+                if not ring:
+                    anchor = self._keep_attacking(rect, char, anchor, now)  # rc13.10 self_active / crowd
             elif in_reach and now - last_try >= HOVER_RETRY_SEC:
                 # rc13.7: hover the newest box's spots for the attack cursor, then ONE drag into the chat
                 last_try = now
@@ -1279,7 +1375,8 @@ class CombatFeature(Feature):
             if key is None:
                 continue  # nothing castable now (or the hand is enough): stand and wait / keep hitting
             last_skill = now
-            if not self.ctx.can_cast(self.account.attack(key).skill_id, rect):
+            slot = self.account.attack(key)
+            if not self.ctx.can_cast(slot.skill_id, rect) or not mana.ok(self.ctx, slot.page, key, slot.mp_need):
                 self._skipped["mp_empty"] = self._skipped.get("mp_empty", 0) + 1
                 continue
             anchor, fired, _hold = self._cast_at_target(key, rect, char, anchor, mp_before=mp)
@@ -1482,10 +1579,25 @@ class CombatFeature(Feature):
         bow = tg.bow() if hasattr(tg, "bow") else True
         return set_reach_px(tg.attack_steps(), self.ctx.rect().w, self.account.scan, bow=bow)
 
+    def _reach_now(self):
+        """rc13.10: the reach in use (isometric px): learned in this hunt, else the set reach."""
+        return self.account.scan.attack_range_px_learned or self._class_reach()
+
+    def _reach_shot(self, d):
+        """rc13.10: a kill shot from ``d`` isometric px standing - the reach in use grows to d (never shrinks here)."""
+        steps = getattr(self.targeting, "attack_steps", None)  # targeting doubles may not have it
+        if steps is None or steps() <= 1 or self._sword_fighter():
+            return
+        d = min(d, SHOT_RAISE_MAX * self._class_reach())  # rc13.10: never past the measure x 1.2
+        if d > self._reach_now():
+            self._set_reach(int(d), "shot_standing", time.time(), dist=round(d))
+        self._event("reach_learn", d=round(d), walked=False, new_reach=round(self._reach_now()))
+
     def _set_reach(self, px, why, now, **data):
         scan = self.account.scan
-        was = scan.attack_range_px_learned or self._class_reach()
-        scan.attack_range_px_learned = 0 if px >= self._class_reach() else px  # 0 = back to the class reach
+        was = self._reach_now()
+        # rc13.10: may pass the set reach (a standing shot from farther); the same value = back to the set reach
+        scan.attack_range_px_learned = 0 if px == round(self._class_reach()) else px
         self._reach_t = now
         self._event("reach_learned", px=px, was=round(was), why=why, **data)
         self.log(f"hand reach {round(was)} -> {px} px ({why})")
@@ -1505,24 +1617,34 @@ class CombatFeature(Feature):
             return "member"
         return None
 
+    def _sword_fighter(self):
+        """rc13.10: a sword walks to its monster - no range_walk / brake / reach learning."""
+        tg = self.targeting
+        return tg is not None and hasattr(tg, "tank") and tg.tank()
+
     def _learn_reach(self, dist, now=None, point=None, char=None, attack=True):
         """rc11.1: a range_walk at ``dist`` px. The reach drops only on the second one LEARN_GAP_SEC after an
         earlier one (another fight), by at most LEARN_DROP_MAX, never under the floor."""
+        if self._sword_fighter():
+            return
         now = time.time() if now is None else now
         why = self._no_proof(point, char, attack) if point is not None else None
         if why:
             self._event("reach_hold", dist=round(dist), why=why)
             return
         if not self.account.scan.learn_reach:
-            # rc13.6 (mSKCU724/203905: walked at 282 px of a 400 px reach): a bow's walk at >= WALK_LEARN_SHARE of
-            # the set reach cuts the reach in use to dist - WALK_LEARN_MARGIN at once, for this hunt
-            cur = self.account.scan.attack_range_px_learned or self._class_reach()
-            if self.targeting.attack_steps() > 1 and dist >= WALK_LEARN_SHARE * self._class_reach():
-                px = int(dist - WALK_LEARN_MARGIN)
-                if px < cur:
-                    self._set_reach(px, "range_walk", now, dist=round(dist))
-            elif self.targeting.attack_steps() > 1:
-                self._event("reach_hold", dist=round(dist), why="short_walk")
+            # rc13.10 (user): the shot walked us -> the reach in use = REACH_WALK_SHARE x its isometric distance,
+            # for this hunt (targeting.hand_reach_px keeps it >= 60 % of the set reach - 20)
+            if self.targeting.attack_steps() > 1:
+                d = iso_dist(point, char) if point is not None and char is not None else dist
+                if d < WALK_LEARN_SHARE * self._class_reach():
+                    # rc13.2 / rc13.6 (023102: one walk at 129 px of 340 -> 389 skips): a short walk is no proof
+                    self._event("reach_hold", dist=round(d), why="short_walk")
+                    return
+                px = int(REACH_WALK_SHARE * d)
+                if px < self._reach_now():
+                    self._set_reach(px, "range_walk", now, dist=round(d))
+                self._event("reach_learn", d=round(d), walked=True, new_reach=round(self._reach_now()))
             return
         if dist < SHORT_WALK_SHARE * self._class_reach():
             self._event("reach_hold", dist=round(dist), why="short_walk")
@@ -1685,7 +1807,8 @@ class CombatFeature(Feature):
             self._event("pull_start", anchor=list(anchor), dist=round(self._dist),
                         steps=round((self.targeting.from_home(anchor, char) or 0) / self.targeting.step_px(), 1))
         melee_max = self.account.melee_cap()
-        stand = not self.account.scan.move_range and not self.account.scan.roam  # rc13.7: a hold must not walk
+        # rc13.7: a hold must not walk - rc13.10: a sword fighter walks to its monster (004836: 2 fights let go)
+        stand = not self.account.scan.move_range and not self.account.scan.roam and not self._sword_fighter()
         keep = self._keeping() and not pull  # rc13.5: every hand class keeps its lock until it dies
         if keep and not self.account.scan.melee_max_sec:
             melee_max = MELEE_CAP_KEEP_SEC
@@ -1714,6 +1837,7 @@ class CombatFeature(Feature):
         best = math.hypot(char[0] - anchor[0], char[1] - anchor[1])
         detours = 0
         started = fight_progress_t = box_t = sword_t = self._fight_start
+        self._cluster, self._refresh_t = False, started  # rc13.10: self_active / crowd, melee too
         sidestepped = False
         ring_t, ring_strikes = self._fight_start, 0
         try:
@@ -1791,7 +1915,7 @@ class CombatFeature(Feature):
                     # accumulated no offset, read 0 steps from home and never walked back.
                     self.ctx.note_arrival(entry_char, entry_anchor, stop=dist)
                     walked = self._walked(reach_frame, self._grab(rect)) if reach_frame is not None else None
-                    if walked is not None and walked >= RANGE_WALK_STEPS:
+                    if walked is not None and walked >= RANGE_WALK_STEPS and not self._sword_fighter():
                         self._event("reach_too_far", dist=round(reach_dist), steps=self.targeting.attack_steps(),
                                     walked=round(walked, 1))
                         self._learn_reach(reach_dist, point=entry_anchor, char=entry_char, attack=True)
@@ -1841,12 +1965,22 @@ class CombatFeature(Feature):
                     self._stop_hold_walk(rect, char, anchor, walked, ring)
                     return self._finish(target, "range_walk", anchor,
                                         f"{walked:.1f} steps walked at {dist:.0f}px, button let go")
+                if self._dragged is not None and not pull and not ring:
+                    # rc13.10 (mG1RN30H/20261204_010541: 6 of 18 sword fights a 15 s cap with the attack cursor,
+                    # the prince standing still): our sprite still SELF_IDLE_SEC / a crowd 8 s = drag again
+                    anchor = self._keep_attacking(rect, char, anchor, now)
                 if ring and now - ring_t >= RING_CHECK_SEC:
                     ring_t = now
                     ring_strikes = 0 if sword or self._ring_box(anchor) else ring_strikes + 1
                     if ring_strikes >= self._ring_strikes():
                         return self._finish(target, "ring_gone", anchor,
                                             f"{ring_strikes} cursor reads without the attack cursor (sword/bow)")
+                # rc13.10: the rc13.9 switch rules (near_threat / stall / hit) for melee too, every SWITCH_CHECK_SEC
+                if not pull and not ring and now - getattr(self, "_melee_switch_t", 0.0) >= SWITCH_CHECK_SEC:
+                    self._melee_switch_t, self._dist = now, dist
+                    switched = self._switch(target, rect, char, anchor, now - started)
+                    if switched is not None:
+                        return switched
                 # PLAN 0.39 / 6: leave a living lock only for a monster hitting us while the lock is not next to us
                 # PLAN 0.43: being hit switches to anything within NEAR_KEEP, not only to a much nearer box.
                 hurt = self.health is not None and getattr(self.health, "hp_falling", bool)()
@@ -1959,7 +2093,8 @@ class CombatFeature(Feature):
                     key, mp = self._pick_skill(skills, rect, self._dist, now, in_reach=reach)
                     if key is not None:
                         last_skill = now
-                        if self.ctx.can_cast(self.account.attack(key).skill_id, rect):
+                        slot = self.account.attack(key)
+                        if self.ctx.can_cast(slot.skill_id, rect) and mana.ok(self.ctx, slot.page, key, slot.mp_need):
                             anchor, fired, hold = self._cast_at_target(key, rect, char, anchor, mp_before=mp)
                             if fired:
                                 screen_x, screen_y = hold

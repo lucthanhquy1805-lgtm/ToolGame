@@ -8,7 +8,7 @@ with a bow), 20261203_201446_hunt (elf, 14.3 s on a 249 px lock while a monster 
 2. probe ground + a box within REANCHOR_PX = reanchor, never "gone" (rc13.8, re-checked)
 3. switch_rule: near_threat (101 px vs a 249 px lock), stall (6 s far / 10 s any), hit (-10 % HP, box <= 80 px);
    engage_ranged leaves a 249 px lock for a confirmed monster at 101 px within ~1 s
-4. bow reach: measured 487 -> 260 + the "Đo tầm lại" line; pick cap 300
+4. bow reach: (rc13.10 reverted the 487 -> 260 rule and the 300 px pick cap)
 5. home = the leader; past move_range + 2 -> leader_follow; a walking leader is followed; odometry <= 5 s
 6. a wizard never runs the fight code (no drag_to_chat / target_pick)
 7. MP < 10 % for 30 s -> state mp_out + event mp_low; missed_near hard case
@@ -117,14 +117,10 @@ def test_near_threat_fight():
 def test_bow_reach():
     scan = AccountSettings(character_class="elf").scan
     scan.attack_range, scan.attack_range_px = 24, 487
-    check(round(tgm.hand_reach_px(24, 1280, scan)) == tgm.BOW_REACH_PX, "201446: a bow measured 487 px -> 260 px")
-    check(round(tgm.hand_reach_px(24, 1280, scan, bow=False)) == 487, "a sword keeps what was measured")
-    scan.attack_range_px = 300
-    check(round(tgm.hand_reach_px(24, 1280, scan)) == 300, "300 px is a sane bow reach")
-    check(tgm.BOW_SANE_MAX_PX == 320 and tgm.BOW_PICK_MAX_PX == 300, "sane max 320, pick cap 300")
+    # rc13.10 reverted rc13.9's sanity cap: the measured 487 px is the reach (test_rc13_10)
+    check(round(tgm.hand_reach_px(24, 1280, scan)) == 487, "rc13.10: a bow measured 487 px keeps 487 px")
     from lineage_auto.ui.i18n import I18N as STRINGS
-    check(all("warn_range_remeasure" in STRINGS[lang] and "warn_mp_out" in STRINGS[lang] for lang in STRINGS),
-          "the orange 'Đo tầm lại' and red 'Hết MP' lines exist in every language")
+    check(all("warn_mp_out" in STRINGS[lang] for lang in STRINGS), "the red 'Hết MP' line exists in every language")
 
 
 # ---------------------------------------------------------------- 5. the leader

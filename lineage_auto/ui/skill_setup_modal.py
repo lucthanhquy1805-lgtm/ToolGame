@@ -209,6 +209,11 @@ class SkillSetupModal:
             ttk.Spinbox(row, from_=0, to=BUFF_MAX_SEC, increment=BUFF_STEP_SEC, textvariable=repeat,
                         width=6).pack(side="left")
             row_state["repeat"] = repeat
+            # rc13.10: the MP this buff costs (empty / 0 = learned in the hunt)
+            need = tk.IntVar(master=self.window, value=int(current.mp_need) if current is not None else 0)
+            ttk.Label(row, text=self.tab.t("skill_mp_need"), foreground="gray").pack(side="left", padx=(6, 1))
+            ttk.Spinbox(row, from_=0, to=999, increment=1, textvariable=need, width=4).pack(side="left")
+            row_state["mp_need"] = need
 
         if role == "attack":
             # PLAN 1.6: this slot's own gates. 0 = no limit; cooldown 0 = the class default beat.
@@ -216,7 +221,8 @@ class SkillSetupModal:
             extra.pack(fill="x")
             for field, label_key, lo, hi, step in (("min_mp", "skill_min_mp", 0, 100, 5),
                                                    ("range_px", "skill_range", 0, 2000, 10),
-                                                   ("cooldown", "skill_cooldown", 0.0, 600.0, 0.5)):
+                                                   ("cooldown", "skill_cooldown", 0.0, 600.0, 0.5),
+                                                   ("mp_need", "skill_mp_need", 0, 999, 1)):
                 ttk.Label(extra, text=self.tab.t(label_key), foreground="gray").pack(side="left")
                 var = tk.DoubleVar(master=self.window,
                                    value=getattr(current, field) if current is not None else 0)
@@ -268,10 +274,14 @@ class SkillSetupModal:
                         page=hotbar_page(row["f_page"].get()),
                         repeat_sec=repeat,
                     )
+                    try:
+                        setting.mp_need = max(0, int(row["mp_need"].get()))
+                    except (tk.TclError, TypeError, ValueError, KeyError):
+                        pass
                 else:
                     setting = AttackSkillSetting(enabled=enabled, skill_id=skill_id,
                                                  page=hotbar_page(row["f_page"].get()))
-                    for field, cast in (("min_mp", int), ("range_px", int), ("cooldown", float)):
+                    for field, cast in (("min_mp", int), ("range_px", int), ("cooldown", float), ("mp_need", int)):
                         if field in row:
                             try:
                                 setattr(setting, field, max(cast(0), cast(row[field].get())))
@@ -339,7 +349,7 @@ class SkillSetupModal:
             if setting.enabled and setting.f_key in HOTKEYS:
                 attack_map[setting.f_key] = AttackSkillSetting(
                     enabled=True, skill_id=setting.skill_id, page=setting.page, min_mp=setting.min_mp,
-                    range_px=setting.range_px, cooldown=setting.cooldown)
+                    range_px=setting.range_px, cooldown=setting.cooldown, mp_need=setting.mp_need)
         for setting in buff_draft.values():
             if setting.enabled and setting.f_key in HOTKEYS:
                 buff_map[setting.f_key] = BuffSkillSetting(
@@ -348,6 +358,7 @@ class SkillSetupModal:
                     duration_sec=setting.duration_sec,
                     page=setting.page,
                     repeat_sec=setting.repeat_sec,
+                    mp_need=setting.mp_need,
                 )
         for setting in utility_draft.values():
             if setting.enabled and setting.f_key in HOTKEYS:

@@ -18,6 +18,7 @@ import math
 import statistics
 import time
 
+from ..config.models import MOVE_RANGE_MELEE
 from ..vision import minimap, party_minimap, party_screen
 from ..vision.geometry import direction_index
 
@@ -76,7 +77,24 @@ class LeaderHome:
 
     def wanted(self):
         scan = self.ctx.account.scan
-        return scan.home_mode == "leader" and scan.move_range > 0 and not self.self_leader
+        # rc13.10 (mG1RN30H/20261204_004836: a sword prince with move_range 0 read the crown in 0 of 242 frames -
+        # never asked): a sword fighter follows the leader whatever move_range says
+        return scan.home_mode == "leader" and (scan.move_range > 0 or self.sword()) and not self.self_leader
+
+    def sword(self):
+        kind = getattr(self.ctx.account, "weapon_kind", None)
+        return callable(kind) and kind() == "sword"
+
+    def body(self, client_w=None):
+        """rc13.10: the leader's feet on screen - ``point`` is the crown over its HP bar, bar_dy px higher."""
+        p = getattr(self, "point", None)
+        if p is None:
+            return None
+        return (p[0], p[1] + self.bar_dy * (client_w or minimap.BASE_W) / minimap.BASE_W)
+
+    def leash(self):
+        """Steps from the leader before the hunt stops to follow: move_range, a sword with 0 = MOVE_RANGE_MELEE."""
+        return self.ctx.account.scan.move_range or (MOVE_RANGE_MELEE if self.sword() else 0)
 
     def active(self):
         return self.wanted() and self.seen
@@ -123,7 +141,7 @@ class LeaderHome:
         if not self.active() or self.vec is None:
             return None
         steps = self.steps()
-        limit = self.ctx.account.scan.move_range + slack
+        limit = self.leash() + slack
         return steps if steps is not None and steps > limit else None
 
     def follow(self):

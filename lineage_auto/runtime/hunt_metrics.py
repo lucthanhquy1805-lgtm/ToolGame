@@ -32,6 +32,7 @@ def gaps(events, duration):
 def metrics(events, duration, kills=None, frames=None):
     duration = max(1e-6, float(duration or 0.0))
     fs = fights(events)
+    ends = [e for e in events if e.get("kind") == "fight_end"]
     fight_s = sum(min(end, duration) - max(0.0, start) for start, end, _o in fs)
     box_t = sorted([e["t"] for e in events if e.get("kind") in ("idle_reason", "out_of_range_skip")]
                    + [f["t"] for f in (frames or ()) if f.get("hits")])
@@ -91,6 +92,15 @@ def metrics(events, duration, kills=None, frames=None):
             "stall": sum(1 for e in events if e.get("kind") == "stall_switch"),
             "hit": sum(1 for e in events if e.get("kind") == "hit_switch"),
             "leader": sum(1 for e in events if e.get("kind") == "leader_follow" and e.get("during_fight"))},
+        # rc13.10: crowd fights (fight_end cluster), drags again, MP waits (events are 1 / key / 30 s)
+        "cluster_fights": sum(1 for e in ends if e.get("cluster")),
+        "max_fight_s_cluster": round(max((e.get("seconds") or 0.0 for e in ends if e.get("cluster")), default=0.0), 1),
+        "attack_refresh_n": sum(1 for e in events if e.get("kind") == "attack_refresh"),
+        "spell_fail_n": sum(1 for e in events if e.get("kind") == "spell_fail"),
+        # rc13.10 knight: pull trips and how many came back with a monster hit
+        "pulls_n": (pulls := sum(1 for e in events if e.get("kind") == "pull_start")),
+        "pull_success_pct": (round(100.0 * sum(1 for e in events if e.get("kind") == "pull_hit") / pulls, 1)
+                             if pulls else None),
     }
 
 

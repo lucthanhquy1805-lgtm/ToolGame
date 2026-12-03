@@ -135,8 +135,10 @@ def watch_clicks(ctx, stop, on_row=None, sleep=time.sleep, pressed=None, mouse=N
                 while clock() - t0 < HIT_WATCH_SEC:
                     sleep(WATCH_TICK)
                     walked = max(walked, drift_steps(before, ctx.grabber.grab_bgr(rect)) or 0.0)
-                dist = math.hypot(local[0] - char[0], local[1] - char[1])
+                # rc13.10: px = the isometric distance (targeting.iso_dist), dx / dy kept to convert it again
+                dist = math.hypot(local[0] - char[0], 2 * (local[1] - char[1]))
                 row = {"px": round(dist), "steps": round(dist / reach_px(1, rect.w), 1),
+                       "dx": round(local[0] - char[0]), "dy": round(local[1] - char[1]),
                        "attack": bool(ctx.cursors.is_attack(last_cursor)), "walked": walked > WALK_STEPS,
                        "drift": round(walked, 1)}
                 rows.append(row)

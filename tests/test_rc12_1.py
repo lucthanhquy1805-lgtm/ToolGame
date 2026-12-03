@@ -118,8 +118,8 @@ def test_stand_still():
     real = TargetingFeature(ctx)
     check(not ctx.state.get("drift_cap_px") and not ctx.recorder.kinds("reach_cap")
           and not real.in_hand_reach((CHAR[0] + 300, CHAR[1]), CHAR)
-          and ctx.account.scan.attack_range_px_learned == 190,
-          "rc13.6: walks at 240 / 210 px (>= 60 % of 340) cut the reach in use to 210 - 20 = 190 px")
+          and ctx.account.scan.attack_range_px_learned == 189,
+          "rc13.10: walks at 240 / 210 px (>= 60 % of 340) cut the reach in use to 0.9 x 210 = 189 px")
 
     # the monster we hit walks out of the hand reach -> dropped at once, no more clicks
     ctx = Ctx("elf")
@@ -269,7 +269,7 @@ def test_ring_phantom():
     ring = rp.RingProbeFeature(r.ctx, clock=lambda: r.clock.now)
     ring.targeting = r.targeting
     points = rp.ring_points  # rc13.9: the ring is (70, 130) px now - this replay's phantom stood at 45 px
-    rp.ring_points = lambda cx, cy, gw, gh: points(cx, cy, gw, gh, radii=(45, 90))
+    rp.ring_points = lambda cx, cy, gw, gh, **_k: points(cx, cy, gw, gh, radii=(45, 90))
     ring.after_fight(PHANTOM, "ring_gone")  # recorded at t=90.5 and 123: ring_gone at the same spot
     clicks = []
     r.ctx.input.click_at = lambda x, y: clicks.append((round(r.clock.now, 1), (x, y)))

@@ -4,12 +4,15 @@ import os
 import threading
 import time
 import traceback
+import types
 from dataclasses import asdict
 
 from .. import app_paths, hunt_maps, monsters
+from ..characters.base import HOTKEYS
 from ..logging_setup import rss_mb
 from ..features import combat, exploration
 from ..features.buff import BuffFeature
+from ..features import tank
 from ..features.combat import CombatFeature
 from ..features.cure_poison import CurePoisonFeature
 from ..features.exploration import ExplorationFeature
@@ -22,6 +25,7 @@ from ..features.support import IDLE_SLEEP as SUPPORT_IDLE, SupportFeature
 from ..features.survival import HealthFeature
 from ..features.targeting import TargetingFeature
 from ..vision.geometry import play_max_radius
+from ..vision import party_screen
 from ..vision.party_bars import icon_fits, looks_wizard, own_class
 from ..vision.hud_numbers import percent
 from ..vision.map_name import MapNameReader
@@ -83,6 +87,7 @@ REACH_STEP_STEPS = 2
 REACH_STEP_SLACK_PX = 60
 REACH_STEP_MAX_PX = 360
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
+PULL_GAP_SEC = 3.0  # rc13.10: a knight looks for a pull at most this often
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
 STALL_FREE = ("engage", "walk_home", "wander", "support")  # support waits the shared countdown
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
@@ -198,6 +203,33 @@ class AccountSession:
         minutes = self.account.record.auto_stop_min
         self._deadline = time.monotonic() + 60 * minutes if minutes else None
 
+    def _skills_loaded(self):
+        """rc13.10 (user 03/12: the wizard's own skills never went out): one skills_loaded line per installed skill -
+        what the hunt will press, to hold against the UI. A slot this class never presses says why (class_gate)."""
+        acc, rows = self.account, []
+        for key in HOTKEYS:
+            b = acc.buff(key)
+            if b.enabled and b.skill_id:
+                rows.append(dict(key=key, page=b.page, every_s=round(b.period(), 1), target="self", role="buff",
+                                 skill=b.skill_id, active=True))
+            a = acc.attack(key)
+            if a.enabled and a.skill_id:
+                rows.append(dict(key=key, page=a.page, every_s=a.cooldown or None, target="monster", role="attack",
+                                 skill=a.skill_id, active=self.attacks(), **({} if self.attacks() else
+                                                                            {"reason": "class_gate"})))
+        if acc.character_class == "wizard":
+            for sp in acc.support.spells:
+                if sp.enabled and sp.key:
+                    rows.append(dict(key=sp.key, page=sp.page, every_s=sp.repeat_sec or sp.duration or None,
+                                     target=sp.target, role=f"support_{sp.role}", skill=sp.icon,
+                                     active=acc.support.enabled, **({} if acc.support.enabled else
+                                                                    {"reason": "disabled"})))
+        rec = self.ctx.recorder
+        for r in rows:
+            self.ctx.log(f"skill loaded: {r}")
+            if rec is not None:
+                rec.event("skills_loaded", **r)
+
     def attacks(self):
         """rc13.7: only the hitting classes (elf, prince, knight ...) run the fight code; the wizard (Main tab class)
         heals / buffs the party and never picks, drags or probes a monster."""
@@ -305,6 +337,7 @@ class AccountSession:
                 self.ctx.log(f"recording -> {self.ctx.recorder.path}")
             except Exception as exc:
                 self.ctx.log(f"record start error: {exc}")
+        self._skills_loaded()
         # PLAN 0.31: YOLOX on its own thread; targeting / combat read its newest result.
         try:
             self.targeting.detector = DetectorThread(self.ctx)
@@ -804,6 +837,53 @@ class AccountSession:
             if self.ctx.recorder:
                 self.ctx.recorder.event("wrong_class", cls=self.account.character_class)
 
+    def _tank_pull(self, rect, char, now=None):
+        """rc13.10: a knight with nothing to fight by the group pulls ONE monster from out there (features/tank.Pull)."""
+        tg, scan = self.targeting, self.account.scan
+        now = time.monotonic() if now is None else now
+        if not (scan.tank_pull and hasattr(tg, "tank") and tg.tank()) or now - getattr(self, "_pull_t", -1e9) < PULL_GAP_SEC:
+            return False
+        lead = getattr(tg, "leader", None)
+        if getattr(lead, "point", None) is None:
+            return False  # no crown on screen: no group centre to guard
+        self._pull_t = now
+        ctx, rec = self.ctx, self.ctx.recorder
+
+        def fresh():
+            r = ctx.rect()
+            return r, ctx.char_pos(r)
+
+        def boxes():
+            r, c = fresh()
+            return list(tg._detect(r, c, 4000, wait=0.2)[1])
+
+        def center():
+            r, c = fresh()
+            p = party_screen.find(ctx.grabber.grab_bgr(r), c)  # the crown -> the leader's feet under it
+            return None if p is None else (p[0], p[1] + lead.bar_dy * r.w / 1280.0)
+
+        def drag(p):
+            self.combat._dragged = None
+            return self.combat._drag_to_chat(*ctx.rect().to_screen(*p), why="pull")
+
+        def click(p):
+            r, c = fresh()
+            self.input.click_at(*r.to_screen(*p))
+            ctx.note_walk(c, p, r)
+
+        def event(kind, **data):
+            ctx.log(f"{kind} {data}")
+            if rec is not None:
+                rec.event(kind, **data)
+                rec.count(kind)
+
+        env = types.SimpleNamespace(boxes=boxes, char=lambda: fresh()[1], center=center,
+                                    hp=lambda: ctx.read_hp(ctx.rect()), leader_moving=lambda: bool(lead.moving),
+                                    drag=drag, click=click, sleep=ctx.sleep, event=event, clock=time.monotonic)
+        out = tank.Pull(env, scan.tank_guard_steps, scan.tank_pull_steps).run()
+        self.combat._end_attack("pull")
+        return out is not None
+
     def _reach_step(self, rect, char, last_target, now=None):
         """rc13.7: see REACH_STEP_IDLE. -> True when it stepped."""
         now = time.monotonic() if now is None else now
@@ -1032,6 +1112,8 @@ class AccountSession:
                             self.ctx.state.pop("home_fight", None)  # rc12.4: the blocker / attacker fought
                             self._walk_home(rect)  # PLAN 1.7: a fight in the field ends at the start point
                             mark("walk_home")
+                        elif self._tank_pull(rect, char):
+                            mark("tank_pull")
                         elif self._reach_step(rect, char, last_target):
                             mark("reach_step")
                         elif self.targeting.should_rescan() or zone:

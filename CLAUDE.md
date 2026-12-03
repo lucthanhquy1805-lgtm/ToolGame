@@ -211,11 +211,53 @@ The dev machine has no game; the bot will run on a separate game PC.
   `STALL_FAR_SEC` 6 s or any at `STALL_ANY_SEC` 10 s, a box <= `STALL_SHARE` 0.6 x the lock), hit (`HealthFeature.hp_drop`
   >= `HIT_DROP_PCT` 10 in 2 s, a box <= `HIT_PX` 80); near_threat / stall block the old lock `SWITCH_BAN_SEC` 5;
   events `<why>_switch`, summary fights_over_8s / max_fight_s / switch_reasons. exp_tick is read before a probe
-  "gone". A bow measured past `targeting.BOW_SANE_MAX_PX` 320 uses BOW_REACH_PX (Hunt tab "Đo tầm lại"). Leader:
+  "gone". (rc13.10 removed the 320 px bow sanity cap.) Leader:
   `LeaderHome.follow()` (far() or `moving` > 1 step/s past ARRIVE_STEPS, session._leader_return), odometry guess
   <= `ODO_MAX_SEC` 5 s. Ring RADII (70, 130); `session._missed_near` (HP falling, no box <= 150 px = hard case
   `missed_near`, no label, jsonl `crop`); `survival.MP_OUT_PCT` 10 for 30 s = `state["mp_out"]` red line + `mp_low`.
   meta `python`; build only with `.venv` (3.12) on DESKTOP-S9B3N7M, zip carries a BUILD file.
+- rc13.10: `python tests/test_rc13_10.py` (m6TSP63T/20261203_225311 elf, measured by hand 487 px; 20261204_002259 elf
+  night crowd: a 25.4 s cap standing still, MP 8-16/142) —
+  Reach: no BOW_SANE_MAX_PX / BOW_PICK_MAX_PX; the reach = `scan.attack_range_px` (hand measure, else bow 260 / sword
+  90) on the isometric `targeting.iso_dist` sqrt(dx^2 + (2 dy)^2); "measure by hand" saves px (iso) +
+  `scan.attack_range_dxy`; orange "Đo tầm lại" only past `targeting.REMEASURE_PX` 700; search_range never cuts a hand
+  reach of attack_steps > 1. A drag that walked = `combat.REACH_WALK_SHARE` 0.9 x d (under WALK_LEARN_SHARE 60 % of the
+  set reach = no proof), a kill after a drag from farther = d up to the measure x `SHOT_RAISE_MAX` 1.2
+  (`combat._reach_shot` from `_finish`), event `reach_learn {d, walked, new_reach}`.
+  Standing still: `features/self_active.SelfActive` (grey ROI 70 x 90 over the character, change per beat;
+  self-calibrated from the reads 0.5-1.5 s after a drag vs the low quartile, acts only once `calibrated()`);
+  `combat._keep_attacking` after the drag: still `SELF_IDLE_SEC` 1.2 s or a crowd (`CLUSTER_N` 3 boxes within
+  `CLUSTER_PX` 150 of us / the crown) `CLUSTER_CAP_SEC` 8 s = `_attack_refresh` (drag the lock again, else the nearest
+  box with the attack cursor; event `attack_refresh {idle_s, dist, same_target, why}`); a crowd reanchors only
+  within `CLUSTER_REANCHOR_PX` 40; fight_end `cluster`.
+  MP: `features/mana.ok(ctx, page, key, typed)` before every spell key (attack, buff, heal, cure, support): cost =
+  learned (`AccountSettings.spell_mp` "page:key", MP before - after, median) or the typed "MP cần" (`mp_need` on
+  AttackSkillSetting / BuffSkillSetting / SupportSpell, UI boxes) - MP < cost + 2 = not pressed (`spell_wait_mp`
+  1 / key / 30 s, red UI line `mana_wait`); MP not dropping `SETTLE_SEC` after a press = `spell_fail`, need = MP + 1,
+  retried only when the HUD MP reaches it (`mana.settle` from check_death). The chat "MP 부족" line is not read.
+  Wizard: `BuffFeature.enabled_keys` runs every enabled buff slot (the policy allow-list only feeds the modal);
+  `support.tick` without a party panel still casts our own buffs (party buffs: `skill_skip no_target`);
+  `session._skills_loaded` = event `skills_loaded` per installed skill (attack slots of a wizard: class_gate).
+  Knight = tank (`features/tank.py`, sword only): candidates by `tank.order` (a box within THREAT_STEPS 2 of the crown
+  / a member first, then the distance to the group, a tie by us); the rc13.9 switch rules run in melee too;
+  `session._tank_pull`: no box within `scan.tank_guard_steps` 20 of the crown -> `tank.Pull` drags the nearest
+  out to `scan.tank_pull_steps` 30 and walks back (aborts: HP < 50, a box near the group, leader moving, 6 s);
+  events pull_start / pull_hit / pull_back / pull_abort; Hunt tab rows for a knight only.
+  Speed: after the drag `track_current(wait=0)` (225311: fight_hz 2.0 / probe 457-489 ms = the 0.3 s detect wait
+  every beat); `detector.FIGHT_FPS_GPU` 6 on DML (the game PC's config had detect_fps 1); detect_stats `fps_why`.
+  Summary: self_active_pct, attack_refresh_n, cluster_fights, max_fight_s_cluster, spell_wait_mp_n, spell_fail_n,
+  mp_low_s, pulls_n, pull_success_pct, group_threat_kills.
+  Sword fighters (mG1RN30H/20261204_004836 + 010541_hunt_live, prince 길이): `targeting.tank()` = ANY sword
+  (`weapon_kind() == "sword"`, not ranged), not only the knight; out_of_range = > `scan.tank_guard_steps` from the
+  group centre (`targeting.leader_body()` = the crown + `LeaderHome.bar_dy`, the crown sits over the HP bar; else us);
+  no range_walk / hold_walk stop / reach learning for a sword (`combat._sword_fighter`); a sword reach is at most
+  `targeting.SWORD_MAX_PX` 120 (Hunt tab warns past it); self_active / attack_refresh run in the melee engage too.
+  `LeaderHome.wanted()` for a sword with move_range 0 (was: never read the crown), `leash()` = move_range or
+  MOVE_RANGE_MELEE; crown unseen -> no anchor walk past `exploration.ANCHOR_LEADER_MAX_STEPS` 5 (`anchor_skip`).
+  CPU: detect_stats `detect_ms` + `load {detector_pct, bot_pct, probes, ring_probes}`; `ctx.state["cpu_pct"]` >
+  `ring_probe.CPU_HIGH` 85 = ring sweeps every `COOLDOWN_BUSY` 6 s, inner circle only. Chat "마법 사용: 불가(MP 부족)" =
+  `data/chat/no_mp.png` (002259 f_00016; it also scored 0.76 as magic_fail - the better template wins) ->
+  `mana.chat_no_mp` (spell_fail reason chat_no_mp).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

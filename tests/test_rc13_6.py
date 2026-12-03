@@ -29,7 +29,6 @@ from lineage_auto.config.models import AccountSettings  # noqa: E402
 from lineage_auto.features import combat as cb, weapon  # noqa: E402
 from lineage_auto.features.targeting import TargetingFeature, hand_reach_px  # noqa: E402
 from lineage_auto.vision import party_bars  # noqa: E402
-from lineage_auto.features import targeting as tgm_sane  # noqa: E402  (rc13.9 bow sanity cap)
 
 M = os.path.join(ROOT, "records_game", "mSKCU724")
 REC_819, REC_905 = os.path.join(M, "20261202_203819_hunt"), os.path.join(M, "20261202_203905_hunt")
@@ -229,7 +228,6 @@ def test_reach():
     check(round(hand_reach_px(20, 1280, scan)) == 260, "unmeasured: a bow is 260 px, whatever the steps say")
     scan.attack_range_px = 300
     check(round(hand_reach_px(20, 1280, scan)) == 300, "measured 300 px = the reach in use")
-    tgm_sane.BOW_SANE_MAX_PX = 500  # rc13.9 caps a bow at 320 px; this test checks the reach maths on the recorded 340 / 400 px
     ctx = Ctx("elf")
     # rc13.8: the set reach is the measured px (203905 measured 400 px for its 20 steps)
     ctx.account.scan.attack_range, ctx.account.scan.learn_reach = 20, False
@@ -238,17 +236,17 @@ def test_reach():
     cf = cb.CombatFeature(ctx, targeting=tg)
     cf._no_proof = lambda *a: None
     cf._learn_reach(282, point=tg.point, char=CHAR)
-    check(ctx.account.scan.attack_range_px_learned == 262, f"203905: a walk at 282 px of 400 -> 262 px "
+    check(ctx.account.scan.attack_range_px_learned == 253, f"rc13.10: 203905: a walk at 282 px of 400 -> 0.9 x 282 = 253 px "
           f"({ctx.account.scan.attack_range_px_learned})")
-    check(round(hand_reach_px(20, 1280, ctx.account.scan)) == 262, "in use = 262 px")
+    check(round(hand_reach_px(20, 1280, ctx.account.scan)) == 253, "in use = 253 px")
     check(not tg.in_hand_reach((CHAR[0] + 282, CHAR[1]), CHAR), "the 282 px orc is not clicked again")
-    cf._learn_reach(200, point=tg.point, char=CHAR)
-    check(ctx.account.scan.attack_range_px_learned == 262 and ctx.recorder.kinds("reach_hold"),
+    cf._learn_reach(200, point=(CHAR[0] + 200, CHAR[1]), char=CHAR)
+    check(ctx.account.scan.attack_range_px_learned == 253 and ctx.recorder.kinds("reach_hold"),
           "a walk at 200 px (< 60 % of 400) is no proof")
 
 
 def test_near_first():
-    """rc13.8: the rc13.6 "farthest in reach" rule is gone - always nearest first, and a bow picks <= 300 px."""
+    """rc13.8: the rc13.6 "farthest in reach" rule is gone - always nearest first (rc13.10: no 300 px pick cap)."""
     hits = [(CHAR[0] + 100, CHAR[1]), (CHAR[0] + 200, CHAR[1]), (CHAR[0] + 330, CHAR[1]), (CHAR[0] + 420, CHAR[1])]
     ctx = Ctx("elf")
     ctx.account.scan.move_range, ctx.account.scan.attack_range, ctx.account.scan.max_probe_points = 0, 20, 2
@@ -257,8 +255,8 @@ def test_near_first():
     tg._detect = lambda rect, char, r, wait=0.0: (None, list(hits), [], [], 0.0)
     pts, _ = tg.candidates(ctx.rect(), CHAR)
     check(pts == [hits[0], hits[1]], f"nearest first: 100 then 200 ({pts})")
-    check(tg.out_of_range(hits[2], CHAR) and tg.out_of_range(hits[3], CHAR),
-          "330 and 420 px are past the 300 px pick cap of a bow")
+    check(not tg.out_of_range(hits[2], CHAR) and tg.out_of_range(hits[3], CHAR),
+          "rc13.10: no pick cap - 330 px is inside 350 x 1.15, 420 px is past it")
     check(not hasattr(tg, "far_first"), "the far_first rule is gone")
     check(tg.pick_order(list(reversed(hits)), CHAR) == hits, "pick_order sorts nearest first")
 

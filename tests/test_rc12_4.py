@@ -22,6 +22,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 from test_attack_range import CHAR, Ctx, Tg, check, texture  # noqa: E402
+from lineage_auto.features.targeting import iso_dist  # noqa: E402
 from lineage_auto.config.models import AccountSettings, ScanSettings  # noqa: E402
 from lineage_auto.features import combat as cb  # noqa: E402
 from lineage_auto.features import exploration as ex  # noqa: E402
@@ -103,13 +104,13 @@ def test_replay_reach_r235802():
     if not have(os.path.join(ELF, "frames.jsonl")):
         return
     from test_rc12_3 import _replay
-    r, th = _replay(ELF, "elf")
+    r, th = _replay(ELF, "elf", attack_range_px=340)  # rc13.8: the reach is the measured px
     from lineage_auto.features.targeting import hand_reach_px
     check(round(hand_reach_px(17, 1280, r.ctx.account.scan)) == 340, "elf reach 17 steps = 340 px")
     kept = dropped = 0
     for f in r.frames:
         for p in f["hits"]:
-            if math.hypot(p[0] - th.CHAR[0], p[1] - th.CHAR[1]) <= 340:
+            if iso_dist(p, th.CHAR) <= 340:  # rc13.10: the reach is isometric
                 bad = r.targeting.out_of_range(tuple(p), th.CHAR)
                 kept += not bad
                 dropped += bad

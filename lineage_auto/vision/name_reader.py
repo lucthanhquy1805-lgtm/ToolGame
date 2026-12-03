@@ -393,6 +393,7 @@ class KillWatcher:
     data/chat/magic_fail.png cut from 183803 f_00100) so skills can pause and the log can name the key pressed."""
 
     MAGIC_FAIL = None
+    NO_MP = None  # rc13.10: data/chat/no_mp.png "마법 사용: 불가(MP 부족)" (002259 f_00016)
     NO_ARROWS = None  # rc12.5: data/chat/no_arrows.png, the "out of arrows" (화살) line - none cut yet = never fires
 
     def __init__(self, reader):
@@ -402,11 +403,13 @@ class KillWatcher:
         self.new_lines = 0  # every new chat line, kill or not, summed until the caller resets it (loot wait)
         self.magic_fail = 0  # new "마법 사용: 실패" lines, summed until the caller resets it
         self.no_arrows = 0  # rc12.5: new "out of arrows" lines, summed until the caller resets it
+        self.no_mp = 0  # rc13.10: new "마법 사용: 불가(MP 부족)" lines
         self.buff_gone = []  # PLAN 2.1b: skill ids whose "buff ran out" line just appeared
         self.fail_reason = ""  # why the last frame was not readable (PLAN 0.31 log)
         if KillWatcher.MAGIC_FAIL is None:
             KillWatcher.MAGIC_FAIL = _phrase_template("magic_fail.png")
             KillWatcher.NO_ARROWS = _phrase_template("no_arrows.png")
+            KillWatcher.NO_MP = _phrase_template("no_mp.png")
 
     @property
     def readable(self):
@@ -431,8 +434,16 @@ class KillWatcher:
             return []
         new = scrolled_lines(prev, lines)
         self.new_lines += len(new)
-        self.magic_fail += sum(1 for _s, name, mask in new
-                               if not name and phrase_score(mask, KillWatcher.MAGIC_FAIL) >= MAGIC_FAIL_MIN)
+        for _s, name, mask in new:
+            if name:
+                continue
+            # rc13.10: "마법 사용: 불가(MP 부족)" starts like "마법 사용: 실패" (0.76 on that picture): the better one wins
+            fail = phrase_score(mask, KillWatcher.MAGIC_FAIL)
+            no_mp = phrase_score(mask, KillWatcher.NO_MP)
+            if no_mp >= MAGIC_FAIL_MIN and no_mp > fail:
+                self.no_mp += 1
+            elif fail >= MAGIC_FAIL_MIN:
+                self.magic_fail += 1
         if KillWatcher.NO_ARROWS is not None:
             self.no_arrows += sum(1 for _s, name, mask in new
                                   if not name and phrase_score(mask, KillWatcher.NO_ARROWS) >= MAGIC_FAIL_MIN)

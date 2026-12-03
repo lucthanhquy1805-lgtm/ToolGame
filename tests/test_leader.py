@@ -327,8 +327,9 @@ def test_r232626_reach():
     walk = [img] + [shifted(img, 40 * n, -20 * n) for n in range(1, 8)]
     point = (CHAR[0] + first, CHAR[1])
     ctx, cf, tg = _elf_fight(point, frames=list(walk))
-    check(cf.last_outcome == "range_walk" and not ctx.account.scan.attack_range_px_learned,
-          f"first range_walk at {first} px: reach kept (rc11.1: one is not proof)")
+    check(cf.last_outcome == "range_walk" and ctx.account.scan.attack_range_px_learned == int(0.9 * first),
+          f"rc13.10: a range_walk at {first} px (>= 60 % of the unmeasured 260) -> reach 0.9 x {first}")
+    ctx.account.scan.attack_range_px, ctx.account.scan.attack_range_px_learned = 340, 0  # r232626's measured elf
     ctx.account.scan.learn_reach = True  # Giai đoạn A: off by default - the rc11.1 rule, when turned on:
     cf._learn_reach(first, now=1000.0)
     cf._learn_reach(first, now=1040.0)  # a second one, another fight 40 s later
@@ -340,7 +341,7 @@ def test_r232626_reach():
     hits = [tuple(h) for r in _events(os.path.join(R232626, "frames.jsonl")) for h in r.get("hits", [])]
     tgf = TargetingFeature(ctx)
     tgf.char = CHAR
-    d = lambda p: math.hypot(p[0] - CHAR[0], p[1] - CHAR[1])  # noqa: E731
+    d = lambda p: tgm.iso_dist(p, CHAR)  # noqa: E731  (rc13.10: the reach is isometric)
     out = [p for p in hits if tgf.out_of_range(p, CHAR)]
     pick = learned * tgm.REACH_PICK  # rc13.7: picked within the reach x 1.15
     check(out and all(d(p) > pick for p in out) and all(d(p) <= pick for p in hits if p not in out),

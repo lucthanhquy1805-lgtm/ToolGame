@@ -109,6 +109,8 @@ class ControlPanel(Panel):
                                                                            self.account.map_blocked)))
             if self.account.weapon_kind() == "bow" and not self.account.scan.attack_range_px:
                 red.append(self.t("warn_need_range"))  # rc13.6: Start refuses a bow without a measured reach
+            if st.get("mana_wait"):  # rc13.10: spells held back until the MP pays for them (features/mana.py)
+                red.append(self.t("warn_mana_wait", keys=", ".join(st["mana_wait"])))
             if st.get("support_paused"):
                 red.append(self.t("warn_support_paused", spells=", ".join(st["support_paused"])))
             scan = self.account.scan

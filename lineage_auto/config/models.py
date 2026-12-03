@@ -72,6 +72,7 @@ class AttackSkillSetting:
     min_mp: int = 0  # % MP below which this slot is skipped (hand attack instead); 0 = never skip
     range_px: int = 0  # max character->target distance in client px; 0 = any distance
     cooldown: float = 0.0  # s between two uses of this slot; 0 = the class skill_interval
+    mp_need: int = 0  # rc13.10: MP this spell costs, typed ("MP cần"); 0 = learned (features/mana.py)
 
     @classmethod
     def from_dict(cls, data):
@@ -83,6 +84,7 @@ class AttackSkillSetting:
             min_mp=min(100, max(0, int(data.get("min_mp", 0) or 0))),
             range_px=max(0, int(data.get("range_px", 0) or 0)),
             cooldown=max(0.0, float(data.get("cooldown", 0.0) or 0.0)),
+            mp_need=min(9999, max(0, int(data.get("mp_need", 0) or 0))),
         )
 
 
@@ -96,6 +98,7 @@ class BuffSkillSetting:
     skill_id: str = ""
     page: str = HOTBAR_PAGES[0]
     repeat_sec: float = 0.0
+    mp_need: int = 0  # rc13.10: typed MP cost, 0 = learned
 
     @classmethod
     def from_dict(cls, data):
@@ -108,6 +111,7 @@ class BuffSkillSetting:
             skill_id=str(data.get("skill_id", "")),
             page=hotbar_page(data.get("page")),
             repeat_sec=min(BUFF_SEC_MAX, max(0.0, float(data.get("repeat_sec", 0) or 0))),
+            mp_need=min(9999, max(0, int(data.get("mp_need", 0) or 0))),
         )
 
     def period(self):
@@ -327,7 +331,8 @@ class ScanSettings:
     # range" button. Spells only with MP >= spell_min_mp_pct, in danger / a crowd, or on a monster outside
     # the hand reach (combat._spell_why).
     attack_range: int = 0
-    attack_range_px: int = 0  # PLAN 1.11: measured by the Hunt tab button, px
+    attack_range_px: int = 0  # PLAN 1.11: measured by the Hunt tab button, px (rc13.10: isometric, targeting.iso_dist)
+    attack_range_dxy: list = field(default_factory=list)  # rc13.10: [dx, dy] screen px of the "measure by hand" click
     # 3.0-L v2: 0.9 x the nearest range_walk distance (px) of this character; caps the hand reach. 0 = none yet
     attack_range_px_learned: int = 0
     learn_reach: bool = False  # Giai đoạn A: the learned reach is off (code kept); off = attack_range_px_learned unused
@@ -343,6 +348,10 @@ class ScanSettings:
     chat_drop_x: int = CHAT_DROP[0]
     chat_drop_y: int = CHAT_DROP[1]
     pull_rev: int = PULL_REV
+    # rc13.10 knight = tank (features/tank.py): guard radius around the group, how far a pull may go, pull on/off
+    tank_guard_steps: int = 20
+    tank_pull_steps: int = 30
+    tank_pull: bool = True
 
     @staticmethod
     def _detect_v15(data):
@@ -418,6 +427,7 @@ class ScanSettings:
             # PLAN 1.11: what the "measure the attack range" button really measured, in screen px (0 = never
             # measured). Only shown / recorded - the limit the bot uses is attack_range in steps.
             attack_range_px=max(0, int(data.get("attack_range_px", 0))),
+            attack_range_dxy=[int(v) for v in (data.get("attack_range_dxy") or [])][:2],
             # rc12.3: learning off = no learned reach kept (SKCU724 hunted on a stale 200 px)
             attack_range_px_learned=(max(0, int(data.get("attack_range_px_learned", 0)))
                                      if data.get("learn_reach", False) else 0),
@@ -428,6 +438,9 @@ class ScanSettings:
             guard_px=min(GUARD_PX_MAX, max(GUARD_PX_MIN, int(data.get("guard_px", 300)))),
             chat_drop_x=min(CHAT_X[1], max(CHAT_X[0], int(data.get("chat_drop_x", CHAT_DROP[0])))),
             chat_drop_y=min(CHAT_Y[1], max(CHAT_Y[0], int(data.get("chat_drop_y", CHAT_DROP[1])))),
+            tank_guard_steps=min(40, max(3, int(data.get("tank_guard_steps", 20)))),
+            tank_pull_steps=min(50, max(5, int(data.get("tank_pull_steps", 30)))),
+            tank_pull=bool(data.get("tank_pull", True)),
             pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),
@@ -503,6 +516,7 @@ class SupportSpell:
     enabled: bool = True
     order: str = "key_click"
     repeat_sec: float = 0.0  # rc13.5: press again this long after the last press (0 = duration / measured)
+    mp_need: int = 0  # rc13.10: typed MP cost, 0 = learned (features/mana.py)
 
     @classmethod
     def from_dict(cls, data):
@@ -518,6 +532,7 @@ class SupportSpell:
             enabled=bool(data.get("enabled", True)),
             order=data.get("order") if data.get("order") in SUPPORT_ORDERS else "key_click",
             repeat_sec=min(7200.0, max(0.0, float(data.get("repeat_sec", 0) or 0))),
+            mp_need=min(9999, max(0, int(data.get("mp_need", 0) or 0))),
         )
 
 
@@ -670,6 +685,8 @@ class AccountSettings:
     support: SupportSettings = field(default_factory=SupportSettings)  # Giai đoạn B/C (wizard)
     # rc13.5: which attack picture is the sword (melee) and which the arrow (bow): {aHash: "sword" | "bow"}
     weapon_cursors: dict = field(default_factory=dict)
+    # rc13.10: MP each spell slot "page:key" costs, learned in the hunt (features/mana.py)
+    spell_mp: dict = field(default_factory=dict)
     # rc13.6: the weapon held - "bow" (stand and shoot) / "sword" (melee); "" = the class default (elf bow, else sword)
     weapon: str = ""
 
@@ -800,6 +817,7 @@ class AccountSettings:
             "home_page": self.home_page,
             "support": asdict(self.support),
             "weapon_cursors": dict(self.weapon_cursors),
+            "spell_mp": dict(self.spell_mp),
             "weapon": self.weapon,
         }
 
@@ -858,6 +876,8 @@ class AccountSettings:
             home_page=("" if data.get("home_page") == "" else hotbar_page(data.get("home_page"))),
             support=SupportSettings.from_dict(data.get("support")),
             weapon_cursors={str(k): v for k, v in (data.get("weapon_cursors") or {}).items() if v in WEAPONS},
+            spell_mp={str(k): int(v) for k, v in (data.get("spell_mp") or {}).items()
+                      if isinstance(v, (int, float)) and 0 < v < 10000},
             weapon=str(data.get("weapon") or "") if data.get("weapon") in WEAPONS else "",
         )
         if data.get("hunt_map") in hunt_maps.BLOCKED:

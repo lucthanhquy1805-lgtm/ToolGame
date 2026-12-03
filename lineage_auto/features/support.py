@@ -33,6 +33,7 @@ import cv2
 from ..config.models import SupportMember
 from ..vision import buff_column, hotbar, party_bars
 from ..winapi.cursor import CursorProbe
+from . import mana
 from .base import Feature
 
 ICON_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "support", "icons")
@@ -86,6 +87,7 @@ class SupportFeature(Feature):
         self._fail_until = {}
         self._pressed = {}  # rc13.5: (name_key, icon) -> monotonic of the last key press (RECAST_MIN_SEC)
         self._spell_fails = {}  # icon -> fails in a row
+        self._skip_said = set()  # rc13.10: skill_skip no_target once a run
         self._paused = {}  # icon -> monotonic until which the spell rests (FAIL_PAUSE_SEC)
         self.ctx.state["support_paused"] = []
         self._party_t = -1e9
@@ -358,6 +360,9 @@ class SupportFeature(Feature):
         """Target ``row`` in the party panel and cast ``spell`` in its order; True when it went out."""
         now = self.clock() if now is None else now
         r, name_key, before = row["row"], row["name_key"], row["hp"]
+        if not mana.ok(self.ctx, spell.page, spell.key, spell.mp_need):
+            self._event("skill_skip", key=spell.key, spell=spell.icon, reason="wait_mp")
+            return False  # rc13.10: not booked - cast at the first pick the MP pays for it
         self._pressed[(name_key, spell.icon)] = now
         armed = cursor = None
         if spell.role == "buff" and spell.target == "self":
@@ -449,7 +454,13 @@ class SupportFeature(Feature):
         frame = self._grab(rect)
         rows = self.identify(party_bars.read_panel(frame))
         if not rows:
-            return False
+            # rc13.10 (user 03/12: the wizard's own skills never went out): no party panel read = our own buffs
+            # still run on their schedule (a "self" row: key only, no heal - a heal needs the name click)
+            rows = [{"row": 0, "hp": 100, "grey": False, "name_key": "self", "sig": "self", "mp": None}]
+            for s in self._spells("buff"):
+                if s.key and s.target == "party" and s.icon not in self._skip_said:
+                    self._skip_said.add(s.icon)
+                    self._event("skill_skip", key=s.key, spell=s.icon, reason="no_target")
         now = self.clock()
         self._watch(rows, now)
         self._learn(frame, now)

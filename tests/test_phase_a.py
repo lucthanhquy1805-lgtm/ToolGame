@@ -62,8 +62,11 @@ def test_config():
     tg = TargetingFeature(ctx)
     char = (640, 380)
     ctx.account.scan.search_range = 5  # 100 px at 1280
-    check(tg.out_of_range((char[0] + 150, char[1]), char) and not tg.out_of_range((char[0] + 80, char[1]), char),
-          "search_range 5: a box 150 px off is skipped, 80 px is kept")
+    check(not tg.out_of_range((char[0] + 150, char[1]), char) and tg.out_of_range((char[0] + 320, char[1]), char),
+          "rc13.10: search_range never cuts a bow's hand reach (260 x 1.15 px): 150 px kept, 320 px skipped")
+    ctx.account.scan.attack_range = 1  # the melee rule (70 px): no hand reach past search_range
+    check(tg.out_of_range((char[0] + 150, char[1]), char) and not tg.out_of_range((char[0] + 60, char[1]), char),
+          "search_range 5: past the hand reach a box 150 px off is skipped, 60 px is kept")
 
 
 def _elf_replay(rec):

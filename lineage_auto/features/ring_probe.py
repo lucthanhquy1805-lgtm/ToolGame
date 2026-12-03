@@ -24,6 +24,10 @@ DIRECTIONS = 8
 RADII = (70, 130)
 # One ring at most this often (the user: max 1 ring / 2 s).
 COOLDOWN = 2.0
+# rc13.10 (mG1RN30H/20261204_004836: process cpu 86-94 %, 3 cpu_throttle): over CPU_HIGH % the sweep waits
+# COOLDOWN_BUSY and reads the inner circle only (8 hovers, not 16)
+CPU_HIGH = 85.0
+COOLDOWN_BUSY = 6.0
 # PLAN 1.10: a sword this close is attacked on the ring read alone. On 20261128_001015 the second read
 # (targeting.probe) rejected 21 of 26 ring sightings - swords at 40-60 px, 10.5 s idle, 5 ring_hit in 98 rings -
 # and each rejection also blacklisted that very spot through _note_miss.
@@ -76,8 +80,11 @@ class RingProbeFeature(Feature):
     def _near(self, spots, x, y):
         return any(math.hypot(x - sx, y - sy) <= PHANTOM_R for sx, sy, *_ in spots)
 
+    def busy(self):
+        return (self.ctx.state.get("cpu_pct") or 0.0) > CPU_HIGH
+
     def ready(self):
-        return self.clock() - self._last >= COOLDOWN
+        return self.clock() - self._last >= (COOLDOWN_BUSY if self.busy() else COOLDOWN)
 
     def sweep(self, rect, char, why):
         """Hover a ring around the character; returns a confirmed Target or None.
@@ -90,7 +97,7 @@ class RingProbeFeature(Feature):
         self._last = self.clock()
         now = self.clock()
         self._banned = [b for b in self._banned if b[2] > now]
-        points = ring_points(char[0], char[1], rect.w, rect.h)
+        points = ring_points(char[0], char[1], rect.w, rect.h, radii=RADII[:1] if self.busy() else RADII)
         if why == "hp_falling":  # rc12.2: a monster standing ON the character is closer than the 45 px circle
             points = [(char[0] + dx, char[1] + dy) for dx, dy in NEAR_POINTS] + points
         points = [p for p in points if not self._near(self._banned, *p)]

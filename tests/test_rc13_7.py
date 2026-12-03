@@ -194,7 +194,11 @@ def test_exp_tick():
     check(not cf._exp_tick(ctx.rect(), a, 10.0) and not cf._exp_tick(ctx.rect(), a, 10.5),
           "first read = baseline; a tick while the probe still sees the attack cursor = someone else's kill")
     cb.CursorProbe.current_hash = staticmethod(lambda: "corpse")
-    check(not cf._exp_tick(ctx.rect(), a, 11.0) and cf._exp_tick(ctx.rect(), a, 11.5),
+
+    def tick(t):  # rc13.8: a due probe comes before the EXP read - the probe has just run here
+        cf._probe_t = t
+        return cf._exp_tick(ctx.rect(), a, t)
+    check(not tick(11.0) and tick(11.5),
           "a tick and no attack cursor on the lock: exp_tick kill")
     cb.CursorProbe.current_hash = staticmethod(lambda: "sword")
     check("exp_tick" in cb.KILL_OUTCOMES and cb.DEATH_SIGNAL["exp_tick"] == "exp" and cb.BOX_GONE_SEC == 0.3,

@@ -54,6 +54,8 @@ WALK_PX = 160  # client px of one walk click
 # far as home is, HOME_STOP_STEPS short of it (never on the leader's sprite), at most HOME_MAX_STEPS.
 HOME_MAX_STEPS = 8
 HOME_STOP_STEPS = 1.0
+# rc13.10: home_mode leader with the crown unseen - never an anchor walk past this many steps (stand, read the crown)
+ANCHOR_LEADER_MAX_STEPS = 5
 # rc12.5: move_range 0 = stand on the spot of Start; off it by ANCHOR_STEPS on ANCHOR_READS idle reads in a row
 # (minimap odometry) = one short click right onto that spot.
 # rc12.6 (mSKCU724/20261130_093335: 49 anchor clicks; t=175-183 ten 1-step SW clicks onto our own sprite, pos
@@ -151,6 +153,7 @@ class ExplorationFeature(Feature):
         self._keep = None  # (direction index, until) of the minimap walk being held (PLAN 0.39)
         self._homing = False  # PLAN 0.44: walking back to the start, until nearly there
         self._anchor_n = 0  # rc12.5: idle reads in a row off the Start spot (move_range 0)
+        self._anchor_said = False  # rc13.10: anchor_skip said once a hunt
         # rc12.6: ground picture taken on the spot, clicks / last direction of this try, failed tries, retry time
         self._spot_frame, self._anchor_clicks, self._anchor_dir, self._anchor_fails = None, 0, None, 0
         self._anchor_wait = 0.0
@@ -382,6 +385,19 @@ class ExplorationFeature(Feature):
         vec = self.anchor_vec()
         if vec is None:
             return False
+        lead = getattr(self.targeting, "leader", None)
+        if lead is not None and lead.wanted():
+            if lead.active() and not self.ctx.state.get("leader_lost"):
+                return False  # rc13.10: home is the leader (session._leader_return), not the spot of Start
+            away = math.hypot(*vec) / self.ctx.step_px(rect)
+            if away > ANCHOR_LEADER_MAX_STEPS:
+                # rc13.10 (004836: 14-step anchor walks with the crown never read): stand and look for the crown
+                if not self._anchor_said:
+                    self._anchor_said = True
+                    rec = getattr(self.ctx, "recorder", None)
+                    if rec:
+                        rec.event("anchor_skip", away=round(away, 1), why="leader_unseen")
+                return False
         frame = self._grab(rect)
         if self._spot_frame is None:
             self._spot_frame = frame  # the first idle read: we stand on the spot of Start

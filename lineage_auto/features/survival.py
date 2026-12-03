@@ -4,6 +4,7 @@ import time
 from ..runtime.stats import bump
 from ..skills.policy import HEAL_SKILL_ID
 from ..vision import hotbar
+from . import mana
 from .base import Feature
 
 SKILL_COOLDOWN = 3.0
@@ -115,8 +116,13 @@ class HealthFeature(Feature):
         """rc13.9: MP < MP_OUT_PCT for MP_OUT_SEC -> state["mp_out"] (red UI line), event mp_low once a run."""
         now = time.time() if now is None else now
         if mp is None or mp >= MP_OUT_PCT:
-            self._mp_low_t, self.ctx.state["mp_out"] = None, False
+            self._mp_low_t, self.ctx.state["mp_out"], self._mp_low_seen = None, False, None
             return
+        rec = getattr(self.ctx, "recorder", None)
+        last = getattr(self, "_mp_low_seen", None)
+        if rec is not None and last is not None and 0 < now - last < 5:
+            rec.count("mp_low_s", now - last)  # rc13.10: summary mp_low_s = seconds under MP_OUT_PCT
+        self._mp_low_seen = now
         if self._mp_low_t is None:
             self._mp_low_t = now
         elif now - self._mp_low_t >= MP_OUT_SEC and not self.ctx.state.get("mp_out"):
@@ -243,7 +249,8 @@ class HealthFeature(Feature):
     def _recover(self, hp):
         now = time.time()
         can_heal = self.ctx.can_cast(HEAL_SKILL_ID)
-        if self.settings.use_skill and now - self._last_skill > SKILL_COOLDOWN and can_heal:
+        if (self.settings.use_skill and now - self._last_skill > SKILL_COOLDOWN and can_heal
+                and mana.ok(self.ctx, self.settings.skill_page, self.settings.skill_key)):  # rc13.10
             self.log(f"{hp}% hp -> heal skill {self.settings.skill_page}+{self.settings.skill_key}")
             self.ctx.press_slot(self.settings.skill_page, self.settings.skill_key, double=True)
             self.cancel_aim("heal skill")  # PLAN 1.10
@@ -271,6 +278,7 @@ class HealthFeature(Feature):
         exact, so it counts even with healing off and needs fewer reads.
         Heal skill / potion run first (tick); the return scroll is the last resort.
         """
+        mana.settle(self.ctx)  # rc13.10: did the spells of the last beat cost MP (learn) or not (no mana)?
         if self.returned:
             return True
         why = self._hud_gone(rect)  # PLAN 0.3: checked before the tick, so this beat presses nothing

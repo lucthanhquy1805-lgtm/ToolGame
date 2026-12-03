@@ -27,6 +27,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 from test_attack_range import Rec, check  # noqa: E402
+from lineage_auto.features.targeting import iso_dist  # noqa: E402
 from lineage_auto import characters  # noqa: E402
 from lineage_auto.config.models import AccountSettings, AppSettings, ScanSettings  # noqa: E402
 from lineage_auto.vision import party_bars, party_minimap  # noqa: E402
@@ -88,7 +89,7 @@ def test_elf_reach_r191609():
         print("skip: r191609 not on this machine")
         return
     from lineage_auto.features.targeting import hand_reach_px
-    r, th = _replay(ELF, "elf", learn_reach=False)
+    r, th = _replay(ELF, "elf", learn_reach=False, attack_range_px=340)  # rc13.8: the reach is the measured px
     scan = r.ctx.account.scan
     check(scan.attack_range_px_learned == 0 and round(hand_reach_px(17, 1280, scan)) == 340,
           "learn_reach off: reach in use 340 px (17 steps), the saved 200 px gone")
@@ -98,7 +99,7 @@ def test_elf_reach_r191609():
     dropped = kept = 0
     for f in r.frames:
         for p in f["hits"]:
-            d = math.hypot(p[0] - th.CHAR[0], p[1] - th.CHAR[1])
+            d = iso_dist(p, th.CHAR)  # rc13.10: the reach is isometric
             if d <= 340:
                 kept += not r.targeting.out_of_range(tuple(p), th.CHAR)
                 dropped += r.targeting.out_of_range(tuple(p), th.CHAR)

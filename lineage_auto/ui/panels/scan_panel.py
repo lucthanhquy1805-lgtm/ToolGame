@@ -9,7 +9,7 @@ from ... import hunt_maps
 from ...config.models import (ATTACK_RANGE_MAX, CHAT_X, CHAT_Y, GUARD_PX_MAX, GUARD_PX_MIN, INPUT_SIZES,
                               MAX_PROBE_POINTS, MOVE_RANGES, PROVIDERS, SEARCH_RANGE_MAX)
 from ...features import range_probe
-from ...features.targeting import BOW_REACH_PX, BOW_SANE_MAX_PX, hand_reach_px
+from ...features.targeting import REMEASURE_PX, SWORD_MAX_PX, hand_reach_px
 from ...vision import drift
 from ...vision import minimap
 from .base import Panel
@@ -36,6 +36,9 @@ FIELDS = (
     ("lock_keep", "scan_lock_keep", 0, 1, 1, 1),  # rc13.2: -1 saved = the class default
     ("lock_keep_hp", "scan_lock_keep_hp", 10, 90, 5, 1),
     ("guard_px", "scan_guard_px", GUARD_PX_MIN, GUARD_PX_MAX, 25, 1),  # rc13.5: zone around the leader
+    ("tank_guard_steps", "scan_tank_guard", 3, 40, 1, 1),  # rc13.10 knight only (TANK_FIELDS)
+    ("tank_pull_steps", "scan_tank_pull_steps", 5, 50, 1, 1),
+    ("tank_pull", "scan_tank_pull", 0, 1, 1, 1),
     ("miss_ttl", "scan_miss_ttl", 0, 30, 1, 1),
     ("hover_settle", "scan_settle_ms", 0, 300, 10, 1000),
     ("hover_retry", "scan_retry_ms", 0, 300, 10, 1000),
@@ -55,7 +58,8 @@ FIELDS = (
 # Shown at once; the rest (timings, threshold) sits in the collapsed "Advanced" box (UI v7).
 # Giai đoạn A: the gather trip (pull_mode, lure_*, guard_steps) is Advanced and off.
 BASIC = ("search_range", "move_range", "attack_range", "misses_before_wander", "max_probe_points",
-         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px")
+         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px", "tank_guard_steps", "tank_pull_steps", "tank_pull")
+TANK_FIELDS = ("tank_guard_steps", "tank_pull_steps", "tank_pull")  # rc13.10: shown for a knight only
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
 # follows the minimap. Auto-walking cannot do it: a walk click is given in px, which is what we measure.
@@ -129,6 +133,8 @@ class ScanPanel(Panel):
             spin = ttk.Spinbox(parent, width=5, textvariable=self.vars[name], command=self.tab.request_save, **span)
             spin.grid(row=row, column=1, sticky="w", pady=1)
             self.spins.append(spin)
+            if name in TANK_FIELDS:
+                self._tank_widgets = getattr(self, "_tank_widgets", []) + [self.labels[key], spin]
         # PLAN 0.36: which model of this ground (orc_v1 / orc_v2), switchable without a new build
         self.model = tk.StringVar()
         self.labels["scan_model"] = ttk.Label(self.advanced, text="")
@@ -314,12 +320,14 @@ class ScanPanel(Panel):
         if nearer:
             text += "\n" + self.t("range_manual_warn", px=", ".join(map(str, nearer)))
         self.lbl_manual.config(text=text, foreground="#d32f2f" if nearer else "")
-        self._set_px(px)
+        row = next((r for r in rows if r["px"] == px and r["attack"] and not r["walked"]), {})
+        self._set_px(px, [row["dx"], row["dy"]] if "dx" in row else [])
 
-    def _set_px(self, px):
-        """rc13.6: a reach in px (measured or typed) -> scan.attack_range_px + the matching steps."""
+    def _set_px(self, px, dxy=()):
+        """rc13.6: a reach in px (measured or typed) -> scan.attack_range_px + the matching steps (rc13.10: + the
+        [dx, dy] of a hand measure)."""
         scan = self.account.scan
-        scan.attack_range_px = int(px)
+        scan.attack_range_px, scan.attack_range_dxy = int(px), list(dxy)
         scan.attack_range = max(1, round(px / drift.reach_px(1)))
         scan.attack_range_px_learned = 0
         self.var_px.set(int(px))
@@ -355,11 +363,13 @@ class ScanPanel(Panel):
         over = self.account.scan.attack_range_px and steps_px > self.account.scan.attack_range_px
         if over:
             text += "  ·  " + self.t("warn_range_steps", steps_px=steps_px, px=self.account.scan.attack_range_px)
-        # rc13.9: a bow measured past BOW_SANE_MAX_PX is a bad measure - the default is used, measure again
-        if bow and self.account.scan.attack_range_px > BOW_SANE_MAX_PX:
+        if not bow and self.account.scan.attack_range_px > SWORD_MAX_PX:
+            # rc13.10: a sword walks to its monster - the reach only says "next to it" (used as at most 120 px)
             over = True
-            text += "  ·  " + self.t("warn_range_remeasure", px=self.account.scan.attack_range_px,
-                                     use=BOW_REACH_PX)
+            text += "  ·  " + self.t("warn_sword_reach", px=self.account.scan.attack_range_px, max=SWORD_MAX_PX)
+        if self.account.scan.attack_range_px > REMEASURE_PX:  # rc13.10: only an absurd measure asks again
+            over = True
+            text += "  ·  " + self.t("warn_range_remeasure", px=self.account.scan.attack_range_px)
         self.lbl_range.config(text=text, foreground="#e65100" if over else "#b8860b" if short else "")
 
     def pick_drop(self, n=3):
@@ -409,6 +419,9 @@ class ScanPanel(Panel):
             self.range_label()
         self.load_model()
         self.combo_provider.current(PROVIDERS.index(scan.detect_provider))
+        knight = self.account.character_class == "knight"
+        for w in getattr(self, "_tank_widgets", ()):
+            w.grid() if knight else w.grid_remove()
 
     def store(self):
         scan = self.account.scan
@@ -445,7 +458,7 @@ class ScanPanel(Panel):
         except (tk.TclError, ValueError):
             px = scan.attack_range_px
         if px != scan.attack_range_px:  # rc13.6: typed in px
-            scan.attack_range_px, scan.attack_range_px_learned = px, 0
+            scan.attack_range_px, scan.attack_range_px_learned, scan.attack_range_dxy = px, 0, []
             if px:
                 scan.attack_range = max(1, round(px / drift.reach_px(1)))
                 self.vars["attack_range"].set(scan.attack_range)

@@ -128,41 +128,50 @@ HOME_FIGHT_PX = 160  # rc12.4: session._home_fight - boxes this close are fought
 REACH_PICK = 1.15
 REACH_KEEP = 1.35
 # rc13.8 (20261203_024358: 40 of 49 picks were the FARTHEST box in reach, 350-396 px with boxes at 183/235/296;
-# 055832 dragged at 45-456 px): the reach is the MEASURED px of the Hunt tab, never steps x 20, and a bow never
-# PICKS past BOW_PICK_MAX_PX (it still keeps a lock out to the reach x REACH_KEEP).
+# 055832 dragged at 45-456 px): the reach is the MEASURED px of the Hunt tab, never steps x 20.
+# rc13.10 (m6TSP63T/20261203_225311: measured by hand 487 px, rc13.9 used 260 and a 300 px pick cap -> 289
+# out_of_range_skips at 302-520 px, 70 s idle with boxes): no sanity cap, no pick cap - the measure is the reach,
+# corrected in the hunt by combat._learn_reach / _reach_shot (event reach_learn).
 BOW_REACH_PX = 260  # nothing measured yet
 SWORD_REACH_PX = 90
-BOW_PICK_MAX_PX = 300
-# rc13.9 (201446: a bow measured 487 px; the real bow reach is ~240-280): a measured bow reach past this is a bad
-# measure - BOW_REACH_PX is used and the Hunt tab says "Đo tầm lại" in orange.
-BOW_SANE_MAX_PX = 320
+# rc13.10 (mG1RN30H/20261204_004836 prince: "attack range 9 steps / 176 px" with a sword): a sword reach only says
+# "we are next to it" - never more than this, never learned; a sword fighter walks to anything in the guard radius
+SWORD_MAX_PX = 120
+REMEASURE_PX = 700  # rc13.10: a measure past this is a mistake - the Hunt tab says "Đo tầm lại" (orange)
+SHOT_RAISE_MAX = 1.2  # rc13.10: a standing kill shot raises the reach in use to at most the measure x this
+
+
+def iso_dist(a, b):
+    """rc13.10: the hand reach is compared on the isometric ground - a screen dy counts double (a cell is 40 x 20)."""
+    return math.hypot(a[0] - b[0], 2 * (a[1] - b[1]))
 
 
 def set_reach_px(steps, client_w, scan, bow=True):
-    """rc13.8: the reach as it is SET (no learned drop): 1 step = the melee rule, more = the measured px, else
-    the weapon's default."""
+    """rc13.8: the reach as it is SET (no learned value): 1 step = the melee rule, more = the measured px (rc13.10:
+    isometric, see iso_dist), else the weapon's default."""
     if steps <= 1:
         return MELEE_DIST
     px = scan.attack_range_px or (BOW_REACH_PX if bow else SWORD_REACH_PX)
-    if bow and px > BOW_SANE_MAX_PX:
-        px = BOW_REACH_PX
+    if bow is False:  # a sword (None = the wizard: no weapon, no cap)
+        px = min(px, SWORD_MAX_PX)
     return max(MELEE_DIST, px * client_w / 1280)
 
 
 def hand_reach_px(steps, client_w, scan, bow=True):
-    """Screen px a hand attack of ``steps`` reaches (the Hunt tab shows this number as "in use").
+    """Screen px (isometric, rc13.10) a hand attack of ``steps`` reaches (the Hunt tab shows this as "in use").
 
-    1 step = MELEE_DIST. rc13.8: beyond that the number is the MEASURED reach (``scan.attack_range_px``, the Hunt
-    tab's "Tầm px"); the steps x 20 conversion is gone - unmeasured falls back to BOW_REACH_PX / SWORD_REACH_PX."""
+    1 step = MELEE_DIST. Beyond that: the reach learned in this hunt (scan.attack_range_px_learned, rc13.10: 0.9 x a
+    shot that walked, up to a shot that hit standing - may pass the set reach), else the set reach."""
     reach = set_reach_px(steps, client_w, scan, bow)
     if steps <= 1:
         return reach
     learned = scan.attack_range_px_learned
-    if not learned:
+    if not learned or bow is False:  # rc13.10: a sword reach is never learned
         return reach
-    # rc13.6: a range_walk at >= 60 % of the reach sets it (combat.WALK_LEARN_SHARE) - never under that, whatever
-    # an old config saved (rc13.2 kept 75 %; the learn_reach gate is gone: it is learned in every hunt)
-    return min(reach, max(MELEE_DIST, learned, int(0.6 * reach) - 20))
+    # rc13.6: never under 60 % of the set reach - 20, whatever an old config saved
+    return max(MELEE_DIST, learned, int(0.6 * reach) - 20)
+
+
 # PLAN 1.7: a caster / archer (wizard, elf) with a hunt range shoots from the start point and never walks to a
 # monster; this is the farthest a spell is ever aimed on screen, whatever the range in steps says.
 IN_PLACE_SHOT_PX = 350
@@ -357,6 +366,10 @@ class TargetingFeature(Feature):
             if watch.magic_fail:
                 watch.magic_fail = 0
                 self._magic_fail()
+            if getattr(watch, "no_mp", 0):
+                watch.no_mp = 0
+                from . import mana  # rc13.10: the chat says no MP - the spell just pressed failed
+                mana.chat_no_mp(self.ctx)
             if getattr(watch, "no_arrows", 0):
                 watch.no_arrows = 0
                 if not self.ctx.state.get("out_of_arrows"):
@@ -553,14 +566,15 @@ class TargetingFeature(Feature):
                 reach *= REACH_KEEP / REACH_PICK if keep else 1.0
             else:
                 reach *= REACH_KEEP if keep else REACH_PICK
-            if bow and not keep:  # rc13.8: a bow never PICKS a target past BOW_PICK_MAX_PX
-                reach = min(reach, BOW_PICK_MAX_PX * rect.w / 1280.0)
-        return math.hypot(local[0] - char[0], local[1] - char[1]) <= reach
+        return iso_dist(local, char) <= reach  # rc13.10: isometric
 
     def bow(self):
         """rc13.6/13.8: the weapon of the Main tab, the class style when none is set."""
         kind = getattr(self.ctx.account, "weapon_kind", None)
-        return kind() == "bow" if callable(kind) else bool(self.ranged())
+        if callable(kind):
+            k = kind()
+            return None if k is None else k == "bow"  # rc13.10: None = the wizard (no sword cap)
+        return bool(self.ranged())
 
     def reach_in_use(self, rect=None):
         """The hand reach the hunt really uses, in client px (the Hunt tab's "in use")."""
@@ -580,9 +594,23 @@ class TargetingFeature(Feature):
         if (self.ctx.state.get("home_fight") and char is not None
                 and math.hypot(local[0] - char[0], local[1] - char[1]) <= HOME_FIGHT_PX):
             return False  # rc12.4: stuck on the way home - what blocks it / hits us is fought wherever the crown is
-        if (self.reach_melee() and not (self.lure is not None and self.lure.active)
-                and self.in_hand_reach(local, char, keep=keep)):
-            return False  # rc13.2: hit from where we stand - move_range / search_range only limit a walk to it
+        body = self.leader_body() if self.tank() else None
+        if (self.tank() and (body is not None or not self.scan.move_range)
+                and not (self.lure is not None and self.lure.active)):
+            # rc13.10 (004836: 310 skips of boxes 139-293 px with a learned 91 px reach): a sword fighter picks
+            # anything within scan.tank_guard_steps of the group centre (the leader on screen; with move_range 0
+            # and no crown: us) and walks to it. A move_range without a crown keeps the rules below.
+            from . import tank
+            mid = tank.center(body, getattr(self, "_team", [])) or char
+            if mid is None:
+                return False
+            guard = self.scan.tank_guard_steps * (REACH_KEEP if keep else 1)
+            return tank.steps(local, mid, self.ctx.rect().w) > guard
+        if ((self.reach_melee() or (getattr(self.ctx, "character", None) is not None and self.attack_steps() > 1))
+                and not (self.lure is not None and self.lure.active) and self.in_hand_reach(local, char, keep=keep)):
+            # rc13.2: hit from where we stand - move_range / search_range only limit a walk to it (rc13.10: a bow
+            # too - search_range 20 = 400 px would cut a 487 px measured reach)
+            return False
         if self.scan.search_range and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) > (
                 reach_px(self.scan.search_range, self.ctx.rect().w)):
             return True  # Giai đoạn A: search_range = a circle of steps around the character (as attack_range)
@@ -626,6 +654,8 @@ class TargetingFeature(Feature):
         """rc12.3: which rule out_of_range applied, for the skip event ("steps" alone read as the attack range)."""
         if self.in_place():
             return "shot_or_hand_reach" if self.has_spell() else "hand_reach"
+        if self.tank() and (self.leader_body() is not None or not self.scan.move_range):
+            return f"guard {self.scan.tank_guard_steps} steps around the group"
         if self.scan.roam:
             return "roam"
         if not self.scan.move_range:
@@ -828,7 +858,7 @@ class TargetingFeature(Feature):
         near = lambda p: math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_KEEP  # noqa: E731
         dist = lambda p: math.hypot(p[0] - char[0], p[1] - char[1])  # noqa: E731
         self._near_hit = any(near(p) for p in hits)
-        skipped_px = []  # PLAN 1.11: how far the boxes the range dropped really were, to measure the reach later
+        skipped_px, skipped_iso = [], []  # PLAN 1.11: how far the boxes the range dropped really were, to measure the reach later
         reasons = self.last_reasons = []  # rc13.5: (px from us, why) of every box not taken (event idle_reason)
         self.last_out_points = []  # rc13.7: the boxes dropped as out of range (session._reach_step)
         for tx, ty in hits:
@@ -848,6 +878,7 @@ class TargetingFeature(Feature):
                 if rec:
                     rec.count("out_of_range_skip")
                     skipped_px.append(round(math.hypot(tx - char[0], ty - char[1])))
+                    skipped_iso.append(round(iso_dist((tx, ty), char)))
                 continue
             # rc13.8 (024358: 1151 hovers that were no monster, most of them 80-90 px from us = corpses and
             # party members): the miss cache counts next to the character too (the NEAR_KEEP exception is gone).
@@ -867,16 +898,22 @@ class TargetingFeature(Feature):
                 continue
             unique.append((tx, ty))
         self._read_team(frame, char)
+        if self.tank():
+            # rc13.10: a knight takes what threatens the group first (features/tank.order) - kept by the sorts below
+            from . import tank  # here: tank imports this module
+            unique = tank.order(unique, self.group(), char)
         unique = self._member_split(unique)
         # rc13.5: nearest the CHARACTER first (the Giai đoạn A "nearest the leader" order is gone), and nothing beyond
         # NEAR_FIRST_PX ahead of a box within it
-        unique.sort(key=dist)
-        if self.minimap is not None:
+        if not self.tank():
+            unique.sort(key=dist)
+        if self.minimap is not None and not self.tank():
             # PLAN 0.27: same side of the fence first; only ordering, the walk itself decides "unreachable".
             # Straight-line test only: a BFS per box would cost up to ~30 ms each.
             # PLAN 0.31: never ahead of a monster next to the character (rc13.5: within NEAR_FIRST_PX).
             unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX and not self.minimap.clear_to(char, p))
-        unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX)
+        if not self.tank():
+            unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX)
         # rc12.4: no party-aware order any more (rc12.3 took a member's monster last; the whole party should hit ONE
         # target, and the bar reader can be wrong) - vision/party_bars only feeds fight_end "finisher" (combat).
         if skipped_px:
@@ -884,7 +921,8 @@ class TargetingFeature(Feature):
             # 905 s and nothing said how far away they were, so nobody could tell a right skip from a wrong one.
             rec.event("out_of_range_skip", n=len(skipped_px), nearest=min(skipped_px),
                       farthest=max(skipped_px), dists=sorted(skipped_px)[:5], steps=self.attack_steps(),
-                      kept=len(unique), limit=self._limit_name())
+                      kept=len(unique), limit=self._limit_name(), iso_nearest=min(skipped_iso),
+                      reach=round(self.reach_in_use(rect)) if self.attack_steps() > 1 else None)
         self.last_monsters = list(unique)  # real boxes only: closer_than / the crowd rules read this
         self.last_figures = list(figures)
         self.last_dies = list(dies)
@@ -993,7 +1031,7 @@ class TargetingFeature(Feature):
                                     dist=round(d), sec=MEMBER_BAN_SEC)
             self.ctx.recorder.count("member_ban")
 
-    def track_current(self, rect, last_xy, search_radius=None, char=None, follow_px=None):
+    def track_current(self, rect, last_xy, search_radius=None, char=None, follow_px=None, wait=DETECT_WAIT):
         """Follow the locked YOLOX box. None if it is gone.
 
         rc13.3 ``follow_px`` (a ranged fight): the nearest box within follow_px of the lock, whichever way it walks
@@ -1001,7 +1039,7 @@ class TargetingFeature(Feature):
         radius = search_radius if search_radius is not None else CHASE_RADIUS
         origin = char if char is not None else last_xy
         scan_r = play_max_radius(rect.w, rect.h, origin[0], origin[1])
-        frame, hits, figures, dies, detect_ms = self._detect(rect, origin, scan_r, wait=DETECT_WAIT)
+        frame, hits, figures, dies, detect_ms = self._detect(rect, origin, scan_r, wait=wait)
         if self.ctx.recorder:
             self.ctx.recorder.frame(frame, hits, char=char, detect_ms=detect_ms, extra=self._rec_extra())
 
@@ -1166,6 +1204,22 @@ class TargetingFeature(Feature):
                 continue
             return Target(local_x, local_y, screen_x, screen_y)
         return None
+
+    def tank(self):
+        """rc13.10: every sword fighter (knight, prince, an elf with a sword) guards the group (features/tank.py)."""
+        kind = getattr(self.ctx.account, "weapon_kind", None)
+        return (callable(kind) and kind() == "sword" and getattr(self.ctx, "character", None) is not None
+                and not self.ranged())
+
+    def group(self):
+        """rc13.10: the crown + the party members on screen (client px)."""
+        from . import tank
+        return tank.group_points(self.leader_body(), getattr(self, "_team", []))
+
+    def leader_body(self):
+        """rc13.10: the leader's feet on screen (the crown sits over its HP bar), or None."""
+        lead = getattr(self, "leader", None)
+        return lead.body(self.ctx.rect().w) if lead is not None and hasattr(lead, "body") else None
 
     def pick_order(self, pts, char):
         """rc13.8: always nearest the character first. The rc13.6 "a standing bow takes the FARTHEST box in reach"

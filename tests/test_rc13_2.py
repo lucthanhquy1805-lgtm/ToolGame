@@ -40,8 +40,14 @@ def _prince(attack_range=20, move_range=8, reach_px=400):
 def test_range():
     ctx, tg = _prince()
     tg.from_home = lambda p, c=None: 12 * tg.step_px()  # 12 steps from the crown, past move_range 8
+    check(tg.out_of_range((CHAR[0] + 300, CHAR[1]), CHAR),
+          "rc13.10: a SWORD prince's 400 px reach is used as 120 px - 300 px, 12 steps from home: move_range rules")
+    ctx.account.weapon = "bow"  # rc13.6: the reach that shoots 400 px is a bow's
+    ctx.character = ctx.account.character
+    tg = TargetingFeature(ctx)
+    tg.from_home = lambda p, c=None: 12 * tg.step_px()
     check(not tg.out_of_range((CHAR[0] + 300, CHAR[1]), CHAR),
-          "prince attack_range 20: a box 300 px off (12 steps from the crown) is kept")
+          "prince with a bow, attack_range 20: a box 300 px off (12 steps from the crown) is kept")
     check(tg.out_of_range((CHAR[0] + 500, CHAR[1]), CHAR), "outside the hand reach move_range from the crown applies")
     ctx.account.scan.search_range = 5
     check(not tg.out_of_range((CHAR[0] + 300, CHAR[1]), CHAR), "search_range 5 < attack_range 20 does not cut it")
@@ -147,8 +153,12 @@ def test_replay_152424():
     meta = json.load(open(os.path.join(REC_152424, "meta.json"), encoding="utf-8"))
     ctx = Ctx("prince")
     ctx.account.scan = AccountSettings.from_dict({"character_class": "prince", "scan": meta["scan"]}).scan
+    # rc13.8 / 13.10: the reach is the MEASURED px (unmeasured sword = 90 px); this prince hit at 200 px
+    ctx.account.scan.attack_range_px = ctx.account.scan.attack_range_px or 200
     tg = TargetingFeature(ctx)
     tg.from_home = lambda p, c=None: 1e6  # worst case: every box past move_range of the crown
+    # rc13.10: a sword measures from the leader on screen (20 steps), here 5 steps (move_range) east of us
+    tg.leader.point = (CHAR[0] + 5 * 20, CHAR[1] - tg.leader.bar_dy)
     old = new = 0
     for line in open(os.path.join(REC_152424, "events.jsonl"), encoding="utf-8"):
         e = json.loads(line)

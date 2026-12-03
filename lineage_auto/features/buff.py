@@ -16,9 +16,9 @@ import time
 
 from ..characters.base import HOTKEYS
 from ..skills.catalog import get_catalog
-from ..skills.policy import is_auto_enabled, use_mechanism
 from ..vision.buff_icons import icon_present_in_buff_bar, merge_buff_vision
 from ..winapi.hotkeys import poll_escape
+from . import mana
 from .base import Feature
 
 # Longest wait for the buff icon after a press (hotbar spin is ~1s).
@@ -67,10 +67,8 @@ class BuffFeature(Feature):
             setting = self.account.buff(key)
             if not setting.enabled or not setting.skill_id:
                 continue
-            if not is_auto_enabled(setting.skill_id):
-                continue
-            if use_mechanism(setting.skill_id).get("kind") != "maintain_buff":
-                continue
+            # rc13.10 (user 03/12: the wizard's own skills never went out): every buff slot the user enabled runs on
+            # its schedule - the allow-list (skills/policy) only decides what the setup modal offers
             keys.append(key)
         return sorted(keys)
 
@@ -121,6 +119,7 @@ class BuffFeature(Feature):
             return
         self._skip_said[key] = why
         self._event("buff_skip", who="self", skill=self.account.buff(key).skill_id, key=key, why=why)
+        self._event("skill_skip", key=key, skill=self.account.buff(key).skill_id, reason=why)  # rc13.10
 
     def _due(self, now):
         due = []
@@ -138,6 +137,9 @@ class BuffFeature(Feature):
             return False
         setting = self.account.buff(key)
         skill_id = setting.skill_id
+        if not mana.ok(self.ctx, setting.page, key, setting.mp_need):
+            self._skip(key, "wait_mp")  # rc13.10: queued - pressed at the first tick the MP pays for it
+            return False
         self._last_attempt[self._slot(key)] = self.clock()
         if not self.ctx.can_cast(skill_id, self.ctx.rect()):
             self.log(f"{key} skip buff {skill_id} (no MP)")

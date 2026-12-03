@@ -717,7 +717,8 @@ if dframe is not None:
     dctx2.rect=lambda: ClientRect(0,0,1280,960); dctx2.char_pos=lambda r: (640,380)
     dctx2.grabber=types.SimpleNamespace(grab_bgr=lambda r: dframe, close_thread=lambda: None)
     det=DetectorThread(dctx2)
-    assert det.size==640 and not det.roi and det.fps=={'search':2,'fight':2}, det.describe()
+    assert det.size==640 and not det.roi and det.fps=={'search':2,'fight':detector_mod.FIGHT_FPS_GPU if det.gpu else 2}, det.describe()  # rc13.10: a GPU fight >= 6/s
+    assert det.fps_why['fight']==('gpu' if det.gpu else 'config detect_fps'), det.fps_why
     assert det.threads=={'search':2,'fight':1}, det.threads           # PLAN 0.34: 2 threads only while searching
     assert det.adaptive and det.fight_size==416                       # PLAN 0.33: the cheap fight detect
     assert det._mode(0)==(640,False,2,'search') and det._mode(1)==(640,False,2,'search')
@@ -743,7 +744,7 @@ if dframe is not None:
     for _ in range(5): det._slow_down('search',300,2)                 # PLAN 0.34: searching never goes under 2/s
     assert det.fps['search']==2, det.fps
     for _ in range(5): det._slow_down('fight',300,2)                  # a fight may go down to 1/s
-    assert det.fps['fight']==1, det.fps
+    assert det.fps['fight']==det.floor['fight']==(detector_mod.FIGHT_FPS_GPU if det.gpu else 1), det.fps  # rc13.10
     print(f'detector thread: {det.describe()}, {first.ms:.0f} ms, hits {first.hits[:3]} OK')
 # PLAN 0.43: a monster the detector misses is remembered for TRACK_MISSES scans, then dropped (the lock
 # survives one bad frame; recall is ~80%).

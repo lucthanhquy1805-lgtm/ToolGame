@@ -522,6 +522,7 @@ def check_range(rec):
         r.ctx.account.scan.roam = False  # Giai đoạn A: a range = no free hunt
         r.ctx.state["offset"] = (0.0, 0.0)
         tgt, events = r.targeting, []
+        tgt.leader_body = lambda: None  # rc13.10: a sword WITH a crown on screen guards 20 steps of it - here the start
         expl = ex.ExplorationFeature(r.ctx, targeting=tgt)
         r.ctx.recorder = types.SimpleNamespace(event=lambda kind, **d: kind == "wander" and events.append(d),
                                                count=lambda *a, **k: None)
