@@ -44,14 +44,23 @@ class PathTg(Tg):
     """The lock walks along ``path`` [(t, (x, y))] (the recorded lock_move points); its body moves (= a sign);
     ``kill_at`` s = a chat kill line."""
 
-    def __init__(self, ctx, path, kill_at=None):
+    def __init__(self, ctx, path, kill_at=None, gone_at=None):
         super().__init__(ctx, path[0][1])
         self.path, self.kill_at, self.t0 = path, kill_at, cb.time.time()
+        self.last_dies = []
+        self.gone_at = gone_at  # rc13.8: the box leaves the detections at this second (a real death / despawn)
         self.rng = np.random.default_rng(0)
+
+    def gone(self):
+        return self.gone_at is not None and cb.time.time() - self.t0 >= self.gone_at
 
     def track_current(self, rect, anchor, char=None, **_k):
         t = cb.time.time() - self.t0
         self.point = [p for s, p in self.path if s <= t][-1]
+        if self.gone():
+            self.last_monsters = []
+            return None
+        self.last_monsters = [self.point]
         return super().track_current(rect, anchor, char)
 
     def pop_kills(self):
@@ -61,13 +70,13 @@ class PathTg(Tg):
         return self.rng.integers(0, 255, (80, 80), dtype=np.uint8)
 
 
-def bow_fight(path, cap, frames=None, kill_at=None, cursor="sword", setup=None):
+def bow_fight(path, cap, frames=None, kill_at=None, cursor="sword", setup=None, gone_at=None):
     ctx = Ctx("elf")
     ctx.account.scan.move_range, ctx.account.scan.melee_max_sec = 0, 5.0  # 203819's settings
     if setup:
         setup(ctx)
     ctx.frames = frames or [texture()]
-    tg = PathTg(ctx, path, kill_at)
+    tg = PathTg(ctx, path, kill_at, gone_at)
     cf = cb.CombatFeature(ctx, targeting=tg)
     cf._brake = lambda *a: None
     old = cb.RANGED_CAP_BOW_SEC
@@ -147,10 +156,11 @@ def test_idle_and_retarget():
     def cursor():  # the drag reads the sword, the probes then read the ground
         reads["n"] += 1
         return "sword" if reads["n"] <= 2 else "ground"
-    ctx, cf, end = bow_fight([(0.0, p), (0.8, (p[0] + 30, p[1]))], 4.0, cursor=cursor)
+    # rc13.8: ground everywhere AND the box gone - ground alone keeps the fight (the monster walked)
+    ctx, cf, end = bow_fight([(0.0, p), (0.8, (p[0] + 30, p[1]))], 4.0, cursor=cursor, gone_at=0.9)
     print(f"   ground after the drag: {end['outcome']} {end['detail']} {end['seconds']} s")
-    check(end["clicks"] == 1 and end["outcome"] in ("gone", "vanished") and end["seconds"] < 2.0,
-          "the probe lost the attack cursor twice: the fight ends at once, no second drag")
+    check(end["clicks"] == 1 and end["outcome"] in ("gone", "vanished") and end["seconds"] < 2.5,
+          "the probe lost the attack cursor and the box: the fight ends, no second drag")
 
 
 def test_melee_one_click():
@@ -214,11 +224,14 @@ def test_weapon_setting():
 def test_reach():
     scan = AccountSettings(character_class="elf").scan
     scan.attack_range = 20
-    check(round(hand_reach_px(20, 1280, scan)) == 400, "unmeasured: 20 steps = 400 px")
+    # rc13.8: the steps x 20 conversion is gone - unmeasured, a bow reaches BOW_REACH_PX
+    check(round(hand_reach_px(20, 1280, scan)) == 260, "unmeasured: a bow is 260 px, whatever the steps say")
     scan.attack_range_px = 300
     check(round(hand_reach_px(20, 1280, scan)) == 300, "measured 300 px = the reach in use")
     ctx = Ctx("elf")
+    # rc13.8: the set reach is the measured px (203905 measured 400 px for its 20 steps)
     ctx.account.scan.attack_range, ctx.account.scan.learn_reach = 20, False
+    ctx.account.scan.attack_range_px = 400
     tg = Tg(ctx, (CHAR[0] + 282, CHAR[1]))
     cf = cb.CombatFeature(ctx, targeting=tg)
     cf._no_proof = lambda *a: None
@@ -232,7 +245,8 @@ def test_reach():
           "a walk at 200 px (< 60 % of 400) is no proof")
 
 
-def test_far_first():
+def test_near_first():
+    """rc13.8: the rc13.6 "farthest in reach" rule is gone - always nearest first, and a bow picks <= 300 px."""
     hits = [(CHAR[0] + 100, CHAR[1]), (CHAR[0] + 200, CHAR[1]), (CHAR[0] + 330, CHAR[1]), (CHAR[0] + 420, CHAR[1])]
     ctx = Ctx("elf")
     ctx.account.scan.move_range, ctx.account.scan.attack_range, ctx.account.scan.max_probe_points = 0, 20, 2
@@ -240,14 +254,11 @@ def test_far_first():
     tg = TargetingFeature(ctx)
     tg._detect = lambda rect, char, r, wait=0.0: (None, list(hits), [], [], 0.0)
     pts, _ = tg.candidates(ctx.rect(), CHAR)
-    check(pts == [hits[0], hits[2]] and tg.out_of_range(hits[3], CHAR),
-          f"near (100) first, then the farthest in the 350 px reach (330 before 200), 420 out ({pts})")
-    tg._detect = lambda rect, char, r, wait=0.0: (None, hits[1:], [], [], 0.0)
-    pts, _ = tg.candidates(ctx.rect(), CHAR)
-    check(pts[0] == hits[2], "nothing within 150 px: the farthest in reach first")
-    ctx.account.weapon = "sword"
-    pts, _ = tg.candidates(ctx.rect(), CHAR)
-    check(not tg.far_first(), "a sword: nearest first as before")
+    check(pts == [hits[0], hits[1]], f"nearest first: 100 then 200 ({pts})")
+    check(tg.out_of_range(hits[2], CHAR) and tg.out_of_range(hits[3], CHAR),
+          "330 and 420 px are past the 300 px pick cap of a bow")
+    check(not hasattr(tg, "far_first"), "the far_first rule is gone")
+    check(tg.pick_order(list(reversed(hits)), CHAR) == hits, "pick_order sorts nearest first")
 
 
 def test_bow_must_measure():

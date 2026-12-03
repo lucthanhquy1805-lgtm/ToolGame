@@ -70,6 +70,7 @@ def _cf(cls="elf"):
 def test_reach_learning():
     ctx, cf = _cf()
     scan = ctx.account.scan
+    scan.attack_range_px = 340  # rc13.8: 023102's elf measured 340 px (the steps no longer convert)
     check(not scan.learn_reach, "Giai đoạn A: the learned reach is OFF by default")
     cf._learn_reach(129, now=999.0)
     check(not ctx.recorder.kinds("reach_learned") and scan.attack_range_px_learned == 0,

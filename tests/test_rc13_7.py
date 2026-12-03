@@ -159,10 +159,13 @@ def test_probe_death():
     p = (CHAR[0] + 150, CHAR[1])
     for after, want in (("ground", ("gone", "vanished")), ("corpse", ("corpse_cursor",))):
         t0 = cb.time.time()
-        ctx, cf, end = bow_fight([(0.0, p)], 5.0, cursor=lambda a=after: "sword" if cb.time.time() - t0 < 1.0 else a)
+        # rc13.8: the box leaves the detections with the cursor - ground alone no longer ends a fight
+        ctx, cf, end = bow_fight([(0.0, p)], 5.0, gone_at=1.0,
+                                 cursor=lambda a=after: "sword" if cb.time.time() - t0 < 1.0 else a)
         probes = ctx.recorder.kinds("hover_probe")
         print(f"   {after} from 1.0 s: {end['outcome']} at {end['seconds']} s ({len(probes)} probes)")
-        check(end["outcome"] in want and end["seconds"] - 1.0 < 1.0, f"{after} at the lock -> {want[0]} within 1 s")
+        check(end["outcome"] in want and end["seconds"] - 1.0 < 1.5,
+              f"{after} at the lock -> {want[0]} within 1.5 s (rc13.8: + the {cb.GONE_HOLD_SEC}s ground hold)")
         check(all(pr["ms"] < 150 for pr in probes), "each probe is a short visit")
         last_move = [x for x in ctx.input.log if x[0] == "move"][-1][1:]
         check(last_move == drop_point(ctx), "the mouse goes back to the chat drop after a probe")
@@ -245,9 +248,11 @@ def test_reach_step():
     clicks, evs = [], []
     rect = Ctx("elf").rect()
 
-    def session(lead_steps, move_range=8):
+    def session(lead_steps, move_range=8, box=300):
         lead = types.SimpleNamespace(active=lambda: True, vec=(1, 1), steps=lambda: lead_steps)
-        tg = types.SimpleNamespace(last_out_points=[(CHAR[0] + 400, CHAR[1])], leader=lead, step_px=lambda r: 20.0)
+        # rc13.8: the step only happens for a box nearly in reach (reach_in_use + 60 px, never past 360 px)
+        tg = types.SimpleNamespace(last_out_points=[(CHAR[0] + box, CHAR[1])], leader=lead, step_px=lambda r: 20.0,
+                                   reach_in_use=lambda r=None: 260.0)
         ctx = types.SimpleNamespace(input=types.SimpleNamespace(click_at=lambda x, y: clicks.append((x, y))),
                                     note_walk=lambda *a, **k: None,
                                     recorder=types.SimpleNamespace(event=lambda k, **d: evs.append((k, d))))
@@ -257,7 +262,9 @@ def test_reach_step():
     check(not AccountSession._reach_step(s, rect, CHAR, last_target=0.0, now=2.0), "under 3 s idle: stand")
     check(AccountSession._reach_step(s, rect, CHAR, last_target=0.0, now=3.5) and clicks == [(CHAR[0] + 40, CHAR[1])],
           f"3 s idle, boxes past the reach: 2 steps (40 px) toward the nearest ({clicks})")
-    check(evs[-1] == ("reach_step", {"from_dist": 400, "to_dist": 360, "leader_dist": 3.0}), f"event {evs[-1]}")
+    check(evs[-1] == ("reach_step", {"from_dist": 300, "to_dist": 260, "leader_dist": 3.0}), f"event {evs[-1]}")
+    check(not AccountSession._reach_step(session(3.0, box=400), rect, CHAR, last_target=0.0, now=20.0),
+          "rc13.8: a box 400 px away is never walked to (reach 260 + 60, cap 360)")
     check(not AccountSession._reach_step(s, rect, CHAR, last_target=0.0, now=4.0), "one step per 3 s")
     check(not AccountSession._reach_step(session(7.0), rect, CHAR, last_target=0.0, now=9.0),
           "7 + 2 steps > move_range 8 from the wizard: stand")

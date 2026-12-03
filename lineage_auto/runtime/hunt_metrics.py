@@ -53,6 +53,8 @@ def metrics(events, duration, kills=None, frames=None):
         if e.get("kind") == "kill_next":
             signals[str(e.get("signal"))] = signals.get(str(e.get("signal")), 0) + 1
     drags = sum(1 for e in events if e.get("kind") == "drag_chat")
+    lead_d = [e["steps"] for e in events if e.get("kind") == "leader_steps" and e.get("steps") is not None]
+    picks = [e for e in events if e.get("kind") == "target_pick"]
     buffs = {}
     for e in events:
         if e.get("kind") == "buff_cast":
@@ -71,6 +73,16 @@ def metrics(events, duration, kills=None, frames=None):
         "next_target_ms": {"p50": _pct(next_ms, 50), "p90": _pct(next_ms, 90), "n": len(next_ms)},
         "death_signal_counts": signals,
         "drags_per_kill": round(drags / kills, 2) if kills else None,
+        # rc13.8: how often the hunt had to follow the leader, how far it stood from the crown, stale reads
+        "leader_follow_n": sum(1 for e in events if e.get("kind") == "leader_follow"),
+        "leader_dist_p50": _pct(lead_d, 50),
+        "leader_dist_p90": _pct(lead_d, 90),
+        "leader_stale_s": round(sum(e.get("seconds") or 0.0 for e in events
+                                    if e.get("kind") == "leader_stale"), 1),
+        # rc13.8: picks that took the nearest box (rank 0) - the "far" rule is gone
+        "near_first_pct": (round(100.0 * sum(1 for e in picks if e.get("rule") == "near") / len(picks), 1)
+                           if picks else None),
+        "reanchors": sum(1 for e in events if e.get("kind") == "reanchor"),
     }
 
 

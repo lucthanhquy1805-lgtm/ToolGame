@@ -85,6 +85,8 @@ class ControlPanel(Panel):
                 # PLAN 1.7: the hunt range no longer needs the minimap (the walk offset carries the position),
                 # but walls / routing still do.
                 warnings.append(self.t("warn_no_minimap"))
+                if self.account.scan.home_mode == "leader":
+                    warnings.append(self.t("warn_minimap_leader"))  # rc13.8: the crown on screen still works
             # PLAN 0.40: on an MP-hungry ground the heal spell empties the MP bar (20261126_101941: 84 -> 2 %).
             if hunt_maps.get(self.account.hunt_map).mp_hungry and not any(
                     p.enabled and p.stat == "mp" for p in self.account.health.potions):

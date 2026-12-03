@@ -276,19 +276,24 @@ def test_idle_reason_and_leader_return():
     events.clear()
     walked = []
     acc = AccountSettings(character_class="prince")
-    lead = types.SimpleNamespace(active=lambda: True, vec=(1, 1), steps=lambda: 11.0)
+    # rc13.8: LeaderHome.far() = steps past move_range + FOLLOW_SLACK, and it drives every hand class
+    lead = types.SimpleNamespace(active=lambda: True, vec=(1, 1), steps=lambda: 11.0, src="screen")
+    lead.far = lambda slack=2.0: (lead.steps() if lead.steps() > acc.scan.move_range + slack else None)
     fake = types.SimpleNamespace(
         account=acc, lure=types.SimpleNamespace(active=False), _walk_home=lambda r: walked.append(1),
         targeting=types.SimpleNamespace(guard=lambda: True, leader=lead),
         ctx=types.SimpleNamespace(state={}, recorder=rec, log=lambda m: None))
-    check(AccountSession._leader_return(fake, None) and walked and events[-1]["why"] == "far",
-          "leader 11 steps > move_range 8: leader_return + walk back")
+    # rc13.8: leader_return is followed by a leader_follow event (dist / src / during_fight)
+    check(AccountSession._leader_return(fake, None) and walked
+          and [e for e in events if "why" in e][-1]["why"] == "far" and events[-1]["src"] == "screen",
+          "leader 11 steps > move_range 8: leader_return + leader_follow + walk back")
     lead.steps = lambda: 3.0
     check(not AccountSession._leader_return(fake, None), "3 steps: hunt on")
     fake.ctx.state["leader_lost"] = True
     AccountSession._leader_return(fake, None)
     AccountSession._leader_return(fake, None)
-    check([e["why"] for e in events] == ["far", "lost"], "crown lost: one leader_return 'lost', no walk")
+    check([e["why"] for e in events if "why" in e] == ["far", "lost"],
+          "crown lost: one leader_return 'lost', no walk")
 
 
 # ---------------------------------------------------------------- 6. buffs

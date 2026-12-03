@@ -119,6 +119,7 @@ class Recorder:
         self._fights = {}  # outcome -> [n, seconds, is_kill] (PLAN 0.28)
         self._timings = {}
         self._cursors_saved = set()
+        self.minimap_off = False  # rc13.8: the game minimap was off in at least one scan (meta.minimap_off)
         hunt = hunt_maps.get(account.hunt_map)
         self._write_json("meta.json", {
             "mode": mode,
@@ -215,6 +216,8 @@ class Recorder:
         ``extra`` is merged into the frames.jsonl row (cursor label, event, grid sweep)."""
         if detect_ms is not None:
             self.timing("detect_ms", detect_ms)
+        if (extra or {}).get("minimap") is False:
+            self.minimap_off = True  # rc13.8: the crown on screen is the only way to follow the leader then
         self.count("det_frames")  # rc13.2: boxes per detection, saved or not
         self.count("det_boxes", len(hits or ()))
         now = self.clock()
@@ -340,6 +343,13 @@ class Recorder:
         return rows
 
     def close(self):
+        if self.minimap_off:  # rc13.8: written at the end - the hunt only knows it once it has run
+            try:
+                meta = json.load(open(os.path.join(self.path, "meta.json"), encoding="utf-8"))
+                meta["minimap_off"] = True
+                self._write_json("meta.json", meta)
+            except Exception:
+                pass
         summary = self.summary()
         try:  # rc13.5: fight time %, waits, buffs ... (runtime/hunt_metrics) from what this recording wrote
             summary.update(hunt_metrics.metrics(self._jsonl("events.jsonl"), summary["duration_sec"],

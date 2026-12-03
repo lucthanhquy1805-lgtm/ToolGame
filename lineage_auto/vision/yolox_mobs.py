@@ -317,7 +317,8 @@ def near_crop_box(gw, gh, cx, cy, crop=NEAR_CROP):
             max(0, min(int(cy) - side // 2, gh - side)), side)
 
 
-def detect_near(frame_bgr, cx, cy, conf=None, map_key=None, size=NEAR_SIZE, threads=None, radius=NEAR_R):
+def detect_near(frame_bgr, cx, cy, conf=None, map_key=None, size=NEAR_SIZE, threads=None, radius=NEAR_R,
+                crop=NEAR_CROP):
     """Monster centers from the native-resolution crop around the character, in FRAME coordinates.
 
     [] when this map has no export at ``size`` (the 640 fallback would make the crop cost a full detect for
@@ -327,7 +328,7 @@ def detect_near(frame_bgr, cx, cy, conf=None, map_key=None, size=NEAR_SIZE, thre
         return []
     img = _blank_play_hud(frame_bgr)
     gh, gw = img.shape[:2]
-    x0, y0, side = near_crop_box(gw, gh, cx, cy)
+    x0, y0, side = near_crop_box(gw, gh, cx, cy, crop)
     sub = img[y0:y0 + side, x0:x0 + side]
     if sub.size == 0:
         return []

@@ -34,6 +34,11 @@ NEAR_SNAP = 3.0  # crown unseen on the minimap AND on screen right after a read 
 LEARN_MIN = 5.0  # the minimap read is trusted to learn the leader's bar height only this far out
 LEARN_N = 15
 EDGE_MM = 12  # minimap px (1280 grid) from the minimap edge = about to lose the crown
+# rc13.8: the leader's distance must move with the hunt. The same reading for STALE_SEC while the odometry says
+# WE walked STALE_STEPS = the crown read is stale (event leader_stale, summary leader_stale_s).
+STALE_SEC = 10.0
+STALE_STEPS = 1.0
+FOLLOW_SLACK = 2.0  # steps past move_range before the hunt stops to follow the leader
 
 
 class LeaderHome:
@@ -52,6 +57,9 @@ class LeaderHome:
         self._log_t = None
         self._last = None  # the last real read (minimap or screen), never cleared by a miss
         self.src = None  # where self.vec came from: screen / minimap / beside / odometry
+        self.point = None  # rc13.8: the crown's client px when it was read ON SCREEN (targeting skips boxes there)
+        self.stale_s = 0.0  # rc13.8: seconds the reading stood still while we walked
+        self._same = None  # (steps, since when, odometry position then)
         self.world = None  # (odometry epoch, leader position in odometry minimap px) at the last real read
         self.bar_dy = party_screen.BAR_DY
         self._bar = []
@@ -82,6 +90,34 @@ class LeaderHome:
             rec.event(kind, **data)
             rec.count(kind)
 
+    def _check_stale(self, vec, odo, now):
+        """rc13.8: the same distance for STALE_SEC while the odometry walked STALE_STEPS - the read is not
+        following the hunt (024358: 8.0 steps for 200 s). Event leader_stale, once per episode."""
+        steps = self.steps(vec)
+        pos = odo.pos if odo is not None and odo.pos is not None else None
+        if steps is None:
+            self._same = None
+            return
+        if self._same is None or abs(self._same[0] - steps) > 0.3:
+            self._same = (steps, now, pos)
+            return
+        walked = (self.steps((pos[0] - self._same[2][0], pos[1] - self._same[2][1]))
+                  if pos is not None and self._same[2] is not None else None)
+        held = now - self._same[1]
+        if held >= STALE_SEC and (walked or 0.0) >= STALE_STEPS:
+            self.stale_s += held
+            self._event("leader_stale", steps=round(steps, 1), seconds=round(held, 1),
+                        walked=round(walked, 1), src=self.src)
+            self._same = (steps, now, pos)
+
+    def far(self, slack=FOLLOW_SLACK):
+        """rc13.8: steps past move_range + ``slack`` the leader is, or None (not seen / not following)."""
+        if not self.active() or self.vec is None:
+            return None
+        steps = self.steps()
+        limit = self.ctx.account.scan.move_range + slack
+        return steps if steps is not None and steps > limit else None
+
     def _near_snap(self, odo, now):
         """The last real read was within NEAR_SNAP and we have not walked off since (odometry), or - without it -
         it is under LOST_SEC old."""
@@ -110,7 +146,8 @@ class LeaderHome:
             self._event("leader_self", source="party_panel")
             return
         mm = party_minimap.read(frame) if frame is not None and minimap_on else None
-        scr = party_screen.vec(frame, char, self.bar_dy) if frame is not None and char is not None else None
+        self.point = party_screen.find(frame, char) if frame is not None and char is not None else None
+        scr = party_screen.vec_of(self.point, char, frame.shape[1], self.bar_dy) if self.point else None
         if mm is not None and scr is not None and self.steps(mm) >= LEARN_MIN:
             self._bar = (self._bar + [self.bar_dy + (mm[1] - scr[1]) * minimap.SCALE])[-LEARN_N:]
             self.bar_dy = statistics.median(self._bar)  # this leader's sprite height (px at 1280)
@@ -126,6 +163,7 @@ class LeaderHome:
             vec, src = (self.world[1][0] - odo.pos[0], self.world[1][1] - odo.pos[1]), "odometry"
         if src in ("screen", "minimap"):
             self._last = (vec, now, (odo.epoch, odo.pos) if odo is not None and odo.pos is not None else None)
+        self._check_stale(vec, odo, now)
         if self._log_t is None or now - self._log_t >= LOG_SEC:
             self._log_t = now  # rc12.4: proof that every scan reads the crown afresh (r235758: 2 leader_seen in 310 s)
             self._event("leader_steps", steps=round(self.steps(vec), 1) if vec is not None else None, src=src)

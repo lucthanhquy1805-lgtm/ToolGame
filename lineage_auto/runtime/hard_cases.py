@@ -27,6 +27,7 @@ HC_BOX_H = 95
 # The user's cap, oldest deleted first. Giai đoạn A (29/11): 500 / 200 MB was full on both game PCs
 # (~0.55 MB a picture -> ~360 kept) -> 2000 / 1 GB, the tool warns from WARN_SHARE.
 MAX_N = 2000
+NEG_MAX = 300  # rc13.8: negative cases (a box the hover disproved) saved per hunt
 MAX_MB = 1024
 WARN_SHARE = 0.8
 # The same spot within this many seconds / pixels is the same monster, not a new case.
@@ -168,7 +169,7 @@ class HardCases:
         point = (int(point[0]), int(point[1]))
         night = bool(is_night_frame(frame))
         # rc12.1: a "phantom" is the cursor saying "attack" on nothing - no monster box, kept only for review
-        monster = [] if kind == "phantom" else [point]
+        monster = [] if kind in ("phantom", "negative") else [point]  # rc13.8: a negative has no box
         with open(path[:-4] + ".txt", "w", encoding="utf-8") as fh:
             fh.write("".join(yolo_line(p, w, h) + "\n" for p in monster))
         with open(os.path.join(self.dir, "hard_cases.jsonl"), "a", encoding="utf-8") as fh:

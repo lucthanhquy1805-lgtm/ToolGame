@@ -78,6 +78,10 @@ STALL_SEC = 2.0
 # bound: leader steps now + the step); move_range 0 / no crown = stand. Event reach_step.
 REACH_STEP_IDLE = 3.0
 REACH_STEP_STEPS = 2
+# rc13.8 (055832: 20 reach_steps toward boxes 441-625 px away): a step is only worth it when the box is nearly in
+# reach, and the bot never walks to a monster farther than REACH_STEP_MAX_PX.
+REACH_STEP_SLACK_PX = 60
+REACH_STEP_MAX_PX = 360
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
 STALL_FREE = ("engage", "walk_home", "wander", "support")  # support waits the shared countdown
@@ -799,6 +803,9 @@ class AccountSession:
             return False
         p = min(far, key=lambda q: math.hypot(q[0] - char[0], q[1] - char[1]))
         d = math.hypot(p[0] - char[0], p[1] - char[1]) or 1.0
+        reach = tg.reach_in_use(rect) if hasattr(tg, "reach_in_use") else REACH_STEP_MAX_PX
+        if d > REACH_STEP_MAX_PX or d > reach + REACH_STEP_SLACK_PX:
+            return False  # rc13.8: not nearly in reach - walking there leaves the leader and pulls more monsters
         px = min(REACH_STEP_STEPS * tg.step_px(rect), d)
         point = (round(char[0] + (p[0] - char[0]) * px / d), round(char[1] + (p[1] - char[1]) * px / d))
         self.ctx.input.click_at(*rect.to_screen(*point))
@@ -835,10 +842,11 @@ class AccountSession:
         (<= ARRIVE_STEPS); the crown lost = stand (no walk by counted clicks), once per loss. Event leader_return.
         -> True when this beat walked."""
         tg, scan, st = self.targeting, self.account.scan, self.ctx.state
-        guard = getattr(tg, "guard", None)
-        if not callable(guard) or not guard() or self.lure.active:
+        lead = getattr(tg, "leader", None)
+        # rc13.8: every class that fights by hand follows the leader, not only a melee guard (024358: the elf
+        # stood 8 steps off the crown for 200 s with move_range 1 and never walked)
+        if lead is None or not lead.active() or self.lure.active:
             return False
-        lead = tg.leader
         rec = self.ctx.recorder
         if st.get("leader_lost"):
             if not st.get("leader_return"):
@@ -849,12 +857,13 @@ class AccountSession:
             return False
         if st.get("leader_return") == "lost":
             st.pop("leader_return", None)
-        steps = lead.steps() if lead.active() and lead.vec is not None else None
-        if steps is None or steps <= scan.move_range:
+        steps = lead.far()
+        if steps is None:
             return False
         if rec:
             rec.count("leader_return")
             rec.event("leader_return", why="far", steps=round(steps, 1), move_range=scan.move_range)
+            rec.event("leader_follow", dist=round(steps, 1), src=lead.src, during_fight=False)
         self.ctx.log(f"leader {steps:.1f} steps away (> move range {scan.move_range}): walking back before hunting")
         st["go_home"] = True
         self._walk_home(rect)

@@ -20,7 +20,7 @@ from ..vision.stat_bar import BarColor, StatBarReader
 from ..winapi.window import GameWindow
 from .cursor_collection import CursorCollection
 from .cursor_profile import CursorProfile
-from .hard_cases import DEDUPE_PX, HardCases
+from .hard_cases import DEDUPE_PX, NEG_MAX, HardCases
 from .stats import Stats, bump
 
 
@@ -141,11 +141,18 @@ class BotContext(HotbarPages, WalkOffset):
         # setting - this is the training set for the next model.
         self.hard_cases = HardCases()
 
-    def hard_case(self, rect, point, kind="cursor", src=""):
-        """PLAN 0.46 / 5: save this frame if the detector really has no box at ``point``. Never raises."""
+    def hard_case(self, rect, point, kind="cursor", src="", negative=False):
+        """PLAN 0.46 / 5: save this frame if the detector really has no box at ``point``. Never raises.
+
+        rc13.8 ``negative``: the other way round - the detector DID draw a box and the hover said it is no
+        monster (a corpse, a party member, an NPC). Saved without a label, NEG_MAX a hunt, for orc_v5."""
         point = (int(point[0]), int(point[1]))
         boxes = self.state.get("mobs_seen") or ()
-        if any(math.hypot(b[0] - point[0], b[1] - point[1]) <= DEDUPE_PX for b in boxes):
+        if negative:
+            if self.state.get("neg_cases", 0) >= NEG_MAX:
+                return None
+            self.state["neg_cases"] = self.state.get("neg_cases", 0) + 1
+        elif any(math.hypot(b[0] - point[0], b[1] - point[1]) <= DEDUPE_PX for b in boxes):
             return None  # the model did see it: not a hard case
         try:
             path = self.hard_cases.save(self.grabber.grab_bgr(rect), point, kind=kind, src=src,

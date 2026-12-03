@@ -1,0 +1,438 @@
+{"t": 2.16, "scan": 13, "frame": null, "point": [908, 406], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 5.57, "scan": 13, "frame": "f_00002.jpg", "point": [688, 309], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 6.8, "scan": 13, "frame": "f_00003.jpg", "point": [835, 208], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 9.51, "scan": 13, "frame": "f_00003.jpg", "point": [432, 254], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 9.75, "scan": 14, "frame": "f_00004.jpg", "point": [697, 323], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 9.8, "scan": 14, "frame": "f_00004.jpg", "point": [418, 280], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 11.34, "scan": 14, "frame": "f_00004.jpg", "point": [694, 340], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 15.76, "scan": 16, "frame": null, "point": [705, 345], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 17.46, "scan": 21, "frame": null, "point": [708, 323], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 22.0, "scan": 42, "frame": null, "point": [966, 102], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 28.92, "scan": 42, "frame": "f_00010.jpg", "point": [697, 326], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 30.08, "scan": 44, "frame": null, "point": [680, 258], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 39.1, "scan": 81, "frame": null, "point": [1046, 517], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 42.96, "scan": 81, "frame": "f_00014.jpg", "point": [706, 340], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 43.06, "scan": 82, "frame": null, "point": [1009, 532], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 44.14, "scan": 82, "frame": null, "point": [697, 320], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 44.25, "scan": 83, "frame": null, "point": [982, 314], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 45.93, "scan": 83, "frame": "f_00015.jpg", "point": [703, 340], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 45.97, "scan": 83, "frame": "f_00015.jpg", "point": [1019, 545], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 81.55, "scan": 221, "frame": null, "point": [812, 708], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 84.57, "scan": 222, "frame": null, "point": [738, 708], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 97.15, "scan": 274, "frame": null, "point": [569, 22], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 98.65, "scan": 275, "frame": null, "point": [706, 320], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 100.13, "scan": 284, "frame": null, "point": [677, 98], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 102.82, "scan": 288, "frame": null, "point": [674, 249], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 104.76, "scan": 288, "frame": "f_00034.jpg", "point": [300, 608], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 107.84, "scan": 288, "frame": "f_00035.jpg", "point": [686, 274], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 108.06, "scan": 289, "frame": null, "point": [757, 314], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 110.91, "scan": 301, "frame": "f_00036.jpg", "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 111.23, "scan": 302, "frame": null, "point": [683, 225], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 112.93, "scan": 307, "frame": null, "point": [643, 283], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 112.97, "scan": 307, "frame": null, "point": [760, 317], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 118.36, "scan": 308, "frame": null, "point": [763, 311], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 130.68, "scan": 356, "frame": null, "point": [1031, 462], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 138.38, "scan": 356, "frame": "f_00044.jpg", "point": [711, 260], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 138.49, "scan": 357, "frame": null, "point": [834, 351], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 139.82, "scan": 357, "frame": "f_00045.jpg", "point": [702, 271], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 139.93, "scan": 358, "frame": null, "point": [877, 406], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 140.2, "scan": 360, "frame": null, "point": [877, 406], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 140.38, "scan": 361, "frame": null, "point": [446, 689], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 149.33, "scan": 361, "frame": "f_00048.jpg", "point": [999, 179], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 152.4, "scan": 361, "frame": "f_00049.jpg", "point": [720, 283], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 153.67, "scan": 369, "frame": null, "point": [723, 206], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 154.06, "scan": 371, "frame": null, "point": [723, 206], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 154.46, "scan": 373, "frame": null, "point": [723, 206], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 154.66, "scan": 374, "frame": "f_00050.jpg", "point": [871, 274], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 161.2, "scan": 403, "frame": null, "point": [1037, 249], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 166.4, "scan": 403, "frame": "f_00053.jpg", "point": [711, 265], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 166.44, "scan": 404, "frame": null, "point": [1040, 268], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 169.76, "scan": 416, "frame": null, "point": [271, 323], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 170.14, "scan": 418, "frame": null, "point": [271, 323], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 170.52, "scan": 420, "frame": null, "point": [271, 323], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 174.08, "scan": 421, "frame": "f_00056.jpg", "point": [772, 289], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 174.32, "scan": 422, "frame": null, "point": [763, 262], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 174.72, "scan": 424, "frame": null, "point": [763, 262], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 175.11, "scan": 426, "frame": null, "point": [763, 262], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 175.3, "scan": 427, "frame": null, "point": [963, 182], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 178.4, "scan": 427, "frame": "f_00057.jpg", "point": [852, 317], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 178.57, "scan": 428, "frame": null, "point": [852, 317], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 178.87, "scan": 429, "frame": null, "point": [763, 271], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 179.27, "scan": 431, "frame": null, "point": [763, 271], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 179.6, "scan": 433, "frame": null, "point": [717, 320], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 183.05, "scan": 434, "frame": null, "point": [752, 288], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 184.3, "scan": 434, "frame": "f_00059.jpg", "point": [486, 335], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 186.42, "scan": 434, "frame": "f_00059.jpg", "point": [754, 271], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 186.59, "scan": 435, "frame": "f_00060.jpg", "point": [754, 271], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 187.76, "scan": 436, "frame": null, "point": [486, 345], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 187.8, "scan": 436, "frame": null, "point": [518, 358], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 189.32, "scan": 436, "frame": null, "point": [835, 168], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 191.74, "scan": 438, "frame": null, "point": [763, 283], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 192.12, "scan": 440, "frame": null, "point": [763, 283], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 192.52, "scan": 442, "frame": null, "point": [763, 283], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 208.16, "scan": 510, "frame": "f_00067.jpg", "point": [640, 286], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 208.4, "scan": 511, "frame": null, "point": [640, 286], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 212.08, "scan": 525, "frame": null, "point": [760, 412], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 216.15, "scan": 525, "frame": "f_00069.jpg", "point": [855, 311], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 216.25, "scan": 526, "frame": null, "point": [745, 428], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 216.42, "scan": 526, "frame": null, "point": [846, 320], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 216.55, "scan": 527, "frame": null, "point": [794, 317], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 220.4, "scan": 527, "frame": "f_00070.jpg", "point": [978, 200], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 221.92, "scan": 527, "frame": "f_00071.jpg", "point": [1034, 507], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 225.72, "scan": 527, "frame": "f_00072.jpg", "point": [890, 663], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 232.73, "scan": 527, "frame": "f_00074.jpg", "point": [806, 352], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 234.28, "scan": 527, "frame": "f_00075.jpg", "point": [846, 514], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 237.81, "scan": 528, "frame": null, "point": [824, 429], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 238.02, "scan": 529, "frame": null, "point": [874, 468], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 238.3, "scan": 531, "frame": null, "point": [874, 468], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 238.55, "scan": 533, "frame": null, "point": [874, 468], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 238.81, "scan": 535, "frame": null, "point": [874, 468], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 239.12, "scan": 536, "frame": null, "point": [400, 692], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 239.29, "scan": 536, "frame": null, "point": [852, 314], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 240.45, "scan": 538, "frame": "f_00077.jpg", "point": [849, 311], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 240.84, "scan": 540, "frame": null, "point": [849, 311], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 241.29, "scan": 542, "frame": null, "point": [846, 298], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 242.44, "scan": 544, "frame": null, "point": [852, 311], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 242.82, "scan": 546, "frame": null, "point": [852, 311], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 243.39, "scan": 548, "frame": null, "point": [846, 302], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 244.63, "scan": 550, "frame": null, "point": [686, 298], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 244.89, "scan": 551, "frame": null, "point": [686, 298], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 247.1, "scan": 558, "frame": null, "point": [677, 274], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 247.5, "scan": 560, "frame": null, "point": [677, 274], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 249.05, "scan": 564, "frame": null, "point": [677, 274], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 249.45, "scan": 566, "frame": null, "point": [677, 274], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 249.87, "scan": 568, "frame": "f_00080.jpg", "point": [677, 274], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 250.19, "scan": 569, "frame": null, "point": [948, 628], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 250.23, "scan": 569, "frame": null, "point": [914, 609], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 251.71, "scan": 569, "frame": null, "point": [855, 579], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 257.83, "scan": 570, "frame": null, "point": [821, 424], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 258.04, "scan": 571, "frame": null, "point": [880, 468], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 261.13, "scan": 582, "frame": null, "point": [994, 618], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 267.85, "scan": 583, "frame": null, "point": [772, 617], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 269.09, "scan": 585, "frame": "f_00086.jpg", "point": [683, 249], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 269.47, "scan": 587, "frame": null, "point": [683, 249], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 269.87, "scan": 589, "frame": null, "point": [683, 249], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 271.07, "scan": 591, "frame": null, "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 271.47, "scan": 593, "frame": null, "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 271.86, "scan": 595, "frame": null, "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 273.09, "scan": 597, "frame": null, "point": [686, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 273.47, "scan": 599, "frame": null, "point": [686, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 273.87, "scan": 601, "frame": null, "point": [686, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 275.09, "scan": 603, "frame": null, "point": [686, 255], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 275.51, "scan": 605, "frame": null, "point": [686, 255], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 275.91, "scan": 607, "frame": null, "point": [686, 255], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 277.14, "scan": 609, "frame": null, "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 277.52, "scan": 611, "frame": null, "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 277.92, "scan": 613, "frame": null, "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 279.15, "scan": 615, "frame": "f_00089.jpg", "point": [683, 249], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 279.54, "scan": 617, "frame": null, "point": [683, 249], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 279.94, "scan": 619, "frame": null, "point": [683, 249], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 281.15, "scan": 621, "frame": null, "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 281.54, "scan": 623, "frame": null, "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 281.94, "scan": 625, "frame": null, "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 283.16, "scan": 627, "frame": null, "point": [686, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 283.56, "scan": 629, "frame": null, "point": [686, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 283.96, "scan": 631, "frame": null, "point": [686, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 285.15, "scan": 633, "frame": null, "point": [686, 258], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 285.55, "scan": 635, "frame": null, "point": [686, 258], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 285.94, "scan": 637, "frame": null, "point": [686, 258], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 286.4, "scan": 639, "frame": null, "point": [683, 252], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 287.55, "scan": 641, "frame": null, "point": [643, 283], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 287.81, "scan": 642, "frame": null, "point": [643, 283], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 288.0, "scan": 643, "frame": null, "point": [415, 695], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 292.86, "scan": 643, "frame": "f_00093.jpg", "point": [677, 208], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 293.1, "scan": 644, "frame": null, "point": [874, 575], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 294.24, "scan": 646, "frame": null, "point": [874, 575], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 294.62, "scan": 648, "frame": null, "point": [874, 575], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 295.1, "scan": 650, "frame": null, "point": [874, 575], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 297.14, "scan": 658, "frame": null, "point": [680, 268], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 297.18, "scan": 658, "frame": null, "point": [1009, 532], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 298.71, "scan": 658, "frame": "f_00095.jpg", "point": [415, 686], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 298.76, "scan": 658, "frame": "f_00095.jpg", "point": [913, 522], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 298.99, "scan": 659, "frame": null, "point": [877, 532], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 299.37, "scan": 661, "frame": null, "point": [877, 532], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 299.82, "scan": 663, "frame": null, "point": [969, 615], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 299.98, "scan": 663, "frame": null, "point": [569, 172], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 300.24, "scan": 664, "frame": null, "point": [729, 523], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 300.64, "scan": 666, "frame": null, "point": [969, 615], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 300.8, "scan": 666, "frame": null, "point": [569, 172], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 301.14, "scan": 667, "frame": "f_00096.jpg", "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 301.54, "scan": 669, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 302.0, "scan": 671, "frame": null, "point": [868, 569], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 302.4, "scan": 673, "frame": null, "point": [868, 569], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 303.43, "scan": 675, "frame": null, "point": [480, 271], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 307.18, "scan": 675, "frame": "f_00097.jpg", "point": [686, 222], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 307.22, "scan": 676, "frame": null, "point": [468, 271], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 307.39, "scan": 676, "frame": null, "point": [686, 222], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 307.75, "scan": 678, "frame": null, "point": [465, 268], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 308.03, "scan": 680, "frame": null, "point": [465, 268], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 308.5, "scan": 682, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 308.55, "scan": 682, "frame": null, "point": [394, 268], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 309.7, "scan": 684, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 310.1, "scan": 686, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 310.57, "scan": 688, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 311.72, "scan": 690, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 312.12, "scan": 692, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 312.59, "scan": 694, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 314.86, "scan": 695, "frame": "f_00100.jpg", "point": [683, 211], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 315.03, "scan": 696, "frame": null, "point": [683, 211], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 315.5, "scan": 698, "frame": null, "point": [874, 575], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 315.88, "scan": 700, "frame": null, "point": [874, 575], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 316.35, "scan": 702, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 316.75, "scan": 704, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 317.22, "scan": 706, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 317.63, "scan": 708, "frame": "f_00101.jpg", "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 318.02, "scan": 710, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 318.49, "scan": 712, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 319.63, "scan": 714, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 320.04, "scan": 716, "frame": null, "point": [874, 572], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 320.23, "scan": 717, "frame": null, "point": [360, 698], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 321.82, "scan": 718, "frame": null, "point": [363, 591], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 327.66, "scan": 719, "frame": null, "point": [458, 443], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 332.35, "scan": 740, "frame": null, "point": [514, 406], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 337.25, "scan": 740, "frame": "f_00107.jpg", "point": [976, 559], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 345.24, "scan": 741, "frame": null, "point": [982, 548], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 345.44, "scan": 742, "frame": null, "point": [991, 588], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 346.62, "scan": 744, "frame": "f_00110.jpg", "point": [991, 603], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 347.02, "scan": 746, "frame": null, "point": [991, 603], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 349.49, "scan": 757, "frame": null, "point": [677, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 349.53, "scan": 757, "frame": null, "point": [283, 345], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 353.55, "scan": 758, "frame": null, "point": [289, 338], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 353.88, "scan": 760, "frame": null, "point": [277, 351], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 354.16, "scan": 762, "frame": null, "point": [277, 351], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 354.43, "scan": 764, "frame": null, "point": [277, 351], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 354.89, "scan": 766, "frame": null, "point": [286, 425], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 355.91, "scan": 768, "frame": null, "point": [945, 95], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 358.56, "scan": 768, "frame": "f_00113.jpg", "point": [861, 519], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 358.73, "scan": 769, "frame": null, "point": [861, 519], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 359.72, "scan": 775, "frame": null, "point": [794, 157], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 363.21, "scan": 776, "frame": null, "point": [732, 173], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 363.56, "scan": 778, "frame": null, "point": [754, 166], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 363.85, "scan": 780, "frame": null, "point": [754, 166], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 364.13, "scan": 782, "frame": null, "point": [754, 166], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 364.47, "scan": 784, "frame": null, "point": [785, 169], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 364.63, "scan": 784, "frame": null, "point": [689, 175], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 364.91, "scan": 786, "frame": null, "point": [785, 169], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 365.08, "scan": 786, "frame": null, "point": [689, 175], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 366.25, "scan": 788, "frame": "f_00116.jpg", "point": [677, 237], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 368.52, "scan": 797, "frame": null, "point": [677, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 368.92, "scan": 799, "frame": null, "point": [677, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 369.31, "scan": 801, "frame": "f_00117.jpg", "point": [677, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 370.53, "scan": 803, "frame": null, "point": [680, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 370.93, "scan": 805, "frame": null, "point": [680, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 371.33, "scan": 807, "frame": null, "point": [680, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 372.58, "scan": 809, "frame": "f_00118.jpg", "point": [677, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 372.98, "scan": 811, "frame": null, "point": [677, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 373.38, "scan": 813, "frame": null, "point": [677, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 374.77, "scan": 816, "frame": null, "point": [680, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 375.15, "scan": 818, "frame": null, "point": [680, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 375.63, "scan": 820, "frame": "f_00119.jpg", "point": [902, 511], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 376.9, "scan": 822, "frame": null, "point": [902, 511], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 377.28, "scan": 824, "frame": null, "point": [902, 511], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 379.58, "scan": 832, "frame": null, "point": [680, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 379.63, "scan": 832, "frame": null, "point": [877, 46], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 383.63, "scan": 833, "frame": null, "point": [889, 68], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 383.96, "scan": 835, "frame": null, "point": [908, 65], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 384.24, "scan": 837, "frame": null, "point": [908, 65], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 384.53, "scan": 839, "frame": null, "point": [908, 65], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 385.92, "scan": 842, "frame": null, "point": [680, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 386.32, "scan": 844, "frame": null, "point": [680, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 386.7, "scan": 846, "frame": null, "point": [680, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 387.93, "scan": 848, "frame": "f_00123.jpg", "point": [677, 240], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 387.97, "scan": 848, "frame": "f_00123.jpg", "point": [480, 625], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 391.29, "scan": 849, "frame": null, "point": [475, 444], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 394.52, "scan": 864, "frame": null, "point": [680, 228], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 394.98, "scan": 866, "frame": null, "point": [680, 228], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 395.38, "scan": 868, "frame": null, "point": [680, 228], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 395.58, "scan": 869, "frame": null, "point": [905, 665], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 408.02, "scan": 869, "frame": "f_00129.jpg", "point": [792, 490], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 408.13, "scan": 870, "frame": null, "point": [800, 505], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 409.27, "scan": 872, "frame": null, "point": [640, 157], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 409.66, "scan": 874, "frame": null, "point": [640, 157], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 410.07, "scan": 876, "frame": null, "point": [640, 157], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 411.29, "scan": 878, "frame": null, "point": [637, 157], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 411.68, "scan": 880, "frame": null, "point": [637, 157], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 412.08, "scan": 882, "frame": null, "point": [637, 157], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 412.28, "scan": 883, "frame": null, "point": [775, 597], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 418.77, "scan": 883, "frame": "f_00132.jpg", "point": [1045, 478], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 421.99, "scan": 883, "frame": "f_00133.jpg", "point": [914, 415], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 428.63, "scan": 883, "frame": "f_00136.jpg", "point": [711, 357], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 439.03, "scan": 884, "frame": null, "point": [711, 388], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 439.08, "scan": 884, "frame": null, "point": [695, 356], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 439.28, "scan": 885, "frame": null, "point": [766, 385], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 439.44, "scan": 885, "frame": null, "point": [640, 151], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 442.67, "scan": 896, "frame": null, "point": [637, 200], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 443.08, "scan": 898, "frame": null, "point": [637, 200], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 443.39, "scan": 899, "frame": null, "point": [640, 145], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 443.78, "scan": 901, "frame": null, "point": [640, 145], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 445.36, "scan": 905, "frame": null, "point": [637, 203], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 445.85, "scan": 907, "frame": null, "point": [637, 203], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 447.38, "scan": 910, "frame": null, "point": [637, 203], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 447.91, "scan": 912, "frame": null, "point": [637, 203], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 449.4, "scan": 915, "frame": null, "point": [640, 206], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 449.97, "scan": 917, "frame": null, "point": [640, 206], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 453.47, "scan": 926, "frame": null, "point": [637, 200], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 453.85, "scan": 928, "frame": null, "point": [637, 200], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 454.46, "scan": 930, "frame": "f_00144.jpg", "point": [637, 203], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 456.48, "scan": 936, "frame": null, "point": [637, 197], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 457.79, "scan": 938, "frame": "f_00145.jpg", "point": [640, 157], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 458.18, "scan": 940, "frame": null, "point": [640, 157], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 458.8, "scan": 942, "frame": null, "point": [640, 145], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 460.37, "scan": 946, "frame": null, "point": [640, 212], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 460.93, "scan": 948, "frame": "f_00146.jpg", "point": [640, 212], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 466.32, "scan": 965, "frame": null, "point": [938, 252], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 471.42, "scan": 965, "frame": "f_00149.jpg", "point": [1012, 163], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 471.46, "scan": 965, "frame": "f_00149.jpg", "point": [972, 366], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 471.57, "scan": 966, "frame": null, "point": [991, 172], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 477.37, "scan": 966, "frame": "f_00151.jpg", "point": [852, 637], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 489.36, "scan": 966, "frame": "f_00155.jpg", "point": [749, 346], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 494.34, "scan": 966, "frame": "f_00156.jpg", "point": [717, 346], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 494.51, "scan": 967, "frame": null, "point": [717, 346], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 494.55, "scan": 967, "frame": null, "point": [878, 320], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 506.38, "scan": 967, "frame": "f_00160.jpg", "point": [876, 309], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 506.42, "scan": 968, "frame": null, "point": [887, 418], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 514.37, "scan": 968, "frame": "f_00162.jpg", "point": [612, 31], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 519.07, "scan": 968, "frame": "f_00164.jpg", "point": [723, 369], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 524.45, "scan": 968, "frame": "f_00166.jpg", "point": [874, 311], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 526.17, "scan": 968, "frame": "f_00166.jpg", "point": [726, 343], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 526.21, "scan": 968, "frame": "f_00166.jpg", "point": [804, 369], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 534.96, "scan": 1007, "frame": null, "point": [640, 289], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 535.21, "scan": 1008, "frame": null, "point": [640, 289], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 537.05, "scan": 1012, "frame": "f_00170.jpg", "point": [640, 286], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 537.23, "scan": 1013, "frame": null, "point": [622, 194], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 538.78, "scan": 1013, "frame": null, "point": [734, 346], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 538.95, "scan": 1014, "frame": null, "point": [734, 346], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 540.16, "scan": 1021, "frame": "f_00171.jpg", "point": [726, 345], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 540.41, "scan": 1022, "frame": null, "point": [726, 345], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 540.66, "scan": 1023, "frame": null, "point": [726, 345], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 540.91, "scan": 1024, "frame": null, "point": [726, 345], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 544.47, "scan": 1031, "frame": "f_00172.jpg", "point": [375, 677], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 555.09, "scan": 1032, "frame": null, "point": [487, 432], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 556.6, "scan": 1032, "frame": "f_00176.jpg", "point": [412, 508], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 556.71, "scan": 1033, "frame": null, "point": [412, 508], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 556.98, "scan": 1035, "frame": null, "point": [412, 508], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 557.25, "scan": 1037, "frame": null, "point": [412, 508], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 557.5, "scan": 1039, "frame": null, "point": [412, 508], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 557.81, "scan": 1040, "frame": null, "point": [723, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 558.06, "scan": 1041, "frame": null, "point": [723, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 558.31, "scan": 1042, "frame": null, "point": [723, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 558.56, "scan": 1043, "frame": null, "point": [723, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 558.87, "scan": 1044, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 559.12, "scan": 1045, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 559.39, "scan": 1046, "frame": "f_00177.jpg", "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 559.64, "scan": 1047, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 559.96, "scan": 1048, "frame": null, "point": [720, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 560.21, "scan": 1049, "frame": null, "point": [720, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 560.46, "scan": 1050, "frame": null, "point": [720, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 560.77, "scan": 1051, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 561.03, "scan": 1052, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 561.28, "scan": 1053, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 561.52, "scan": 1054, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 561.84, "scan": 1055, "frame": null, "point": [720, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 562.09, "scan": 1056, "frame": null, "point": [720, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 562.34, "scan": 1057, "frame": null, "point": [720, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 562.61, "scan": 1058, "frame": "f_00178.jpg", "point": [720, 351], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 562.92, "scan": 1059, "frame": null, "point": [720, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 563.17, "scan": 1060, "frame": null, "point": [720, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 563.42, "scan": 1061, "frame": null, "point": [720, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 563.74, "scan": 1062, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 563.99, "scan": 1063, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 564.24, "scan": 1064, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 564.49, "scan": 1065, "frame": null, "point": [723, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 564.8, "scan": 1066, "frame": null, "point": [720, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 565.06, "scan": 1067, "frame": null, "point": [720, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 565.31, "scan": 1068, "frame": null, "point": [720, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 565.56, "scan": 1069, "frame": null, "point": [720, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 566.87, "scan": 1071, "frame": null, "point": [726, 345], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 566.91, "scan": 1071, "frame": null, "point": [1074, 332], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 616.52, "scan": 1238, "frame": null, "point": [597, 37], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 623.5, "scan": 1238, "frame": "f_00197.jpg", "point": [734, 389], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 623.67, "scan": 1239, "frame": null, "point": [734, 389], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 623.71, "scan": 1239, "frame": null, "point": [614, 185], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 624.8, "scan": 1241, "frame": null, "point": [618, 185], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 625.33, "scan": 1246, "frame": null, "point": [618, 185], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 627.01, "scan": 1252, "frame": null, "point": [677, 329], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 627.26, "scan": 1253, "frame": null, "point": [677, 329], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 627.51, "scan": 1254, "frame": null, "point": [677, 329], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 627.82, "scan": 1255, "frame": null, "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 628.07, "scan": 1256, "frame": null, "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 628.34, "scan": 1257, "frame": "f_00199.jpg", "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 628.59, "scan": 1258, "frame": null, "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 628.9, "scan": 1259, "frame": null, "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 629.16, "scan": 1260, "frame": null, "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 629.41, "scan": 1261, "frame": null, "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 629.66, "scan": 1262, "frame": null, "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 629.97, "scan": 1263, "frame": null, "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 630.25, "scan": 1264, "frame": null, "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 630.51, "scan": 1265, "frame": null, "point": [671, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 640.24, "scan": 1295, "frame": null, "point": [680, 329], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 640.49, "scan": 1296, "frame": null, "point": [680, 329], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 642.24, "scan": 1300, "frame": null, "point": [680, 326], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 642.49, "scan": 1301, "frame": null, "point": [680, 326], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 644.89, "scan": 1309, "frame": null, "point": [668, 335], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 645.14, "scan": 1310, "frame": null, "point": [668, 335], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 645.39, "scan": 1311, "frame": null, "point": [668, 335], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 645.64, "scan": 1312, "frame": null, "point": [668, 335], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 645.95, "scan": 1313, "frame": null, "point": [674, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 646.29, "scan": 1314, "frame": null, "point": [674, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 646.54, "scan": 1315, "frame": null, "point": [674, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 646.86, "scan": 1316, "frame": null, "point": [677, 326], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 647.11, "scan": 1317, "frame": null, "point": [677, 326], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 647.36, "scan": 1318, "frame": null, "point": [677, 326], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 647.62, "scan": 1319, "frame": "f_00205.jpg", "point": [677, 326], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 647.94, "scan": 1320, "frame": null, "point": [677, 329], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 648.19, "scan": 1321, "frame": null, "point": [677, 329], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 648.44, "scan": 1322, "frame": null, "point": [677, 329], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 648.69, "scan": 1323, "frame": null, "point": [677, 329], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 649.01, "scan": 1324, "frame": null, "point": [674, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 649.26, "scan": 1325, "frame": null, "point": [674, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 649.51, "scan": 1326, "frame": null, "point": [674, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 649.83, "scan": 1327, "frame": null, "point": [674, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 649.87, "scan": 1327, "frame": null, "point": [877, 58], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 657.88, "scan": 1327, "frame": "f_00208.jpg", "point": [717, 366], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 658.05, "scan": 1328, "frame": null, "point": [717, 366], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 685.09, "scan": 1433, "frame": null, "point": [834, 62], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 687.57, "scan": 1433, "frame": "f_00217.jpg", "point": [729, 386], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 687.73, "scan": 1434, "frame": null, "point": [729, 386], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 687.93, "scan": 1435, "frame": null, "point": [686, 142], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 694.63, "scan": 1435, "frame": "f_00219.jpg", "point": [683, 78], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 696.58, "scan": 1436, "frame": "f_00220.jpg", "point": [729, 277], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 727.63, "scan": 1546, "frame": null, "point": [1012, 440], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 732.96, "scan": 1547, "frame": null, "point": [1008, 458], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 734.12, "scan": 1549, "frame": null, "point": [1018, 468], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 734.31, "scan": 1550, "frame": null, "point": [852, 98], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 735.82, "scan": 1551, "frame": null, "point": [892, 65], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 739.47, "scan": 1566, "frame": "f_00234.jpg", "point": [886, 178], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 742.31, "scan": 1566, "frame": "f_00234.jpg", "point": [717, 355], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 744.42, "scan": 1580, "frame": null, "point": [911, 258], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 744.7, "scan": 1582, "frame": null, "point": [911, 258], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 767.47, "scan": 1659, "frame": "f_00243.jpg", "point": [914, 49], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 777.0, "scan": 1660, "frame": null, "point": [797, 292], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 778.24, "scan": 1662, "frame": null, "point": [812, 283], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 778.64, "scan": 1664, "frame": null, "point": [812, 283], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 779.04, "scan": 1666, "frame": null, "point": [812, 283], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 781.22, "scan": 1675, "frame": null, "point": [754, 698], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 787.35, "scan": 1677, "frame": "f_00249.jpg", "point": [1071, 348], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 787.67, "scan": 1678, "frame": null, "point": [689, 345], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 787.71, "scan": 1678, "frame": null, "point": [948, 348], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 813.06, "scan": 1679, "frame": null, "point": [951, 366], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 824.04, "scan": 1679, "frame": "f_00260.jpg", "point": [714, 389], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 830.99, "scan": 1679, "frame": "f_00262.jpg", "point": [904, 375], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 841.34, "scan": 1679, "frame": "f_00266.jpg", "point": [686, 412], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 841.38, "scan": 1679, "frame": "f_00266.jpg", "point": [930, 277], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 849.69, "scan": 1679, "frame": "f_00268.jpg", "point": [729, 391], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 849.87, "scan": 1680, "frame": "f_00269.jpg", "point": [729, 391], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 849.91, "scan": 1680, "frame": "f_00269.jpg", "point": [877, 385], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 861.4, "scan": 1680, "frame": "f_00272.jpg", "point": [726, 392], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 861.57, "scan": 1681, "frame": null, "point": [726, 392], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 861.73, "scan": 1681, "frame": null, "point": [798, 306], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 861.92, "scan": 1682, "frame": null, "point": [723, 320], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 867.11, "scan": 1682, "frame": "f_00274.jpg", "point": [329, 401], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 867.21, "scan": 1683, "frame": null, "point": [757, 320], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 869.82, "scan": 1683, "frame": "f_00275.jpg", "point": [444, 355], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 873.11, "scan": 1683, "frame": "f_00276.jpg", "point": [723, 386], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 873.28, "scan": 1684, "frame": null, "point": [723, 386], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 876.84, "scan": 1698, "frame": null, "point": [599, 343], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 879.12, "scan": 1698, "frame": "f_00278.jpg", "point": [388, 455], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 887.07, "scan": 1698, "frame": "f_00280.jpg", "point": [838, 406], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}
+{"t": 895.45, "scan": 1698, "frame": "f_00283.jpg", "point": [850, 142], "kind": "attack", "src": "probe", "hash": "c0c0201818000000", "weapon": "bow"}

@@ -1,6 +1,29 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 03/12/2026 (bản 21rc13.7 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261203_v21rc13.7.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 03/12/2026 (bản 21rc13.8 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
+LineageAuto_20261203_v21rc13.8.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+  ★★★ MỚI Ở BẢN 21rc13.8 — GẦN NHẤT TRƯỚC, KHÔNG BỎ QUÁI KHI CHƯA CHẾT, BÁM TRƯỞNG NHÓM:
+      · KHÔNG BỎ QUÁI CÒN SỐNG: khi rê chuột thấy "mặt đất", bot chạy nhận diện vùng 320 px quanh chỗ cũ, thấy
+        box trong 120 px thì BÁM theo con đó (quái đi chỗ khác) và rê lại ngay; chỉ kết luận "mất" khi cả 3 điểm
+        (chỗ mới, chỗ cũ, điểm nó đang đi tới) đều là mặt đất, không còn box, liên tục 0,8 giây. Trên bản ghi
+        03/12 của máy Quân Chủ: 40 trận "mất" → 8.
+      · GẦN NHẤT TRƯỚC: bỏ hẳn luật "chọn con xa nhất trong tầm" (bản ghi Elf: 40/49 lần chọn con xa nhất, có lúc
+        356 px trong khi có quái ở 183 px). Box đã rê ra xác / mặt đất / không phải quái thì 3 giây sau mới rê lại
+        (kể cả ngay cạnh nhân vật) — hết tốn lượt rê cho xác và thành viên party.
+      · TẦM CUNG = SỐ PX ĐO ĐƯỢC ở Tab Săn, KHÔNG quy đổi từ bước nữa (chưa đo: cung 260 px, kiếm 90 px). Khi CHỌN
+        mục tiêu, cung không bao giờ lấy con xa hơn 300 px (con đang đánh vẫn giữ tới tầm × 1,35). Tab Săn hiện
+        cảnh báo màu cam nếu "Tầm đánh (bước)" quy ra lớn hơn "Tầm px" đã đo.
+      · Chỉ bước tới quái khi nó gần như trong tầm (tầm + 60 px) và không bao giờ quá 360 px (bản ghi: 20 lần bước
+        tới quái 441–625 px).
+      · BÁM TRƯỞNG NHÓM cho MỌI class đánh (Elf, Quân Chủ, Kị sĩ): xa hơn "Tầm di chuyển" + 2 bước thì ngừng chọn
+        quái mới, trận đang đánh được tối đa 2 giây rồi bỏ, sau đó đi về cạnh vương miện. Minimap tắt vẫn chạy
+        bằng vương miện trên màn hình (UI nhắc "Mở minimap để bám trưởng nhóm tốt hơn").
+      · NHẬN DIỆN BAN ĐÊM: trong trận không còn chạy ở 320 px — tối thiểu 416; bỏ trần 2 lần/giây của Elf; khung
+        toàn màn hình tối đa 1 lần/giây khi đang đánh, còn lại là vùng cắt quanh nhân vật.
+      · Box nằm trong cột HUD trái (x < 130) hoặc trùng vương miện bị loại trước khi rê. Mỗi lần rê ra "không phải
+        quái" được lưu làm ảnh học (tối đa 300 ảnh / lượt) cho model orc_v5.
+      · Cảnh báo sai class rõ hơn: "Class đang chọn: … — nhận diện thấy: …".
+      · Event mới: reanchor, leader_follow, leader_stale; summary.json: leader_follow_n, leader_dist_p50/p90,
+        leader_stale_s, near_first_pct, reanchors; meta.json: version rc13.8, minimap_off.
   ★★★ MỚI Ở BẢN 21rc13.7 — ĐÁNH KIỂU NGƯỜI CHƠI: KÉO VÀO CHAT, BIẾT QUÁI CHẾT DƯỚI 1 GIÂY:
       · Mọi class đánh (Elf, Quân Chủ, Kị sĩ), cả cung lẫn kiếm: rê lên quái → thấy con trỏ tấn công → nhấn giữ
         chuột trái → kéo vào KHUNG CHỮ CHAT → thả. Nhân vật tự đánh con đó tới chết. Không click lại con đó nữa.

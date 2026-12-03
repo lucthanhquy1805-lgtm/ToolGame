@@ -29,9 +29,11 @@ from lineage_auto.features.targeting import MEMBER_PX, TargetingFeature  # noqa:
 CHAR = (640, 380)
 
 
-def _prince(attack_range=20, move_range=8):
+def _prince(attack_range=20, move_range=8, reach_px=400):
     ctx = Ctx("prince")
     ctx.account.scan.attack_range, ctx.account.scan.move_range = attack_range, move_range
+    if attack_range > 1:
+        ctx.account.scan.attack_range_px = reach_px  # rc13.8: a reach melee measures its px on the Hunt tab
     return ctx, TargetingFeature(ctx)
 
 
@@ -191,6 +193,7 @@ def test_learn_152244():
     from lineage_auto.features.targeting import hand_reach_px
     ctx = Ctx("elf")
     ctx.account.scan.attack_range, ctx.account.scan.learn_reach = 20, True
+    ctx.account.scan.attack_range_px = 400  # rc13.8: 152244's 20 steps were measured as 400 px
     ctx.account.scan.attack_range_px_learned = 0  # session.start drops a saved one
     cf = CombatFeature(ctx, targeting=TargetingFeature(ctx))
     walks = [(204.16, 34), (296.44, 90), (321.71, 45), (648.43, 45), (686.48, 45)]

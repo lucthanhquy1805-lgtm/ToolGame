@@ -321,8 +321,12 @@ class ExplorationFeature(Feature):
         d = math.hypot(ox, oy)
         px = min(max(d - HOME_STOP_STEPS * step, step), HOME_MAX_STEPS * step)  # rc12.5: as far as home is
         point = self._off_members(rect, char, (char[0] - ox * px / d, char[1] - oy * px / d))
+        # rc13.8: with a crown in sight "home" is the leader, and the line must say so (024358 read
+        # "back to the start" for 664 s while the offset came from the leader's crown)
+        lead = getattr(self.targeting, "leader", None)
+        home = "to the leader" if lead is not None and lead.active() else "back to the start"
         return (_clamp(rect, *point), NAMES[idx], "go_home",
-                f"{NAMES[idx]} back to the start ({d / step:.1f} steps, click {px / step:.1f})")
+                f"{NAMES[idx]} {home} ({d / step:.1f} steps, click {px / step:.1f})")
 
     def _off_members(self, rect, char, point):
         """rc13.2: a home click never lands on a party member (the leader stands on the crown): pushed out to

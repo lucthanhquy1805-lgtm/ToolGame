@@ -155,6 +155,7 @@ def test_hurt_keep():
 
         def wiz(c):
             c.account.scan.attack_range = 10  # hand reach for a 150 px lock (else no_spell)
+            c.account.scan.attack_range_px = 200  # rc13.8: the reach is measured px, not steps x 20
             return NearTg(c, w, near)
         ctx, cf, _tg, end = fight(w, "wizard", cap=1.5, tg=wiz, hp=90)
         check(end["outcome"] == "switch", f"wizard unchanged: switches at once ({end['outcome']})")

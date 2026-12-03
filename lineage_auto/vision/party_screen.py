@@ -20,6 +20,7 @@ CROWN_UP = (24, 4)  # the crown sits 8-20 px over its bar
 CROWN_DX = 14  # crown centre within this of the bar centre
 CROWN_MIN = 12  # gold px (hue 20-32, sat >= 85, val >= 180; the ground is hue 12-17, val <= 190)
 PLAY_H = 760  # below: chat / HUD
+PANEL_X = 130  # rc13.8: left of this is the party panel - its own crown is not the leader on the ground
 
 
 def find(frame, char=None):
@@ -40,6 +41,8 @@ def find(frame, char=None):
         if not (BAR_W[0] * f <= bw <= BAR_W[1] * f) or bh > 4:
             continue
         cx = x + bw / 2
+        if cx < PANEL_X * f:
+            continue  # rc13.8: the party panel's own bars / crown
         if char is not None and abs(cx - char[0]) <= 6 * f and abs(y + BAR_ABOVE * f - char[1]) <= 8 * f:
             continue  # our own bar
         y0, y1 = max(0, int(y - CROWN_UP[0] * f)), max(0, int(y - CROWN_UP[1] * f))
@@ -50,11 +53,17 @@ def find(frame, char=None):
     return best[1] if best else None
 
 
-def vec(frame, char, bar_dy=BAR_DY):
-    """(dx, dy) minimap px (party_minimap.read units) from the character to the crowned member, or None."""
-    p = find(frame, char)
+def vec_of(p, char, client_w, bar_dy=BAR_DY):
+    """(dx, dy) minimap px from the character to a crown point ``p`` already found."""
     if p is None or char is None:
         return None
-    f = frame.shape[1] / minimap.BASE_W
+    f = client_w / minimap.BASE_W
     k = minimap.SCALE * f  # client px per minimap px
     return (p[0] - char[0]) / k, (p[1] + bar_dy * f - char[1]) / k
+
+
+def vec(frame, char, bar_dy=BAR_DY):
+    """(dx, dy) minimap px (party_minimap.read units) from the character to the crowned member, or None."""
+    if frame is None:
+        return None
+    return vec_of(find(frame, char), char, frame.shape[1], bar_dy)

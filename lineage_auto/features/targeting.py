@@ -49,7 +49,7 @@ ALONG_BACK = -24
 # Boxes that advanced less than this toward the character are "stale".
 STALE_ALONG = 20
 # A missed hover point skips new candidates within this many pixels.
-MISS_RADIUS = 24
+MISS_RADIUS = 20  # rc13.8: a hovered spot is cached +-20 px for scan.miss_ttl (corpses, party members)
 # PLAN 0.27: a target the character could not walk to is skipped this long / this close.
 BLOCK_TTL_WORLD = 60.0  # s, position kept in minimap odometry coordinates (PLAN 0.39: 40 -> 60)
 BLOCK_TTL_LOCAL = 8.0  # s, no minimap: client coordinates, dropped as soon as the bot walks
@@ -112,6 +112,12 @@ MEMBER_DY = 40
 MEMBER_NEAR_PX = 30
 MEMBER_HIT_PX = 60
 MEMBER_BAN_SEC = 10.0
+# rc13.8: the HUD column on the left of the client (party panel, buttons) holds no monster, and the leader's
+# crown over a player's head reads as a box.
+# shortcut: the left HUD column is dropped whole, so a monster standing in the leftmost 130 px of the play area
+# is not hovered either; widen the party panel's own band instead if a ground ever puts monsters there.
+HUD_LEFT_PX = 130
+CROWN_PX = 40
 MEMBER_FOLLOW_PX = 80  # a banned member is the nearest member of the next frame within this
 HOME_FIGHT_PX = 160  # rc12.4: session._home_fight - boxes this close are fought on a stuck walk home
 
@@ -121,18 +127,31 @@ HOME_FIGHT_PX = 160  # rc12.4: session._home_fight - boxes this close are fought
 # x REACH_PICK and KEPT until it is past x REACH_KEEP (240 px -> pick <= 276, drop > 324).
 REACH_PICK = 1.15
 REACH_KEEP = 1.35
+# rc13.8 (20261203_024358: 40 of 49 picks were the FARTHEST box in reach, 350-396 px with boxes at 183/235/296;
+# 055832 dragged at 45-456 px): the reach is the MEASURED px of the Hunt tab, never steps x 20, and a bow never
+# PICKS past BOW_PICK_MAX_PX (it still keeps a lock out to the reach x REACH_KEEP).
+BOW_REACH_PX = 260  # nothing measured yet
+SWORD_REACH_PX = 90
+BOW_PICK_MAX_PX = 300
 
 
-def hand_reach_px(steps, client_w, scan):
-    """Screen px a hand attack of ``steps`` reaches (the Hunt tab shows this number as "in use").
-
-    PLAN 1.11: a circle of steps * 20 px (drift.reach_px, measured on 20261128_142729), never under the melee rule;
-    1 step = MELEE_DIST. 3.0-L v2 learned reach only with scan.learn_reach (rc12.3: never read when it is off)."""
+def set_reach_px(steps, client_w, scan, bow=True):
+    """rc13.8: the reach as it is SET (no learned drop): 1 step = the melee rule, more = the measured px, else
+    the weapon's default."""
     if steps <= 1:
         return MELEE_DIST
-    # rc13.6: the reach the Hunt tab's "measure attack range" found, not steps x 20 (mSKCU724/203905: 20 steps =
-    # 400 px, the bow walked at 282 px)
-    reach = max(MELEE_DIST, scan.attack_range_px * client_w / 1280 if scan.attack_range_px else reach_px(steps, client_w))
+    px = scan.attack_range_px or (BOW_REACH_PX if bow else SWORD_REACH_PX)
+    return max(MELEE_DIST, px * client_w / 1280)
+
+
+def hand_reach_px(steps, client_w, scan, bow=True):
+    """Screen px a hand attack of ``steps`` reaches (the Hunt tab shows this number as "in use").
+
+    1 step = MELEE_DIST. rc13.8: beyond that the number is the MEASURED reach (``scan.attack_range_px``, the Hunt
+    tab's "Tầm px"); the steps x 20 conversion is gone - unmeasured falls back to BOW_REACH_PX / SWORD_REACH_PX."""
+    reach = set_reach_px(steps, client_w, scan, bow)
+    if steps <= 1:
+        return reach
     learned = scan.attack_range_px_learned
     if not learned:
         return reach
@@ -522,13 +541,26 @@ class TargetingFeature(Feature):
         if self.ctx.state.get("out_of_arrows") or self.ctx.state.get("walk_on_attack"):
             return False  # rc12.1: a click would walk to it (rc12.6: or did, twice in a minute)
         rect = rect or self.ctx.rect()
-        reach = hand_reach_px(steps, rect.w, self.scan)
+        bow = self.bow()
+        reach = hand_reach_px(steps, rect.w, self.scan, bow=bow)
         if reach > MELEE_DIST:  # the melee rule itself is never stretched
             if self.scan.attack_range_px_learned:  # a walk proved the reach in use: never picked past it
                 reach *= REACH_KEEP / REACH_PICK if keep else 1.0
             else:
                 reach *= REACH_KEEP if keep else REACH_PICK
+            if bow and not keep:  # rc13.8: a bow never PICKS a target past BOW_PICK_MAX_PX
+                reach = min(reach, BOW_PICK_MAX_PX * rect.w / 1280.0)
         return math.hypot(local[0] - char[0], local[1] - char[1]) <= reach
+
+    def bow(self):
+        """rc13.6/13.8: the weapon of the Main tab, the class style when none is set."""
+        kind = getattr(self.ctx.account, "weapon_kind", None)
+        return kind() == "bow" if callable(kind) else bool(self.ranged())
+
+    def reach_in_use(self, rect=None):
+        """The hand reach the hunt really uses, in client px (the Hunt tab's "in use")."""
+        rect = rect or self.ctx.rect()
+        return hand_reach_px(self.attack_steps(), rect.w, self.scan, bow=self.bow())
 
     def out_of_range(self, local, char=None, keep=False):
         """Point the bot must not take as a target (False when nothing limits it).
@@ -812,11 +844,19 @@ class TargetingFeature(Feature):
                     rec.count("out_of_range_skip")
                     skipped_px.append(round(math.hypot(tx - char[0], ty - char[1])))
                 continue
-            if self.is_banned((tx, ty)) or (not near((tx, ty)) and (self._recent_miss((tx, ty))
-                                                                    or self.is_blocked((tx, ty)))):
+            # rc13.8 (024358: 1151 hovers that were no monster, most of them 80-90 px from us = corpses and
+            # party members): the miss cache counts next to the character too (the NEAR_KEEP exception is gone).
+            if self.is_banned((tx, ty)) or self._recent_miss((tx, ty)) or (
+                    not near((tx, ty)) and self.is_blocked((tx, ty))):
                 self.last_skipped += 1
                 reasons.append((round(dist((tx, ty))), "banned" if self.is_banned((tx, ty)) else
                                 "missed" if self._recent_miss((tx, ty)) else "blocked"))
+                continue
+            why = self._not_monster((tx, ty), rect)  # rc13.8: HUD column / the leader's crown
+            if why:
+                reasons.append((round(dist((tx, ty))), why))
+                if rec:
+                    rec.count(f"box_skip_{why}")
                 continue
             if any(math.hypot(tx - ax, ty - ay) < MOTION_DEDUPE for ax, ay in unique):
                 continue
@@ -832,8 +872,6 @@ class TargetingFeature(Feature):
             # PLAN 0.31: never ahead of a monster next to the character (rc13.5: within NEAR_FIRST_PX).
             unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX and not self.minimap.clear_to(char, p))
         unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX)
-        if self.far_first():
-            unique = self.pick_order(unique, char)  # rc13.6: the bow takes the farthest in reach after the near ones
         # rc12.4: no party-aware order any more (rc12.3 took a member's monster last; the whole party should hit ONE
         # target, and the bar reader can be wrong) - vision/party_bars only feeds fight_end "finisher" (combat).
         if skipped_px:
@@ -852,11 +890,24 @@ class TargetingFeature(Feature):
                   and not any(math.hypot(p[0] - dx, p[1] - dy) < CORPSE_SKIP_RADIUS for dx, dy in dies)
                   and not self.out_of_range(p, char)
                   and not self.is_banned(p)
-                  and not (not near(p) and (self._recent_miss(p) or self.is_blocked(p)))
+                  and not self._recent_miss(p) and not (not near(p) and self.is_blocked(p))
+                  and not self._not_monster(p, rect)
                   and not any(math.hypot(p[0] - ax, p[1] - ay) < MOTION_DEDUPE for ax, ay in unique)]
         extras = self._member_split(extras)
         self.last_scan_points = len(unique) + len(extras)
         return (unique + extras)[:self.scan.max_probe_points], max_r
+
+    def _not_monster(self, local_xy, rect):
+        """rc13.8: a box that cannot be a monster, before any hover is spent on it -> why, or None.
+
+        The HUD column on the left (party panel / buttons, x < HUD_LEFT_PX) and the party leader's crown, which
+        is drawn over a player's head and reads as a box of its own."""
+        if local_xy[0] < HUD_LEFT_PX * rect.w / 1280.0:
+            return "hud"
+        crown = getattr(getattr(self, "leader", None), "point", None)
+        if crown is not None and math.hypot(local_xy[0] - crown[0], local_xy[1] - crown[1]) <= CROWN_PX:
+            return "crown"
+        return None
 
     def _not_target(self, local_xy, rect):
         """rc13.2 (152244 f180: a member's blue name "길이" under the lock, f80-82: "슬라임"): the name the hover
@@ -1054,6 +1105,13 @@ class TargetingFeature(Feature):
         rec = self.ctx.recorder
         if rec:
             rec.hover(local_xy, kind, cursor=cursor, **({"weapon": arm} if arm else {}))
+            if kind != "attack":
+                # rc13.8: hover_not_monster by reason, and the box the hover disproved is a negative training
+                # case for the next model (orc_v5). Never while a fight runs: the grab + write costs time.
+                rec.count(f"not_monster_{kind}")
+                hard = getattr(self.ctx, "hard_case", None)
+                if hard is not None and self.ctx.state.get("fight_until", 0.0) <= time.monotonic():
+                    hard(self.ctx.rect(), local_xy, kind="negative", src=f"hover_{kind}", negative=True)
             seen = getattr(self.ctx, "seen", None)
             if seen is not None and cursor and CursorProbe.last_print == cursor:
                 seen.add(cursor, CursorProbe.last_legacy, CursorProbe.last_image, local_xy,
@@ -1104,21 +1162,12 @@ class TargetingFeature(Feature):
             return Target(local_x, local_y, screen_x, screen_y)
         return None
 
-    def far_first(self):
-        """rc13.6: a bow standing still - nearest within NEAR_FIRST_PX first, else the FARTHEST in the hand reach."""
-        kind = getattr(self.ctx.account, "weapon_kind", None)
-        return callable(kind) and kind() == "bow" and self.in_place() and self.attack_steps() > 1
-
     def pick_order(self, pts, char):
-        """``pts`` in the order they are tried: nearest first; a bow standing (far_first) takes the boxes within
-        NEAR_FIRST_PX nearest first, then those in the hand reach FARTHEST first, then the rest (spell reach)."""
-        dist = lambda p: math.hypot(p[0] - char[0], p[1] - char[1])  # noqa: E731
-        pts = sorted(pts, key=dist)
-        if char is None or not self.far_first():
-            return pts
-        near = [p for p in pts if dist(p) <= NEAR_FIRST_PX]
-        hand = [p for p in pts if dist(p) > NEAR_FIRST_PX and self.in_hand_reach(p, char)]
-        return near + hand[::-1] + [p for p in pts if p not in near and p not in hand]
+        """rc13.8: always nearest the character first. The rc13.6 "a standing bow takes the FARTHEST box in reach"
+        rule is gone - 20261203_024358 picked 356 px with boxes at 183 / 235 / 296 px, 40 times out of 49."""
+        if char is None:
+            return list(pts)
+        return sorted(pts, key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]))
 
     def acquire(self, rect, char):
         """Motion scan, then hover until the attack cursor shows."""
@@ -1126,10 +1175,12 @@ class TargetingFeature(Feature):
         points, _ = self.candidates(rect, char)
         t1 = time.perf_counter()
         target = self.probe(points, rect)
-        if target and self.far_first() and self.ctx.recorder:
+        if target and self.ctx.recorder:
+            # rc13.8: ``points`` is nearest first, so rank 0 = the nearest box was taken ("near")
             d = math.hypot(target.local[0] - char[0], target.local[1] - char[1])
-            self.ctx.recorder.event("target_pick", rule="near" if d <= NEAR_FIRST_PX else "far", dist=round(d),
-                                    boxes=len(points))
+            rank = next((i for i, p in enumerate(points) if tuple(p) == tuple(target.local)), -1)
+            self.ctx.recorder.event("target_pick", rule="near" if rank == 0 else "far", rank=rank,
+                                    dist=round(d), boxes=len(points))
         probe_ms = 1000 * (time.perf_counter() - t1)
         timing = f"detect {1000 * (t1 - t0):.0f}ms probe {probe_ms:.0f}ms"
         if self.ctx.recorder:

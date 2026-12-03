@@ -180,6 +180,30 @@ The dev machine has no game; the bot will run on a separate game PC.
   `session.attacks()`: a wizard runs support only (no attack_idle). `session._reach_step`: 3 s no pick + boxes past
   the reach -> 2 steps toward the nearest if the leader crown stays within move_range. Detector search >= 416.
   record.max_frames < 100 = automatic. Summary next_target_ms p50/p90, death_signal_counts, drags_per_kill, fight_hz.
+- rc13.8: `python tests/test_rc13_8.py` (20261203_024358 elf night / no minimap, 20261203_055832 knight bow) —
+  a monster is never dropped alive: a `hover_probe` reading ground runs `combat._ground_check` (the near detector
+  on a `REANCHOR_CROP` 320 crop at `REANCHOR_SIZE` 416 around the anchor -> the nearest box within `REANCHOR_PX`
+  120 becomes the lock, event `reanchor`; the new anchor, the old one and `_ahead` (the lock's own direction) are
+  probed), and "gone" needs ground on all of them, no box and `GONE_HOLD_SEC` 0.8 s (replay 055832: 40 -> 8 gone).
+  A monster that hits us only takes the lock's place in the first half of `KILL_EXPECT_SEC` 8 s. Targets are
+  ALWAYS nearest first (`targeting.far_first` gone, `pick_order` sorts by distance, event `target_pick {rule,
+  rank}`); the miss cache is `MISS_RADIUS` 20 px and counts next to the character too; `_not_monster` drops boxes
+  in the HUD column (`HUD_LEFT_PX` 130) and on the leader's crown (`CROWN_PX`) before any hover. The hand reach is
+  the MEASURED px (`set_reach_px`; unmeasured = `BOW_REACH_PX` 260 / `SWORD_REACH_PX` 90, steps x 20 is gone) and a
+  bow picks nothing past `BOW_PICK_MAX_PX` 300 (a lock is still kept to x REACH_KEEP); the Hunt tab turns orange
+  when the steps convert to more than the measured px. `session._reach_step` refuses a box past
+  `REACH_STEP_MAX_PX` 360 or `reach_in_use + REACH_STEP_SLACK_PX` 60 (055832: 20 steps toward 441-625 px). Leader:
+  `LeaderHome.far()` (move_range + `FOLLOW_SLACK` 2 steps) drives `session._leader_return` for EVERY hand class,
+  a fight gets `LEADER_ABORT_SEC` 2 s then ends as `leader_far`, events `leader_follow {dist, src, during_fight}`
+  and `leader_stale` (the same reading for `STALE_SEC` 10 s while the odometry walked); `party_screen.PANEL_X`
+  130 keeps the party panel's own crown out, `leader.point` is the crown on screen. Detector: no elf fight-rate
+  cap, the whole frame at most `FULL_EVERY` 1 Hz in a fight (the crop in between), `night_size` lifts the fight
+  and near crops to `NIGHT_MIN_SIZE` 416 at night (`is_night_frame` every `NIGHT_CHECK_SEC` 30), `detect_stats`
+  carries fight_size / night / fight_hz / probe_interval_ms. `PROBE_SEC` 0.2 and the probe comes before the EXP
+  grab. A hover that is no monster counts as `not_monster_<cursor>` and saves a negative hard case for orc_v5
+  (`ctx.hard_case(negative=True)`, `hard_cases.NEG_MAX` 300 a hunt, no label line). Summary leader_follow_n /
+  leader_dist_p50/p90 / leader_stale_s / near_first_pct / reanchors; `meta.minimap_off` + the UI line
+  "Mở minimap để bám trưởng nhóm tốt hơn".
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

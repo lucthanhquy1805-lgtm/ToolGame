@@ -52,7 +52,7 @@ from lineage_auto.config.models import AccountSettings, ScanSettings  # noqa: E4
 from lineage_auto.features import combat as cb  # noqa: E402
 from lineage_auto.features import range_probe  # noqa: E402
 from lineage_auto.features.survival import HealthFeature  # noqa: E402
-from lineage_auto.features.targeting import MELEE_DIST, REACH_PICK, TargetingFeature  # noqa: E402
+from lineage_auto.features.targeting import BOW_PICK_MAX_PX, MELEE_DIST, REACH_PICK, TargetingFeature  # noqa: E402
 from lineage_auto.runtime import detector as det  # noqa: E402
 from lineage_auto.runtime.context import HotbarPages, WalkOffset  # noqa: E402
 from lineage_auto.vision import drift  # noqa: E402
@@ -176,6 +176,8 @@ class Tg:
 
     attack_steps = TargetingFeature.attack_steps
     in_hand_reach = TargetingFeature.in_hand_reach
+    bow = TargetingFeature.bow  # rc13.8: the reach in px depends on the weapon
+    reach_in_use = TargetingFeature.reach_in_use
 
     def in_place(self):
         return True
@@ -243,19 +245,30 @@ def test_in_hand_reach():
     check(tg.attack_steps() == 1 and tg.in_hand_reach((640 + MELEE_DIST - 1, 380))
           and not tg.in_hand_reach((640 + MELEE_DIST + 5, 380)), "wizard: hand reach = MELEE_DIST")
     elf = Tg(Ctx("elf"), (700, 400))
+    elf.ctx.account.scan.attack_range_px = 340  # rc13.8: the reach is the MEASURED px, not steps x 20
     # PLAN 1.11: measured on 20261128_142729 - a circle of steps * 20 px (elf 17 steps = 340 px): killed while
     # standing at 296 / 322 px sideways and 269-284 px down, "out of range" at 343-364, walked at 402-445.
     check(elf.attack_steps() == 17 and drift.reach_px(17) == 340 and drift.reach_px(25) == 500,
           "reach_px (what the UI shows): elf 17 steps = 340 px, the UI maximum 25 = 500 px")
-    for dx, dy in ((330, 0), (-330, 0), (0, 330), (233, 233)):
-        check(elf.in_hand_reach((640 + dx, 380 + dy)), f"elf: 340 px reaches ({dx}, {dy})")
-    for dx, dy in ((400, 0), (0, -400), (290, 290)):  # rc13.7: picked within 340 x REACH_PICK 1.15 = 391 px
-        check(not elf.in_hand_reach((640 + dx, 380 + dy)), f"elf: and not ({dx}, {dy}), past 391 px")
+    # rc13.8: a bow picks within the measured reach x REACH_PICK, capped at BOW_PICK_MAX_PX 300
+    for dx, dy in ((290, 0), (-290, 0), (0, 290), (205, 205)):
+        check(elf.in_hand_reach((640 + dx, 380 + dy)), f"elf: 300 px reaches ({dx}, {dy})")
+    for dx, dy in ((400, 0), (0, -400), (290, 290)):
+        check(not elf.in_hand_reach((640 + dx, 380 + dy)), f"elf: and not ({dx}, {dy}), past 300 px")
     check(elf.in_hand_reach((640 + 450, 380), keep=True) and not elf.in_hand_reach((640 + 470, 380), keep=True),
           "elf: a lock is kept to 340 x REACH_KEEP 1.35 = 459 px")
-    ctx.account.scan.attack_range = 2  # a melee class that measured 2 steps still hits what stands next to it
-    check(tg.in_hand_reach((640 + MELEE_DIST - 1, 380)) and not tg.in_hand_reach((640 + MELEE_DIST + 5, 380)),
-          "the reach is never shorter than MELEE_DIST")
+    # rc13.8: nothing measured = BOW_REACH_PX / SWORD_REACH_PX, and a bow never PICKS past BOW_PICK_MAX_PX
+    bare = Tg(Ctx("elf"), (700, 400))
+    check(bare.in_hand_reach((640 + 250, 380)) and not bare.in_hand_reach((640 + 300, 380)),
+          "elf with nothing measured: 260 px (not 17 steps x 20)")
+    elf.ctx.account.scan.attack_range_px = 400
+    check(not elf.in_hand_reach((640 + 310, 380)) and elf.in_hand_reach((640 + 290, 380)),
+          "a measured 400 px bow still picks only inside BOW_PICK_MAX_PX 300")
+    check(elf.in_hand_reach((640 + 400, 380), keep=True), "the cap is for picking - a lock is kept farther")
+    elf.ctx.account.scan.attack_range_px = 340
+    ctx.account.scan.attack_range = 2  # rc13.8: more than 1 step and nothing measured = SWORD_REACH_PX 90 px
+    check(tg.in_hand_reach((640 + MELEE_DIST - 1, 380)) and not tg.in_hand_reach((640 + 140, 380)),
+          "a melee class past 1 step reaches 90 px, never less than MELEE_DIST")
     ctx.account.scan.attack_range = 3
     check(tg.attack_steps() == 3 and tg.in_hand_reach((640, 380 + 55)), "scan.attack_range overrides the class")
 
@@ -371,15 +384,17 @@ def test_elf_far_boxes():
     for steps in (17, 25):
         ctx = Ctx("elf")
         ctx.account.scan.attack_range = steps
+        ctx.account.scan.attack_range_px = round(drift.reach_px(steps))  # rc13.8: measured, not converted
         tg = Tg(ctx, far[0])
         inside = [p for p in far if tg.in_hand_reach(p, CHAR, ctx.rect())]
-        pick = drift.reach_px(steps) * REACH_PICK  # rc13.7: a target is picked within reach x 1.15
+        # rc13.8: picked within the measured reach x 1.15, never past BOW_PICK_MAX_PX
+        pick = min(drift.reach_px(steps) * REACH_PICK, BOW_PICK_MAX_PX)
         want = [p for p in far if math.hypot(p[0] - CHAR[0], p[1] - CHAR[1]) <= pick]
-        check(inside == want and inside, f"range {steps}: {len(inside)}/{len(far)} in reach (<= {pick:.0f} px)")
+        check(inside == want, f"range {steps}: {len(inside)}/{len(far)} in reach (<= {pick:.0f} px)")
         if steps == 25:
             out = [p for p in far if p not in inside]
             check(all(math.hypot(p[0] - 640, p[1] - 380) > pick for p in out),
-                  f"range 25 = 500 px (x 1.15): only the {len(out)} boxes past that are out")
+                  f"the {len(out)} boxes past the 300 px pick cap are out")
         cases = inside[:1] + [p for p in far if p not in inside][:1]
         for point in cases:
             fctx = Ctx("elf")
@@ -968,14 +983,18 @@ def test_reach_142729():
           f"the character walked at {walked[-3:]} px; {len(near)} of the {len(walked)} range_walks ended on a "
           f"monster within 100 px (now never one)")
     tg = Tg(Ctx("elf"), pairs[0][1])
+    tg.ctx.account.scan.attack_range_px = 340  # rc13.8: 142729's elf, measured
     reach = drift.reach_px(17)
     check(tg.attack_steps() == 17 and reach == 340, "the elf class default: 17 steps = 340 px")
     out = [(d, p) for d, p, _o in pairs if not tg.in_hand_reach(p, CHAR, tg.ctx.rect())]
-    check(len(out) == 9 and all(d > reach * REACH_PICK for d, _p in out),
-          f"{len(out)} of the 118 are out of the 340 x 1.15 = 391 px pick reach (rc13.7)")
+    check(out and all(d > BOW_PICK_MAX_PX for d, _p in out),
+          f"rc13.8: the {len(out)} of 118 outside are all past the {BOW_PICK_MAX_PX} px pick cap")
     kept = sorted(d for d, p, o in pairs if tg.in_hand_reach(p, CHAR, tg.ctx.rect())
                   and o in ("chat_kill", "corpse_cursor"))
-    check(kept == kills, f"every kill is in the pick reach, the 367 px one too ({len(kept)} of {len(kills)})")
+    # rc13.8: the two kills at 307 / 367 px are no longer PICKED from there (the cap) - they are taken when they
+    # come closer or after a reach_step; everything the bot killed within 300 px still is.
+    check(kept == [d for d in kills if d <= BOW_PICK_MAX_PX],
+          f"every kill within the 300 px cap is picked ({len(kept)} of {len(kills)})")
     check(not any(tg.in_hand_reach(p, CHAR, tg.ctx.rect()) for d, p, o in pairs
                   if o == "range_walk" and d >= 402), "the three real walks (402-445 px) are out of reach")
 

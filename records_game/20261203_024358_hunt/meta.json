@@ -1,0 +1,99 @@
+{
+ "mode": "hunt",
+ "started": "20261203_024358",
+ "account": "Account 1",
+ "class": "elf",
+ "version": "rc13.7",
+ "support_enabled": false,
+ "lock_keep_enabled": true,
+ "hunt_map": "fallen_blessed",
+ "model": "fallen_blessed",
+ "real_map": "타락한 축복의 땅 (봄/여름/가을/겨울) - 오크",
+ "zone": "fallen_blessed",
+ "channels": "bgr",
+ "conf": 0.3,
+ "config_path": "C:\\LineageAuto\\main\\lineage_auto_config.json",
+ "scan": {
+  "misses_before_wander": 2,
+  "max_probe_points": 5,
+  "hover_settle": 0.01,
+  "hover_retry": 0.0,
+  "hover_reads": 4,
+  "miss_ttl": 3.0,
+  "detect_conf": 0.5,
+  "near_conf": 0.1,
+  "conf_map": "fallen_blessed_v1",
+  "detect_fps": 3,
+  "detect_threads": 1,
+  "search_threads": 2,
+  "adaptive_detect": true,
+  "input_size": 416,
+  "detect_roi": false,
+  "detect_provider": "auto",
+  "melee_max_sec": 5.0,
+  "search_range": 20,
+  "move_range": 1,
+  "move_range_rev": 2,
+  "roam": false,
+  "pull_mode": false,
+  "lure_mobs": 1,
+  "lure_steps": 6,
+  "lure_max_sec": 30.0,
+  "pull_abort_hp": 50,
+  "lure_idle_sec": 9.0,
+  "guard_steps": 18,
+  "home_mode": "leader",
+  "step_mm": 0.0,
+  "attack_range": 20,
+  "attack_range_px": 350,
+  "attack_range_px_learned": 0,
+  "learn_reach": false,
+  "spell_min_mp_pct": 70,
+  "lock_keep": -1,
+  "lock_keep_hp": 70,
+  "guard_px": 300,
+  "chat_drop_x": 790,
+  "chat_drop_y": 826,
+  "pull_rev": 1
+ },
+ "record": {
+  "while_hunting": true,
+  "interval_sec": 1.0,
+  "max_frames": 0,
+  "real_map": "타락한 축복의 땅 (봄/여름/가을/겨울) - 오크",
+  "no_model": false,
+  "grid_scan": false,
+  "grid_step": 40,
+  "grid_radius": 200,
+  "auto_stop_min": 15,
+  "stop_key": "Pause",
+  "max_gb": 5.0
+ },
+ "window": [
+  1280,
+  960
+ ],
+ "cursor_classifier": 2,
+ "provider": "DmlExecutionProvider",
+ "attack_range": {
+  "steps": 20,
+  "px": 400,
+  "measured_px": 350,
+  "from": "config"
+ },
+ "melee_max_sec": 5.0,
+ "provider_probe": {
+  "yolox_tiny_fallen_blessed.onnx": [
+   49.6,
+   280.3
+  ],
+  "yolox_tiny_fallen_blessed_416.onnx": [
+   16.4,
+   59.0
+  ],
+  "yolox_tiny_fallen_blessed_320.onnx": [
+   11.6,
+   67.3
+  ]
+ }
+}

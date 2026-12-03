@@ -52,7 +52,9 @@ def test_fast_death():
     check(end["outcome"] in ("gone", "vanished") and end["box_seen_last_s"] < 1.0,
           f"box gone {end['box_seen_last_s']} s + no attack cursor -> {end['outcome']} (rc13.7: < 1 s)")
     died, signal = ctx.state["death"]
-    check(signal == "cursor" and t0 <= died <= time.time(), f"death kept for the next click (signal {signal})")
+    # rc13.8: the cursor verdict waits GONE_HOLD_SEC, so the box-gone net usually signals first - either is a death
+    check(signal in ("cursor", "box") and t0 <= died <= time.time(),
+          f"death kept for the next click (signal {signal})")
     ctx.state["death"] = (time.time() - 0.3, "chat")
     tg2 = Tg(ctx, point, kill_after=2)
     cb.CombatFeature(ctx, targeting=tg2).engage(_target(ctx, point), ctx.rect(), CHAR)

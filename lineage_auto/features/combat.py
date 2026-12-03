@@ -12,7 +12,7 @@ import types
 
 from ..runtime.stats import bump, kill_name
 from ..skills.policy import is_auto_enabled
-from ..vision import exp_watch, minimap, party_bars
+from ..vision import exp_watch, minimap, party_bars, yolox_mobs
 from ..vision.drift import drift_steps, reach_px
 from ..vision.geometry import blocking_figure, detour_point, park_point
 from ..vision.motion_watch import DeathWatch
@@ -22,7 +22,7 @@ from . import weapon
 from .base import Feature
 from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP, TEAM_PX
 from .survival import DANGER_MOBS
-from .targeting import MEMBER_DY, MEMBER_PX, TargetingFeature, in_self
+from .targeting import MEMBER_DY, MEMBER_PX, TargetingFeature, in_self, set_reach_px
 
 BURST_INTERVAL = 0.1
 NAMEPLATE_BODY_DROP = 25
@@ -168,14 +168,30 @@ LOCK_MOVE_PX = 40
 # attack cursor, move to the chat text (scan.chat_drop_x / _y) in DRAG_STEPS steps over DRAG_MOVE_SEC, let go: the
 # character attacks it until it dies. Never again on the same lock. Death in < 1 s: a hover_probe every PROBE_SEC
 # (mouse on the lock, no button, back to the chat): attack = alive, corpse = dead, ground there and on the nearest
-# box within PROBE_NEAR_PX PROBE_GROUND_N times = gone; plus kill lines, the HUD EXP % changing (exp_tick) and the
+# box within REANCHOR_PX for GONE_HOLD_SEC = gone (rc13.8); plus kill lines, the HUD EXP % changing (exp_tick) and the
 # box gone BOX_GONE_SEC. Standing: the picture is read every HOLD_DRIFT_SEC; a walk = click our feet, ban
 # HOLD_WALK_BAN_SEC.
 DRAG_STEPS = 6
 DRAG_MOVE_SEC = 0.09
-PROBE_SEC = 0.18
+PROBE_SEC = 0.2  # rc13.8: 0.2 s between probes, measured (024358: 0.5 s - the probe now comes before the EXP read)
 PROBE_NEAR_PX = 40
-PROBE_GROUND_N = 2
+# rc13.8 (055832: 40 of 99 fights ended "hover_probe: ground 2x" after 2.4 s, 23 of them right after a lock_move -
+# the monster had walked out from under the probe and was dropped alive). The ground alone never ends a fight:
+# the near detector looks for the box that walked (REANCHOR_PX), the probe follows it, and "gone" needs the ground
+# on the new anchor, the old one and the point the lock was heading for, with no box, for GONE_HOLD_SEC.
+REANCHOR_PX = 120
+REANCHOR_CROP = 320
+REANCHOR_SIZE = 416
+GONE_HOLD_SEC = 0.8
+REANCHOR_EVERY = 0.4  # s between two crop detects while a lock is missing (the known boxes are read every probe)
+# A box that never moves while every probe reads the ground is a corpse the detector still draws: without this
+# the fight would hold its lock to the cap. A living monster either shows the attack cursor or walks.
+GONE_STUCK_SEC = 3.0
+LOCK_SPEED_PX = 8  # a lock that moved less than this between two reads has no direction to predict
+# rc13.8: a monster that hits us only takes the lock's place in the first half of the expected kill (8 s)
+KILL_EXPECT_SEC = 8.0
+# rc13.8: the leader walked out of move_range + leader.FOLLOW_SLACK - the fight gets this long, then we follow
+LEADER_ABORT_SEC = 2.0
 PROBE_ALIVE_SEC = 0.5  # a probe this recent that saw the attack cursor vetoes the box-gone safety net
 HOLD_DRIFT_SEC = 0.3
 HOLD_WALK_BAN_SEC = 5.0
@@ -275,6 +291,9 @@ class CombatFeature(Feature):
         self._spells = 0  # spells cast in the fight under way
         self._clicks = 0  # rc12.3: hand clicks / holds of the fight under way
         self._dragged, self._hold_t = None, 0.0  # rc13.7: (screen x, y) of the drag on the lock under way
+        # rc13.8: the ground hold of _ground_check, the box it follows, and the lock's last two positions
+        self._probe_to, self._ground_t, self._ground_at = None, None, None
+        self._lock_hist, self._reanchor_t, self._probe_gaps = [], 0.0, []
         self._last_release, self._exp = "first", exp_watch.ExpWatch()
         self._probe_t = self._alive_t = 0.0
         self._skipped = {}  # why a slot was skipped, for the recording
@@ -530,6 +549,8 @@ class CombatFeature(Feature):
         self._hold_t = self._hold_check_t = now
         self._hold_frame, self._hold_prev, self._hold_drifts = None, None, 0
         self._probe_t, self._probe_ground, self._key_seen, self._cast_key = 0.0, 0, None, None
+        self._probe_to, self._ground_t, self._ground_at = None, None, None
+        self._lock_hist, self._reanchor_t = [], 0.0
         self._exp.reset()
         self._beats, self._kept_said = 0, False
 
@@ -567,6 +588,8 @@ class CombatFeature(Feature):
         self._dragged, self._hold_t = (screen_x, screen_y), time.time()
         self._hold_frame, self._hold_prev, self._hold_check_t, self._hold_drifts = None, None, self._hold_t, 0
         self._probe_t, self._probe_ground = self._hold_t, 0
+        self._probe_to, self._ground_t, self._ground_at = None, None, None
+        self._lock_hist, self._reanchor_t = [], 0.0
         self._alive_t = self._hold_t  # the attack cursor was read on it right before the press
         self._key_seen = self._last_key()
         self._clicks += 1
@@ -606,18 +629,20 @@ class CombatFeature(Feature):
     def _probe(self, rect, anchor, now):
         """rc13.7 hover_probe: every PROBE_SEC after the drag the mouse visits the lock's newest box (no click, no
         button - checked by hand: the attack goes on) and goes back to the chat drop. -> "attack" / "corpse" /
-        "gone" (ground there AND on the nearest box within PROBE_NEAR_PX, PROBE_GROUND_N reads in a row) / None
+        "gone" (rc13.8: _ground_check saw ground on every point, no box, GONE_HOLD_SEC long) / None
         (not due, aiming, ground once)."""
         if self._dragged is None or now - self._probe_t < PROBE_SEC:
             return None
+        gap = now - self._probe_t
         self._probe_t = now
         t0 = time.time()
+        self._probe_gaps = (getattr(self, "_probe_gaps", [])[-99:]) + [gap]
+        self.ctx.state["probe_gaps"] = self._probe_gaps  # rc13.8: detect_stats probe_interval_ms
         kind = self._probe_at(rect, anchor)
         if kind == "ground":
-            near = [p for p in (getattr(self.targeting, "last_monsters", None) or ())
-                    if 4 < math.hypot(p[0] - anchor[0], p[1] - anchor[1]) <= PROBE_NEAR_PX]
-            if near:
-                kind = self._probe_at(rect, min(near, key=lambda p: math.hypot(p[0] - anchor[0], p[1] - anchor[1])))
+            kind = self._ground_check(rect, anchor, now)
+        else:
+            self._ground_t = None
         self.input.move(*self._chat_drop(rect))
         self._event("hover_probe", cursor=kind, ms=round(1000 * (time.time() - t0)))
         if self._cast_key is not None and kind in ("attack", "corpse", "ground"):
@@ -625,11 +650,94 @@ class CombatFeature(Feature):
             self._cast_key = None
         if kind == "ground":
             self._probe_ground += 1
-            return "gone" if self._probe_ground >= PROBE_GROUND_N else None
+            return "gone"  # rc13.8: _ground_check already held it GONE_HOLD_SEC with nothing alive anywhere
         self._probe_ground = 0
         if kind == "attack":
             self._alive_t = now
         return kind if kind in ("attack", "corpse") else None
+
+    def _ground_check(self, rect, anchor, now):
+        """rc13.8: the probe read ground - is the monster really gone, or did it walk?
+
+        Runs the near detector on the crop around the anchor (REANCHOR_CROP @ REANCHOR_SIZE); a box within
+        REANCHOR_PX becomes the new anchor (event ``reanchor``) and is probed at once. The old anchor and the
+        point the lock was heading for are probed too. -> "attack" / "corpse" (alive / dead), "alive" (a box is
+        there), None (not sure yet) or "ground" (nothing anywhere for GONE_HOLD_SEC)."""
+        moved = self._box_near(anchor, REANCHOR_PX) or self._reanchor(rect, anchor)
+        points = ([moved] if moved is not None else []) + [anchor]
+        ahead = self._ahead(anchor)
+        if ahead is not None:
+            points.append(ahead)
+        for p in points:
+            if p is anchor:
+                continue  # just read
+            kind = self._probe_at(rect, p)
+            if kind in ("attack", "corpse"):
+                self._ground_t = None
+                return kind
+        if self._ground_t is None:
+            self._ground_t, self._ground_at = now, moved or anchor
+        if moved is None:
+            return "ground" if now - self._ground_t >= GONE_HOLD_SEC else None
+        if math.hypot(moved[0] - self._ground_at[0], moved[1] - self._ground_at[1]) >= LOCK_SPEED_PX:
+            self._ground_t, self._ground_at = now, moved  # it walked: alive, the hold starts again
+            return "alive"
+        if now - self._ground_t >= GONE_STUCK_SEC:
+            return "ground"  # GONE_STUCK_SEC of ground on a box that never moved: a corpse still drawn
+        return "alive"  # it is there, the cursor just missed it: keep fighting
+
+    def _box_near(self, anchor, px):
+        """rc13.8: the nearest box of the newest detection within ``px`` of the anchor (free: no inference)."""
+        near = [p for p in (getattr(self.targeting, "last_monsters", None) or ())
+                if math.hypot(p[0] - anchor[0], p[1] - anchor[1]) <= px]
+        if not near:
+            return None
+        to = min(near, key=lambda p: math.hypot(p[0] - anchor[0], p[1] - anchor[1]))
+        to = (int(to[0]), int(to[1]))
+        if math.hypot(to[0] - anchor[0], to[1] - anchor[1]) >= LOCK_SPEED_PX:
+            self._probe_to = to  # it walked: the fight's anchor follows
+        return to
+
+    def _reanchor(self, rect, anchor):
+        """rc13.8: the nearest box within REANCHOR_PX of the anchor, from one crop detect around it. The fight's
+        anchor follows it (``_probe_to``, picked up by the engage loop). At most once per REANCHOR_EVERY s: the
+        crop costs ~80 ms on the game PC, and the probe pace comes first."""
+        now = time.time()
+        if now - getattr(self, "_reanchor_t", -1e9) < REANCHOR_EVERY:
+            return None
+        self._reanchor_t = now
+        frame = self._grab(rect)
+        if frame is None:
+            return None
+        tg = self.targeting
+        map_key = (tg._hunt_map_key() if hasattr(tg, "_hunt_map_key") else getattr(self.account, "hunt_map", None))
+        size = REANCHOR_SIZE if yolox_mobs.model_path(map_key, REANCHOR_SIZE) else yolox_mobs.NEAR_SIZE
+        try:
+            pts = yolox_mobs.detect_near(frame, anchor[0], anchor[1], conf=self.account.scan.near_conf or None,
+                                         map_key=map_key, size=size, crop=REANCHOR_CROP, radius=REANCHOR_PX)
+        except Exception:
+            return None
+        pts = [p for p in pts if math.hypot(p[0] - anchor[0], p[1] - anchor[1]) <= REANCHOR_PX]
+        if not pts:
+            return None
+        to = min(pts, key=lambda p: math.hypot(p[0] - anchor[0], p[1] - anchor[1]))
+        px = math.hypot(to[0] - anchor[0], to[1] - anchor[1])
+        if px < LOCK_SPEED_PX:
+            return None  # the same spot: nothing to follow
+        to = (int(to[0]), int(to[1]))
+        self._probe_to = to
+        self._event("reanchor", **{"from": [int(anchor[0]), int(anchor[1])], "to": list(to), "px": round(px)})
+        return to
+
+    def _ahead(self, anchor):
+        """rc13.8: where the lock was heading, from the last two box positions."""
+        hist = getattr(self, "_lock_hist", None) or []
+        if len(hist) < 2:
+            return None
+        dx, dy = anchor[0] - hist[-2][0], anchor[1] - hist[-2][1]
+        if not (LOCK_SPEED_PX <= math.hypot(dx, dy) <= REANCHOR_PX):
+            return None
+        return (int(anchor[0] + dx), int(anchor[1] + dy))
 
     def _probe_at(self, rect, point):
         self.input.move(*rect.to_screen(*point))
@@ -641,6 +749,8 @@ class CombatFeature(Feature):
     def _exp_tick(self, rect, anchor, now):
         """rc13.7: the HUD EXP % changed (ours or a party member's kill) - a kill unless a probe right now still
         sees the attack cursor on the lock (someone else's kill)."""
+        if self._dragged is not None and now - self._probe_t >= PROBE_SEC:
+            return False  # rc13.8: a probe is due - it comes first, the EXP crop costs a grab
         if not self._exp.observe(self._exp_crop(rect)):
             return False
         self._event("exp_tick")
@@ -703,6 +813,13 @@ class CombatFeature(Feature):
         return False
 
     def _note_lock(self, local_xy):
+        # rc13.8: the last two box positions give the direction the lock walks (_ahead)
+        hist = getattr(self, "_lock_hist", None)
+        if hist is None:
+            hist = self._lock_hist = []
+        if not hist or math.hypot(local_xy[0] - hist[-1][0], local_xy[1] - hist[-1][1]) >= 1:
+            hist.append((int(local_xy[0]), int(local_xy[1])))
+            del hist[:-2]
         if self.targeting is not None:
             self.targeting.note_lock(local_xy)
 
@@ -1037,8 +1154,13 @@ class CombatFeature(Feature):
                     self._raise_reach("kill_far")  # rc11.1: hit and killed from farther out than the reach
                 return self._finish(target, "chat_kill", anchor, kills[-1][1] or "", lines=len(kills))
             dead = self._dead_after_drag(rect, anchor, now, box_t, updated, ring)
+            if self._probe_to is not None:  # rc13.8: the probe followed the monster that walked
+                anchor, box_t, self._probe_to = self._probe_to, now, None
+                self._note_lock(anchor)
             if dead:
                 return self._finish(target, *dead)
+            if self._leader_far(now, started):
+                return self._finish(target, "leader_far", anchor, "the leader walked out of the move range")
             if ring:
                 # PLAN 0.46 B2.3: no box to lose - the cursor at the spot decides. A ranged class does not hold
                 # the mouse there, so the spot is re-hovered (one hover, ~20 ms) every RING_CHECK_SEC.
@@ -1068,8 +1190,10 @@ class CombatFeature(Feature):
                 # rc13.7: something hitting us while we shoot another - that one only when it is nearer than
                 # SWITCH_HURT_SHARE x the lock's distance (the lock is killed first otherwise)
                 near = self.targeting.closer_than(anchor, char, hurt=True)
-                if (near is not None and math.hypot(near[0] - char[0], near[1] - char[1])
+                if (near is not None and now - started <= 0.5 * KILL_EXPECT_SEC
+                        and math.hypot(near[0] - char[0], near[1] - char[1])
                         <= SWITCH_HURT_SHARE * self._dist):
+                    # rc13.8: past half of the expected kill the lock is finished first (never two at once)
                     self.targeting.next_points = [near]
                     return self._finish(target, "switch", anchor, f"{near} hits us, lock {self._dist:.0f}px")
             in_reach = self._hand_reach(anchor, char, rect, ring)
@@ -1137,7 +1261,7 @@ class CombatFeature(Feature):
 
     def _dead_after_drag(self, rect, anchor, now, box_t, updated, ring):
         """rc13.7: the death signs after the drag, whichever comes first -> (outcome, anchor, detail) or None:
-        hover_probe corpse / ground x PROBE_GROUND_N, the HUD EXP % ticking, the box gone BOX_GONE_SEC with no
+        hover_probe corpse / ground everywhere GONE_HOLD_SEC (rc13.8), the HUD EXP % ticking, the box gone BOX_GONE_SEC with no
         probe seeing the attack cursor since (safety net)."""
         if self._dragged is None:
             return None
@@ -1147,7 +1271,7 @@ class CombatFeature(Feature):
         gone = "gone" if self._chat_readable() and self.account.loot.mode == "auto" else "vanished"
         if verdict == "gone":
             self._signal = "cursor"
-            return gone, anchor, f"hover_probe: ground {PROBE_GROUND_N}x"
+            return gone, anchor, f"hover_probe: ground everywhere {GONE_HOLD_SEC:.1f}s"
         if self._exp_tick(rect, anchor, now):
             return "exp_tick", anchor, "HUD EXP changed"
         if (updated is None and not ring and now - box_t >= BOX_GONE_SEC and not self._probe_alive(now)
@@ -1155,6 +1279,16 @@ class CombatFeature(Feature):
             self._signal = "box"
             return gone, anchor, f"box gone {now - box_t:.1f}s, no attack cursor since"
         return None
+
+    def _leader_far(self, now, started):
+        """rc13.8: the leader is past move_range + leader.FOLLOW_SLACK steps - the fight gets LEADER_ABORT_SEC,
+        then it ends so the beat can walk after the crown (event leader_follow during_fight)."""
+        lead = getattr(self.targeting, "leader", None)
+        far = lead.far() if lead is not None and hasattr(lead, "far") else None
+        if far is None or now - started < LEADER_ABORT_SEC:
+            return False
+        self._event("leader_follow", dist=round(far, 1), src=getattr(lead, "src", None), during_fight=True)
+        return True
 
     def _hand_reach(self, anchor, char, rect, ring, keep=True):
         """rc12.4: a ring spot was found by hovering next to us - the bow reaches it (r235802: 8 ring fights ended
@@ -1291,8 +1425,10 @@ class CombatFeature(Feature):
                      f"{ARROWS_WINDOW:.0f} s - hand attacks stopped, reload arrows and start again")
 
     def _class_reach(self):
-        """The set reach: the measured px (rc13.6), else steps x 20."""
-        return self.account.scan.attack_range_px or reach_px(self.targeting.attack_steps())
+        """The set reach in px: rc13.8 - the measured px, else the weapon's default (targeting.hand_reach_px)."""
+        tg = self.targeting
+        bow = tg.bow() if hasattr(tg, "bow") else True
+        return set_reach_px(tg.attack_steps(), self.ctx.rect().w, self.account.scan, bow=bow)
 
     def _set_reach(self, px, why, now, **data):
         scan = self.account.scan
@@ -1620,7 +1756,13 @@ class CombatFeature(Feature):
                     if not live and hard is not None:  # PLAN 0.46 / 5: killed what the detector had no box for
                         hard(rect, anchor, kind="chat_kill", src="chat")
                     return self._finish(target, "chat_kill", anchor, killed + match, lines=len(kills))
-                dead = self._dead_after_drag(rect, anchor, time.time(), box_t, updated, ring)
+                now_d = time.time()
+                dead = self._dead_after_drag(rect, anchor, now_d, box_t, updated, ring)
+                if self._probe_to is not None:  # rc13.8: the probe followed the monster that walked
+                    anchor, box_t, self._probe_to = self._probe_to, now_d, None
+                    self._note_lock(anchor)
+                if not dead and self._leader_far(now_d, started):
+                    return self._finish(target, "leader_far", anchor, "the leader walked out of the move range")
                 if dead:
                     return self._finish(target, *dead)
 

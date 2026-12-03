@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass
 
 from ..vision import yolox_mobs
+from ..vision.name_reader import is_night_frame
 from ..vision.geometry import play_max_radius
 
 LOG_EVERY = 60.0
@@ -39,11 +40,15 @@ NEAR_EVERY_SEC = 2.0
 # PLAN 0.48: on DirectML a detect costs a few ms of GPU (PC nhà: 640 6 ms, crop 320 3 ms against 80 / 22 ms on
 # 2 CPU threads), so the near crop runs on every fight detect.
 # rc13.3 (elf m6TSP63T/20261201_214113 on DirectML: forced to 640, fight 2-3.5/s, process CPU 78-98 %, the game
-# stuttered): an elf searches at scan.input_size and fights at ELF_FIGHT_SIZE (when the map has that export), at
-# most ELF_FIGHT_FPS a second.
+# stuttered): an elf searches at scan.input_size and fights at ELF_FIGHT_SIZE (when the map has that export).
 SEARCH_MIN_SIZE = 416
 ELF_FIGHT_SIZE = 416  # rc13.5: 320 lost ~25 % of the boxes at night (mG1RN30H/005134: 2.59 vs 3.45 a frame)
-ELF_FIGHT_FPS = 2
+# rc13.8: no fight rate cap any more (20261203_024358 fought at 1.2 detects/s on a GPU that needs 21 ms); the CPU
+# guard and _slow_down are what hold the rate down now.
+# rc13.8: at night nothing below NIGHT_MIN_SIZE is detected - 024358 fought at 320 the whole night (input_size
+# 416 -> adaptive stepped the fight down to 320) and saw 1.89 boxes a frame.
+NIGHT_MIN_SIZE = 416
+NIGHT_CHECK_SEC = 30.0
 # rc13.3: process CPU over CPU_HIGH % for a whole CPU_CHECK_SEC window -> both rates one step down (never under
 # 1/s), event cpu_throttle.
 CPU_HIGH = 85.0
@@ -92,8 +97,6 @@ class DetectorThread:
         if self.floor["fight"] > FPS_FLOOR["fight"]:
             self.fps["fight"] = max(self.fps["fight"], FIGHT_FPS_KEEP)
         self.elf = ctx.account.character_class == "elf"
-        if self.elf:
-            self.fps["fight"] = min(self.fps["fight"], ELF_FIGHT_FPS)
         sess = yolox_mobs.ensure_session(self.map_key, max(scan.input_size, SEARCH_MIN_SIZE), self.threads["search"])
         self.device = yolox_mobs.session_device(sess)
         self.gpu = self.device == "DmlExecutionProvider"
@@ -120,7 +123,7 @@ class DetectorThread:
         self.near = bool(self.near_conf) and yolox_mobs.model_path(self.map_key, yolox_mobs.NEAR_SIZE) is not None
         if self.near:
             yolox_mobs.ensure_session(self.map_key, yolox_mobs.NEAR_SIZE, self.threads["fight"])
-        self.adaptive = bool(scan.adaptive_detect) and self.fight_size != self.size
+        self.adaptive = self.fight_size != self.size  # rc13.8: a fight crops whenever it has a smaller export
         self.latest = None
         self._cond = threading.Condition()
         self._stop = False
@@ -128,6 +131,7 @@ class DetectorThread:
         self._errors_t = 0.0
         self._stepped = False  # the automatic step down is tried once, at the first log line
         self._full_t = 0.0  # when the last WHOLE-screen detect ran (PLAN 0.43)
+        self._night_t, self._night = float("-inf"), False  # rc13.8: NIGHT_MIN_SIZE while it is dark
         self._near_t = float("-inf")  # when the near crop last ran (PLAN 0.47)
 
     def describe(self):
@@ -150,12 +154,31 @@ class DetectorThread:
             self._full_t = time.monotonic()
             return self.size, self.roi, self.threads["search"], "search"
         now = time.monotonic()
-        if self.elf and self.fight_size != self.size:
-            return self.fight_size, self.roi, self.threads["fight"], "fight"
-        if self.adaptive and now - self._full_t < FULL_EVERY:
-            return self.fight_size, True, self.threads["fight"], "fight"
+        # rc13.8: in a fight the whole frame runs at most once a second (FULL_EVERY); in between it is the crop
+        # around the character at the fight size - never under NIGHT_MIN_SIZE at night.
+        if self.fight_size != self.size and now - self._full_t < FULL_EVERY:
+            return self.night_size(self.fight_size), True, self.threads["fight"], "fight"
         self._full_t = now
         return self.size, self.roi, self.threads["fight"], "fight"
+
+    def night_size(self, size):
+        """rc13.8: at night a detect never runs under NIGHT_MIN_SIZE (when the map has that export)."""
+        if self._night and size < NIGHT_MIN_SIZE and yolox_mobs.model_path(self.map_key, NIGHT_MIN_SIZE):
+            return NIGHT_MIN_SIZE
+        return size
+
+    def _read_night(self, frame, now=None):
+        """rc13.8: is it night? Read every NIGHT_CHECK_SEC from the frame we already grabbed."""
+        now = time.monotonic() if now is None else now
+        if frame is None or now - self._night_t < NIGHT_CHECK_SEC:
+            return self._night
+        self._night_t = now
+        try:
+            self._night = bool(is_night_frame(frame))
+        except Exception:
+            self._night = False
+        self.ctx.state["night"] = self._night
+        return self._night
 
     def near_due(self, mode, now=None):
         """PLAN 0.47: run the near crop on this detect? In a fight every NEAR_EVERY_SEC; HP falling = now."""
@@ -242,6 +265,7 @@ class DetectorThread:
                     rect = ctx.rect()
                     char = ctx.char_pos(rect)
                     frame = ctx.grabber.grab_bgr(rect)
+                    self._read_night(frame)
                     size, roi, threads, mode = self._mode(seq)
                     t0 = time.perf_counter()
                     hits, figures, dies = yolox_mobs.detect(
@@ -254,7 +278,8 @@ class DetectorThread:
                     if self.near_due(mode):
                         t1 = time.perf_counter()
                         near = tuple(yolox_mobs.detect_near(frame, char[0], char[1], conf=self.near_conf,
-                                                            map_key=self.map_key, threads=threads))
+                                                            map_key=self.map_key, threads=threads,
+                                                            size=self.night_size(yolox_mobs.NEAR_SIZE)))
                         near_ms = 1000 * (time.perf_counter() - t1)
                 except Exception as exc:
                     if time.monotonic() - self._errors_t > 10:
@@ -324,9 +349,16 @@ class DetectorThread:
                     if stats["search"]["n"]:
                         self._step_down(stats["search"]["ms"] / stats["search"]["n"])
                     if rec is not None:
+                        gaps = sorted(ctx.state.get("probe_gaps") or ())
                         rec.event("detect_stats", cpu_pct=round(cpu_pct), size=self.size, provider=self.device,
-                                  fight_size=self.fight_size,
-                                  near_size=yolox_mobs.NEAR_SIZE if self.near else 0, **data)
+                                  fight_size=self.night_size(self.fight_size), night=self._night,
+                                  near_size=self.night_size(yolox_mobs.NEAR_SIZE) if self.near else 0,
+                                  # rc13.8: what the fight loop and the hover_probe really managed
+                                  fight_hz=(round(1000 * rec.counts.get("fight_beats", 0) / rec.counts["fight_ms"], 1)
+                                            if rec.counts.get("fight_ms") else None),
+                                  probe_interval_ms=(round(1000 * gaps[len(gaps) // 2]) if gaps else None),
+                                  **data)
+                        ctx.state["probe_gaps"] = []
                     stats = {mode_: _bucket() for mode_ in FPS_FLOOR}
                     log_t, cpu_t = now, cpu_now
                 rest = self.period(mode) - (time.perf_counter() - start)

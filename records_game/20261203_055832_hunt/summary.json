@@ -1,0 +1,176 @@
+{
+ "mode": "hunt",
+ "duration_sec": 900.8,
+ "frames_saved": 284,
+ "counts": {
+  "detections": 1828,
+  "leader_steps": 168,
+  "leader_seen": 1,
+  "chat_frames": 1775,
+  "scans": 1698,
+  "det_frames": 2999,
+  "det_boxes": 3756,
+  "wander": 1262,
+  "hover_attack": 93,
+  "engage": 99,
+  "lock_move": 146,
+  "fight_det_n": 1225,
+  "fight_det_s": 389.4378236999037,
+  "drags": 99,
+  "drag_chat": 99,
+  "melee_attack": 99,
+  "hover_probe": 1226,
+  "exp_tick": 46,
+  "chat_kill_lines": 32,
+  "kills_chat": 32,
+  "end_chat_kill": 22,
+  "fight_beats": 1301,
+  "fight_ms": 437361,
+  "hand_clicks": 99,
+  "hold_fights": 99,
+  "kill_clicks": 54,
+  "hold_kill_fights": 54,
+  "credit_attacked": 99,
+  "credit_self": 22,
+  "kill_next": 93,
+  "lock_flicker": 86,
+  "end_gone": 40,
+  "credit_team": 16,
+  "credit_unknown": 56,
+  "hover_ground": 291,
+  "out_of_range_skip": 185,
+  "kills_corpse_only": 28,
+  "end_corpse_cursor": 29,
+  "idle_reason": 65,
+  "rescan": 350,
+  "ring_probe": 180,
+  "idle_gap": 15,
+  "late_chat_kill": 9,
+  "end_switch": 4,
+  "credit_none": 5,
+  "hover_corpse": 54,
+  "ring_hit": 6,
+  "hard_case": 6,
+  "end_exp_tick": 3,
+  "member_ban_skip": 104,
+  "cpu_throttle": 1,
+  "end_cap": 1
+ },
+ "hover_confirm_rate": 0.056,
+ "boxes_per_frame": 1.25,
+ "hover_not_monster": 1517,
+ "lock_flicker": 86,
+ "member_ban": 0,
+ "member_ban_skip": 104,
+ "lock_keep": 0,
+ "switch": 4,
+ "fight_fps": 3.15,
+ "fights": {
+  "kill_chat": {
+   "n": 22,
+   "avg_s": 6.8
+  },
+  "gone": {
+   "n": 40,
+   "avg_s": 2.4
+  },
+  "kill_corpse_cursor": {
+   "n": 29,
+   "avg_s": 4.7
+  },
+  "switch": {
+   "n": 4,
+   "avg_s": 4.9
+  },
+  "kill_fall": {
+   "n": 3,
+   "avg_s": 4.3
+  },
+  "cap": {
+   "n": 1,
+   "avg_s": 25.1
+  }
+ },
+ "clicks_per_min": 6.6,
+ "kill_fight_avg_s": 5.5,
+ "clicks_per_kill": 1.0,
+ "kills_per_min": 3.6,
+ "fights_per_kill": 1.83,
+ "lock_leave": {
+  "gone": 40,
+  "switch": 4,
+  "cap": 1
+ },
+ "hold_kill_pct": 54.5,
+ "hold_walks": 0,
+ "fight_hz": 3.0,
+ "fight_endings": {
+  "chat_kill": {
+   "n": 22,
+   "avg_s": 6.8
+  },
+  "gone": {
+   "n": 40,
+   "avg_s": 2.4
+  },
+  "corpse_cursor": {
+   "n": 29,
+   "avg_s": 4.7
+  },
+  "switch": {
+   "n": 4,
+   "avg_s": 4.9
+  },
+  "exp_tick": {
+   "n": 3,
+   "avg_s": 4.3
+  },
+  "cap": {
+   "n": 1,
+   "avg_s": 25.1
+  }
+ },
+ "fight_credit": {
+  "attacked": 99,
+  "no_attack": 0,
+  "killed_by_us": 22,
+  "killed_by_team": 16,
+  "unknown": 56,
+  "not_killed": 5
+ },
+ "chat_kill_lines": 32,
+ "kills_chat": 32,
+ "kills_corpse_only": 28,
+ "kills_total": 60,
+ "detections_per_min": 121.8,
+ "avg_ms": {
+  "detect_ms": 19.8,
+  "probe_ms": 29.2,
+  "kill_sec_hand": 5.5,
+  "idle_gap_sec": 9.3
+ },
+ "kills_per_15min": 59.9,
+ "fight_time_pct": 48.5,
+ "idle_with_boxes_s": 431.2,
+ "gaps_over_8s": {
+  "n": 16,
+  "s": 339.5,
+  "max": 47.2
+ },
+ "gap_after_kill_avg_s": 4.93,
+ "buff_casts": {},
+ "weapon_mismatch": 0,
+ "leader_return": 0,
+ "cpu_pct": 53.6,
+ "next_target_ms": {
+  "p50": 1912,
+  "p90": 17349,
+  "n": 93
+ },
+ "death_signal_counts": {
+  "chat": 22,
+  "cursor": 68,
+  "exp": 3
+ },
+ "drags_per_kill": 1.65
+}

@@ -152,10 +152,15 @@ def test_detector():
     ctx.account.scan.detect_provider = "cpu"
     d = det.DetectorThread(ctx)
     ctx.state["fight_until"] = time.monotonic() + 5
-    mode = d._mode(1)
+    d._mode(1)  # the first fight cycle is the full frame (FULL_EVERY), the next ones the crop
+    mode = d._mode(2)
     print(f"   elf: search {d.size} @ {d.fps['search']}/s, fight {mode[0]} @ {d.fps['fight']}/s")
-    check(d.size == 416 and mode[0] == 320 and mode[3] == "fight" and d.fps["fight"] <= 2,
-          "elf: search at scan.input_size 416, fight at 320, fight <= 2/s")
+    check(d.size == 416 and mode[0] == 320 and mode[1] and mode[3] == "fight",
+          "elf: search at scan.input_size 416, fight on the 320 crop (rc13.8: no 2/s cap any more)")
+    check(d.fps["fight"] == 3, "rc13.8: the fight rate is scan.detect_fps, the CPU guard holds it down")
+    d._night = True  # rc13.8: at night nothing runs under NIGHT_MIN_SIZE
+    check(d._mode(2)[0] == det.NIGHT_MIN_SIZE and d.night_size(320) == 416, "night: the fight crop is 416")
+    d._night = False
     d.fps = {"search": 3, "fight": 2}
     check(not d._cpu_guard(80) and d.fps == {"search": 3, "fight": 2}, "80 % = no change")
     check(d._cpu_guard(90) and d.fps == {"search": 2, "fight": 1}, "90 % for 10 s = one step down")

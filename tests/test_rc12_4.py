@@ -50,6 +50,7 @@ def have(*files):
 def _fight(point, frames, move_range=0, ring=False, cap=4.0):
     ctx = Ctx("elf")
     ctx.account.scan.move_range, ctx.account.melee_max_sec = move_range, cap
+    ctx.account.scan.attack_range_px = 340  # rc13.8: r235802's elf reach, measured
     ctx.frames = list(frames)
     tg = Tg(ctx, point)
     cf = cb.CombatFeature(ctx, targeting=tg)
@@ -93,7 +94,8 @@ def test_no_reach_cap():
               f"walked at {x} px: that fight ends, that monster banned")
     real = TargetingFeature(c)
     check(not c.recorder.kinds("reach_cap") and not c.state.get("drift_cap_px")
-          and real.in_hand_reach((CHAR[0] + 330, CHAR[1]), CHAR), "the hand reach is never cut: 330 px still hit")
+          and real.in_hand_reach((CHAR[0] + 290, CHAR[1]), CHAR),
+          "the hand reach is never cut: 290 px still hit (rc13.8: a bow picks within 300 px)")
     check(cb.DRIFT_SKIP_SEC == 10.0, "the walked-to monster is skipped 10 s")
 
 

@@ -349,7 +349,12 @@ class ScanPanel(Panel):
         text += "  ·  " + self.t("range_in_use", px=in_use)
         # rc13.2: yellow when the hunt uses less than the set reach (a learned drop)
         short = in_use < round(hand_reach_px(steps, width or drift.BASE_W, type(self.account.scan)()))
-        self.lbl_range.config(text=text, foreground="#b8860b" if short else "")
+        # rc13.8: the steps are only a label - the measured px decide. Orange when they disagree.
+        steps_px = round(drift.reach_px(steps, width))
+        over = self.account.scan.attack_range_px and steps_px > self.account.scan.attack_range_px
+        if over:
+            text += "  ·  " + self.t("warn_range_steps", steps_px=steps_px, px=self.account.scan.attack_range_px)
+        self.lbl_range.config(text=text, foreground="#e65100" if over else "#b8860b" if short else "")
 
     def pick_drop(self, n=3):
         """rc13.7: count down ``n`` s, then the mouse position inside the game client = the chat drop point."""
