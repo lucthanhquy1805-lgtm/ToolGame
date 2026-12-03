@@ -409,7 +409,9 @@ tăng, ms <= 1,2 lần):
 Số liệu khởi điểm (371 khung 0,5 fps, conf 0,3): orc_v3_416 4,33 box/khung (13 khung 0 box), orc_v4_416 4,59 (11),
 orc_v3_640 4,62 (10), orc_v1_416 0,87 (161).
 
-### 6.12 Bộ ĐÊM cho orc_v5 — mG1RN30H/20261202_005134 (rc13.5, 02/12) — CHƯA CHẠY, CHƯA TRAIN
+### 6.12 Bộ ĐÊM cho orc_v5 — mG1RN30H/20261202_005134 (rc13.5, 02/12) — ĐÃ CHIA ĐỢT + GỢI Ý (04/12), CHỜ DUYỆT
+
+04/12: 2 lệnh dưới đã chạy: b1-b4 = 114/114/114/115 ảnh, prelabel chọn 344 (97/83/77/87, 3,9 gợi ý yolox / ảnh).
 
 Ban đêm model 320 mất ~25 % box (005134: 2,59 so với 3,45 box/khung; 25/457 khung 0 box) → rc13.5 cho Elf đánh ở
 416 (`detector.ELF_FIGHT_SIZE`) và cảnh báo vàng khi `scan.input_size` < 416 trên bãi orc. 461 ảnh đêm đã chép ở
@@ -428,6 +430,27 @@ Khi train orc_v5 (6.11) thêm `'records_game\hard_cases\work
 ight_20261202_005134_b1'` .. `_b3` vào -Train; giữ `_b4`
 làm bộ so sánh ĐÊM cho compare_models (cùng lệnh 6.11, thêm `records_game/hard_cases/work/night_20261202_005134_b4`
 vào --hard). Điều kiện nhận model: box/khung ban đêm ở 416 >= 3,4 (mức 640 hiện tại), không thêm box sai.
+
+### 6.13 해적섬 (Pirate Island) → pirate_v1 (04/12) — NHÃN CHỜ DUYỆT, CHƯA TRAIN
+
+Bản ghi: `records_game/20261202_002114_observe` (đêm, 784 khung, thiếu 22 ảnh cuối) + `20261202_012315_observe`
+(ngày, giải nén từ zip). meta ghi nhầm "타락한 축복의 땅" → luôn `--set-map pirate_island`. Quái không phải orc: không
+gợi ý glow, không model orc; gợi ý = điểm con trỏ + khung từ chuyển động giữa 2 khung liền nhau (`--motion`, bỏ cặp
+khung có > 5 vùng động = camera đi), `--fill` lấp chỉ tiêu bằng khung không có gợi ý (người duyệt tự vẽ).
+
+    python tests/analyze_records.py --set-map pirate_island records_game/20261202_002114_observe records_game/20261202_012315_observe
+    python tests/prelabel.py --train records_game/20261202_002114_observe:125 --test records_game/20261202_002114_observe:30 --train records_game/20261202_012315_observe:125 --test records_game/20261202_012315_observe:30 --n-train 250 --n-test 60 --glow none --no-yolox --motion --fill --test-tail 0.25
+    python tests/label_tool.py records_game/20261202_002114_observe --review
+    python tests/label_tool.py records_game/20261202_012315_observe --review
+
+Kết quả chọn: train 136 (đêm 59 / ngày 77), test 36 (đêm 17 / ngày 19; 25 % cuối mỗi bản ghi, cách train >= 30 s);
+chưa đủ 250 / 60 vì người chơi đứng săn một chỗ: luật "khác cảnh" chỉ còn chừng đó cảnh. Cần 1-2 bản ghi nữa (đi
+nhiều chỗ) để đủ. Lớp nhãn: `pirate_mob` (catalog `data/monsters/pirate_island.json`) + corpse nếu >= 50 box.
+Sau duyệt: train theo 6.2 `-Name pirate_v1` → `model/yolox_tiny_pirate_island.onnx` (HuntMap `pirate_island`,
+conf 0,3 tạm), đo `eval_detection.py --labels <bản ghi>/labels.json --images <bản ghi>` ngày / đêm.
+Tên bãi trên HUD: `data/map_names/pirate_island.png` (đêm, chữ hồng) + `pirate_island_day.png` (ngày, chữ trắng trên
+cỏ); đọc mỗi `session.MAP_HUD_SEC` 10 s khi săn / quan sát → frames.jsonl `real_map_hud`, khác bãi đã chọn 2 lần
+liền → dòng cam `warn_map_hud` + event `map_hud`.
 
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
@@ -498,3 +521,15 @@ orc_v1 (오크의 땅); không build rc12.1. orc_v4 ở conf khác (chỉ để 
 오크의 땅 @0,1 gần 85 % / box sai 0,26; @0,15 82 % / 0,20; 타락한 @0,2 96 % / 0,31.
 orc_v4 giỏi hơn ban ngày ở 오크의 땅 (83 -> 94 %, box sai 0,61 -> 0,26) nhưng hụt orc đêm (83 -> 76 %): đợt hard case
 sau cần thêm ca đêm ở 오크의 땅 (bộ này: 120 ca đêm / 376 ngày).
+
+### 7.3 orc_v5 (04/12) — hard case máy Elf 03/12 + bộ đêm — CHỜ DUYỆT
+
+    python train/hard_cases_prep.py          (zip 03/12 thêm 2000 ảnh; trùng md5/dHash với 29/11 bị bỏ)
+    python train/hard_cases_batches.py       (đợt ~100 ảnh: zip mới trước; đêm -> ring/missed_near -> negative -> còn lại)
+    python tests/label_tool.py records_game/hard_cases/work/all/DESKTOP-6TSP63T --review --only records_game/hard_cases/work/all/batches/DESKTOP-6TSP63T_b01.txt
+    ... b02 .. b20 (mỗi đợt lưu vào cùng labels.json, `q` = lưu và nghỉ)
+
+Train = dữ liệu orc_v4 (7.2) + `work/all/DESKTOP-6TSP63T` (đã duyệt) + bộ đêm 6.12 `_b1.._b3` + video 6.11 b1..b6 đã duyệt,
+từ `orc_v4` (hoặc orc_v3) init. Bộ test cố định giữ nguyên 7.2 (+ test mới của zip 03/12 + đêm `_b4`), so orc_v3 /
+orc_v4 bằng `train/compare_models.py`, báo recall ngày / đêm / mùa đông / orc cung thủ. Nhận orc_v5 khi: recall ĐÊM >= 90 %,
+recall ngày giảm <= 1 điểm, box sai trên người chơi / xác giảm >= 50 %.

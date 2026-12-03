@@ -1,0 +1,17 @@
+{
+ "_doc": "해적섬 (Pirate Island): wild boars, spiders, scorpions... - no orcs. Recordings 20261202_002114_observe (night) + 012315 (day), prince LV40; the meta says 타락한 축복의 땅 (zone not picked) - analyze with --set-map pirate_island. Names: none read yet - add them with tests/build_name_templates.py (docs/ADD_NEW_MAP.md 2). One label class for the first model (pirate_v1).",
+ "key": "pirate_island",
+ "real_map": "해적섬",
+ "name_en": "Pirate Island",
+ "hunt_map": "pirate_island",
+ "group": "pirate_mob",
+ "monsters": [
+  {
+   "name": "",
+   "class": "pirate_mob",
+   "level": null,
+   "attack": null,
+   "note": "every monster of the island for now; split by species once names are cut"
+  }
+ ]
+}

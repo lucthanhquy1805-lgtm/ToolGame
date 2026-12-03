@@ -211,7 +211,7 @@ def corpse_hints(folder, around=2):
     return out
 
 
-def run(folder, labels_path, show_all, zone=None, review=False, corpse=False):
+def run(folder, labels_path, show_all, zone=None, review=False, corpse=False, only=None):
     import time
 
     import cv2
@@ -228,6 +228,9 @@ def run(folder, labels_path, show_all, zone=None, review=False, corpse=False):
                  if images[n].get("split") and (show_all or images[n].get("todo", True))]
     else:
         names = [n for n in sorted(images) if show_all or images[n].get("todo", True)]
+    if only is not None:  # a review batch (train/hard_cases_batches.py): its frames, in its order, same labels.json
+        keep = set(names)
+        names = [n for n in only if n in keep]
     if not names:
         print("nothing to label (all frames done; use --all to review)")
         return
@@ -407,6 +410,7 @@ def main():
     parser.add_argument("--map", help="zone (real_map or catalog key) whose classes to use")
     parser.add_argument("--review", action="store_true", help="frames picked by tests/prelabel.py, with suggestions")
     parser.add_argument("--corpse", action="store_true", help="reviewed frames again, to box lying orcs as corpse")
+    parser.add_argument("--only", help="a text file of frame names (one per line): only these, in this order")
     args = parser.parse_args()
     folder, labels = args.folder, args.labels
     if folder.endswith(".zip"):
@@ -419,8 +423,9 @@ def main():
         if not os.path.exists(labels) and os.path.exists(os.path.join(out, "labels.json")):
             shutil.copyfile(os.path.join(out, "labels.json"), labels)
         folder = out
+    only = ([n.strip() for n in open(args.only, encoding="utf-8") if n.strip()] if args.only else None)
     run(folder, labels or os.path.join(folder, "labels.json"), args.all, args.map, args.review,
-        args.corpse)
+        args.corpse, only)
 
 
 if __name__ == "__main__":

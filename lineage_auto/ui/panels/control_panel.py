@@ -118,6 +118,8 @@ class ControlPanel(Panel):
                 warnings.append(self.t("warn_pull_leader"))
             if scan.input_size < 416 and hunt_maps.base_key(self.account.hunt_map) in ("blessed_orc", "fallen_blessed"):
                 warnings.append(self.t("warn_input_small", size=scan.input_size))  # rc13.5: night 320 lost ~25 %
+            if st.get("map_hud_wrong"):  # the HUD map name is not the zone picked on the Main tab
+                warnings.append(self.t("warn_map_hud", seen=st["map_hud_wrong"], picked=self.account.record.real_map))
             ground = self._ground_of_map()
             if ground:  # rc13.3: several 01/12 hunts ran the blessed_orc model on 타락한 축복의 땅
                 red.append(self.t("warn_wrong_map", map=self.account.record.real_map,

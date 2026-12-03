@@ -40,6 +40,10 @@ from .recorder import Recorder, prune_records
 
 # Seconds a session waits for the shared mouse before skipping its turn.
 MOUSE_WAIT = 8.0
+# prompt_train_pirate_orcv5 A.5: the map name on the HUD is read every MAP_HUD_SEC (hunt and observe); the same other
+# map MAP_HUD_READS reads in a row = state["map_hud_wrong"] (orange UI line, event map_hud)
+MAP_HUD_SEC = 10.0
+MAP_HUD_READS = 2
 IDLE_PAUSE = 0.05
 # PLAN 0.35: the attack spells live on page F2 and a fight used to hand the hotbar back to F1 the moment it
 # ended, which the next fight undid (101 of 145650's 202 page switches). Stay on whatever page the last fight
@@ -430,6 +434,7 @@ class AccountSession:
                     next_regular = now + rec.interval
                 char = self.ctx.char_pos(rect)
                 frame = self.ctx.grabber.grab_bgr(rect)
+                self._watch_map(frame)
                 t0 = time.perf_counter()
                 hits = detect_centers(
                     frame, char[0], char[1], radius=play_max_radius(rect.w, rect.h, char[0], char[1]),
@@ -542,6 +547,36 @@ class AccountSession:
             self.ctx.log(f"game HUD gone for {HUD_LOST_SEC:.0f} s (disconnected / logged out?) -> safe stop")
             return True
         return False
+
+    def _watch_map(self, frame=None, now=None):
+        """The map name on the HUD (vision/map_name) vs the zone picked on the Main tab - see MAP_HUD_SEC."""
+        now = time.monotonic() if now is None else now
+        if now - getattr(self, "_map_t", -1e9) < MAP_HUD_SEC:
+            return
+        self._map_t = now
+        try:
+            if frame is None:
+                frame = self.ctx.grabber.grab_bgr(self.ctx.rect())
+            reader = getattr(self, "_map_reader", None) or MapNameReader()
+            self._map_reader = reader
+            seen = reader.read(frame)[0]
+        except Exception:
+            return
+        if seen is None:
+            return  # not readable (a busy background): keep the last answer
+        st, rec = self.ctx.state, self.ctx.recorder
+        st["real_map_hud"] = seen
+        if rec is not None:
+            rec.real_map_hud = seen
+        wrong = not monsters.fits_map_name(monsters.for_real_map(self.account.record.real_map), seen)
+        self._map_wrong_n = getattr(self, "_map_wrong_n", 0) + 1 if wrong else 0
+        if not wrong:
+            st.pop("map_hud_wrong", None)
+        elif self._map_wrong_n == MAP_HUD_READS:
+            st["map_hud_wrong"] = seen
+            self.ctx.log(f"WARNING: the HUD says {seen}, the zone picked is {self.account.record.real_map}")
+            if rec is not None:
+                rec.event("map_hud", seen=seen, selected=self.account.record.real_map)
 
     def _zone_catalog(self, frame=None):
         """PLAN 0.39 / 7: the catalog the chat kill lines and names are read with.
@@ -1027,6 +1062,7 @@ class AccountSession:
                         if not self.ctx.window.is_foreground():
                             self.ctx.window.activate()
 
+                        self._watch_map()
                         self.cure.tick(rect)
                         mark("cure")
                         if self.health.check_death(rect):

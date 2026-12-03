@@ -102,6 +102,16 @@ MAPS = (
         channels=NEW_MODEL_CHANNELS,
         variant="orc_v3",
     ),
+    HuntMap(
+        key="pirate_island",
+        name_ko="해적섬",
+        name_en="Pirate Island",
+        onnx_rel=os.path.join("model", "yolox_tiny_pirate_island.onnx"),
+        # prompt_train_pirate_orcv5 A.4: no model yet (pirate_v1 after the label review); 0.3 until eval_detection
+        conf=0.3,
+        channels=NEW_MODEL_CHANNELS,
+        trial=True,  # no reviewed model yet: listed, never packed; False once pirate_v1 is accepted
+    ),
 )
 # rc12.1: every orc model on both orc grounds (acceptance 3.1 at 오크의 땅: orc_v3 ~90 % vs orc_v1 83 %, fewer
 # wrong boxes). The model keeps its own file / conf / channels, the ground its names / mp_hungry; defaults unchanged.

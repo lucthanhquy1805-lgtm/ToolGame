@@ -108,6 +108,7 @@ class Recorder:
         self.prior_frames = prior_frames  # PLAN 0.38: regular frames of the earlier folders of this run
         self.event_frames = 0  # corpse / kill / HP 0 frames: outside the regular cap (PLAN 0.19)
         self.real_map = account.record.real_map
+        self.real_map_hud = None  # the map name read on the HUD (session._watch_map), None until read
         self.started = clock()
         stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(self.started))
         self.path = os.path.join(root or records_root(), f"{stamp}_{mode}")
@@ -245,6 +246,7 @@ class Recorder:
             "brightness": brightness,
             "night": brightness < NIGHT_BRIGHTNESS,
             "real_map": self.real_map,
+            "real_map_hud": self.real_map_hud,
             **(extra or {}),
         })
         return name

@@ -223,6 +223,29 @@ def thumb(frame):
     return small.astype(np.float32)
 
 
+MOTION_GAP_SEC = 2.0  # the previous frame of a recording is this close in time at most
+MOTION_SELF_PX = 60  # our own character's sprite moves too
+MOTION_MAX = 5  # more moving blobs than this = the camera moved (we walked): no motion box from that pair
+
+
+def motion_boxes(prev, frame, char, existing):
+    """pirate (no glow, no model): boxes on what moved between two consecutive frames (vision.play_motion)."""
+    from lineage_auto.vision.play_motion import motion_centroids
+    f = scale_of(frame)
+    cx, cy = char or (frame.shape[1] // 2, int(frame.shape[0] * 0.4))
+    out = []
+    hits = motion_centroids(prev, frame, cx, cy, int(500 * f), max_n=MOTION_MAX + 1)
+    if len(hits) > MOTION_MAX:
+        return []
+    for x, y in hits:
+        if (x - cx) ** 2 + (y - cy) ** 2 < (MOTION_SELF_PX * f) ** 2:
+            continue
+        b = box_at(x, y, f)
+        if all(iou(b, o[:4]) < 0.3 for o in existing + out):
+            out.append([*b, 0, None, "motion", 0.5])
+    return out
+
+
 def frame_score(sugg, hard):
     """Cursor monsters are sure, glow / yolox boxes only likely: a frame full of guesses is not worth more."""
     labels = [s[5] for s in sugg if s[5]]
@@ -240,13 +263,14 @@ def same_scene(a, b, move_px=25):
                for s in a["sugg"])
 
 
-def select(cands, n, gap):
-    """Greedy best-first: at least ``gap`` s from every picked frame of the same recording, and different."""
+def select(cands, n, gap, fill=False):
+    """Greedy best-first: at least ``gap`` s from every picked frame of the same recording, and different.
+    ``fill``: frames without a suggestion fill what is left (a ground with no model: the reviewer draws them)."""
     picked = []
-    for c in sorted(cands, key=lambda c: -c["score"]):
+    for c in sorted(cands, key=lambda c: (-c["score"], c["t"])):
         if len(picked) >= n:
             break
-        if c["score"] <= 0:
+        if c["score"] <= 0 and not fill:
             break  # nothing to label on it
         same = [p for p in picked if p["record"] == c["record"]]
         if any(abs(p["t"] - c["t"]) < gap for p in same):
@@ -294,7 +318,7 @@ def time_window(folder, split, train_dirs, test_dirs, times):
 
 
 def run(train, test, n_train=200, n_test=50, gap=4.0, yolox_map="dragon_valley", dry_run=False,
-        yolox_conf=YOLOX_CONF, glow="green"):
+        yolox_conf=YOLOX_CONF, glow="green", motion=False, fill=False):
     """train / test: ["folder[:N]", ...]. Recordings without N share what is left of the set's n by size."""
     from lineage_auto.vision.name_reader import NameReader
     train_specs = [parse_record(a) for a in train]
@@ -312,7 +336,7 @@ def run(train, test, n_train=200, n_test=50, gap=4.0, yolox_map="dragon_valley",
             catalog = monsters.for_real_map(zone)
             reader = NameReader(catalog) if catalog is not None else None
             t_min, t_max = time_window(folder, split, train_dirs, test_dirs, times)
-            mine = []
+            mine, prev = [], None
             for name, entry in sorted(images.items()):
                 t = times.get(name, 0.0)
                 if (t_min is not None and t < t_min) or (t_max is not None and t > t_max):
@@ -321,6 +345,9 @@ def run(train, test, n_train=200, n_test=50, gap=4.0, yolox_map="dragon_valley",
                 if frame is None:
                     continue
                 sugg, hard = suggest(frame, entry, reader, yolox_map, yolox_conf, glow)
+                if motion and prev is not None and 0 < t - prev[0] <= MOTION_GAP_SEC:
+                    sugg += motion_boxes(prev[1], frame, entry.get("char"), sugg)
+                prev = (t, frame)
                 mine.append({"record": folder, "name": name, "t": t, "sugg": sugg, "hard": hard,
                              "night": bool(light_of(frame) < 0.67), "score": frame_score(sugg, hard),
                              "thumb": thumb(frame)})
@@ -330,7 +357,7 @@ def run(train, test, n_train=200, n_test=50, gap=4.0, yolox_map="dragon_valley",
         picked = []
         for folder, quota in specs:
             want = quota if quota else left * len(cands[folder]) // max(1, free)
-            picked += select(cands[folder], want, gap)
+            picked += select(cands[folder], want, gap, fill)
         chosen = {(c["record"], c["name"]) for c in picked}
         for folder, _quota in specs:
             for name, entry in stores[folder][1]["images"].items():
@@ -384,11 +411,17 @@ def main():
     parser.add_argument("--glow", choices=("green", "purple", "none"), default="green",
                         help="monster colour for the glow boxes (purple = 타락한 축복의 땅 orcs, PLAN 0.37)")
     parser.add_argument("--dry-run", action="store_true", help="print only, do not write labels.json")
+    parser.add_argument("--motion", action="store_true",
+                        help="also boxes on what moved since the previous frame (grounds with no glow / no model)")
+    parser.add_argument("--fill", action="store_true", help="frames without a suggestion fill the quota")
+    parser.add_argument("--test-tail", type=float, default=TEST_TAIL,
+                        help="share of a recording in both sets that gives its test frames (its last part)")
     args = parser.parse_args()
+    globals()["TEST_TAIL"] = args.test_tail
     if not args.train and not args.test:
         sys.exit(__doc__)
     run(args.train, args.test, args.n_train, args.n_test, args.gap, None if args.no_yolox else args.map_model,
-        args.dry_run, args.yolox_conf, args.glow)
+        args.dry_run, args.yolox_conf, args.glow, args.motion, args.fill)
 
 
 if __name__ == "__main__":

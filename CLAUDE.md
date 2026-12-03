@@ -319,6 +319,10 @@ The dev machine has no game; the bot will run on a separate game PC.
   raw frame). Red line `warn_wrong_map` (record.real_map's ground
   != the hunt map). Summary clicks_per_min / kill_fight_avg_s / clicks_per_kill (counts hand_clicks / kill_clicks).
   Orc archer data: `train/video_batches.py` + prelabel, docs/TRAINING.md 6.11.
+- 해적섬 / orc_v5 data (04/12, docs/TRAINING.md 6.13 / 7.3): HuntMap + catalog `pirate_island` (no model yet:
+  "warn_map_model"), HUD map templates pirate_island(_day).png, `session._watch_map` (every MAP_HUD_SEC, frames.jsonl
+  `real_map_hud`, orange `warn_map_hud`; `python tests/test_map_name.py`); prelabel `--motion` / `--fill` /
+  `--test-tail`; `train/hard_cases_batches.py` + `label_tool --only <list>` = review batches into one labels.json.
 - Potions (PLAN 1.4b): `python tests/test_potions.py` (records_game/20261127_003555_hunt). Waits up to
   `PotionSetting.COOLDOWN_MAX` 3600 s (UI: seconds or minutes); `vision/hotbar.py` reads the open page and an
   empty ITEM slot (dark, p99 < `EMPTY_V`); `HealthFeature._out_of_potions` stops pressing a slot that reads empty

@@ -26,9 +26,11 @@ CASES = {  # record -> map shown (checked by eye); 1187x890, 1302x976, 1280x960,
     "20261125_005357_observe_winter_day": FALLEN + "겨울",
     "20261125_021734_observe_winter_night": FALLEN + "겨울",
     "20261126_001245_hunt": FALLEN + "봄",
+    "20261202_002114_observe": "해적섬",  # night: a pink label (pirate_island.png)
+    "20261202_012315_observe": "해적섬",  # day: a white label over grass / trees (pirate_island_day.png)
 }
 # 001245 (hunting, spring): 210/263 read, the rest is the label over white cherry blossoms (never a wrong name)
-MIN_SHARE = {"20261126_001245_hunt": 0.6}
+MIN_SHARE = {"20261126_001245_hunt": 0.6, "20261202_012315_observe": 0.7}  # 012315: 63/80 every 10th frame
 
 
 def test_map_names():
@@ -83,6 +85,39 @@ def test_zone_follows_screen():
         assert any("model is for blessed_orc" in m for m in logs), logs
         s, logs = session("타락한 축복의 땅의 봄 - 요정", "fallen_blessed", cv2.imread(frame))
         assert s._zone_catalog().key == "fallen_blessed_elf" and not logs, logs  # the elf zone is on that map too
+
+
+
+def test_watch_map():
+    """prompt_train_pirate_orcv5 A.5: the HUD map read every MAP_HUD_SEC; another map twice = orange line + event,
+    the name goes into every frames.jsonl row (recorder.real_map_hud)."""
+    import types
+
+    import numpy as np
+    from lineage_auto.config.models import AccountSettings
+    from lineage_auto.runtime import session as sm
+    frame = os.path.join(ROOT, "records_game", "20261202_002114_observe", "f_00200.jpg")
+    if not os.path.exists(frame):
+        return
+    acc = AccountSettings()
+    acc.record.real_map = "타락한 축복의 땅 (봄/여름/가을/겨울) - 오크"
+    s = object.__new__(sm.AccountSession)
+    events = []
+    rec = types.SimpleNamespace(real_map_hud=None, event=lambda k, **d: events.append(dict(d, kind=k)))
+    s.account = acc
+    s.ctx = types.SimpleNamespace(log=lambda m: None, rect=lambda: None, state={}, recorder=rec,
+                                  grabber=types.SimpleNamespace(grab_bgr=lambda r: cv2.imread(frame)))
+    s._watch_map(now=0.0)
+    assert rec.real_map_hud == "해적섬" and "map_hud_wrong" not in s.ctx.state  # one read is not enough
+    s._watch_map(now=5.0)  # within MAP_HUD_SEC: not read
+    s._watch_map(now=0.0 + sm.MAP_HUD_SEC)
+    assert s.ctx.state["map_hud_wrong"] == "해적섬" and events[-1]["kind"] == "map_hud", (s.ctx.state, events)
+    acc.record.real_map = "해적섬"
+    s._watch_map(now=3 * sm.MAP_HUD_SEC)
+    assert "map_hud_wrong" not in s.ctx.state
+    s.ctx.grabber = types.SimpleNamespace(grab_bgr=lambda r: np.zeros((960, 1280, 3), np.uint8))
+    s._watch_map(now=4 * sm.MAP_HUD_SEC)
+    assert s.ctx.state["real_map_hud"] == "해적섬"  # nothing readable: the last answer stays
 
 
 if __name__ == "__main__":
