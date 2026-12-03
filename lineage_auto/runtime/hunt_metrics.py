@@ -83,6 +83,14 @@ def metrics(events, duration, kills=None, frames=None):
         "near_first_pct": (round(100.0 * sum(1 for e in picks if e.get("rule") == "near") / len(picks), 1)
                            if picks else None),
         "reanchors": sum(1 for e in events if e.get("kind") == "reanchor"),
+        # rc13.9: long fights and why a fight left a living lock
+        "fights_over_8s": sum(1 for start, end, _o in fs if end - start > GAP_LONG),
+        "max_fight_s": round(max((end - start for start, end, _o in fs), default=0.0), 1),
+        "switch_reasons": {
+            "near_threat": sum(1 for e in events if e.get("kind") == "near_threat_switch"),
+            "stall": sum(1 for e in events if e.get("kind") == "stall_switch"),
+            "hit": sum(1 for e in events if e.get("kind") == "hit_switch"),
+            "leader": sum(1 for e in events if e.get("kind") == "leader_follow" and e.get("during_fight"))},
     }
 
 

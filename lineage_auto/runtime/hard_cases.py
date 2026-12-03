@@ -169,7 +169,10 @@ class HardCases:
         point = (int(point[0]), int(point[1]))
         night = bool(is_night_frame(frame))
         # rc12.1: a "phantom" is the cursor saying "attack" on nothing - no monster box, kept only for review
-        monster = [] if kind in ("phantom", "negative") else [point]  # rc13.8: a negative has no box
+        # rc13.8: a negative has no box; rc13.9: missed_near = the point is OUR character (the monster is unknown)
+        monster = [] if kind in ("phantom", "negative", "missed_near") else [point]
+        if kind == "missed_near":  # rc13.9: the 300x300 crop around the character to label (a box, not a 2nd .jpg:
+            extra = dict(extra or {}, crop=[max(0, point[0] - 150), max(0, point[1] - 150), 300, 300])  # prep reads *.jpg)
         with open(path[:-4] + ".txt", "w", encoding="utf-8") as fh:
             fh.write("".join(yolo_line(p, w, h) + "\n" for p in monster))
         with open(os.path.join(self.dir, "hard_cases.jsonl"), "a", encoding="utf-8") as fh:

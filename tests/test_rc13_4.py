@@ -66,8 +66,15 @@ class NearTg(Tg):
     def closer_than(self, *a, **k):
         return self.near
 
+    def track_current(self, rect, anchor, char=None, **_k):
+        self.last_monsters = [self.near, self.point]  # rc13.9: switch_rule reads the newest boxes
+        return super().track_current(rect, anchor, char)
 
-def fight(point, cls="elf", cap=30.0, tg=None, cursor="sword", frames=None, hp=None):
+    def probe(self, points, rect):
+        return object()  # rc13.9: the other box hovers as a monster
+
+
+def fight(point, cls="elf", cap=30.0, tg=None, cursor="sword", frames=None, hp=None, drop=None):
     ctx = Ctx(cls)
     ctx.account.scan.move_range, ctx.account.scan.melee_max_sec = 0, cap
     ctx.frames = frames or [texture()]
@@ -76,6 +83,9 @@ def fight(point, cls="elf", cap=30.0, tg=None, cursor="sword", frames=None, hp=N
     tg = tg(ctx) if tg else Tg(ctx, point)
     tg.ctx = ctx
     cf = cb.CombatFeature(ctx, targeting=tg)
+    if drop is not None:  # rc13.9: HP % lost in the last 2 s (switch_rule "hit")
+        cf.health = types.SimpleNamespace(hp_drop=lambda: drop, hp_falling=lambda: drop > 0,
+                                          check_death=lambda r: False, last_hp=hp)
     cb.CursorProbe.current_hash = staticmethod(cursor if callable(cursor) else lambda: cursor)
     old, cb.RANGED_CAP_BOW_SEC = cb.RANGED_CAP_BOW_SEC, cap  # rc13.6: a bow ignores melee_max_sec
     try:
@@ -141,26 +151,24 @@ def test_gone():
 
 
 def test_hurt_keep():
-    """2, rc13.7: HP falling + the other one nearer than half the lock's distance = switch; farther = keep."""
+    """2, rc13.9: HP -10 % in 2 s + the other one within combat.HIT_PX (80) = switch; farther = keep."""
     p, near = (CHAR[0] + 200, CHAR[1]), (CHAR[0] + 30, CHAR[1])
-    old = cb.CombatFeature._hurt
-    cb.CombatFeature._hurt = lambda self: True
-    try:
-        ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, near), hp=90)
-        check(end["outcome"] == "switch", "hit, the other at 30 px (< 50 % of 200): switch")
+    if True:
+        ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, near), hp=90, drop=12)
+        check(end["outcome"] == "switch", "hit (-12 %), the other at 30 px (<= 80): switch")
+        ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, near), hp=90, drop=5)
+        check(end["outcome"] == "cap", "-5 % is no hit: the lock is killed first")
         mid = (CHAR[0] + 150, CHAR[1])
-        ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, mid), hp=20)
-        check(end["outcome"] == "cap", "hit, the other at 150 px (> 50 % of 200): the lock is killed first")
+        ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, mid), hp=20, drop=30)
+        check(end["outcome"] == "cap", "hit, the other at 150 px (> 80): the lock is killed first")
         w = (CHAR[0] + 150, CHAR[1])
 
         def wiz(c):
             c.account.scan.attack_range = 10  # hand reach for a 150 px lock (else no_spell)
             c.account.scan.attack_range_px = 200  # rc13.8: the reach is measured px, not steps x 20
             return NearTg(c, w, near)
-        ctx, cf, _tg, end = fight(w, "wizard", cap=1.5, tg=wiz, hp=90)
-        check(end["outcome"] == "switch", f"wizard unchanged: switches at once ({end['outcome']})")
-    finally:
-        cb.CombatFeature._hurt = old
+        ctx, cf, _tg, end = fight(w, "wizard", cap=1.5, tg=wiz, hp=90, drop=12)
+        check(end["outcome"] == "switch", f"wizard: the same hit rule ({end['outcome']})")
 
 
 def test_lock_move():

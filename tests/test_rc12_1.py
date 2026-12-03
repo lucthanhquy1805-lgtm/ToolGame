@@ -268,6 +268,8 @@ def test_ring_phantom():
     r.ctx.account.scan.hover_settle = 0.0
     ring = rp.RingProbeFeature(r.ctx, clock=lambda: r.clock.now)
     ring.targeting = r.targeting
+    points = rp.ring_points  # rc13.9: the ring is (70, 130) px now - this replay's phantom stood at 45 px
+    rp.ring_points = lambda cx, cy, gw, gh: points(cx, cy, gw, gh, radii=(45, 90))
     ring.after_fight(PHANTOM, "ring_gone")  # recorded at t=90.5 and 123: ring_gone at the same spot
     clicks = []
     r.ctx.input.click_at = lambda x, y: clicks.append((round(r.clock.now, 1), (x, y)))
@@ -283,6 +285,7 @@ def test_ring_phantom():
             ring.after_fight(target.local, r.combat.last_outcome)
             fights.append((round(start, 1), round(r.clock.now - start, 1), r.combat.last_outcome))
         r.clock.now += rp.COOLDOWN
+    rp.ring_points = points
     print(f"   ring fights {fights}, hard cases {saved}, clicks {len(clicks)}")
     check(len(fights) == 1 and fights[0][2] in ("range_walk", "brake") and fights[0][1] <= 4.0,
           "one fight on the phantom, ended by the walk within 4 s (recorded: 4 caps of 10 s; rc12.5: each "

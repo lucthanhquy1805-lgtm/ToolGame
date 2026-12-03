@@ -19,7 +19,9 @@ from .base import Feature
 from .targeting import NEAR_KEEP, Target
 
 DIRECTIONS = 8
-RADII = (45, 90)
+# rc13.9 (201446 f_00023: a green lizard ~110 px from the elf with no box): the ring covers 60-150 px around us,
+# 8 directions x (70, 130) px = 16 points (a sprite is ~40 px wide: each circle reads +-25 px of it).
+RADII = (70, 130)
 # One ring at most this often (the user: max 1 ring / 2 s).
 COOLDOWN = 2.0
 # PLAN 1.10: a sword this close is attacked on the ring read alone. On 20261128_001015 the second read

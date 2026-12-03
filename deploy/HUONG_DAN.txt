@@ -1,6 +1,21 @@
 ﻿LINEAGE CLASSIC AUTO — HƯỚNG DẪN CÀI ĐẶT VÀ THU THẬP SỐ LIỆU TRÊN MÁY GAME
-Bản build: 03/12/2026 (bản 21rc13.8 — BẢN THỬ). Cài đè như cũ (mục 2): giải nén
-LineageAuto_20261203_v21rc13.8.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ và tự chuyển.
+Bản build: 03/12/2026 (bản 21rc13.9 — BẢN THỬ, build bằng Python 3.12 trên PC DESKTOP-S9B3N7M). Cài đè
+như cũ (mục 2): giải nén LineageAuto_20261203_v21rc13.9.zip rồi bấm đúp 1_CAI_DAT.bat. Cấu hình cũ được giữ.
+  ★★★ MỚI Ở BẢN 21rc13.9 — HẾT ĐỨNG HÌNH:
+      · Đánh tới chết là mặc định. Chỉ đổi mục tiêu khi (xét mỗi giây, con mới phải rê ra con trỏ tấn công):
+        1) có quái ≤ 120 px (sát mình hoặc sát trưởng nhóm) mà mục tiêu đang ở > 200 px → đổi ngay;
+        2) mục tiêu > 180 px chưa chết sau 6 giây, hoặc bất kỳ mục tiêu nào sau 10 giây, mà có quái gần hơn
+           (≤ 0,6 × khoảng cách) → đổi; con bị bỏ do 1) / 2) không chọn lại trong 5 giây;
+        3) HP tụt ≥ 10% trong 2 giây và có quái ≤ 80 px → đánh con đó;
+        4) trưởng nhóm đi xa.
+      · Tầm cung đo ra > 320 px là sai → bot dùng 260 px, Tab Săn báo cam "Đo tầm lại".
+      · Trưởng nhóm đang đi (> 1 bước/giây) → đi theo ngay giữa các trận; vị trí đoán theo odometry chỉ dùng
+        tối đa 5 giây sau lần cuối thấy vương miện.
+      · Vòng rê chuột tìm quái model không thấy: bán kính 70 và 130 px (16 điểm). Bị đánh mà không có box trong
+        150 px → lưu ảnh học "missed_near".
+      · MP < 10% liên tục 30 giây → dòng đỏ "Hết MP — bật bình mana".
+      · Event mới: near_threat_switch, stall_switch, hit_switch, mp_low; summary.json: fights_over_8s,
+        max_fight_s, switch_reasons; meta.json: version rc13.9, python.
   ★★★ MỚI Ở BẢN 21rc13.8 — GẦN NHẤT TRƯỚC, KHÔNG BỎ QUÁI KHI CHƯA CHẾT, BÁM TRƯỞNG NHÓM:
       · KHÔNG BỎ QUÁI CÒN SỐNG: khi rê chuột thấy "mặt đất", bot chạy nhận diện vùng 320 px quanh chỗ cũ, thấy
         box trong 120 px thì BÁM theo con đó (quái đi chỗ khác) và rê lại ngay; chỉ kết luận "mất" khi cả 3 điểm

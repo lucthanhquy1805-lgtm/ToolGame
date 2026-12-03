@@ -97,8 +97,9 @@ def test_switch_to_adjacent():
     tg.last_monsters = [near, far]
     tg.closer_than = lambda anchor, char, hurt=False: near if hurt else None
     tg.next_points = []
-    cf = cb.CombatFeature(ctx, targeting=tg, health=types.SimpleNamespace(
-        hp_falling=lambda: True, check_death=lambda r: False, last_hp=20))  # rc13.4: elf switches under lock_keep_hp
+    tg.probe = lambda points, rect: object()  # rc13.9: the switch hover-confirms the other box
+    cf = cb.CombatFeature(ctx, targeting=tg, health=types.SimpleNamespace(  # rc13.9: -15 % in 2 s = "hit"
+        hp_falling=lambda: True, hp_drop=lambda: 15, check_death=lambda r: False, last_hp=20))  # rc13.4: elf switches under lock_keep_hp
     cb.CursorProbe.current_hash = staticmethod(lambda: "sword")
     cf.engage(_target(ctx, far), ctx.rect(), CHAR)
     check(cf.last_outcome == "switch" and tg.next_points == [near], "hit by the one next to us -> switch to it")

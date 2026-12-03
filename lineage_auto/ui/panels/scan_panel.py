@@ -9,7 +9,7 @@ from ... import hunt_maps
 from ...config.models import (ATTACK_RANGE_MAX, CHAT_X, CHAT_Y, GUARD_PX_MAX, GUARD_PX_MIN, INPUT_SIZES,
                               MAX_PROBE_POINTS, MOVE_RANGES, PROVIDERS, SEARCH_RANGE_MAX)
 from ...features import range_probe
-from ...features.targeting import hand_reach_px
+from ...features.targeting import BOW_REACH_PX, BOW_SANE_MAX_PX, hand_reach_px
 from ...vision import drift
 from ...vision import minimap
 from .base import Panel
@@ -345,15 +345,21 @@ class ScanPanel(Panel):
         if self.account.scan.learn_reach and self.account.scan.attack_range_px_learned:
             text += "  ·  " + self.t("range_learned", px=self.account.scan.attack_range_px_learned)
         # rc12.3: the one number the targeting really uses
-        in_use = round(hand_reach_px(steps, width or drift.BASE_W, self.account.scan))
+        bow = self.account.weapon_kind() == "bow"
+        in_use = round(hand_reach_px(steps, width or drift.BASE_W, self.account.scan, bow=bow))
         text += "  ·  " + self.t("range_in_use", px=in_use)
         # rc13.2: yellow when the hunt uses less than the set reach (a learned drop)
-        short = in_use < round(hand_reach_px(steps, width or drift.BASE_W, type(self.account.scan)()))
+        short = in_use < round(hand_reach_px(steps, width or drift.BASE_W, type(self.account.scan)(), bow=bow))
         # rc13.8: the steps are only a label - the measured px decide. Orange when they disagree.
         steps_px = round(drift.reach_px(steps, width))
         over = self.account.scan.attack_range_px and steps_px > self.account.scan.attack_range_px
         if over:
             text += "  ·  " + self.t("warn_range_steps", steps_px=steps_px, px=self.account.scan.attack_range_px)
+        # rc13.9: a bow measured past BOW_SANE_MAX_PX is a bad measure - the default is used, measure again
+        if bow and self.account.scan.attack_range_px > BOW_SANE_MAX_PX:
+            over = True
+            text += "  ·  " + self.t("warn_range_remeasure", px=self.account.scan.attack_range_px,
+                                     use=BOW_REACH_PX)
         self.lbl_range.config(text=text, foreground="#e65100" if over else "#b8860b" if short else "")
 
     def pick_drop(self, n=3):

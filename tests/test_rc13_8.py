@@ -120,9 +120,9 @@ def test_ground_check_points():
 
 def test_switch_window():
     """A monster that hits us takes the lock's place only in the first half of the expected kill."""
-    src = open(os.path.join(ROOT, "lineage_auto", "features", "combat.py"), encoding="utf-8").read()
-    check("now - started <= 0.5 * KILL_EXPECT_SEC" in src and cb.KILL_EXPECT_SEC == 8.0,
-          "the switch needs the fight to be younger than half of KILL_EXPECT_SEC")
+    # rc13.9: replaced by combat.switch_rule (near_threat / stall / hit), tests/test_rc13_9.py
+    check(cb.switch_rule(CHAR, (CHAR[0] + 150, CHAR[1]), [(CHAR[0] + 70, CHAR[1])], 1.0, 0) is None,
+          "no switch without a rule (the lock is killed first)")
 
 
 # ---------------------------------------------------------------- 3. follow the leader
@@ -181,13 +181,13 @@ def test_bow_reach():
     scan.attack_range = 20
     check(round(tgm.hand_reach_px(20, 1280, scan)) == tgm.BOW_REACH_PX, "nothing measured: a bow is 260 px")
     check(round(tgm.hand_reach_px(20, 1280, scan, bow=False)) == tgm.SWORD_REACH_PX, "a sword is 90 px")
-    scan.attack_range_px = 380
-    check(round(tgm.hand_reach_px(20, 1280, scan)) == 380, "measured px, never steps x 20")
+    scan.attack_range_px = 300  # rc13.9: a bow measured past 320 px is a bad measure (test_rc13_9)
+    check(round(tgm.hand_reach_px(20, 1280, scan)) == 300, "measured px, never steps x 20")
     ctx = Ctx("elf")
-    ctx.account.scan.attack_range, ctx.account.scan.attack_range_px = 20, 380
+    ctx.account.scan.attack_range, ctx.account.scan.attack_range_px = 20, 300
     tg = Tg(ctx, (CHAR[0] + 100, CHAR[1]))
     check(not tg.in_hand_reach((CHAR[0] + 310, CHAR[1]), CHAR), "a bow picks nothing past 300 px")
-    check(tg.in_hand_reach((CHAR[0] + 450, CHAR[1]), CHAR, keep=True), "a lock is kept past the pick cap")
+    check(tg.in_hand_reach((CHAR[0] + 380, CHAR[1]), CHAR, keep=True), "a lock is kept past the pick cap")
     check(tgm.BOW_PICK_MAX_PX == 300, "the pick cap is 300 px")
 
 

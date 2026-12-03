@@ -38,6 +38,9 @@ DANGER_MOBS = 3  # PLAN 0.50: no longer danger - only combat._spell_why's "crowd
 DANGER_HOLD = 3.0  # the emergency stays on this long after the last burst
 DANGER_HEAL_PCT = 90  # healing at (nearly) full HP only burns the MP this ground is short of
 DANGER_RETURN_PCT = 80  # danger + nothing left to heal with = return scroll now, before HP < 50 %
+# rc13.9 (201446: MP 6/139 the whole hunt): MP under MP_OUT_PCT for MP_OUT_SEC = red UI line "Hết MP", event mp_low
+MP_OUT_PCT = 10
+MP_OUT_SEC = 30.0
 # PLAN 1.4b (20261127_003555_hunt: F1+F6 held 2 mana potions, both gone at 137 s, then pressed every 1.5 s for
 # 12 minutes): an extra potion whose hotbar slot reads empty on EMPTY_READS pictures EMPTY_READ_SEC apart is
 # marked out and never pressed again until the slot shows an item (looked at every RECHECK_SEC) or the next start.
@@ -71,6 +74,7 @@ class HealthFeature(Feature):
         self.hud_lost = False
         self._danger_until = 0.0
         self._hp_log = []
+        self._mp_low_t = None
         self._hud_t = 0.0  # PLAN 0.3: when the HUD HP numbers were last read, and whether HP was low then
         self._hud_low = False
 
@@ -92,6 +96,7 @@ class HealthFeature(Feature):
         """Read HP/MP and recover if needed. Returns the current HP percentage."""
         hp = self.read(rect)
         self.just_acted = False
+        self._mp_watch(self.last_mp)
         if hp == 0 and self.ctx.state.get("hp_source") == "hud":
             return hp  # PLAN 0.3: the HUD says exactly 0 - dead, never press anything (check_death stops)
         if self._danger_now(hp):
@@ -105,6 +110,26 @@ class HealthFeature(Feature):
     def hp_falling(self):
         """PLAN 0.43: HP lower now than at some point in the last DANGER_WINDOW s = something is hitting us."""
         return bool(self._hp_log) and self._hp_log[-1][1] < max(e[1] for e in self._hp_log)
+
+    def _mp_watch(self, mp, now=None):
+        """rc13.9: MP < MP_OUT_PCT for MP_OUT_SEC -> state["mp_out"] (red UI line), event mp_low once a run."""
+        now = time.time() if now is None else now
+        if mp is None or mp >= MP_OUT_PCT:
+            self._mp_low_t, self.ctx.state["mp_out"] = None, False
+            return
+        if self._mp_low_t is None:
+            self._mp_low_t = now
+        elif now - self._mp_low_t >= MP_OUT_SEC and not self.ctx.state.get("mp_out"):
+            self.ctx.state["mp_out"] = True
+            self.log(f"WARNING: MP {mp}% for {now - self._mp_low_t:.0f} s - turn the mana potion on")
+            rec = getattr(self.ctx, "recorder", None)
+            if rec is not None:
+                rec.count("mp_low")
+                rec.event("mp_low", mp=mp, seconds=round(now - self._mp_low_t))
+
+    def hp_drop(self):
+        """rc13.9: HP % lost within the last DANGER_WINDOW s (combat.switch_rule "hit")."""
+        return max(e[1] for e in self._hp_log) - self._hp_log[-1][1] if self._hp_log else 0
 
     def _danger_now(self, hp):
         """PLAN 0.40: HP falling fast or a crowd next to the character (sticky for DANGER_HOLD s)."""
@@ -362,3 +387,5 @@ class HealthFeature(Feature):
         self.danger = False
         self._danger_until = 0.0
         self._hp_log = []
+        self._mp_low_t = None
+        self.ctx.state["mp_out"] = False

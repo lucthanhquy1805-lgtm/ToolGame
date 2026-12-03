@@ -188,8 +188,6 @@ REANCHOR_EVERY = 0.4  # s between two crop detects while a lock is missing (the 
 # the fight would hold its lock to the cap. A living monster either shows the attack cursor or walks.
 GONE_STUCK_SEC = 3.0
 LOCK_SPEED_PX = 8  # a lock that moved less than this between two reads has no direction to predict
-# rc13.8: a monster that hits us only takes the lock's place in the first half of the expected kill (8 s)
-KILL_EXPECT_SEC = 8.0
 # rc13.8: the leader walked out of move_range + leader.FOLLOW_SLACK - the fight gets this long, then we follow
 LEADER_ABORT_SEC = 2.0
 PROBE_ALIVE_SEC = 0.5  # a probe this recent that saw the attack cursor vetoes the box-gone safety net
@@ -197,6 +195,42 @@ HOLD_DRIFT_SEC = 0.3
 HOLD_WALK_BAN_SEC = 5.0
 # rc13.7: a fight switches only when HP falls and the other monster is nearer than SWITCH_HURT_SHARE x the lock's
 SWITCH_HURT_SHARE = 0.5
+# rc13.9 (201446: 14.3 s on a 249 px lock that fought a party member while a monster stood at 101 px; HP did not
+# fall, so the hurt rule never fired): a ranged hand fight leaves its lock ONLY by switch_rule - checked every
+# SWITCH_CHECK_SEC, the other box hover-confirmed first, a lock left by near_threat / stall is skipped SWITCH_BAN_SEC.
+SWITCH_CHECK_SEC = 1.0
+NEAR_THREAT_PX = 120  # 1. a box this close to us or to the leader's crown ...
+NEAR_THREAT_LOCK_PX = 200  # ... while the lock is farther than this
+STALL_FAR_PX = 180  # 2. a lock this far not dead after STALL_FAR_SEC, any lock after STALL_ANY_SEC ...
+STALL_FAR_SEC = 6.0
+STALL_ANY_SEC = 10.0
+STALL_SHARE = 0.6  # ... and a box nearer than this x the lock's distance
+HIT_DROP_PCT = 10  # 3. HP fell this much within survival.DANGER_WINDOW (2 s) ...
+HIT_PX = 80  # ... and a box this close that is not the lock
+SWITCH_BAN_SEC = 5.0
+
+
+def switch_rule(char, lock, others, held, hp_drop, leader=None):
+    """rc13.9: why a ranged hand fight leaves its lock -> (why, point) or None. ``others`` = the boxes that are not
+    the lock; ``held`` = s since the fight started; ``hp_drop`` = HP % lost in the last 2 s."""
+    def d(a, b):
+        return math.hypot(a[0] - b[0], a[1] - b[1])
+    lock_d = d(lock, char)
+    near = sorted(others, key=lambda p: d(p, char))
+    if hp_drop >= HIT_DROP_PCT:
+        hit = next((p for p in near if d(p, char) <= HIT_PX), None)
+        if hit is not None:
+            return "hit", hit
+    if lock_d > NEAR_THREAT_LOCK_PX:
+        threat = next((p for p in near if d(p, char) <= NEAR_THREAT_PX
+                       or (leader is not None and d(p, leader) <= NEAR_THREAT_PX)), None)
+        if threat is not None:
+            return "near_threat", threat
+    if held >= STALL_ANY_SEC or (lock_d > STALL_FAR_PX and held >= STALL_FAR_SEC):
+        closer = next((p for p in near if d(p, char) <= STALL_SHARE * lock_d), None)
+        if closer is not None:
+            return "stall", closer
+    return None
 # what a hover_probe reads when the account has no picture registered (real hashes, mSKCU724 / mG1RN30H)
 PROBE_DEFAULTS = {"c0c0201818000000": "attack", "c0e0783028000000": "attack", "f0f0f03800000000": "corpse",
                   "80e0e0e060000000": "ground"}
@@ -1107,6 +1141,7 @@ class CombatFeature(Feature):
         ring_t, ring_strikes = started, 0
         stand = not self.account.scan.move_range and not self.account.scan.roam  # rc12.3: never a step
         no_sword, spot, hand, last_try, hand_said = 0, 0, False, 0.0, False
+        switch_t = started
         damage_t = started  # rc13.3: last sign of damage (a fired spell); none for LOCK_NO_DAMAGE_SEC = drop it
         follow = {"follow_px": RANGED_FOLLOW_PX} if isinstance(self.targeting, TargetingFeature) else {}
         # rc13.4: keep the lock until it dies (wizard unchanged); rc13.6: the weapon picked on the Main tab
@@ -1186,16 +1221,11 @@ class CombatFeature(Feature):
             # PLAN 1.7: the lock left the hunt range or the reach - rc13.7: the KEEP reach (targeting.REACH_KEEP)
             if self.targeting.out_of_range(anchor, char, keep=True):
                 return self._finish(target, "lost", anchor, f"out of range at {self._dist:.0f}px")
-            if self._dist > MELEE_DIST and self._hurt():
-                # rc13.7: something hitting us while we shoot another - that one only when it is nearer than
-                # SWITCH_HURT_SHARE x the lock's distance (the lock is killed first otherwise)
-                near = self.targeting.closer_than(anchor, char, hurt=True)
-                if (near is not None and now - started <= 0.5 * KILL_EXPECT_SEC
-                        and math.hypot(near[0] - char[0], near[1] - char[1])
-                        <= SWITCH_HURT_SHARE * self._dist):
-                    # rc13.8: past half of the expected kill the lock is finished first (never two at once)
-                    self.targeting.next_points = [near]
-                    return self._finish(target, "switch", anchor, f"{near} hits us, lock {self._dist:.0f}px")
+            if now - switch_t >= SWITCH_CHECK_SEC:
+                switch_t = now  # rc13.9: the only ways off a living lock (plus leader_far above)
+                switched = self._switch(target, rect, char, anchor, now - started)
+                if switched is not None:
+                    return switched
             in_reach = self._hand_reach(anchor, char, rect, ring)
             if in_reach and self._dragged is not None:
                 # rc13.7: dragged - the game follows the monster (it walking sends nothing); standing = walk check
@@ -1269,11 +1299,11 @@ class CombatFeature(Feature):
         if verdict == "corpse":
             return "corpse_cursor", anchor, "hover_probe"
         gone = "gone" if self._chat_readable() and self.account.loot.mode == "auto" else "vanished"
+        if self._exp_tick(rect, anchor, now):  # rc13.9: read before "gone" - an EXP tick is a kill
+            return "exp_tick", anchor, "HUD EXP changed"
         if verdict == "gone":
             self._signal = "cursor"
             return gone, anchor, f"hover_probe: ground everywhere {GONE_HOLD_SEC:.1f}s"
-        if self._exp_tick(rect, anchor, now):
-            return "exp_tick", anchor, "HUD EXP changed"
         if (updated is None and not ring and now - box_t >= BOX_GONE_SEC and not self._probe_alive(now)
                 and now - self._hold_t >= BOX_GONE_SEC):
             self._signal = "box"
@@ -1289,6 +1319,28 @@ class CombatFeature(Feature):
             return False
         self._event("leader_follow", dist=round(far, 1), src=getattr(lead, "src", None), during_fight=True)
         return True
+
+    def _switch(self, target, rect, char, anchor, held):
+        """rc13.9: switch_rule on the newest boxes -> the finished fight (outcome "switch") or None. The other box is
+        hover-confirmed first (a party member next to us is no threat); near_threat / stall skip the old lock
+        SWITCH_BAN_SEC. Events near_threat_switch / stall_switch / hit_switch."""
+        tg = self.targeting
+        drop = getattr(self.health, "hp_drop", None)
+        lead = getattr(tg, "leader", None)
+        others = [p for p in getattr(tg, "last_monsters", ())
+                  if math.hypot(p[0] - anchor[0], p[1] - anchor[1]) > LOCK_FOLLOW_RADIUS and not in_self(p, char)
+                  and not tg._recent_miss(p) and not tg.is_blocked(p)]
+        rule = switch_rule(char, anchor, others, held, drop() if callable(drop) else 0,
+                           getattr(lead, "point", None))
+        if rule is None or not self._confirm_switch(rect, rule[1]):
+            return None
+        why, point = rule
+        to_d = math.hypot(point[0] - char[0], point[1] - char[1])
+        if why != "hit":
+            tg.block(anchor, ttl=SWITCH_BAN_SEC)
+        self._event(f"{why}_switch", held_s=round(held, 1), from_dist=round(self._dist), to_dist=round(to_d))
+        tg.next_points = [tuple(point)]
+        return self._finish(target, "switch", anchor, f"{why}: {point} at {to_d:.0f}px, lock {self._dist:.0f}px")
 
     def _hand_reach(self, anchor, char, rect, ring, keep=True):
         """rc12.4: a ring spot was found by hovering next to us - the bow reaches it (r235802: 8 ring fights ended

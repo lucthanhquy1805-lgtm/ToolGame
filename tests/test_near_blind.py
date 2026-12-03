@@ -118,8 +118,8 @@ def test_ring_points():
     check(len(pts) == 16, "ring has 8 directions x 2 radii", f"{len(pts)} points")
     import math
     radii = [math.hypot(x - 640, y - 380) for x, y in pts]
-    check(all(min(abs(r - 45), abs(r - 90)) <= 2 for r in radii),  # integer pixels: +-2 px
-          "ring radii are 45 and 90 px", str(sorted(round(r) for r in radii)))
+    check(all(min(abs(r - 70), abs(r - 130)) <= 2 for r in radii),  # integer pixels: +-2 px
+          "ring radii are 70 and 130 px (rc13.9)", str(sorted(round(r) for r in radii)))
     edge = ring_points(20, 20, 1280, 960)
     check(all(x > 0 and y > 0 for x, y in edge), "ring points stay inside the play area", str(edge[:3]))
 
@@ -128,7 +128,7 @@ def test_ring_sweep_and_cooldown():
     from lineage_auto.winapi.cursor import CursorProbe
     acc = account()
     acc.scan.hover_settle = 0.0
-    sword_at = (640 + 90, 380)
+    sword_at = (640 + 70, 380)  # rc13.9: the inner ring is 70 px
     cursors = FakeCursors(sword_at)
     ctx = FakeCtx(cursors, acc)
     clock = [100.0]
@@ -140,7 +140,7 @@ def test_ring_sweep_and_cooldown():
     try:
         target = ring.sweep(FakeRect(), (640, 380), "idle")
         check(target is not None, "ring finds the monster the model has no box for")
-        # PLAN 1.10 #5: a sword within NEAR_NOW_PX (every ring point is 45 / 90 px) is attacked on the ring read
+        # PLAN 1.10 #5: a sword within NEAR_NOW_PX (rc13.9: the inner ring is 70 px) is attacked on the ring read
         check(not ring.targeting.probed and target.local == sword_at,
               "a ring hit within NEAR_NOW_PX is taken without a second probe", str(ring.targeting.probed))
         check(ctx.input.released == 1, "the ring releases the mouse first")

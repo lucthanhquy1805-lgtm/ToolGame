@@ -87,6 +87,8 @@ CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class
 STALL_FREE = ("engage", "walk_home", "wander", "support")  # support waits the shared countdown
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
 DEFEND_PX = 70
+MISSED_NEAR_PX = 150  # rc13.9: HP falling, no box this close = a monster the model misses (hard case)
+MISSED_NEAR_SEC = 10.0
 
 
 # rc11.1: the minimap / crown / party panel / HUD positions are measured at 1280x960. mG1RN30H r023112 ran at
@@ -714,6 +716,19 @@ class AccountSession:
         boxes = [(math.hypot(x - char[0], y - char[1]), (x, y)) for x, y in self.targeting.last_monsters]
         return min(boxes) if boxes else (None, None)
 
+    def _missed_near(self, rect, char, falling, now=None):
+        """rc13.9 (201446 f_00023: a lizard ~110 px away, no box): hit with no box within MISSED_NEAR_PX = the
+        model misses that monster -> hard case "missed_near" (the frame + a 300 px crop around us, no label),
+        at most every MISSED_NEAR_SEC. The ring sweep ("hp_falling") then looks for it with the cursor."""
+        now = time.monotonic() if now is None else now
+        if not falling or now - getattr(self, "_missed_t", -1e9) < MISSED_NEAR_SEC:
+            return
+        dist, _p = self._nearest_box(char)
+        if dist is not None and dist <= MISSED_NEAR_PX:
+            return
+        self._missed_t = now
+        self.ctx.hard_case(rect, char, kind="missed_near", src="hp_falling")
+
     def _defend(self, rect, char, falling):
         """PLAN 0.39 / 6: being hit and nothing confirmed -> hover the nearest box next to us; only an attack cursor
         there is fought (crowded grounds: another player must never be hit). One hover, ~20 ms."""
@@ -857,13 +872,15 @@ class AccountSession:
             return False
         if st.get("leader_return") == "lost":
             st.pop("leader_return", None)
-        steps = lead.far()
+        follow = getattr(lead, "follow", None)  # rc13.9: also a leader walking away (moving), past ARRIVE_STEPS
+        steps = follow() if callable(follow) else lead.far()
         if steps is None:
             return False
         if rec:
             rec.count("leader_return")
             rec.event("leader_return", why="far", steps=round(steps, 1), move_range=scan.move_range)
-            rec.event("leader_follow", dist=round(steps, 1), src=lead.src, during_fight=False)
+            rec.event("leader_follow", dist=round(steps, 1), src=lead.src, during_fight=False,
+                      moving=bool(getattr(lead, "moving", False)))
         self.ctx.log(f"leader {steps:.1f} steps away (> move range {scan.move_range}): walking back before hunting")
         st["go_home"] = True
         self._walk_home(rect)
@@ -958,6 +975,7 @@ class AccountSession:
                             continue
                         # PLAN 0.50: danger no longer pauses the hunt - health heals / drinks, we keep fighting
                         falling = self._hp_falling()
+                        self._missed_near(rect, char, falling)
                         target = self.targeting.rehover_last(rect)
                         ring_hit = False
                         luring = self.lure.active  # PLAN 0.50: the boxes around us are the ones we gathered

@@ -57,6 +57,7 @@ from lineage_auto.runtime import detector as det  # noqa: E402
 from lineage_auto.runtime.context import HotbarPages, WalkOffset  # noqa: E402
 from lineage_auto.vision import drift  # noqa: E402
 from lineage_auto.winapi.window import ClientRect  # noqa: E402
+from lineage_auto.features import targeting as tgm_sane  # noqa: E402  (rc13.9 bow sanity cap)
 
 CHAR = (640, 380)
 REC_WALK = os.path.join(ROOT, "records_game", "20261126_192615_observe")
@@ -244,6 +245,7 @@ def test_in_hand_reach():
     tg = Tg(ctx, (700, 400))
     check(tg.attack_steps() == 1 and tg.in_hand_reach((640 + MELEE_DIST - 1, 380))
           and not tg.in_hand_reach((640 + MELEE_DIST + 5, 380)), "wizard: hand reach = MELEE_DIST")
+    tgm_sane.BOW_SANE_MAX_PX = 500  # rc13.9 caps a bow at 320 px; this test checks the reach maths on the recorded 340 / 400 px
     elf = Tg(Ctx("elf"), (700, 400))
     elf.ctx.account.scan.attack_range_px = 340  # rc13.8: the reach is the MEASURED px, not steps x 20
     # PLAN 1.11: measured on 20261128_142729 - a circle of steps * 20 px (elf 17 steps = 340 px): killed while
@@ -767,10 +769,10 @@ def test_ring_near_now():
     ctx.cursors = types.SimpleNamespace(is_attack=lambda h: True, is_corpse=lambda h: False)
     target = ring.sweep(ctx.rect(), CHAR, "idle")
     first = rp.ring_points(CHAR[0], CHAR[1], 1280, 960)[0]
-    check(target is not None and target.local == first, "a sword at 45 px is attacked on the ring read")
+    check(target is not None and target.local == first, "a sword on the inner ring (70 px) is attacked on the ring read")
     check(not probed, "no second read within NEAR_NOW_PX (it also blacklisted the spot)")
     check(rp.NEAR_NOW_PX == 100, "NEAR_NOW_PX = NEAR_KEEP (100 px)")
-    # RADII is (45, 90), so only a wider ring reaches past NEAR_NOW_PX: that branch still re-probes.
+    # RADII is (70, 130) (rc13.9), so only a wider ring reaches past NEAR_NOW_PX: that branch still re-probes.
     ring._last, rings = 0.0, rp.ring_points
     rp.ring_points = lambda cx, cy, gw, gh: [(cx + 300, cy)]
     try:

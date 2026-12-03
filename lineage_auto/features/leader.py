@@ -39,6 +39,12 @@ EDGE_MM = 12  # minimap px (1280 grid) from the minimap edge = about to lose the
 STALE_SEC = 10.0
 STALE_STEPS = 1.0
 FOLLOW_SLACK = 2.0  # steps past move_range before the hunt stops to follow the leader
+# rc13.9: the odometry carries the last crown position at most ODO_MAX_SEC (then: lost); a leader walking faster than
+# MOVING_STEPS_S steps/s (two real reads >= MOVING_GAP_SEC apart, odometry coordinates) is followed at once, past
+# ARRIVE_STEPS, between fights (follow()).
+ODO_MAX_SEC = 5.0
+MOVING_STEPS_S = 1.0
+MOVING_GAP_SEC = 1.0
 
 
 class LeaderHome:
@@ -61,6 +67,8 @@ class LeaderHome:
         self.stale_s = 0.0  # rc13.8: seconds the reading stood still while we walked
         self._same = None  # (steps, since when, odometry position then)
         self.world = None  # (odometry epoch, leader position in odometry minimap px) at the last real read
+        self.moving = False  # rc13.9: the leader walks > MOVING_STEPS_S steps/s
+        self._walk = None  # (time, epoch, leader world position) of the read the speed is measured from
         self.bar_dy = party_screen.BAR_DY
         self._bar = []
         self.ctx.state["leader"], self.ctx.state["leader_mode"] = None, False
@@ -118,6 +126,29 @@ class LeaderHome:
         limit = self.ctx.account.scan.move_range + slack
         return steps if steps is not None and steps > limit else None
 
+    def follow(self):
+        """rc13.9: steps to walk toward the leader before the next target, or None: far(), or the leader walking
+        away (moving) and farther than ARRIVE_STEPS."""
+        far = self.far()
+        if far is not None or not self.moving or not self.active() or self.vec is None:
+            return far
+        steps = self.steps()
+        return steps if steps is not None and steps > ARRIVE_STEPS else None
+
+    def _speed(self, now):
+        """rc13.9: the leader's own speed from two real reads in odometry coordinates -> self.moving."""
+        if self.world is None:
+            return
+        epoch, pos = self.world
+        w = self._walk
+        if w is None or w[1] != epoch:
+            self._walk = (now, epoch, pos)
+            return
+        if now - w[0] < MOVING_GAP_SEC:
+            return
+        self.moving = self.steps((pos[0] - w[2][0], pos[1] - w[2][1])) / (now - w[0]) > MOVING_STEPS_S
+        self._walk = (now, epoch, pos)
+
     def _near_snap(self, odo, now):
         """The last real read was within NEAR_SNAP and we have not walked off since (odometry), or - without it -
         it is under LOST_SEC old."""
@@ -158,8 +189,10 @@ class LeaderHome:
         now = self.clock()
         if vec is None and self._near_snap(odo, now):
             vec, src = (0.0, 0.0), "beside"  # hidden under our own arrow / sprite: we stand on the leader
+        if src in ("screen", "minimap"):
+            self._speed(now)
         if (vec is None and self.world is not None and odo is not None and odo.pos is not None
-                and odo.epoch == self.world[0]):
+                and odo.epoch == self.world[0] and self._last is not None and now - self._last[1] <= ODO_MAX_SEC):
             vec, src = (self.world[1][0] - odo.pos[0], self.world[1][1] - odo.pos[1]), "odometry"
         if src in ("screen", "minimap"):
             self._last = (vec, now, (odo.epoch, odo.pos) if odo is not None and odo.pos is not None else None)

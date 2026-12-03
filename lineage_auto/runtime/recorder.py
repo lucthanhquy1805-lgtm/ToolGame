@@ -16,6 +16,7 @@ Hovers are free labels: "attack" = real monster, anything else = false detection
 """
 
 import json
+import platform
 import os
 import shutil
 import time
@@ -127,6 +128,7 @@ class Recorder:
             "account": account.name,
             "class": account.character_class,
             "version": BUILD,  # rc13.1: which build wrote this record
+            "python": platform.python_version(),  # rc13.9: the interpreter the build was made with (must be 3.12)
             "support_enabled": account.character_class == "wizard" and account.support.enabled,
             "lock_keep_enabled": account.lock_keep_on(),  # rc13.2
             "hunt_map": hunt.key,

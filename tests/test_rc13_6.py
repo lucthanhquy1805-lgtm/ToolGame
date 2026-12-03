@@ -29,6 +29,7 @@ from lineage_auto.config.models import AccountSettings  # noqa: E402
 from lineage_auto.features import combat as cb, weapon  # noqa: E402
 from lineage_auto.features.targeting import TargetingFeature, hand_reach_px  # noqa: E402
 from lineage_auto.vision import party_bars  # noqa: E402
+from lineage_auto.features import targeting as tgm_sane  # noqa: E402  (rc13.9 bow sanity cap)
 
 M = os.path.join(ROOT, "records_game", "mSKCU724")
 REC_819, REC_905 = os.path.join(M, "20261202_203819_hunt"), os.path.join(M, "20261202_203905_hunt")
@@ -228,6 +229,7 @@ def test_reach():
     check(round(hand_reach_px(20, 1280, scan)) == 260, "unmeasured: a bow is 260 px, whatever the steps say")
     scan.attack_range_px = 300
     check(round(hand_reach_px(20, 1280, scan)) == 300, "measured 300 px = the reach in use")
+    tgm_sane.BOW_SANE_MAX_PX = 500  # rc13.9 caps a bow at 320 px; this test checks the reach maths on the recorded 340 / 400 px
     ctx = Ctx("elf")
     # rc13.8: the set reach is the measured px (203905 measured 400 px for its 20 steps)
     ctx.account.scan.attack_range, ctx.account.scan.learn_reach = 20, False

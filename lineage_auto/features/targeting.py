@@ -133,6 +133,9 @@ REACH_KEEP = 1.35
 BOW_REACH_PX = 260  # nothing measured yet
 SWORD_REACH_PX = 90
 BOW_PICK_MAX_PX = 300
+# rc13.9 (201446: a bow measured 487 px; the real bow reach is ~240-280): a measured bow reach past this is a bad
+# measure - BOW_REACH_PX is used and the Hunt tab says "Đo tầm lại" in orange.
+BOW_SANE_MAX_PX = 320
 
 
 def set_reach_px(steps, client_w, scan, bow=True):
@@ -141,6 +144,8 @@ def set_reach_px(steps, client_w, scan, bow=True):
     if steps <= 1:
         return MELEE_DIST
     px = scan.attack_range_px or (BOW_REACH_PX if bow else SWORD_REACH_PX)
+    if bow and px > BOW_SANE_MAX_PX:
+        px = BOW_REACH_PX
     return max(MELEE_DIST, px * client_w / 1280)
 
 

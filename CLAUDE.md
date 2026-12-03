@@ -204,6 +204,18 @@ The dev machine has no game; the bot will run on a separate game PC.
   (`ctx.hard_case(negative=True)`, `hard_cases.NEG_MAX` 300 a hunt, no label line). Summary leader_follow_n /
   leader_dist_p50/p90 / leader_stale_s / near_first_pct / reanchors; `meta.minimap_off` + the UI line
   "Mở minimap để bám trưởng nhóm tốt hơn".
+- rc13.9: `python tests/test_rc13_9.py` (units for 201446, which is not on the dev machine, + the 024358 / 055832
+  before/after table) — a ranged hand fight leaves a living lock only by `combat.switch_rule`, checked every
+  `SWITCH_CHECK_SEC` 1 s with the other box hover-confirmed (`_confirm_switch`): near_threat (a box <=
+  `NEAR_THREAT_PX` 120 from us or the crown, lock > `NEAR_THREAT_LOCK_PX` 200), stall (lock > `STALL_FAR_PX` 180 at
+  `STALL_FAR_SEC` 6 s or any at `STALL_ANY_SEC` 10 s, a box <= `STALL_SHARE` 0.6 x the lock), hit (`HealthFeature.hp_drop`
+  >= `HIT_DROP_PCT` 10 in 2 s, a box <= `HIT_PX` 80); near_threat / stall block the old lock `SWITCH_BAN_SEC` 5;
+  events `<why>_switch`, summary fights_over_8s / max_fight_s / switch_reasons. exp_tick is read before a probe
+  "gone". A bow measured past `targeting.BOW_SANE_MAX_PX` 320 uses BOW_REACH_PX (Hunt tab "Đo tầm lại"). Leader:
+  `LeaderHome.follow()` (far() or `moving` > 1 step/s past ARRIVE_STEPS, session._leader_return), odometry guess
+  <= `ODO_MAX_SEC` 5 s. Ring RADII (70, 130); `session._missed_near` (HP falling, no box <= 150 px = hard case
+  `missed_near`, no label, jsonl `crop`); `survival.MP_OUT_PCT` 10 for 30 s = `state["mp_out"]` red line + `mp_low`.
+  meta `python`; build only with `.venv` (3.12) on DESKTOP-S9B3N7M, zip carries a BUILD file.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`
