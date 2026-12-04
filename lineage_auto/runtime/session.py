@@ -23,7 +23,7 @@ from ..features.leader import ARRIVE_STEPS, FIGHT_SLACK
 from ..features.lure import LureFeature
 from ..features.support import IDLE_SLEEP as SUPPORT_IDLE, SupportFeature
 from ..features.survival import HealthFeature
-from ..features.targeting import TargetingFeature
+from ..features.targeting import TargetingFeature, iso_dist, reach_toward
 from ..vision.geometry import play_max_radius
 from ..vision import party_screen
 from ..vision.party_bars import icon_fits, looks_wizard, own_class
@@ -84,12 +84,14 @@ STALL_SEC = 2.0
 # rc13.7: no box within the pick reach for REACH_STEP_IDLE s while boxes are seen farther -> up to REACH_STEP_STEPS
 # steps toward the nearest, only when the leader (minimap crown) stays within move_range steps after it (triangle
 # bound: leader steps now + the step); move_range 0 / no crown = stand. Event reach_step.
-REACH_STEP_IDLE = 3.0
+# rc13.10.4 (003436: 4-16 s standing with boxes just past the reach, move_range 1): REACH_STEP_IDLE 2 s, and the leader
+# may end up to move_range + REACH_STEP_LEASH steps away.
+REACH_STEP_IDLE = 2.0
 REACH_STEP_STEPS = 2
+REACH_STEP_LEASH = 3
 # rc13.8 (055832: 20 reach_steps toward boxes 441-625 px away): a step is only worth it when the box is nearly in
-# reach, and the bot never walks to a monster farther than REACH_STEP_MAX_PX.
+# reach - rc13.10.4: isometric, within the reach toward it (targeting.reach_toward) + REACH_STEP_SLACK_PX.
 REACH_STEP_SLACK_PX = 60
-REACH_STEP_MAX_PX = 360
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
 PULL_GAP_SEC = 3.0  # rc13.10: a knight looks for a pull at most this often
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
@@ -289,6 +291,8 @@ class AccountSession:
             # rc13.2: a learned reach lives for one hunt (153518 started at a saved 200 px of a 400 px reach)
             self.ctx.log(f"learned reach {self.account.scan.attack_range_px_learned} px dropped: back to the set reach")
             self.account.scan.attack_range_px_learned = 0
+        for key in ("reach_v", "reach_probe", "dir_ban"):  # rc13.10.4: the directional reach lives one hunt
+            getattr(self.ctx, "state", {}).pop(key, None)  # (test doubles carry no state)
         if self.account.character_class == "wizard" and self.account.scan.move_range:
             # rc13.1: a support wizard never walks (041633 ran as prince with move_range 8: 15 melee fights)
             self.ctx.log(f"wizard: move_range {self.account.scan.move_range} -> 0")
@@ -335,7 +339,7 @@ class AccountSession:
         for key in ("pull", "go_home", "home", "ring_first", "follow_counts",
                     # rc12.1: walks / reach cap / no damage / out of arrows last until the bot is started again
                     "drift_log", "drift_warned", "near_caps", "kill_t", "no_damage", "out_of_arrows",
-                    "brake_log", "walk_on_attack", "wizard_suspect",  # rc12.6, rc13.1
+                    "brake_log", "wizard_suspect",  # rc12.6, rc13.1
                     "weapon_bad_n", "weapon_mismatch", "class_suspect", "leader_return"):  # rc13.5
             self.ctx.state.pop(key, None)
         self.ctx.state["hotbar_page"] = None
@@ -1007,12 +1011,14 @@ class AccountSession:
             return False
         lead = getattr(tg, "leader", None)
         lead_steps = lead.steps() if lead is not None and lead.active() and lead.vec is not None else None
-        if lead_steps is None or lead_steps + REACH_STEP_STEPS > scan.move_range:
+        if lead_steps is None or lead_steps + REACH_STEP_STEPS > scan.move_range + REACH_STEP_LEASH:
             return False
-        p = min(far, key=lambda q: math.hypot(q[0] - char[0], q[1] - char[1]))
+        p = min(far, key=lambda q: iso_dist(q, char))
         d = math.hypot(p[0] - char[0], p[1] - char[1]) or 1.0
-        reach = tg.reach_in_use(rect) if hasattr(tg, "reach_in_use") else REACH_STEP_MAX_PX
-        if d > REACH_STEP_MAX_PX or d > reach + REACH_STEP_SLACK_PX:
+        reach = tg.reach_in_use(rect)
+        if hasattr(tg, "reach_v"):
+            reach = reach_toward(p, char, reach, tg.reach_v(reach))
+        if iso_dist(p, char) > reach + REACH_STEP_SLACK_PX:
             return False  # rc13.8: not nearly in reach - walking there leaves the leader and pulls more monsters
         px = min(REACH_STEP_STEPS * tg.step_px(rect), d)
         point = (round(char[0] + (p[0] - char[0]) * px / d), round(char[1] + (p[1] - char[1]) * px / d))

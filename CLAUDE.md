@@ -118,7 +118,7 @@ The dev machine has no game; the bot will run on a separate game PC.
   hand attack (`engage_ranged`, elf / wizard) is ONE click, then wait; again only `combat.RECLICK_SEC` 1 s later on a
   box that stayed within `SAME_SPOT_PX` (093335: 13-24 clicks a fight at 0.6 s = 23 walks); `_no_spell` never falls
   back to hold+drag melee; fight_end `melee` false for these classes; brake reads at `BRAKE_SEC` 0.15 and 0.3 s;
-  `WALK_ON_ATTACK_N` 2 brakes in 60 s = `state["walk_on_attack"]` (no hand attack, red UI line, event). Anchor:
+  `WALK_ON_ATTACK_N` 2 brakes in 60 s = `state["walk_on_attack"]` (no hand attack; removed in rc13.10.4). Anchor:
   minimap AND ground (`_spot_frame` vs now, `vision/drift`) >= `ANCHOR_STEPS` 1.5, click >= `ANCHOR_MIN_PX` 60,
   `ANCHOR_CLICKS` 2 per try, opposite direction = fail, `ANCHOR_FAILS` 3 = new anchor here (`anchor_fail` /
   `anchor_reset` events), wander `home_dist` = the anchor's odometry.
@@ -289,6 +289,21 @@ The dev machine has no game; the bot will run on a separate game PC.
   checked (pink spell glow read red 6 / 507 hovers; no player sample). e2e `i3` (the harness no longer stubs
   name_near). Village names 늑대 (pen wolves, ATTACK cursor) / 돼지 / 도일의 개 = no_attack (224029). v0 stays the
   model (FP outside the village v0 7 / v1 8, TRAINING 6.13).
+- rc13.10.4: `python tests/test_rc13_10_4.py` + `tests/test_combat_e2e.py j` (elf m6TSP63T/20261205_003436: 4-16 s
+  standing with boxes up / down the screen at iso 586-756 > reach 559) — the hand reach is an ellipse
+  (`targeting.reach_toward`): horizontal = the set / learned reach, vertical = `ctx.state["reach_v"]` (one hunt), before
+  anything is learned `default_v` (a hand measure across, |2 dy| < `H_MEASURE_SHARE` 0.5 |dx| = the measure in SCREEN px,
+  i.e. 2 x iso; no dxy saved = the old iso circle). `targeting.reach_dir` "v" / "h"; a standing kill / walk up or down
+  learns only the vertical (`combat._dir_learn`, <= 2 x the set reach, floor 60 % - 20). Probe: idle >= `PROBE_IDLE_SEC`
+  1.5 s, the nearest box within `PROBE_SHARE` 1.4 x the reach toward it is taken (`_reach_probe`, live `PROBE_TTL` 8 s,
+  counts as in reach), dragged `combat.PROBE_STAND_SEC` 1.5 s without a walk = that axis grows to d; event reach_probe
+  {d, dir, walked, new_reach}. Every walk (range_walk / brake / probe, d >= 60 % of the set reach) = that axis 0.9 x d
+  and `combat._dir_ban`: no hand shot at or past d that way for `DIR_BAN_SEC` 60 s (`ctx.state["dir_ban"]`,
+  `targeting.dir_banned`, event dir_ban). The rc12.6 `walk_on_attack` rule is GONE (the hand attack never stops;
+  e2e `j3`: 2 brakes in 11 s at move_range 0, kills go on). `session._reach_step`: idle
+  `REACH_STEP_IDLE` 2 s, leader <= move_range + `REACH_STEP_LEASH` 3 steps after it, iso <= reach toward + 60 (the
+  360 px screen cap is gone). Summary `next_target_slow {n, why: out_of_range / missed / no_box}` (kill_next > 3 s).
+  003436 estimate: p90 8.8 -> 6.7 s, the 4 waits left are no box / a failed fight (not reach).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

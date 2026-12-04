@@ -112,9 +112,10 @@ def test_click_is_short():
 
 
 def test_no_hold_without_spell():
-    """A1: no attack spell and the hand off (walk_on_attack) at 40 px: the fight ends, no hold + drag melee."""
+    """A1: no attack spell and the hand off (out_of_arrows; rc13.10.4: walk_on_attack is gone) at 40 px: the fight
+    ends, no hold + drag melee."""
     ctx = Ctx("elf")
-    ctx.state["walk_on_attack"] = True
+    ctx.state["out_of_arrows"] = True
     ctx, cf, _tg, clicks = _fight((CHAR[0] + 40, CHAR[1]), [texture()], ctx=ctx)
     check(cf.last_outcome == "no_spell" and not clicks and not [x for x in ctx.input.log if x[0] == "hold"],
           "the hand off, no spell, 40 px: no_spell, 0 clicks, no hold")
@@ -122,7 +123,7 @@ def test_no_hold_without_spell():
 
 def test_brake_and_walk_on_attack():
     """A3: the real walk of 093335 f_00059 -> f_00060 (2 steps) right after a click = brake (read at 0.15 s);
-    the second brake within 60 s = walk_on_attack: no hand attack any more, red UI key."""
+    rc13.10.4: the second brake within 60 s no longer stops the hand attack (walk_on_attack is gone)."""
     if not have(os.path.join(ELF, "f_00060.jpg")):
         return
     check(cb.BRAKE_SEC == 0.15, "brake read at 0.15 s")
@@ -136,14 +137,8 @@ def test_brake_and_walk_on_attack():
         feet = [x for x in ctx.input.log if x[0] == "click"]
         check(cf.last_outcome == "brake" and len(clicks) == 1 and len(feet) == 1,
               f"fight {n}: one hold, let go, one click on our feet")
-    check(ctx.state.get("walk_on_attack") and ctx.recorder.kinds("walk_on_attack"),
-          "2 brakes in 60 s -> walk_on_attack (event)")
-    ctx.input.log.clear()
-    ctx, cf, tg, clicks = _fight(point, [still], ctx=ctx, cap=1.5)
-    check(not clicks and not tg.in_hand_reach(point, CHAR), "after walk_on_attack: no hand click at all")
-    from lineage_auto.ui import i18n
-    for lang in ("ko", "en", "vi"):
-        check("warn_walk_on_attack" in i18n.I18N[lang], f"red UI line in {lang}")
+    check(not ctx.state.get("walk_on_attack") and not ctx.recorder.kinds("walk_on_attack")
+          and tg.in_hand_reach(point, CHAR), "rc13.10.4: 2 brakes in 60 s -> the hand attack goes on")
 
 
 def test_report_093335():
@@ -160,11 +155,6 @@ def test_report_093335():
     print(f"   {len(brakes)} brakes; clicks/fight all {sum(e['clicks'] for e in ends) / len(ends):.1f}, "
           f"before a brake {sum(r[2] for r in rows) / len(rows):.1f}; held 0 ms (clicks only, 40 ms each)")
     check(len(brakes) == 23 and all(e["melee"] for e in brakes), "093335: 23 brakes, all logged melee=true (old)")
-    # the new rules on the same record: the 2nd brake (t=63.7, 21 s after the 1st) already stops the hand
-    times = [e["t"] for e in brakes]
-    second = next(b for a, b in zip(times, times[1:]) if b - a <= cb.WALK_ON_ATTACK_SEC)
-    print(f"   rc12.6: walk_on_attack at t={second} -> {sum(t > second for t in times)} later brakes avoided")
-    check(second < 70, "at most 2 brakes, then the hand attack stops")
 
 
 def _explorer(spot_frame, frames, pos):

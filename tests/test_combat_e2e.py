@@ -136,6 +136,7 @@ class FakeGame:
         self.P = [0.0, 0.0]
         self.walk_to = None
         self.weapon, self.reach = weapon, reach
+        self.reach_v = None  # rc13.10.4: the bow's real vertical reach (isometric px), None = the iso circle
         self.monsters = []
         self.leader = leader  # world (x, y) of the leader's feet, None = solo
         self.crowns = crowns  # [(x, y), (x, y)]: the crown read jumps between two places (one per read)
@@ -179,6 +180,11 @@ class FakeGame:
         self.monsters.append(m)
         return m
 
+    def in_reach(self, dx, dy, reach):
+        """The game's own reach test: an ellipse of isometric axes reach (across) and reach_v (up / down)."""
+        v = self.reach_v if (self.weapon == "bow" and self.reach_v) else reach
+        return (dx / reach) ** 2 + (2 * dy / v) ** 2 <= 1.0
+
     # -- time
     def advance(self, dt):
         while dt > 1e-9:
@@ -207,7 +213,7 @@ class FakeGame:
             self.target = m = None
         if m is not None:
             reach = self.reach if self.weapon == "bow" else SWORD_PX
-            if iso(m.x - self.P[0], m.y - self.P[1]) > reach:
+            if not self.in_reach(m.x - self.P[0], m.y - self.P[1], reach):
                 self._move_toward((m.x, m.y), 1.0)  # the game walks until it is in (isometric) reach
                 walking = True
             else:
@@ -240,7 +246,7 @@ class FakeGame:
         self.attacking_t = self.t if attacking else self.attacking_t
         # idle with a monster in reach
         reach = self.reach if self.weapon == "bow" else 3 * SWORD_PX
-        near = any(iso(mo.x - self.P[0], mo.y - self.P[1]) <= reach for mo in self.alive() if not mo.pet)
+        near = any(self.in_reach(mo.x - self.P[0], mo.y - self.P[1], reach) for mo in self.alive() if not mo.pet)
         if near and not walking and not attacking:
             self.idle += dt
             self.idle_max = max(self.idle_max, self.idle)
@@ -862,7 +868,61 @@ def sc_i():
     return r2, res
 
 
-SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "i": sc_i}
+def sc_j():
+    """rc13.10.4: elf measured by hand 487 px ACROSS, monsters only up / down 365-502 px (the game reaches them)."""
+    def setup(acc, game, run):
+        acc.scan.attack_range_dxy = [487, 0]
+        game.reach_v = 1120  # the bow reaches 560 px straight up / down on screen
+        for dx, dy in ((0, -365), (-180, 330), (250, -370), (-300, 340), (350, -360)):
+            game.add(dx, dy)
+    r = Run("elf", "bow", move_range=1, reach=487, setup=setup)
+    res = r.general("j")
+    drags = [e["t"] for e in r.events if e["kind"] == "drag_chat"]
+    walks = r.kinds.get("range_walk", 0) + r.kinds.get("brake", 0)
+    res.update(first_drag=round(drags[0], 1) if drags else None, walks=walks)
+    check(drags and drags[0] <= 2.0, f"j: the first drag within 2 s ({res['first_drag']})")
+    check(len(r.game.kills) >= 4, f"j: kills >= 4 ({len(r.game.kills)})")
+    check(walks == 0 and not r.game.walk_clicks, f"j: no walk ({walks} range_walk / brake, "
+                                                 f"{len(r.game.walk_clicks)} walk clicks)")
+    idle_ok("j", r, limit=2.0)
+
+    def setup2(acc, game, run):  # 003436: no dx / dy saved -> the iso circle, the probe finds the vertical reach
+        game.reach_v = 1120
+        for dx, dy in ((-200, 297), (210, -290), (-150, 300)):
+            game.add(dx, dy)
+    r2 = Run("elf", "bow", move_range=1, reach=487, setup=setup2)
+    res2 = r2.general("j2")
+    drags = [e["t"] for e in r2.events if e["kind"] == "drag_chat"]
+    probes = [e for e in r2.events if e["kind"] == "reach_probe"]
+    walks2 = r2.kinds.get("range_walk", 0) + r2.kinds.get("brake", 0) + len(r2.game.walk_clicks)
+    res.update(j2_first_drag=round(drags[0], 1) if drags else None, j2_probes=len(probes), j2_walks=walks2)
+    check(drags and drags[0] <= 2.5, f"j2: probed within 2.5 s ({res['j2_first_drag']})")
+    check(probes and probes[0]["dir"] == "v" and not probes[0]["walked"],
+          f"j2: reach_probe up / down, shot standing ({probes[:1]})")
+    check(len(r2.game.kills) >= 3 and walks2 == 0, f"j2: kills >= 3 ({len(r2.game.kills)}), no walk ({walks2})")
+    r2.cleanup()
+
+    def setup3(acc, game, run):  # the vertical starts too wide (2 x 487): the game reaches only the iso circle
+        acc.scan.attack_range_dxy = [487, 0]
+        for dx, dy in ((0, 300), (280, 240)):  # iso 600 / 556: each drag walks us (move_range 0 = a brake)
+            game.add(dx, dy)
+        for dx, dy in ((-380, 20), (400, -30), (-420, 0)):  # across, in reach
+            game.add(dx, dy)
+    r3 = Run("elf", "bow", move_range=0, reach=487, setup=setup3)
+    res3 = r3.general("j3")
+    brakes = [e["t"] for e in r3.events if e["kind"] in ("brake", "range_walk")]
+    kills_after = [t for t in r3.game.kill_t if brakes and t - r3.rec_t0 > brakes[min(1, len(brakes) - 1)]]
+    res.update(j3_walks=[round(t, 1) for t in brakes], j3_kills=len(r3.game.kills), j3_kills_after=len(kills_after),
+               j3_bans=r3.kinds.get("dir_ban", 0))
+    check(len(brakes) >= 2 and brakes[1] - brakes[0] <= 20, f"j3: 2 walks within 20 s ({res['j3_walks']})")
+    check(len(r3.game.kills) >= 3 and kills_after, f"j3: kills >= 3 ({len(r3.game.kills)}), "
+                                                   f"{len(kills_after)} after the 2nd walk - the hand attack goes on")
+    check(not r3.kinds.get("walk_on_attack"), "j3: no walk_on_attack")
+    r3.cleanup()
+    return r, res
+
+
+SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "i": sc_i, "j": sc_j}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

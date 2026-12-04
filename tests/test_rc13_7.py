@@ -263,15 +263,17 @@ def test_reach_step():
         return types.SimpleNamespace(attacks=lambda: True, targeting=tg, ctx=ctx,
                                      account=types.SimpleNamespace(scan=types.SimpleNamespace(move_range=move_range)))
     s = session(3.0)
-    check(not AccountSession._reach_step(s, rect, CHAR, last_target=0.0, now=2.0), "under 3 s idle: stand")
+    check(not AccountSession._reach_step(s, rect, CHAR, last_target=0.0, now=1.5), "under 2 s idle: stand (rc13.10.4)")
     check(AccountSession._reach_step(s, rect, CHAR, last_target=0.0, now=3.5) and clicks == [(CHAR[0] + 40, CHAR[1])],
-          f"3 s idle, boxes past the reach: 2 steps (40 px) toward the nearest ({clicks})")
+          f"2 s idle, boxes past the reach: 2 steps (40 px) toward the nearest ({clicks})")
     check(evs[-1] == ("reach_step", {"from_dist": 300, "to_dist": 260, "leader_dist": 3.0}), f"event {evs[-1]}")
     check(not AccountSession._reach_step(session(3.0, box=400), rect, CHAR, last_target=0.0, now=20.0),
-          "rc13.8: a box 400 px away is never walked to (reach 260 + 60, cap 360)")
-    check(not AccountSession._reach_step(s, rect, CHAR, last_target=0.0, now=4.0), "one step per 3 s")
-    check(not AccountSession._reach_step(session(7.0), rect, CHAR, last_target=0.0, now=9.0),
-          "7 + 2 steps > move_range 8 from the wizard: stand")
+          "rc13.8: a box 400 px away is never walked to (reach 260 + 60)")
+    check(not AccountSession._reach_step(s, rect, CHAR, last_target=0.0, now=4.0), "one step per 2 s")
+    check(AccountSession._reach_step(session(9.0), rect, CHAR, last_target=0.0, now=9.0),
+          "rc13.10.4: 9 + 2 steps <= move_range 8 + 3 from the leader: a step")
+    check(not AccountSession._reach_step(session(10.0), rect, CHAR, last_target=0.0, now=19.0),
+          "10 + 2 steps > move_range 8 + 3 from the leader: stand")
     check(not AccountSession._reach_step(session(1.0, move_range=0), rect, CHAR, last_target=0.0, now=9.0),
           "move_range 0: stand")
 

@@ -24,8 +24,8 @@ from .self_active import SelfActive
 from .base import Feature
 from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP, TEAM_PX
 from .survival import DANGER_MOBS
-from .targeting import (MEMBER_DY, MEMBER_PX, SHOT_RAISE_MAX, TargetingFeature, in_self, iso_dist,
-                        set_reach_px)
+from .targeting import (MEMBER_DY, MEMBER_PX, SHOT_RAISE_MAX, TargetingFeature, default_v, in_self, iso_dist,
+                        reach_dir, set_reach_px)
 
 BURST_INTERVAL = 0.1
 NAMEPLATE_BODY_DROP = 25
@@ -266,10 +266,9 @@ SIGN_CHECK_SEC = 0.5  # ranged: the body at the lock is compared this often (cro
 MELEE_CAP_KEEP_SEC = 20.0  # rc13.5: a melee fight that keeps its lock ends at 20 s (ranged: RANGED_CAP_BOW_SEC)
 NO_SWORD_KEEP_SEC = 3.0  # rc13.5: melee keep - no attack cursor on the lock this long = no_sword_lock (6 reads x 0.5 s)
 HOVER_RETRY_SEC = 0.6  # hovers for the attack cursor at most this often before the drag
-# rc12.6: WALK_ON_ATTACK_N brakes within WALK_ON_ATTACK_SEC = the hand attack walks anyway -> no hand attack until
-# the hunt is started again, red UI line, event walk_on_attack.
-WALK_ON_ATTACK_N = 2
-WALK_ON_ATTACK_SEC = 60.0
+# rc13.10.4 (user): the rc12.6 walk_on_attack rule (2 brakes in 60 s = no hand attack for the hunt) is gone - a walk
+# lowers the reach that way (0.9 x d) and bans shots at or past d that way DIR_BAN_SEC (ctx.state["dir_ban"]).
+DIR_BAN_SEC = 60.0
 # PLAN 1.11: only for a monster farther than NEAR_KEEP: 26 of the 33 range_walks of 20261128_142729 were monsters
 # 38-108 px away, i.e. the picture shaking. rc12.4: two reads in a row again (one read was a false walk in crowds).
 RANGE_WALK_READS = 2
@@ -294,6 +293,7 @@ WALK_LEARN_MARGIN = 20  # rc13.6: ... to the walk's distance less this (learn_re
 # rc13.10: a drag that walked us = the reach in use becomes REACH_WALK_SHARE x its isometric distance; a kill
 # shot standing from farther than the reach in use raises it to that distance (event reach_learn).
 REACH_WALK_SHARE = 0.9
+PROBE_STAND_SEC = 1.5  # rc13.10.4: a reach probe dragged this long without a walk = it shoots from here
 LEARN_MIN_SHARE = 0.75
 # 3.0-L v2: a ranged hand attack clicks only on the attack cursor (a click on the ground walks - r232626:
 # cursor_last None in all 38 fights); this many hovers in a row without it = give the lock up and rescan.
@@ -647,6 +647,7 @@ class CombatFeature(Feature):
         self._dragged, self._hold_t = (screen_x, screen_y), time.time()
         char = self.ctx.char_pos(rect)
         self._drag_d = iso_dist((screen_x - rect.x, screen_y - rect.y), char) if char else None  # rc13.10
+        self._drag_dir = reach_dir((screen_x - rect.x, screen_y - rect.y), char) if char else "h"  # rc13.10.4
         self._hold_frame, self._hold_prev, self._hold_check_t, self._hold_drifts = None, None, self._hold_t, 0
         self._probe_t, self._probe_ground = self._hold_t, 0
         self._probe_to, self._ground_t, self._ground_at = None, None, None
@@ -1031,8 +1032,13 @@ class CombatFeature(Feature):
             if rec:
                 rec.count("group_threat_kills")  # rc13.10: a knight killed a monster next to the wizard / elf
         drag_d, self._drag_d = getattr(self, "_drag_d", None), None
+        if self.ctx.state.get("reach_probe") is not None:  # rc13.10.4: a probe that ended before PROBE_STAND_SEC
+            if drag_d and outcome in KILL_OUTCOMES:
+                self._probe_result(walked=False)
+            else:
+                self.ctx.state.pop("reach_probe", None)
         if drag_d and outcome in KILL_OUTCOMES:
-            self._reach_shot(drag_d)  # rc13.10: it died while we stood - the shot reached
+            self._reach_shot(drag_d, getattr(self, "_drag_dir", "h"))  # rc13.10: it died while we stood
         self._end_attack(outcome)
         self.last_outcome = outcome
         self._ended_at = time.time()
@@ -1342,6 +1348,8 @@ class CombatFeature(Feature):
                     self._stop_hold_walk(rect, char, anchor, walked, ring)
                     return self._finish(target, "range_walk", anchor,
                                         f"{walked:.1f} steps walked at {self._dist:.0f}px, stopped")
+                if self.ctx.state.get("reach_probe") and time.time() - self._hold_t >= PROBE_STAND_SEC:
+                    self._probe_result(walked=False)  # rc13.10.4: shooting from where we stand
                 if not ring:
                     anchor = self._keep_attacking(rect, char, anchor, now)  # rc13.10 self_active / crowd
             elif in_reach and now - last_try >= HOVER_RETRY_SEC:
@@ -1457,7 +1465,7 @@ class CombatFeature(Feature):
     def _hand_reach(self, anchor, char, rect, ring, keep=True):
         """rc12.4: a ring spot was found by hovering next to us - the bow reaches it (r235802: 8 ring fights ended
         "no_spell" at 90 px); out of arrows still means no hand attack."""
-        if ring and not self.ctx.state.get("out_of_arrows") and not self.ctx.state.get("walk_on_attack"):
+        if ring and not self.ctx.state.get("out_of_arrows"):
             return True
         return self.targeting.in_hand_reach(anchor, char, rect, keep=keep)
 
@@ -1533,13 +1541,6 @@ class CombatFeature(Feature):
                  f"stopped on our own feet, monster skipped {DRIFT_SKIP_SEC:.0f}s")
         self._learn_reach(self._dist, point=anchor, char=char)  # rc13.6: a click that walks = out of reach
         self._note_drift(self._dist, False)
-        st, now = self.ctx.state, time.time()
-        brakes = st["brake_log"] = [t for t in st.get("brake_log", ()) if now - t <= WALK_ON_ATTACK_SEC] + [now]
-        if len(brakes) >= WALK_ON_ATTACK_N and not st.get("walk_on_attack"):
-            st["walk_on_attack"] = True  # rc12.6: targeting.in_hand_reach is False from now on
-            self._event("walk_on_attack", brakes=len(brakes), window_s=WALK_ON_ATTACK_SEC)
-            self.log(f"WARNING: {len(brakes)} hand attacks started a walk in {WALK_ON_ATTACK_SEC:.0f} s - hand "
-                     f"attacks stopped until the hunt is started again")
         return moved
 
     def _note_drift(self, dist, ring):
@@ -1598,15 +1599,59 @@ class CombatFeature(Feature):
         """rc13.10: the reach in use (isometric px): learned in this hunt, else the set reach."""
         return self.account.scan.attack_range_px_learned or self._class_reach()
 
-    def _reach_shot(self, d):
-        """rc13.10: a kill shot from ``d`` isometric px standing - the reach in use grows to d (never shrinks here)."""
+    def _reach_shot(self, d, way="h"):
+        """rc13.10: a kill shot from ``d`` isometric px standing - the reach in use grows to d (never shrinks here).
+        rc13.10.4: ``way`` "v" = the vertical axis (_dir_learn)."""
         steps = getattr(self.targeting, "attack_steps", None)  # targeting doubles may not have it
         if steps is None or steps() <= 1 or self._sword_fighter():
             return
+        if way == "v":
+            return self._dir_learn(d, walked=False)
         d = min(d, SHOT_RAISE_MAX * self._class_reach())  # rc13.10: never past the measure x 1.2
         if d > self._reach_now():
             self._set_reach(int(d), "shot_standing", time.time(), dist=round(d))
         self._event("reach_learn", d=round(d), walked=False, new_reach=round(self._reach_now()))
+
+    def _reach_v(self):
+        h = self._reach_now()
+        return self.ctx.state.get("reach_v") or default_v(h, self.account.scan)
+
+    def _dir_learn(self, d, walked):
+        """rc13.10.4: the vertical axis (targeting.reach_v) - a walk = REACH_WALK_SHARE x d (floor as the horizontal),
+        a standing shot = d, at most the set reach in screen px (2 x iso)."""
+        cur, h = self._reach_v(), self._class_reach()
+        if walked:
+            new = max(int(REACH_WALK_SHARE * d), int(0.6 * h) - 20)
+            if new < cur:
+                self.ctx.state["reach_v"] = new
+        elif d > cur:
+            self.ctx.state["reach_v"] = int(min(d, 2 * h))
+        self._event("reach_learn", d=round(d), walked=walked, new_reach=round(self._reach_v()), dir="v")
+
+    def _probe_result(self, walked, now=None):
+        """rc13.10.4: the reach probe (targeting._reach_probe) ended - standing = its axis grows to the probe's d,
+        a walk = _dir_ban. Event reach_probe {d, dir, walked}."""
+        st = self.ctx.state
+        probe = st.pop("reach_probe", None)
+        if probe is None:
+            return False
+        banned = False
+        d, way = probe["d"], probe["dir"]
+        if walked:
+            self._dir_ban(way, d)
+            banned = True
+        elif way == "v":
+            self._dir_learn(d, walked=False)
+        elif d > self._reach_now():
+            self._set_reach(int(min(d, SHOT_RAISE_MAX * self._class_reach())), "probe", time.time(), dist=round(d))
+        self._event("reach_probe", d=round(d), dir=way, walked=bool(walked),
+                    new_reach=round(self._reach_v() if way == "v" else self._reach_now()))
+        return banned
+
+    def _dir_ban(self, way, d):
+        """rc13.10.4: no hand shot at or past ``d`` (isometric) toward ``way`` for DIR_BAN_SEC (targeting.dir_banned)."""
+        self.ctx.state.setdefault("dir_ban", {})[way] = (d, time.monotonic() + DIR_BAN_SEC)
+        self._event("dir_ban", dir=way, d=round(d), sec=DIR_BAN_SEC)
 
     def _set_reach(self, px, why, now, **data):
         scan = self.account.scan
@@ -1652,6 +1697,12 @@ class CombatFeature(Feature):
             # for this hunt (targeting.hand_reach_px keeps it >= 60 % of the set reach - 20)
             if self.targeting.attack_steps() > 1:
                 d = iso_dist(point, char) if point is not None and char is not None else dist
+                banned = self._probe_result(walked=True)
+                way = reach_dir(point, char) if point is not None and char is not None else "h"
+                if d >= WALK_LEARN_SHARE * self._class_reach() and not banned:
+                    self._dir_ban(way, d)  # rc13.10.4 (a short walk is no proof: no ban either)
+                if way == "v":
+                    return self._dir_learn(d, walked=True)  # rc13.10.4: the vertical axis alone
                 if d < WALK_LEARN_SHARE * self._class_reach():
                     # rc13.2 / rc13.6 (023102: one walk at 129 px of 340 -> 389 skips): a short walk is no proof
                     self._event("reach_hold", dist=round(d), why="short_walk")

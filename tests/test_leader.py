@@ -334,6 +334,7 @@ def test_r232626_reach():
     check(cf.last_outcome == "range_walk" and ctx.account.scan.attack_range_px_learned == int(0.9 * first),
           f"rc13.10: a range_walk at {first} px (>= 60 % of the unmeasured 260) -> reach 0.9 x {first}")
     ctx.account.scan.attack_range_px, ctx.account.scan.attack_range_px_learned = 340, 0  # r232626's measured elf
+    ctx.state.pop("dir_ban", None)  # rc13.10.4: the walk above banned shots past it that way for 60 s
     ctx.account.scan.learn_reach = True  # Giai đoạn A: off by default - the rc11.1 rule, when turned on:
     cf._learn_reach(first, now=1000.0)
     cf._learn_reach(first, now=1040.0)  # a second one, another fight 40 s later

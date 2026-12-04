@@ -150,6 +150,42 @@ def iso_dist(a, b):
     return math.hypot(a[0] - b[0], 2 * (a[1] - b[1]))
 
 
+# rc13.10.4 (m6TSP63T/20261205_003436 elf, measured 487 px: 16.2 s idle with a box at dx -200 dy 297 = iso 627 > 559):
+# the reach has two axes - horizontal (the set / learned reach above) and vertical (ctx.state["reach_v"], isometric
+# px, learned in this hunt from standing shots and walks, combat._dir_learn). A point between them gets the ellipse.
+# shortcut: a hand measure near horizontal (|2 dy| < H_MEASURE_SHARE x |dx|) says nothing about the vertical, which
+# then starts at the measure in SCREEN px (2 x iso) until a walk lowers it; no dxy saved = the old iso circle.
+H_MEASURE_SHARE = 0.5
+# rc13.10.4: idle PROBE_IDLE_SEC with nothing in reach -> the nearest box within PROBE_SHARE x the reach toward it is
+# dragged once as a probe (ctx.state["reach_probe"], combat._probe_result: standing = that axis grows, a walk = no
+# probe at or past that distance again this hunt). Live for PROBE_TTL s.
+PROBE_IDLE_SEC = 1.5
+PROBE_SHARE = 1.4
+PROBE_TTL = 8.0
+
+
+def reach_dir(local, char):
+    """rc13.10.4: "v" when the isometric vector to the point is more vertical than horizontal, else "h"."""
+    return "v" if abs(2 * (local[1] - char[1])) > abs(local[0] - char[0]) else "h"
+
+
+def reach_toward(local, char, h, v):
+    """rc13.10.4: the isometric reach toward ``local`` on the ellipse of axes h (horizontal) and v (vertical)."""
+    dx, dy2 = local[0] - char[0], 2 * (local[1] - char[1])
+    d = math.hypot(dx, dy2)
+    if d == 0 or h <= 0 or v <= 0:
+        return h
+    return 1.0 / math.hypot(dx / d / h, dy2 / d / v)
+
+
+def default_v(h, scan):
+    """rc13.10.4: the vertical axis before anything is learned (see H_MEASURE_SHARE)."""
+    dxy = scan.attack_range_dxy or []
+    if len(dxy) == 2 and abs(2 * dxy[1]) < H_MEASURE_SHARE * abs(dxy[0]):
+        return 2 * h
+    return h
+
+
 def set_reach_px(steps, client_w, scan, bow=True):
     """rc13.8: the reach as it is SET (no learned value): 1 step = the melee rule, more = the measured px (rc13.10:
     isometric, see iso_dist), else the weapon's default."""
@@ -562,17 +598,63 @@ class TargetingFeature(Feature):
         steps = self.attack_steps()
         if steps <= 1:
             return math.hypot(local[0] - char[0], local[1] - char[1]) <= MELEE_DIST
-        if self.ctx.state.get("out_of_arrows") or self.ctx.state.get("walk_on_attack"):
-            return False  # rc12.1: a click would walk to it (rc12.6: or did, twice in a minute)
+        if self.ctx.state.get("out_of_arrows"):
+            return False  # rc12.1: a click would walk to it
+        if self.dir_banned(local, char):
+            return False  # rc13.10.4: a shot this far that way walked us under DIR_BAN_SEC ago
         rect = rect or self.ctx.rect()
         bow = self.bow()
         reach = hand_reach_px(steps, rect.w, self.scan, bow=bow)
         if reach > MELEE_DIST:  # the melee rule itself is never stretched
+            if bow is not False:  # rc13.10.4: the reach toward the point (a sword stays a circle)
+                reach = reach_toward(local, char, reach, self.reach_v(reach))
             if self.scan.attack_range_px_learned:  # a walk proved the reach in use: never picked past it
                 reach *= REACH_KEEP / REACH_PICK if keep else 1.0
             else:
                 reach *= REACH_KEEP if keep else REACH_PICK
+            probe = self.probe_live()
+            if probe is not None and reach_dir(local, char) == probe["dir"]:
+                reach = max(reach, probe["d"] * (REACH_KEEP if keep else 1.0))  # the probe under way
         return iso_dist(local, char) <= reach  # rc13.10: isometric
+
+    def dir_banned(self, local, char):
+        """rc13.10.4: combat._dir_ban - a walk at d toward this point's direction under DIR_BAN_SEC ago, d <= here."""
+        ban = (self.ctx.state.get("dir_ban") or {}).get(reach_dir(local, char))
+        return ban is not None and time.monotonic() < ban[1] and iso_dist(local, char) >= ban[0]
+
+    def reach_v(self, h):
+        """rc13.10.4: the vertical axis of the hand reach in use (learned in this hunt, else default_v)."""
+        return self.ctx.state.get("reach_v") or default_v(h, self.scan)
+
+    def probe_live(self, now=None):
+        """rc13.10.4: the reach probe under way (ctx.state["reach_probe"]) or None."""
+        probe = self.ctx.state.get("reach_probe")
+        now = time.monotonic() if now is None else now
+        return probe if probe is not None and now - probe["t"] < PROBE_TTL else None
+
+    def _reach_probe(self, rect, char):
+        """rc13.10.4: see PROBE_IDLE_SEC - the box to probe the reach on, or None."""
+        st, now = self.ctx.state, time.monotonic()
+        if (self.attack_steps() <= 1 or self.bow() is not True or self.tank() or st.get("fight_until", 0.0) > now
+                or st.get("out_of_arrows")):
+            return None
+        busy = max(getattr(self, "_kept_t", 0.0), st.get("fight_end_t", 0.0))
+        if now - busy < PROBE_IDLE_SEC:
+            return None
+        h = hand_reach_px(self.attack_steps(), rect.w, self.scan, bow=True)
+        v = self.reach_v(h)
+        best = None
+        for p in self.last_out_points:
+            d, way = iso_dist(p, char), reach_dir(p, char)
+            if (d > PROBE_SHARE * reach_toward(p, char, h, v) or self.dir_banned(p, char) or self.is_banned(p)
+                    or self._recent_miss(p) or self.is_blocked(p) or self._not_monster(p, rect)):
+                continue
+            if best is None or d < best[0]:
+                best = (d, p, way)
+        if best is None:
+            return None
+        st["reach_probe"] = {"p": best[1], "d": best[0], "dir": best[2], "t": now}
+        return best[1]
 
     def bow(self):
         """rc13.6/13.8: the weapon of the Main tab, the class style when none is set."""
@@ -929,6 +1011,12 @@ class TargetingFeature(Feature):
                       farthest=max(skipped_px), dists=sorted(skipped_px)[:5], steps=self.attack_steps(),
                       kept=len(unique), limit=self._limit_name(), iso_nearest=min(skipped_iso),
                       reach=round(self.reach_in_use(rect)) if self.attack_steps() > 1 else None)
+        if unique:
+            self._kept_t = time.monotonic()
+        else:
+            probe = self._reach_probe(rect, char)
+            if probe is not None:
+                unique = [probe]
         self.last_monsters = list(unique)  # real boxes only: closer_than / the crowd rules read this
         self.last_figures = list(figures)
         self.last_dies = list(dies)

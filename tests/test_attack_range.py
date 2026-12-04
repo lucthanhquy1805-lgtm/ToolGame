@@ -178,6 +178,9 @@ class Tg:
     in_hand_reach = TargetingFeature.in_hand_reach
     bow = TargetingFeature.bow  # rc13.8: the reach in px depends on the weapon
     reach_in_use = TargetingFeature.reach_in_use
+    reach_v = TargetingFeature.reach_v  # rc13.10.4: the directional reach
+    probe_live = TargetingFeature.probe_live
+    dir_banned = TargetingFeature.dir_banned
 
     def in_place(self):
         return True

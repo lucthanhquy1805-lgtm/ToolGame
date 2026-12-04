@@ -66,8 +66,11 @@ def test_learning():
     cf._learn_reach(200, point=(CHAR[0] + 200, CHAR[1]), char=CHAR)
     check(ctx.account.scan.attack_range_px_learned == 360 and ctx.recorder.kinds("reach_hold"),
           "a walk at 200 px (< 60 % of 487) is no proof")
-    cf._learn_reach(150, point=(CHAR[0], CHAR[1] + 150), char=CHAR)  # iso 300 >= 292: a real walk
-    check(ctx.account.scan.attack_range_px_learned == 270, "dy 150 = iso 300 -> 270 px")
+    cf._learn_reach(175, point=(CHAR[0], CHAR[1] + 175), char=CHAR)  # iso 350 >= 292: a real walk
+    check(ctx.account.scan.attack_range_px_learned == 360 and ctx.state.get("reach_v") == 315,
+          "rc13.10.4: dy 175 = iso 350 -> the VERTICAL axis 315 px, the horizontal stays 360")
+    cf._learn_reach(300, point=(CHAR[0] + 300, CHAR[1]), char=CHAR)
+    check(ctx.account.scan.attack_range_px_learned == 270, "dx 300 -> the horizontal 270 px")
     cf._reach_shot(420)
     ev = ctx.recorder.kinds("reach_learn")[-1]
     check(ctx.account.scan.attack_range_px_learned == 420 and not ev["walked"] and ev["new_reach"] == 420,

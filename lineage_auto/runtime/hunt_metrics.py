@@ -10,6 +10,19 @@ import math
 
 KILL_ENDS = ("corpse_cursor", "die_box", "frozen", "chat_kill", "vanished", "gone", "exp_tick")
 GAP_LONG = 8.0
+SLOW_NEXT_MS = 3000  # rc13.10.4: a kill -> next drag slower than this is counted with its reason
+
+
+def slow_reason(events, a, b):
+    """rc13.10.4: why the wait [a, b] after a kill was long - out_of_range (a box skipped as out of reach), missed (a box
+    was taken but its hover / fight failed), else no_box."""
+    inside = [e for e in events if a <= e.get("t", -1) <= b]
+    if any(e.get("kind") == "out_of_range_skip" for e in inside):
+        return "out_of_range"
+    if any((e.get("kind") == "idle_reason" and (e.get("why") or {}).get("missed"))
+           or (e.get("kind") == "fight_end" and e.get("outcome") not in KILL_ENDS) for e in inside):
+        return "missed"
+    return "no_box"
 
 
 def fights(events):
@@ -49,6 +62,11 @@ def metrics(events, duration, kills=None, frames=None):
         kills = sum(1 for _s, _e, o in fs if o in KILL_ENDS)
     cpu = [e["cpu_pct"] for e in events if e.get("kind") == "detect_stats" and e.get("cpu_pct") is not None]
     next_ms = [e["ms"] for e in events if e.get("kind") == "kill_next" and e.get("ms") is not None]
+    slow = {}
+    for e in events:
+        if e.get("kind") == "kill_next" and (e.get("ms") or 0) > SLOW_NEXT_MS:
+            why = slow_reason(events, e["t"] - e["ms"] / 1000.0, e["t"] - 0.01)
+            slow[why] = slow.get(why, 0) + 1
     signals = {}
     for e in events:
         if e.get("kind") == "kill_next":
@@ -72,6 +90,7 @@ def metrics(events, duration, kills=None, frames=None):
         "cpu_pct": round(sum(cpu) / len(cpu), 1) if cpu else None,
         # rc13.7: death -> next attack (kill_next ms), what told us it died, drags per kill
         "next_target_ms": {"p50": _pct(next_ms, 50), "p90": _pct(next_ms, 90), "n": len(next_ms)},
+        "next_target_slow": {"n": sum(slow.values()), "why": slow},  # rc13.10.4: kill -> next > 3 s, why
         "death_signal_counts": signals,
         "drags_per_kill": round(drags / kills, 2) if kills else None,
         # rc13.8: how often the hunt had to follow the leader, how far it stood from the crown, stale reads

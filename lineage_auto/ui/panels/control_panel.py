@@ -97,7 +97,7 @@ class ControlPanel(Panel):
                 warnings.append(self.t("warn_hard_full", n=n, mb=round(mb), max_n=MAX_N, max_mb=MAX_MB))
             # rc12.1: what the hand attack learned this hunt (kept after a stop, cleared by the next start)
             st = self.tab.session.ctx.state
-            red = [self.t(k) for k in ("warn_out_of_arrows", "warn_no_damage", "warn_walk_on_attack",
+            red = [self.t(k) for k in ("warn_out_of_arrows", "warn_no_damage",
                                        "warn_wizard_suspect", "warn_mp_out") if st.get(k[5:])]
             if st.get("weapon_mismatch"):  # rc13.5: arrow with a 1-step melee class / sword with an elf
                 red.append(self.t("warn_weapon_mismatch", weapon=self.t(f"cursor_attack_{st['weapon_mismatch']}")))
