@@ -236,17 +236,22 @@ def run(folder, labels_path, show_all, zone=None, review=False, corpse=False, on
         return
     catalog = zone_catalog(images, zone)
     labels = label_list(catalog)[:9]  # keys 1-9
+    # rc13.10.2: a new box is the zone's own group class (해적섬 "pirate_mob" = species unknown) until a species key is
+    # pressed - the first class was the default and every drawn box of 061327 became wild_venom (red / black boars too)
+    start_lab = labels.index(catalog.group) if catalog is not None and catalog.group in labels else 0
     # Progress over every frame of this pass (review: the picked ones), not only the ones still shown.
     pool = [n for n in images if images[n].get("split")] if review else list(images)
     if corpse:
         pool = [n for n in images if not images[n].get("todo", True)]
         print(f"corpse pass: {len(hints & set(pool))} reviewed frames near a corpse cursor come first")
     print(KEYS_HELP_REVIEW if review else KEYS_HELP)
-    print(f"zone: {catalog.real_map if catalog else '(no catalog)'}  classes: "
-          + "  ".join(f"{i + 1}={lab}" for i, lab in enumerate(labels)))
+    names_of = {m["class"]: m.get("name_vi") or m.get("name") for m in (catalog.monsters if catalog else [])}
+    print(f"zone: {catalog.real_map if catalog else '(no catalog)'}  classes (default {labels[start_lab]}): "
+          + "  ".join(f"{i + 1}={lab}" + (f" ({names_of[lab]})" if names_of.get(lab) else "")
+                      for i, lab in enumerate(labels)))
     print(f"{progress(images, pool)[0]}/{len(pool)} frames already done; showing {len(names)} "
           f"({'all' if show_all else 'not reviewed yet only'}). Saved after every change: quit any time, run again to go on.")
-    state = {"i": 0, "drag": None, "now": None, "lab": 0, "focus": 0, "shown": None, "since": time.monotonic(),
+    state = {"i": 0, "drag": None, "now": None, "lab": start_lab, "focus": 0, "shown": None, "since": time.monotonic(),
              "corpse": corpse}
 
     def current():

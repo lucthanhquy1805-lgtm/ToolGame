@@ -275,6 +275,14 @@ The dev machine has no game; the bot will run on a separate game PC.
   branch off 5 s); `Recorder.snapshot` = summary.json every `SUMMARY_SEC` 60 (partial); `session._tank_pull` walked
   back with `self.input` (crashed every pull); support `skill_skip wait_mp` once per key / 30 s; Hunt tab
   "Tầm đang dùng: X px (đo tay / tự học / mặc định)".
+- rc13.10.2: `python tests/test_rc13_10_2.py` + `tests/test_combat_e2e.py i` — 해적섬 on pirate_v0 (HuntMap
+  `pirate_island` not trial, conf 0.3; 416 / 320 exports). Catalog `strict_names` (pirate_island) ->
+  `targeting.name_gate` in `_not_target` AND in `combat._drag_to_chat` (every drag): a read name that is no listed
+  monster (작은 상자 / 슬라임 / NPC) or an unread name while `state["safety_zone"]` (`vision/zone_label`: the blue
+  "Safety zone" HUD label, `SAFETY_READS` 2 in a row) = spot banned `NAME_BAN_SEC` 30 s (`_name_bans`, kept through
+  reset_misses), event name_reject {name, why}, fight_end `name_reject`; an unread name elsewhere is fought.
+  ring_probe sweeps skip banned spots. label_tool starts on the zone's group class (pirate_mob), keys 1-7 = species;
+  `eval_detection.py --mask-hud` drops labels on the painted-over HUD (default = old counting).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

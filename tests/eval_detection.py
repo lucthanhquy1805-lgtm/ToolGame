@@ -44,7 +44,16 @@ def score(hits, monsters, ignore):
     return tp, fp
 
 
-def evaluate(map_key, labels, verbose=False, conf=None, images=IMAGES, size=640, roi=False):
+def hud_split(frame, points):
+    """rc13.10.2 --mask-hud: (seen, hidden) label points - hidden = on a pixel yolox_mobs._blank_play_hud paints over
+    before YOLOX (minimap / buff column x > 0.86 W, party panel, chat, hotbar): no model can find those."""
+    h, w = frame.shape[:2]
+    vis = yolox_mobs._blank_play_hud(frame * 0 + 7)
+    seen = [p for p in points if vis[min(h - 1, max(0, int(p[1]))), min(w - 1, max(0, int(p[0])))].tolist() == [7, 7, 7]]
+    return seen, [p for p in points if p not in seen]
+
+
+def evaluate(map_key, labels, verbose=False, conf=None, images=IMAGES, size=640, roi=False, mask_hud=False):
     yolox_mobs.ensure_session(map_key, size)
     stats = {"day": [0, 0], "night": [0, 0]}  # [found, total]
     fp_total, ms = 0, []
@@ -57,13 +66,17 @@ def evaluate(map_key, labels, verbose=False, conf=None, images=IMAGES, size=640,
         hits = yolox_mobs.detect_centers(frame, *char, radius=play_max_radius(w, h, *char), map_key=map_key, conf=conf,
                                          size=size, roi=roi)
         ms.append(1000 * (time.perf_counter() - t))
-        tp, fp = score(hits, lab["monster"], lab.get("ignore", []))
+        monsters, ignore = lab["monster"], list(lab.get("ignore", []))
+        if mask_hud:  # a hit near a hidden label is neither found nor false
+            monsters, hidden = hud_split(frame, monsters)
+            ignore += hidden
+        tp, fp = score(hits, monsters, ignore)
         bucket = stats["night" if lab.get("night") else "day"]
         bucket[0] += tp
-        bucket[1] += len(lab["monster"])
+        bucket[1] += len(monsters)
         fp_total += fp
         if verbose:
-            print(f"    {name:28s} found {tp}/{len(lab['monster'])} fp {fp}  hits={hits}")
+            print(f"    {name:28s} found {tp}/{len(monsters)} fp {fp}  hits={hits}")
     ms = sorted(ms[1:] or ms)  # first call warms the session up
     return stats, fp_total, ms[len(ms) // 2]
 
@@ -83,6 +96,9 @@ def main():
     parser.add_argument("--config", help="game PC lineage_auto_config.json: size/roi = its scan.input_size/detect_roi")
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--split", help="only frames tests/prelabel.py picked for this split (e.g. test)")
+    parser.add_argument("--mask-hud", action="store_true",
+                        help="rc13.10.2: drop labels on the HUD the bot paints over (minimap / buff column ...); "
+                             "off by default so the old numbers stay comparable")
     args = parser.parse_args()
     if args.config:
         scan = json.load(open(args.config, encoding="utf-8"))["accounts"][0]["scan"]
@@ -95,7 +111,8 @@ def main():
     todo = [n for n, lab in labels.items() if lab.get("todo")]
     if todo:
         print(f"warning: {len(todo)} frames still marked todo (recall is not meaningful until labelled)")
-    print(f"size={args.size} roi={args.roi} conf={args.conf or 'per map'} images={len(labels)} match_r={MATCH_R}px")
+    print(f"size={args.size} roi={args.roi} conf={args.conf or 'per map'} images={len(labels)} match_r={MATCH_R}px"
+          + (" mask_hud" if args.mask_hud else ""))
     # precision = found / (found + fp): only meaningful on reviewed frames (todo=false: every monster has a label)
     print(f"{'model':16s} {'conf':>5s} {'recall all':>14s} {'day':>14s} {'night':>12s} {'fp':>4s} {'precision':>9s} "
           f"{'ms/frame':>9s}")
@@ -103,7 +120,7 @@ def main():
         if not hunt_maps.model_exists(key):
             print(f"{key:16s} model missing")
             continue
-        stats, fp, med = evaluate(key, labels, args.verbose, args.conf, args.images, args.size, args.roi)
+        stats, fp, med = evaluate(key, labels, args.verbose, args.conf, args.images, args.size, args.roi, args.mask_hud)
         found = stats["day"][0] + stats["night"][0]
         total = stats["day"][1] + stats["night"][1]
         print(f"{key:16s} {args.conf or hunt_maps.get(key).conf:5.2f} {pct(found, total):>14s} {pct(*stats['day']):>14s} {pct(*stats['night']):>12s} "

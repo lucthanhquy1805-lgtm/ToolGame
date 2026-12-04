@@ -19,7 +19,7 @@ from ..skills.policy import is_auto_enabled
 from ..vision.drift import reach_px, screen_steps
 from ..vision.geometry import DEFENSE_RADIUS, play_max_radius
 from ..vision.motion_watch import roi_motion_score
-from ..vision import minimap, party_bars, yolox_mobs
+from ..vision import minimap, party_bars, yolox_mobs, zone_label
 from ..vision.yolox_mobs import detect_centers
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
@@ -112,6 +112,10 @@ MEMBER_DY = 40
 MEMBER_NEAR_PX = 30
 MEMBER_HIT_PX = 60
 MEMBER_BAN_SEC = 10.0
+# rc13.10.2 (해적섬, catalog strict_names): a hovered name that is no listed monster (작은 상자, a pet, an NPC) or any
+# unread name inside a "Safety zone" (2 label reads in a row) -> the spot is banned this long, event name_reject
+NAME_BAN_SEC = 30.0
+SAFETY_READS = 2
 # rc13.8: the HUD column on the left of the client (party panel, buttons) holds no monster, and the leader's
 # crown over a player's head reads as a box.
 # shortcut: the left HUD column is dropped whole, so a monster standing in the leftmost 130 px of the play area
@@ -286,6 +290,7 @@ class TargetingFeature(Feature):
         self.chat_kills = []  # (time, name) of kill lines seen since the last pop_kills()
         self._blocked = []  # (x, y, expires_at, epoch or None for client coordinates)
         self._bans = []  # rc12.7: same shape, BAN_PX / BAN_SEC, honoured next to the character too
+        self._name_bans = []  # rc13.10.2: name_gate refusals (NAME_BAN_SEC), not dropped by reset_misses
         self.detector = None  # runtime.detector.DetectorThread (PLAN 0.31), set by the session; None = detect inline
         self._seen_seq = 0
         self._near_hit = False
@@ -350,6 +355,7 @@ class TargetingFeature(Feature):
         """Everything read from one grab besides the boxes: minimap + odometry, chat kill / buff lines."""
         self.last_frame = frame
         self.char = char
+        self._read_zone(frame)
         self.see_home(frame, char)
         watch = self.kill_watch
         if watch is not None and frame is not None:
@@ -700,7 +706,7 @@ class TargetingFeature(Feature):
         return self._hits(self._blocked, local, BLOCK_RADIUS) or self.is_banned(local)
 
     def is_banned(self, local):
-        return self._hits(self._bans, local, BAN_PX)
+        return self._hits(self._bans, local, BAN_PX) or self._hits(getattr(self, "_name_bans", []), local, BAN_PX)
 
     def route(self, local):
         """Minimap route to a client point: "clear" / "detour" / "blocked" (+ waypoint), or (None, None)."""
@@ -952,6 +958,59 @@ class TargetingFeature(Feature):
             return "crown"
         return None
 
+    def _strict(self):
+        cat = getattr(getattr(self, "name_reader", None), "catalog", None)
+        return cat if getattr(cat, "strict_names", False) else None
+
+    def _read_zone(self, frame):
+        """rc13.10.2: the HUD zone label of each seen frame -> state["safety_zone"] after SAFETY_READS in a row
+        (012315 f_00330: a blue spell behind "Normal zone" read safety once). Strict catalogs only."""
+        if frame is None or self._strict() is None:
+            return
+        reads = (getattr(self, "_zone_reads", []) + [zone_label.read(frame)])[-SAFETY_READS:]
+        self._zone_reads = reads
+        safe = len(reads) == SAFETY_READS and all(r == "safety" for r in reads)
+        st = self.ctx.state
+        if safe != bool(st.get("safety_zone")):
+            st["safety_zone"] = safe
+            rec = self.ctx.recorder
+            if rec:
+                rec.event("zone_label", safety=safe)
+
+    def name_gate(self, local_xy, rect=None, frame=None):
+        """rc13.10.2: in a strict_names zone only a hovered name of a listed monster is attacked; a name that is no
+        monster -> why "name_not_monster", an unread name in a Safety zone -> "safety_zone" (else allowed: names
+        are read by template, a player's / a pet's own name is never "read"). A refusal bans the spot NAME_BAN_SEC
+        and records name_reject {name, why}. -> why or None."""
+        cat = self._strict()
+        if cat is None:
+            return None
+        if frame is None:
+            try:
+                frame = self.ctx.grabber.grab_bgr(rect or self.ctx.rect())
+            except Exception:
+                return None
+        reader = self.name_reader
+        plate = reader.read_near(frame, (int(local_xy[0]), int(local_xy[1]))) if reader.available else None
+        name, why = None, None
+        if plate:
+            name = plate["name"]
+            entry = cat.by_name(name)
+            if entry is None or not cat.is_monster(entry["class"]):
+                why = "name_not_monster"
+        elif self.ctx.state.get("safety_zone"):
+            why = "safety_zone"
+        if why is None:
+            return None
+        # shortcut: kept through reset_misses (every idle beat drops screen-point bans without the minimap: e2e i1
+        # re-hovered the pet 800 times); after a walk a stale 40 px spot stays skipped up to NAME_BAN_SEC
+        self._name_bans.append(self._entry(local_xy, NAME_BAN_SEC))
+        rec = self.ctx.recorder
+        if rec:
+            rec.event("name_reject", name=name, why=why, point=[int(local_xy[0]), int(local_xy[1])])
+            rec.count("name_reject")
+        return why
+
     def _not_target(self, local_xy, rect):
         """rc13.2 (152244 f180: a member's blue name "길이" under the lock, f80-82: "슬라임"): the name the hover
         shows says it is no monster - a party member (blue name: that member is banned, else the spot) or a catalog
@@ -963,6 +1022,8 @@ class TargetingFeature(Feature):
         why = None
         if party_bars.name_near(frame, *local_xy):
             why = "member_name"
+        elif self._strict() is not None:
+            return self.name_gate(local_xy, rect, frame)
         else:
             reader = self.name_reader
             plate = reader.read_near(frame, (int(local_xy[0]), int(local_xy[1]))) if (

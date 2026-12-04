@@ -119,10 +119,12 @@ def iso(dx, dy):
 
 
 class Monster:
-    def __init__(self, mid, x, y, hp_sec=3.0, name="오크"):
+    def __init__(self, mid, x, y, hp_sec=3.0, name="오크", plate=None, pet=False):
         self.id, self.x, self.y, self.hp, self.name = mid, float(x), float(y), hp_sec, name
         self.dead_t = None
         self.aggro = False
+        self.plate = plate  # rc13.10.2: whiteness picture of the name drawn over it (the real name template)
+        self.pet = pet  # a pet / chest / player: the attack cursor shows, no aggro, not "a monster in reach"
 
 
 class FakeGame:
@@ -146,6 +148,8 @@ class FakeGame:
         self.lines = []
         self.keys = []  # (t, key)
         self.drags = 0
+        self.dragged = []  # ids pressed + released on (each drag)
+        self.safety = False  # rc13.10.2: the HUD label reads "Safety zone" (blue)
         self.walk_clicks = []  # (t, direction index of the click, world point)
         self.t = 0.0
         self.idle = 0.0
@@ -221,6 +225,8 @@ class FakeGame:
             if self._move_toward(self.walk_to, 2.0):
                 self.walk_to = None
         for mo in self.alive():  # a monster that was hit, or that we walked up to, comes for us
+            if mo.pet:
+                continue
             if math.hypot(mo.x - self.P[0], mo.y - self.P[1]) <= AGGRO_PX:
                 mo.aggro = True
             if mo.aggro and mo is not self.target:
@@ -233,7 +239,7 @@ class FakeGame:
         self.attacking_t = self.t if attacking else self.attacking_t
         # idle with a monster in reach
         reach = self.reach if self.weapon == "bow" else 3 * SWORD_PX
-        near = any(iso(mo.x - self.P[0], mo.y - self.P[1]) <= reach for mo in self.alive())
+        near = any(iso(mo.x - self.P[0], mo.y - self.P[1]) <= reach for mo in self.alive() if not mo.pet)
         if near and not walking and not attacking:
             self.idle += dt
             self.idle_max = max(self.idle_max, self.idle)
@@ -263,6 +269,14 @@ class FakeGame:
             if mo.dead_t is not None and self.t - mo.dead_t > CORPSE_SEC:
                 continue
             cv2.rectangle(img, (int(sx) - 16, int(sy) - 22), (int(sx) + 16, int(sy) + 22), color, -1)
+            if mo.plate is not None and mo.dead_t is None:  # the name, centred, its bottom 30 px over the box
+                ph, pw = mo.plate.shape
+                x0, y0 = int(sx) - pw // 2, int(sy) - 30 - ph
+                if x0 >= 0 and y0 >= 0 and x0 + pw <= W:
+                    roi = img[y0:y0 + ph, x0:x0 + pw]
+                    roi[mo.plate > 127] = 255
+        if self.safety:
+            cv2.putText(img, "Safety zone", (1125, 740), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (240, 170, 80), 2)
         crown = self.crown_point()
         if crown is not None:
             cv2.circle(img, (int(crown[0]), int(crown[1])), 7, CROWN, -1)
@@ -312,6 +326,7 @@ class FakeGame:
         if mo is not None:
             self.target, self.walk_to = mo, None
             self.drags += 1
+            self.dragged.append(mo.id)
             return
         if s[1] > 740:  # the chat / HUD: no walk
             return
@@ -490,7 +505,8 @@ class _NoThread:
 # ------------------------------------------------------------------------------------------------ one run
 class Run:
     def __init__(self, cls="elf", weapon="bow", move_range=1, reach=320, leader_steps=None, leader_dir=(-1, -1),
-                 crowns=None, wall=None, mp=100, real_frames=None, setup=None, seconds=120.0, quiet=True):
+                 crowns=None, wall=None, mp=100, real_frames=None, setup=None, seconds=120.0, quiet=True,
+                 hunt_map="blessed_orc"):
         from lineage_auto.config.models import AccountSettings
         from lineage_auto.control.arbiter import InputArbiter
         from lineage_auto.runtime import session as sess_mod
@@ -512,7 +528,7 @@ class Run:
         acc = AccountSettings(character_class=cls)
         acc.name = f"e2e_{cls}"
         acc.weapon = weapon if cls != "wizard" else ""
-        acc.hunt_map = "blessed_orc"
+        acc.hunt_map = hunt_map
         acc.scan.move_range = move_range
         acc.scan.attack_range_px = reach if weapon == "bow" else 0
         acc.scan.home_mode = "leader" if (leader_steps is not None or crowns) else acc.scan.home_mode
@@ -792,7 +808,47 @@ def sc_h():
     return r, res
 
 
-SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h}
+def _plate(cls):
+    return cv2.imread(os.path.join(ROOT, "lineage_auto", "data", "monsters", "names", "pirate_island", f"{cls}.png"),
+                      cv2.IMREAD_GRAYSCALE)
+
+
+def sc_i():
+    """해적섬 (strict_names): a pet / chest / player with the attack cursor is never dragged - i1 a 슬라임 pet + a
+    작은 상자 nearer than a 와일드 베놈 (that one dies), i2 a Safety zone with two unnamed boxes (players)."""
+    def setup1(acc, game, run):
+        acc.record.real_map = "해적섬"
+        run.pets = [game.add(-110, 40, plate=_plate("slime_pet"), pet=True, hp_sec=999).id,
+                    game.add(130, -30, plate=_plate("small_box"), pet=True, hp_sec=999).id]
+        game.add(60, 120, plate=_plate("wild_venom"))  # iso 247 px: in the bow reach
+    r = Run("elf", "bow", move_range=1, setup=setup1, hunt_map="pirate_island")
+    res = r.general("i1")
+    pet_drags = sum(1 for i in r.game.dragged if i in r.pets)
+    rej = Counter(e.get("why") for e in r.events if e["kind"] == "name_reject")
+    check(pet_drags == 0, f"i1: 0 drags on the pet / chest ({pet_drags})")
+    check(rej.get("name_not_monster", 0) >= 2, f"i1: name_reject name_not_monster for both ({dict(rej)})")
+    check(len(r.game.kills) >= 1, f"i1: the 와일드 베놈 is still killed ({len(r.game.kills)})")
+    if os.environ.get("E2E_KEEP"):
+        print(f"   record kept (i1): {r.tmp}")
+    else:
+        r.cleanup()
+
+    def setup2(acc, game, run):
+        acc.record.real_map = "해적섬"
+        game.safety = True
+        game.add(-120, 30, pet=True, hp_sec=999)
+        game.add(150, -20, pet=True, hp_sec=999)
+    r2 = Run("elf", "bow", move_range=1, setup=setup2, hunt_map="pirate_island", seconds=60.0)
+    res2 = r2.general("i2")
+    rej2 = Counter(e.get("why") for e in r2.events if e["kind"] == "name_reject")
+    check(r2.game.drags == 0, f"i2: Safety zone, unnamed boxes: 0 drags ({r2.game.drags})")
+    check(rej2.get("safety_zone", 0) >= 1, f"i2: name_reject safety_zone ({dict(rej2)})")
+    res.update(pet_drags=pet_drags, name_reject=dict(rej), safety_drags=r2.game.drags,
+               safety_reject=dict(rej2), max_rate=max(res["max_rate"], res2["max_rate"]))
+    return r2, res
+
+
+SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "i": sc_i}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

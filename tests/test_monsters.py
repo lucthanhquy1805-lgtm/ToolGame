@@ -395,7 +395,9 @@ def test_orc_model_packed():
     packed = [os.path.basename(src) for src, _dst in hunt_maps.pyinstaller_onnx_datas(os.path.join(ROOT, "model"))]
     assert "yolox_tiny_blessed_orc.onnx" in packed and "yolox_tiny_dragon_valley.onnx" in packed
     assert {"yolox_tiny_blessed_orc_416.onnx", "yolox_tiny_blessed_orc_320.onnx"} <= set(packed)  # PLAN 0.31 sizes
-    assert "yolox_tiny_blessed_orc_v2.onnx" in packed and len(packed) == 11, packed  # nothing else from model/
+    # rc13.10.2: + pirate_island (pirate_v0) with its 416 / 320 exports
+    assert "yolox_tiny_blessed_orc_v2.onnx" in packed and len(packed) == 14, packed  # nothing else from model/
+    assert {"yolox_tiny_pirate_island.onnx", "yolox_tiny_pirate_island_416.onnx"} <= set(packed), packed
     assert {"yolox_tiny_fallen_blessed.onnx", "yolox_tiny_fallen_blessed_416.onnx"} <= set(packed)  # orc_v3
     zone = monsters.for_real_map(ORC)
     assert zone.hunt_map == "blessed_orc" and zone.has_model == hunt_maps.model_exists("blessed_orc")

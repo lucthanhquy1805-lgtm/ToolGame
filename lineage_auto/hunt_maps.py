@@ -107,10 +107,12 @@ MAPS = (
         name_ko="해적섬",
         name_en="Pirate Island",
         onnx_rel=os.path.join("model", "yolox_tiny_pirate_island.onnx"),
-        # prompt_train_pirate_orcv5 A.4: no model yet (pirate_v1 after the label review); 0.3 until eval_detection
+        # rc13.10.2: pirate_v0 (136 reviewed frames, TRAINING 6.13) as the interim model - test 50 frames at 640,
+        # conf 0.3, inside the area the bot sees: day 98 %, night 99 %, 9 fp (2 on players: the name gate +
+        # Safety zone rule of the catalog's strict_names guard the drag); at 416 day falls to 83 %. pirate_v1 fired
+        # on village pets / players -> pirate_v2 with negative frames.
         conf=0.3,
         channels=NEW_MODEL_CHANNELS,
-        trial=True,  # no reviewed model yet: listed, never packed; False once pirate_v1 is accepted
     ),
 )
 # rc12.1: every orc model on both orc grounds (acceptance 3.1 at 오크의 땅: orc_v3 ~90 % vs orc_v1 83 %, fewer

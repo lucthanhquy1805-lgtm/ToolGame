@@ -482,6 +482,16 @@ Loài: nhãn test chỉ có `wild_venom` (42 box, 39 ở cột buff, người du
 theo loài. Nhãn train 061327 có ~15 box trên icon HUD / minimap (gợi ý v0 nhận nhầm), vô hại khi săn (vùng bị tô đen).
 Cần: khung âm (không box) ở làng / cạnh người chơi / pet / 작은 상자 → pirate_v2.
 
+**rc13.10.2 (05/12): pirate_v0 là model tạm của 해적섬** (HuntMap bỏ trial, conf 0,3, có bản 416 / 320 — ở 416
+recall ngày còn 83 %, máy game Quân Chủ chạy 640). Lớp an toàn theo tên: catalog `strict_names` (CLAUDE.md rc13.10.2).
+Sửa nhãn 061327: 149 box `wild_venom` không chứa điểm con trỏ đọc tên 베놈 → `pirate_mob` (label_tool cũ mặc định lớp
+đầu tiên = wild_venom; nay mặc định lớp group, phím 1 베놈 nâu / 2 팡 đỏ / 3 매직 đen gai / 4 블루 테일 / 5 리자드맨 /
+6 곰 / 7 패롯); xoá 17 box train chỉ có icon HUD / minimap → danh sách `records_game/20261204_061327_observe/
+removed_hud_boxes.json` (bản cũ ở scratchpad của phiên). Đo mới: `eval_detection.py ... --mask-hud`.
+**pirate_v2 (chờ dữ liệu):** bản ghi làng 2-3 phút (cạnh 펫 관리인, chó cưng, người chơi, 작은 상자) → ~30 khung âm
+(duyệt không vẽ box) → train v2, so v0 / v1 / v2: recall ngày / đêm (--mask-hud), FP trên người / pet / hòm. Nhận khi
+recall >= 95 % và FP người / pet / hòm = 0.
+
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
     python train/hard_cases_prep.py          # zip của các máy ở records_game/hard_cases/<máy>_<ngày>.zip

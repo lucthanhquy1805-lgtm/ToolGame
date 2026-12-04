@@ -73,7 +73,8 @@
    "name_en": "Small box (chest)",
    "name_vi": "Hòm nhỏ",
    "no_attack": true,
-   "note": "a chest, never a target (no name picture yet)"
+   "note": "a chest, never a target; name cut from 061327 f_00253",
+   "template": "small_box.png"
   },
   {
    "name": "슬라임",
@@ -83,6 +84,15 @@
    "no_attack": true,
    "template": "slime_pet.png",
    "note": "a player's pet; picture from blessed_orc"
+  },
+  {
+   "name": "펫 관리인 한스",
+   "class": "npc_pet_keeper",
+   "npc": true,
+   "no_attack": true,
+   "name_en": "Hans the pet keeper (NPC)",
+   "note": "village NPC (061327 f_00285, Safety zone); no name picture - the Safety zone rule covers him"
   }
- ]
+ ],
+ "strict_names": true
 }

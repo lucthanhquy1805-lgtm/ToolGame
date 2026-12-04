@@ -104,10 +104,13 @@ class RingProbeFeature(Feature):
         settle = self.account.scan.hover_settle
         self.input.release_left()
         found = None
+        banned = getattr(self.targeting, "is_banned", None)
         for x, y in points:
             poll_escape(self.ctx)
             if not self.ctx.running:
                 break
+            if callable(banned) and banned((x, y)):
+                continue  # rc13.10.2: a refused name (pet / chest) / a wall spot is not swept again
             self.input.move(*rect.to_screen(x, y))
             time.sleep(settle)
             if self.ctx.cursors.is_attack(CursorProbe.current_hash()):

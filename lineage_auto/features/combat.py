@@ -340,6 +340,7 @@ class CombatFeature(Feature):
         self._spells = 0  # spells cast in the fight under way
         self._clicks = 0  # rc12.3: hand clicks / holds of the fight under way
         self._dragged, self._hold_t = None, 0.0  # rc13.7: (screen x, y) of the drag on the lock under way
+        self._name_reject = None  # rc13.10.2: why the last drag was refused by targeting.name_gate (ends the fight)
         # rc13.8: the ground hold of _ground_check, the box it follows, and the lock's last two positions
         self._probe_to, self._ground_t, self._ground_at = None, None, None
         self._lock_hist, self._reanchor_t, self._probe_gaps = [], 0.0, []
@@ -602,6 +603,7 @@ class CombatFeature(Feature):
         self._lock_hist, self._reanchor_t = [], 0.0
         self._exp.reset()
         self._beats, self._kept_said = 0, False
+        self._name_reject = None  # rc13.10.2
 
     def _chat_drop(self, rect):
         """rc13.7: where an attack drag lets go - scan.chat_drop_x / _y (px at 1280x960) in the chat text."""
@@ -623,6 +625,14 @@ class CombatFeature(Feature):
         if not self.ctx.cursors.is_attack(cursor):  # a press on the ground is a walk (rc12.5)
             self._skipped["sword_gone"] = self._skipped.get("sword_gone", 0) + 1
             return False
+        gate = getattr(self.targeting, "name_gate", None)
+        if callable(gate):  # rc13.10.2: a strict_names zone drags only on a listed monster's name
+            rect = self.ctx.rect()
+            why_not = gate((screen_x - rect.x, screen_y - rect.y), rect)
+            if why_not:
+                self._skipped["name_reject"] = self._skipped.get("name_reject", 0) + 1
+                self._name_reject = why_not
+                return False
         w = weapon.note(self.ctx, cursor)
         self._cursor_last = "attack"
         rect = self.ctx.rect()
@@ -1073,7 +1083,8 @@ class CombatFeature(Feature):
                       "range_walk": "hand attack walked, out of the attack range",
                       "brake": "the click started a walk, stopped on our own feet",
                       "no_damage_lock": "no sign of damage, lock dropped, spot skipped",
-                      "no_sword_lock": "no attack cursor on the lock, dropped, spot skipped"}
+                      "no_sword_lock": "no attack cursor on the lock, dropped, spot skipped",
+                      "name_reject": "the name is no monster of this zone, spot skipped 30 s"}
                      .get(outcome, outcome) + note)
         rec = getattr(self.ctx, "recorder", None)
         if rec:
@@ -1253,6 +1264,8 @@ class CombatFeature(Feature):
                 self.cure.tick(rect)
             if self.health and self.health.check_death(rect):
                 return self._finish(None, "town" if getattr(self.health, "returned", False) else "char_dead")
+            if getattr(self, "_name_reject", None):  # rc13.10.2: the hover's name is no monster of this zone
+                return self._finish(target, "name_reject", anchor, self._name_reject)
             self._buff_in_fight(rect)
             self._sync_hold()  # rc13.7: a key after the drop - cast_after_drop on the next probe
             # rc13.10 (225311: fight_hz 2.0, probe 457-489 ms = the 0.3 s wait for a new detection every beat): once
@@ -1859,6 +1872,8 @@ class CombatFeature(Feature):
                 if self.health and self.health.check_death(rect):
                     return self._finish(None, "town" if getattr(self.health, "returned", False) else "char_dead")
 
+                if getattr(self, "_name_reject", None):  # rc13.10.2
+                    return self._finish(target, "name_reject", anchor, self._name_reject)
                 if self.health and getattr(self.health, "just_acted", False):
                     self._rearm(screen_x, screen_y, why="heal")
                 if self._buff_in_fight(rect):

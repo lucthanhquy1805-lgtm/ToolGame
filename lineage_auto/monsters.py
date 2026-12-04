@@ -8,6 +8,7 @@ One file per zone: ``lineage_auto/data/monsters/<key>.json``
              the purple orcs AND the elves - so the user picks the monster kind, not the map name)
   hunt_map   hunt_maps key of the YOLOX model for this zone, or null = no model yet (collect data)
   group      label used when every monster of the zone is merged into one class (e.g. "orc")
+  strict_names  optional (rc13.10.2): attack only a hovered name of a listed monster (targeting.name_gate)
   monsters   [{name (Korean, as in game), class (label), level, attack melee/ranged,
                npc / boss / no_attack flags, template (default <class>.png), note}]
 Adding a zone = adding a file (+ a few name pictures); see docs/ADD_NEW_MAP.md.
@@ -32,6 +33,8 @@ class Catalog:
         self.name_en = data.get("name_en", self.key)
         self.hunt_map = data.get("hunt_map")
         self.group = data.get("group") or "monster"
+        # rc13.10.2: a drag only on a name of this catalog's monsters (an unread name is fought outside a Safety zone)
+        self.strict_names = bool(data.get("strict_names"))
         self.monsters = []
         for m in data.get("monsters", []):
             m = dict(m)
