@@ -119,12 +119,13 @@ def iso(dx, dy):
 
 
 class Monster:
-    def __init__(self, mid, x, y, hp_sec=3.0, name="오크", plate=None, pet=False):
+    def __init__(self, mid, x, y, hp_sec=3.0, name="오크", plate=None, pet=False, plate_bgr=(255, 255, 255)):
         self.id, self.x, self.y, self.hp, self.name = mid, float(x), float(y), hp_sec, name
         self.dead_t = None
         self.aggro = False
         self.plate = plate  # rc13.10.2: whiteness picture of the name drawn over it (the real name template)
         self.pet = pet  # a pet / chest / player: the attack cursor shows, no aggro, not "a monster in reach"
+        self.plate_bgr = plate_bgr  # rc13.10.3: (255, 0, 0) = a player's blue name
 
 
 class FakeGame:
@@ -274,7 +275,7 @@ class FakeGame:
                 x0, y0 = int(sx) - pw // 2, int(sy) - 30 - ph
                 if x0 >= 0 and y0 >= 0 and x0 + pw <= W:
                     roi = img[y0:y0 + ph, x0:x0 + pw]
-                    roi[mo.plate > 127] = 255
+                    roi[mo.plate > 127] = mo.plate_bgr
         if self.safety:
             cv2.putText(img, "Safety zone", (1125, 740), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (240, 170, 80), 2)
         crown = self.crown_point()
@@ -475,7 +476,6 @@ def install_vision(game, real_vision=False):
         setp(party_minimap, "self_is_leader", lambda *a, **k: False)
         setp(party_bars, "members", lambda *a, **k: [])
         setp(party_bars, "own_class", lambda *a, **k: None)
-        setp(party_bars, "name_near", lambda *a, **k: False)
         setp(party_bars, "looks_wizard", lambda *a, **k: False)
         setp(sess_mod, "own_class", lambda *a, **k: None)
         setp(sess_mod, "looks_wizard", lambda *a, **k: False)
@@ -843,8 +843,22 @@ def sc_i():
     rej2 = Counter(e.get("why") for e in r2.events if e["kind"] == "name_reject")
     check(r2.game.drags == 0, f"i2: Safety zone, unnamed boxes: 0 drags ({r2.game.drags})")
     check(rej2.get("safety_zone", 0) >= 1, f"i2: name_reject safety_zone ({dict(rej2)})")
+
+    def setup3(acc, game, run):  # rc13.10.3: outside the village a player (any name glyphs drawn blue) nearer than the monster
+        acc.record.real_map = "해적섬"
+        run.pets = [game.add(-90, 50, plate=_plate("mad_lizardman"), plate_bgr=(255, 0, 0), pet=True, hp_sec=999).id]
+        game.add(60, 120, plate=_plate("wild_fang"))
+    r3 = Run("elf", "bow", move_range=1, setup=setup3, hunt_map="pirate_island", seconds=60.0)
+    res3 = r3.general("i3")
+    player_drags = sum(1 for i in r3.game.dragged if i in r3.pets)
+    rej3 = Counter(e.get("why") for e in r3.events if e["kind"] == "name_reject")
+    check(player_drags == 0, f"i3: a blue-named player outside the village: 0 drags ({player_drags})")
+    check(rej3.get("player_name", 0) >= 1, f"i3: name_reject player_name ({dict(rej3)})")
+    check(len(r3.game.kills) >= 1, f"i3: the 와일드 팡 is still killed ({len(r3.game.kills)})")
+    r3.cleanup()
     res.update(pet_drags=pet_drags, name_reject=dict(rej), safety_drags=r2.game.drags,
-               safety_reject=dict(rej2), max_rate=max(res["max_rate"], res2["max_rate"]))
+               safety_reject=dict(rej2), player_drags=player_drags, player_reject=dict(rej3),
+               max_rate=max(res["max_rate"], res2["max_rate"], res3["max_rate"]))
     return r2, res
 
 

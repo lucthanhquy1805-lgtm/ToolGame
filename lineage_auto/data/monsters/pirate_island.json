@@ -1,5 +1,5 @@
 {
- "_doc": "해적섬 (Pirate Island). Recordings 20261202_002114_observe (night) + 012315 (day) + 20261204_061327_observe (day, every species hovered; the meta says 타락한 축복의 땅 - analyze with --set-map pirate_island). Names cut with tests/build_name_templates.py from 061327. One label class (pirate_mob) for the model; species classes for names.",
+ "_doc": "해적섬 (Pirate Island). Recordings 20261202_002114_observe (night) + 012315 (day) + 20261204_061327_observe (day, every species hovered; the meta says 타락한 축복의 땅 - analyze with --set-map pirate_island). Names cut with tests/build_name_templates.py from 061327. One label class (pirate_mob) for the model; species classes for names. Village animals (늑대 / 돼지 / 도일의 개) cut from 20261204_224029_observe.",
  "key": "pirate_island",
  "real_map": "해적섬",
  "name_en": "Pirate Island",
@@ -92,6 +92,33 @@
    "no_attack": true,
    "name_en": "Hans the pet keeper (NPC)",
    "note": "village NPC (061327 f_00285, Safety zone); no name picture - the Safety zone rule covers him"
+  },
+  {
+   "name": "늑대",
+   "class": "village_wolf",
+   "name_en": "Wolf (village pen)",
+   "name_vi": "Sói (chuồng làng)",
+   "no_attack": true,
+   "template": "village_wolf.png",
+   "note": "wolves in the 펫 관리인 pen, Safety zone, the cursor turns ATTACK on them; name cut from 224029 f_00070"
+  },
+  {
+   "name": "돼지",
+   "class": "village_pig",
+   "name_en": "Pig (village)",
+   "name_vi": "Heo nhà (làng)",
+   "no_attack": true,
+   "template": "village_pig.png",
+   "note": "village animal (npc cursor); name cut from 224029 f_00029"
+  },
+  {
+   "name": "도일의 개",
+   "class": "village_dog",
+   "name_en": "Doyle's dog (village)",
+   "name_vi": "Chó của Doyle (làng)",
+   "no_attack": true,
+   "template": "village_dog.png",
+   "note": "village dog next to the NPC 도일 (npc cursor); name cut from 224029 f_00008"
   }
  ],
  "strict_names": true

@@ -978,9 +978,9 @@ class TargetingFeature(Feature):
                 rec.event("zone_label", safety=safe)
 
     def name_gate(self, local_xy, rect=None, frame=None):
-        """rc13.10.2: in a strict_names zone only a hovered name of a listed monster is attacked; a name that is no
-        monster -> why "name_not_monster", an unread name in a Safety zone -> "safety_zone" (else allowed: names
-        are read by template, a player's / a pet's own name is never "read"). A refusal bans the spot NAME_BAN_SEC
+        """rc13.10.2: in a strict_names zone the hovered name vetoes a drag (no allow-list: an unread name is fought
+        outside a Safety zone): a blue name -> "player_name" (rc13.10.3), a read name that is no monster ->
+        "name_not_monster", an unread name in a Safety zone -> "safety_zone". A refusal bans the spot NAME_BAN_SEC
         and records name_reject {name, why}. -> why or None."""
         cat = self._strict()
         if cat is None:
@@ -993,7 +993,11 @@ class TargetingFeature(Feature):
         reader = self.name_reader
         plate = reader.read_near(frame, (int(local_xy[0]), int(local_xy[1]))) if reader.available else None
         name, why = None, None
-        if plate:
+        # rc13.10.3: a blue name = another player / a member (0 of 550 real monster hovers); red names and [..] titles
+        # are not checked (pink spell glow read as red 6 times, no player sample)
+        if party_bars.name_near(frame, *local_xy):
+            why = "player_name"
+        elif plate:
             name = plate["name"]
             entry = cat.by_name(name)
             if entry is None or not cat.is_monster(entry["class"]):
@@ -1020,10 +1024,10 @@ class TargetingFeature(Feature):
         except Exception:
             return None
         why = None
+        if self._strict() is not None:  # rc13.10.3: blue names too, under the 30 s name ban
+            return self.name_gate(local_xy, rect, frame)
         if party_bars.name_near(frame, *local_xy):
             why = "member_name"
-        elif self._strict() is not None:
-            return self.name_gate(local_xy, rect, frame)
         else:
             reader = self.name_reader
             plate = reader.read_near(frame, (int(local_xy[0]), int(local_xy[1]))) if (

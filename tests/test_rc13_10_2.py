@@ -23,6 +23,7 @@ from lineage_auto.vision.name_reader import NameReader  # noqa: E402
 
 R061 = os.path.join(ROOT, "records_game", "20261204_061327_observe")
 R012 = os.path.join(ROOT, "records_game", "20261202_012315_observe")
+R224 = os.path.join(ROOT, "records_game", "20261204_224029_observe")  # rc13.10.3: the village
 FAILS = []
 
 
@@ -96,10 +97,28 @@ def test_name_gate():
     other = gate_of(catalog("blessed_orc"))
     other.ctx.state["safety_zone"] = True
     check(other.name_gate((220, 330), frame=f253) is None, "blessed_orc (no strict_names): never gated")
+    f070 = frame(R224, 70)
+    if f070 is not None:  # the pen wolves show the ATTACK cursor
+        t = gate_of(catalog("pirate_island"))
+        check(t.name_gate((251, 499), frame=f070) == "name_not_monster", "224029 f_00070: 늑대 (village pen) is refused")
+
+
+def test_blue_name():
+    """rc13.10.3: a blue name over the hover (another player / a member) is refused everywhere in the zone."""
+    f023 = frame(R061, 23)
+    if f023 is None:
+        return
+    img = f023.copy()
+    tpl = cv2.imread(os.path.join(ROOT, "lineage_auto", "data", "monsters", "names", "pirate_island", "mad_lizardman.png"), 0)
+    ph, pw = tpl.shape
+    img[400 - 30 - ph:400 - 30, 640 - pw // 2:640 - pw // 2 + pw][tpl > 127] = (255, 0, 0)
+    t = gate_of(catalog("pirate_island"))
+    check(t.name_gate((640, 400), frame=img) == "player_name", "a blue name outside the village: player_name")
 
 
 if __name__ == "__main__":
     test_zone_label()
     test_name_gate()
+    test_blue_name()
     print("rc13.10.2 tests " + ("OK" if not FAILS else f"FAILED ({len(FAILS)})"))
     sys.exit(1 if FAILS else 0)

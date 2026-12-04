@@ -110,7 +110,8 @@ MAPS = (
         # rc13.10.2: pirate_v0 (136 reviewed frames, TRAINING 6.13) as the interim model - test 50 frames at 640,
         # conf 0.3, inside the area the bot sees: day 98 %, night 99 %, 9 fp (2 on players: the name gate +
         # Safety zone rule of the catalog's strict_names guard the drag); at 416 day falls to 83 %. pirate_v1 fired
-        # on village pets / players -> pirate_v2 with negative frames.
+        # on village pets / players -> pirate_v2 with negative frames. rc13.10.3: fp counted outside the village
+        # (Safety zone frames dropped): v0 7 / v1 8 at equal recall (98 %) -> v0 stays the main model.
         conf=0.3,
         channels=NEW_MODEL_CHANNELS,
     ),

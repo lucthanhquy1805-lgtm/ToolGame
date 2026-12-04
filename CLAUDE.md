@@ -283,6 +283,12 @@ The dev machine has no game; the bot will run on a separate game PC.
   reset_misses), event name_reject {name, why}, fight_end `name_reject`; an unread name elsewhere is fought.
   ring_probe sweeps skip banned spots. label_tool starts on the zone's group class (pirate_mob), keys 1-7 = species;
   `eval_detection.py --mask-hud` drops labels on the painted-over HUD (default = old counting).
+- rc13.10.3: no allow-list (an unread name is fought outside a Safety zone); `name_gate` also refuses a BLUE name
+  (`party_bars.name_near`: another player / a member, 0 of 550 real monster hovers) -> name_reject `player_name`, and
+  in a strict_names zone `_not_target` goes through name_gate first (30 s name ban). Red names / [..] titles are NOT
+  checked (pink spell glow read red 6 / 507 hovers; no player sample). e2e `i3` (the harness no longer stubs
+  name_near). Village names 늑대 (pen wolves, ATTACK cursor) / 돼지 / 도일의 개 = no_attack (224029). v0 stays the
+  model (FP outside the village v0 7 / v1 8, TRAINING 6.13).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

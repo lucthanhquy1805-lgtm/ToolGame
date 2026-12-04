@@ -492,6 +492,23 @@ removed_hud_boxes.json` (bản cũ ở scratchpad của phiên). Đo mới: `eva
 (duyệt không vẽ box) → train v2, so v0 / v1 / v2: recall ngày / đêm (--mask-hud), FP trên người / pet / hòm. Nhận khi
 recall >= 95 % và FP người / pet / hòm = 0.
 
+**rc13.10.3 (04/12):** bãi 해적섬 chỉ có quái (+ người chơi khác); NPC / chó / pet chỉ ở làng (Safety zone, bot đã
+không đánh) → chọn model theo recall vùng nhìn và FP NGOÀI làng (khung có nhãn "Safety zone" bỏ khỏi phép đếm FP):
+
+| conf | model | recall ngày | recall đêm | FP ngoài làng | FP trong làng |
+|---|---|---|---|---|---|
+| 0,3 | v0 | 206/210 (98 %) | 70/71 (99 %) | 7 | 2 |
+| 0,3 | v1 | 205/210 (98 %) | 70/71 (99 %) | 8 | 20 |
+| 0,5 | v0 | 94 % | 97 % | 4 | 1 |
+| 0,5 | v1 | 94 % | 99 % | 6 | 12 |
+
+7 FP ngoài làng của v0: 5 heo thật trong đám đông (nhãn thiếu), 1 vật nhỏ trên đất, 1 cái máng - 0 trên người chơi.
+→ v0 giữ làm model chính. Bản ghi làng `20261204_224029_observe` (ngày, Safety zone, 104 khung): `analyze_records
+--set-map pirate_island`, 30 khung âm (train 22 / test 8 = 25 % cuối, cách nhau >= 3 s, ưu tiên khung v0 nhận nhầm,
+con trỏ npc / attack, chuồng sói f_00068-75) → `label_tool records_game/20261204_224029_observe --review` (Enter, không
+vẽ). Tên cắt từ bản ghi này: 늑대 (sói chuồng làng - con trỏ ATTACK, f_00070), 돼지 (f_00029), 도일의 개 (f_00008) =
+`no_attack`. Không thấy 펫 관리인 한스 (NPC thấy: 도일, 카루, 마르셀, 루케인, 쿠드 [창고지기], 바란 [장비 세공사]).
+
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
     python train/hard_cases_prep.py          # zip của các máy ở records_game/hard_cases/<máy>_<ngày>.zip
