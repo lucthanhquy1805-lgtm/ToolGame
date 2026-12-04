@@ -1,22 +1,27 @@
-"""Giai đoạn B/C: the Support tab (AccountSettings.support) - wizard heals / buffs, one row per spell.
+"""Giai đoạn B/C: the Support tab (AccountSettings.support) - the wizard's skills and who gets them.
 
-Each row: on/off, role, icon (data/support/icons), page, key, target (us / party / both), duration (0 = measured on
-our own buff column, the measured seconds shown next to it), order (rc13.1: key -> click the name, or click the
-name -> key), up/down = priority. rc13.5: target "self" = the key only; "every (s)" = press again exactly that
-long after the last press (0 = the duration / measured), per spell and per member.
-rc13.1 "per member": a member is known by the picture of its name (party_bars.sig_image, shown here; the user types
-a name for it), with its own buff order / on-off and heal %. Members come from "read the party panel" or a hunt."""
+rc13.11 (customer: the old table / per-member ticks could not set a time or an HP % per member):
+A. "skills" - one row per skill, like the Skills tab: on, name (data/support/icons or typed), page, key (required: a row
+   without one is red and never on), for (self / party / both), every (s; 0 = by HP), HP below %, stop under my MP %,
+   MP cost (0 = learned), ↑↓ (row order = buff priority), ✕. Top: on/off, danger HP %.
+B. "per member" - "read party panel" adds the names of rows 2-7 (known by the picture of the name,
+   party_bars.sig_image); each member: name, heal % (0 = the skill's), "+ add buff" (only party / both skills of A),
+   each buff with its own every / HP below (0 = the skill's), ↑↓, ✕.
+C. one status line per skill from ctx.state["support_status"] (features/support.plan), refreshed on the UI poll.
+A green line says when a v1 config was migrated (SupportSettings.migrated)."""
 import os
 import tkinter as tk
 from tkinter import ttk
 
-from ...characters.base import HOTKEYS
 import cv2
 
-from ...config.models import HOTBAR_PAGES, SUPPORT_ORDERS, SUPPORT_ROLES, SUPPORT_TARGETS, SupportMember, SupportSpell
+from ...characters.base import HOTKEYS
+from ...config.models import HOTBAR_PAGES, SUPPORT_TARGETS, SupportSpell
 from ...features.support import ICON_DIR
 from ...vision import party_bars
 from .base import Panel
+
+COLS = ("on", "name", "page", "key", "target", "every", "hp", "mpstop", "mpneed")
 
 
 def icon_names():
@@ -26,101 +31,121 @@ def icon_names():
         return []
 
 
+def member_skill_choices(spells):
+    """rc13.11: the skills a member's "+ add buff" offers - party / both rows of the table that have a name."""
+    out = []
+    for s in spells:
+        if s.target in ("party", "both") and s.icon and s.icon not in out:
+            out.append(s.icon)
+    return out
+
+
+def _num(var, default, lo, hi, kind=int):
+    try:
+        return min(hi, max(lo, kind(var.get())))
+    except (tk.TclError, ValueError):
+        return default
+
+
 class SupportPanel(Panel):
     def build(self):
         self.enabled = tk.BooleanVar(value=True)
-        self.heal_pct = tk.IntVar(value=70)
-        self.mp_low = tk.IntVar(value=30)
+        self.danger = tk.IntVar(value=50)
         self.frame = ttk.LabelFrame(self.parent, text=" ", padding=6)
         self.frame.pack(fill="x", padx=8, pady=3)
         top = ttk.Frame(self.frame)
         top.pack(fill="x")
         self.chk_enabled = ttk.Checkbutton(top, variable=self.enabled, command=self.tab.request_save)
         self.chk_enabled.pack(side="left")
-        row = ttk.Frame(self.frame)
-        row.pack(fill="x", pady=(3, 0))
-        self.lbl_heal = ttk.Label(row)
-        self.lbl_heal.pack(side="left")
-        ttk.Spinbox(row, from_=5, to=95, increment=5, textvariable=self.heal_pct, width=4,
+        self.lbl_danger = ttk.Label(top)
+        self.lbl_danger.pack(side="left", padx=(16, 0))
+        ttk.Spinbox(top, from_=0, to=95, increment=5, textvariable=self.danger, width=4,
                     command=self.tab.request_save).pack(side="left", padx=4)
-        self.lbl_mp = ttk.Label(row)
-        self.lbl_mp.pack(side="left", padx=(8, 0))
-        ttk.Spinbox(row, from_=0, to=90, increment=5, textvariable=self.mp_low, width=4,
-                    command=self.tab.request_save).pack(side="left", padx=4)
+        self.lbl_migrated = ttk.Label(self.frame, foreground="#1a7f1a")
         self.table = ttk.Frame(self.frame)
         self.table.pack(fill="x", pady=(6, 0))
         self.btn_add = ttk.Button(self.frame, command=self.add_row)
         self.btn_add.pack(anchor="w", pady=(4, 0))
-        self.lbl_hint = ttk.Label(self.frame, foreground="#555", wraplength=400)
+        self.lbl_hint = ttk.Label(self.frame, foreground="#555", wraplength=760, justify="left")
         self.lbl_hint.pack(anchor="w")
         self.rows = []
-        self._build_members()
+        self.mframe = ttk.LabelFrame(self.parent, text=" ", padding=6)
+        self.mframe.pack(fill="x", padx=8, pady=3)
+        mtop = ttk.Frame(self.mframe)
+        mtop.pack(fill="x")
+        self.btn_read = ttk.Button(mtop, command=self.read_party)
+        self.btn_read.pack(side="left")
+        self.lbl_mhint = ttk.Label(self.mframe, foreground="#555", wraplength=760, justify="left")
+        self.lbl_mhint.pack(anchor="w", pady=(3, 0))
+        self.mblocks = ttk.Frame(self.mframe)
+        self.mblocks.pack(fill="x", pady=(4, 0))
+        self.mvars, self._pics = [], []
+        self.sframe = ttk.LabelFrame(self.parent, text=" ", padding=6)
+        self.sframe.pack(fill="x", padx=8, pady=3)
+        self.lbl_status = ttk.Label(self.sframe, justify="left")
+        self.lbl_status.pack(anchor="w")
 
+    # ---------------------------------------------------------------- A. skills
     def _target_labels(self):
         return [self.t(f"support_target_{t}") for t in SUPPORT_TARGETS]
-
-    def _role_labels(self):
-        return [self.t(f"support_role_{r}") for r in SUPPORT_ROLES]
-
-    def _order_labels(self):
-        return [self.t(f"support_order_{o}") for o in SUPPORT_ORDERS]
 
     def _draw(self, spells):
         for child in self.table.winfo_children():
             child.destroy()
+        for c, name in enumerate(COLS):
+            ttk.Label(self.table, text=self.t(f"support_col_{name}"), foreground="#333").grid(row=0, column=c, padx=1)
         self.rows = []
-        for i, spell in enumerate(spells):
-            v = {"enabled": tk.BooleanVar(value=spell.enabled), "role": tk.StringVar(),
-                 "icon": tk.StringVar(value=spell.icon), "page": tk.StringVar(value=spell.page),
-                 "key": tk.StringVar(value=spell.key), "target": tk.StringVar(),
-                 "duration": tk.IntVar(value=int(spell.duration)), "learned": spell.learned, "order": tk.StringVar(),
-                 "repeat": tk.IntVar(value=int(spell.repeat_sec)), "mp_need": tk.IntVar(value=int(spell.mp_need))}
-            v["role"].set(self._role_labels()[SUPPORT_ROLES.index(spell.role)])
-            v["order"].set(self._order_labels()[SUPPORT_ORDERS.index(spell.order)])
-            v["target"].set(self._target_labels()[SUPPORT_TARGETS.index(spell.target)])
-            save = lambda *_a: self.tab.request_save()  # noqa: E731
+        save = lambda *_a: self.tab.request_save()  # noqa: E731
+        for i, spell in enumerate(spells, start=1):
+            v = {"enabled": tk.BooleanVar(value=spell.enabled), "icon": tk.StringVar(value=spell.icon),
+                 "page": tk.StringVar(value=spell.page), "key": tk.StringVar(value=spell.key),
+                 "target": tk.StringVar(value=self._target_labels()[SUPPORT_TARGETS.index(spell.target)]),
+                 "every": tk.IntVar(value=int(spell.repeat_sec or spell.duration)),
+                 "hp": tk.IntVar(value=spell.hp_below), "mpstop": tk.IntVar(value=spell.mp_stop_pct),
+                 "mpneed": tk.IntVar(value=spell.mp_need), "spell": spell}
             ttk.Checkbutton(self.table, variable=v["enabled"], command=save).grid(row=i, column=0)
-            for col, (name, values, width) in enumerate((
-                    ("role", self._role_labels(), 6), ("icon", icon_names(), 12), ("page", HOTBAR_PAGES, 3),
-                    ("key", ("",) + tuple(HOTKEYS), 4), ("target", self._target_labels(), 8),
-                    ("order", self._order_labels(), 11)), start=1):
-                box = ttk.Combobox(self.table, textvariable=v[name], values=values, width=width, state="readonly")
+            name = ttk.Combobox(self.table, textvariable=v["icon"], values=icon_names(), width=13)  # typed = ok
+            name.grid(row=i, column=1, padx=1)
+            name.bind("<<ComboboxSelected>>", save)
+            name.bind("<FocusOut>", save)
+            for col, key, values, width in ((2, "page", HOTBAR_PAGES, 3), (3, "key", ("",) + tuple(HOTKEYS), 4),
+                                            (4, "target", self._target_labels(), 17)):
+                box = ttk.Combobox(self.table, textvariable=v[key], values=values, width=width, state="readonly")
                 box.grid(row=i, column=col, padx=1)
-                v[name + "_box"] = box  # current() = the index whatever the language (apply_language redraws)
-                box.bind("<<ComboboxSelected>>", save)
-            ttk.Spinbox(self.table, from_=0, to=7200, increment=10, textvariable=v["duration"], width=5,
-                        command=save).grid(row=i, column=7, padx=1)
-            ttk.Label(self.table, text=f"{spell.learned:.0f}s" if spell.learned else "", width=5).grid(row=i, column=8)
-            ttk.Spinbox(self.table, from_=0, to=7200, increment=10, textvariable=v["repeat"], width=5,
-                        command=save).grid(row=i, column=9, padx=1)  # rc13.5: every (s)
-            ttk.Spinbox(self.table, from_=0, to=999, increment=1, textvariable=v["mp_need"], width=4,
-                        command=save).grid(row=i, column=10, padx=1)  # rc13.10: MP cost (0 = learned)
-            ttk.Button(self.table, text="↑", width=2, command=lambda i=i: self.move(i, -1)).grid(row=i, column=11)
-            ttk.Button(self.table, text="↓", width=2, command=lambda i=i: self.move(i, 1)).grid(row=i, column=12)
+                box.bind("<<ComboboxSelected>>", lambda _e, i=i: (self._mark(i - 1), save()))
+                v[key + "_box"] = box
+            for col, key, top, step in ((5, "every", 7200, 10), (6, "hp", 100, 5), (7, "mpstop", 95, 5),
+                                        (8, "mpneed", 999, 1)):
+                spin = ttk.Spinbox(self.table, from_=0, to=top, increment=step, textvariable=v[key], width=5,
+                                   command=save)
+                spin.grid(row=i, column=col, padx=1)
+                spin.bind("<FocusOut>", save)
+            for col, text, cmd in ((9, "↑", lambda i=i: self.move(i - 1, -1)), (10, "↓", lambda i=i: self.move(i - 1, 1)),
+                                   (11, "✕", lambda i=i: self.delete_row(i - 1))):
+                ttk.Button(self.table, text=text, width=2, command=cmd).grid(row=i, column=col)
+            v["warn"] = ttk.Label(self.table, foreground="#c00000")
+            v["warn"].grid(row=i, column=12, sticky="w", padx=(4, 0))
             self.rows.append(v)
+            self._mark(i - 1)
+
+    def _mark(self, i):
+        """A row without a key is red ("no key") and cannot be on."""
+        v = self.rows[i]
+        missing = not v["key"].get()
+        v["warn"].config(text=self.t("support_no_key") if missing else "")
+        if missing:
+            v["enabled"].set(False)
 
     def _spells(self):
         out = []
         for v in self.rows:
-            try:
-                duration = float(v["duration"].get())
-            except (tk.TclError, ValueError):
-                duration = 0.0
-            try:
-                repeat = float(v["repeat"].get())
-            except (tk.TclError, ValueError):
-                repeat = 0.0
-            try:
-                need = int(v["mp_need"].get())
-            except (tk.TclError, ValueError):
-                need = 0
+            target = v["target_box"].current()
             out.append(SupportSpell.from_dict({
-                "role": SUPPORT_ROLES[max(0, v["role_box"].current())],
-                "icon": v["icon"].get(), "page": v["page"].get(), "key": v["key"].get(),
-                "target": SUPPORT_TARGETS[v["target_box"].current()] if v["target_box"].current() >= 0
-                else "party", "duration": duration, "learned": v["learned"], "enabled": v["enabled"].get(),
-                "order": SUPPORT_ORDERS[max(0, v["order_box"].current())], "repeat_sec": repeat,
-                "mp_need": need}))
+                "icon": v["icon"].get().strip(), "page": v["page"].get(), "key": v["key"].get(),
+                "target": SUPPORT_TARGETS[target] if target >= 0 else "party", "enabled": v["enabled"].get(),
+                "repeat_sec": _num(v["every"], 0.0, 0.0, 7200.0, float), "hp_below": _num(v["hp"], 100, 1, 100),
+                "mp_stop_pct": _num(v["mpstop"], 0, 0, 95), "mp_need": _num(v["mpneed"], 0, 0, 999),
+                "order": v["spell"].order}))
         return out
 
     def move(self, i, step):
@@ -131,164 +156,119 @@ class SupportPanel(Panel):
             self._draw(spells)
             self.tab.request_save()
 
+    def delete_row(self, i):
+        spells = self._spells()
+        del spells[i]
+        self._draw(spells)
+        self.tab.request_save()
+
     def add_row(self):
-        self._draw(self._spells() + [SupportSpell(enabled=False)])
+        self._draw(self._spells() + [SupportSpell(enabled=False, repeat_sec=120.0)])
 
-    def load(self):
-        s = self.account.support
-        self.enabled.set(s.enabled)
-        self.heal_pct.set(s.heal_pct)
-        self.mp_low.set(s.mp_low_pct)
-        self._draw(s.spells)
-        self._members_pick()
-
-    def store(self):
-        s = self.account.support
-        s.enabled = self.enabled.get()  # rc13.7: attack_idle gone - a wizard never attacks
-        try:
-            s.heal_pct = min(95, max(5, int(self.heal_pct.get())))
-            s.mp_low_pct = min(90, max(0, int(self.mp_low.get())))
-        except (tk.TclError, ValueError):
-            pass  # half-typed box: keep the saved value
-        s.spells = self._spells()
-        self._member_store()
-
-    # ---------------------------------------------------------------- per member (rc13.1)
-    def _build_members(self):
-        self.mframe = ttk.LabelFrame(self.parent, text=" ", padding=6)
-        self.mframe.pack(fill="x", padx=8, pady=3)
-        top = ttk.Frame(self.mframe)
-        top.pack(fill="x")
-        self.member_var = tk.StringVar()
-        self.member_box = ttk.Combobox(top, textvariable=self.member_var, width=16, state="readonly")
-        self.member_box.pack(side="left")
-        self.member_box.bind("<<ComboboxSelected>>", lambda _e: self._member_show())
-        self.btn_read = ttk.Button(top, command=self.read_party)
-        self.btn_read.pack(side="left", padx=4)
-        self.btn_del = ttk.Button(top, command=self.delete_member)
-        self.btn_del.pack(side="left")
-        row = ttk.Frame(self.mframe)
-        row.pack(fill="x", pady=(4, 0))
-        self.lbl_pic = ttk.Label(row)
-        self.lbl_pic.pack(side="left")
-        self.lbl_mname = ttk.Label(row)
-        self.lbl_mname.pack(side="left", padx=(6, 0))
-        self.mname = tk.StringVar()
-        self.ent_mname = ttk.Entry(row, textvariable=self.mname, width=12)
-        self.ent_mname.pack(side="left", padx=4)
-        self.ent_mname.bind("<FocusOut>", lambda _e: self._member_store())
-        self.lbl_mheal = ttk.Label(row)
-        self.lbl_mheal.pack(side="left", padx=(6, 0))
-        self.mheal = tk.IntVar(value=0)
-        ttk.Spinbox(row, from_=0, to=95, increment=5, textvariable=self.mheal, width=4,
-                    command=self._member_store).pack(side="left", padx=4)
-        self.mtable = ttk.Frame(self.mframe)
-        self.mtable.pack(fill="x", pady=(4, 0))
-        self.lbl_mhint = ttk.Label(self.mframe, foreground="#555", wraplength=400)
-        self.lbl_mhint.pack(anchor="w")
-        self._mlist, self._current, self._pic = [], None, None
-
+    # ---------------------------------------------------------------- B. per member
     def _members(self):
-        """us first (created on demand), then the saved members."""
-        ms = self.account.support.members
-        if not any(m.sig == "self" for m in ms):
-            ms.insert(0, SupportMember(sig="self"))
-        return sorted(ms, key=lambda m: m.sig != "self")
-
-    def _member_label(self, i, m):
-        return self.t("support_member_self") if m.sig == "self" else (m.name or f"#{i}")
-
-    def _members_pick(self):
-        self._mlist = self._members()
-        labels = [self._member_label(i, m) for i, m in enumerate(self._mlist)]
-        self.member_box["values"] = labels
-        if self._current not in self._mlist:
-            self._current = self._mlist[0]
-        self.member_var.set(labels[self._mlist.index(self._current)])
-        self._member_show(keep=True)
-
-    def _member_show(self, keep=False):
-        if not keep:
-            self._member_store()
-            i = self.member_box.current()
-            self._current = self._mlist[i] if 0 <= i < len(self._mlist) else self._mlist[0]
-        m = self._current
-        self.mname.set(m.name)
-        self.mheal.set(m.heal_pct)
-        self._pic = None
-        img = party_bars.sig_image(m.sig)
-        if img is not None:
-            png = cv2.imencode(".png", cv2.resize(img.astype("uint8"), None, fx=2, fy=2,
-                                                  interpolation=cv2.INTER_NEAREST))[1]
-            try:
-                self._pic = tk.PhotoImage(data=png.tobytes(), format="png")
-            except tk.TclError:
-                self._pic = None
-        self.lbl_pic.config(image=self._pic or "", text="" if self._pic else " ")
-        self._member_draw()
-
-    def _member_buffs(self, m):
-        """[icon, on, every_s] for every buff that can go on this member, in its order (missing ones after, on)."""
-        targets = ("self", "both") if m.sig == "self" else ("party", "both")
-        icons = [s.icon for s in self.account.support.spells if s.role == "buff" and s.icon and s.target in targets]
-        own = [[b[0], b[1], b[2] if len(b) > 2 else 0.0] for b in m.buffs if b[0] in icons]
-        return own + [[i, True, 0.0] for i in icons if i not in [b[0] for b in own]]
+        return [m for m in self.account.support.members if m.sig != "self"]
 
     def _member_draw(self):
-        for child in self.mtable.winfo_children():
+        for child in self.mblocks.winfo_children():
             child.destroy()
-        m = self._current
-        buffs = self._member_buffs(m)
-        for i, (icon, on, every) in enumerate(buffs):
-            var = tk.BooleanVar(value=on)
-            every_var = tk.IntVar(value=int(every))
+        self.mvars, self._pics = [], []
+        members = self._members()
+        if not members:
+            ttk.Label(self.mblocks, text=self.t("support_member_none"), foreground="#555").pack(anchor="w")
+        choices = member_skill_choices(self.account.support.spells)
+        for m in members:
+            box = ttk.Frame(self.mblocks, padding=(0, 3))
+            box.pack(fill="x", pady=2)
+            head = ttk.Frame(box)
+            head.pack(fill="x")
+            pic = self._picture(m.sig)
+            self._pics.append(pic)
+            ttk.Label(head, image=pic or "", text="" if pic else "?").pack(side="left")
+            v = {"m": m, "name": tk.StringVar(value=m.name), "heal": tk.IntVar(value=m.heal_pct), "buffs": [],
+                 "add": tk.StringVar()}
+            ttk.Label(head, text=self.t("support_member_name")).pack(side="left", padx=(6, 0))
+            ent = ttk.Entry(head, textvariable=v["name"], width=12)
+            ent.pack(side="left", padx=4)
+            ent.bind("<FocusOut>", lambda _e: self._member_store())
+            ttk.Label(head, text=self.t("support_member_heal")).pack(side="left", padx=(6, 0))
+            ttk.Spinbox(head, from_=0, to=95, increment=5, textvariable=v["heal"], width=4,
+                        command=self._member_store).pack(side="left", padx=4)
+            add = ttk.Combobox(head, textvariable=v["add"], values=choices, width=13, state="readonly")
+            add.pack(side="left", padx=(12, 2))
+            ttk.Button(head, text=self.t("support_member_add_buff"),
+                       command=lambda v=v: self.add_buff(v)).pack(side="left")
+            ttk.Button(head, text=self.t("support_member_del"),
+                       command=lambda m=m: self.delete_member(m)).pack(side="right")
+            grid = ttk.Frame(box)
+            grid.pack(fill="x", padx=(24, 0))
+            for j, (icon, every, hp) in enumerate(m.buffs):
+                b = {"icon": icon, "every": tk.IntVar(value=int(every)), "hp": tk.IntVar(value=int(hp))}
+                ttk.Label(grid, text=icon, width=14).grid(row=j, column=0, sticky="w")
+                for col, key, top, step in ((1, "every", 7200, 10), (3, "hp", 100, 5)):
+                    ttk.Label(grid, text=self.t("support_col_every" if key == "every" else "support_col_hp")).grid(
+                        row=j, column=col, sticky="e", padx=(8, 0))
+                    spin = ttk.Spinbox(grid, from_=0, to=top, increment=step, textvariable=b[key], width=5,
+                                       command=self._member_store)
+                    spin.grid(row=j, column=col + 1, padx=2)
+                    spin.bind("<FocusOut>", lambda _e: self._member_store())
+                for col, text, cmd in ((5, "↑", lambda m=m, j=j: self.move_buff(m, j, -1)),
+                                       (6, "↓", lambda m=m, j=j: self.move_buff(m, j, 1)),
+                                       (7, "✕", lambda m=m, j=j: self.delete_buff(m, j))):
+                    ttk.Button(grid, text=text, width=2, command=cmd).grid(row=j, column=col)
+                v["buffs"].append(b)
+            self.mvars.append(v)
 
-            def set_every(i=i, every_var=every_var):
-                b = self._member_buffs(m)
-                try:
-                    b[i][2] = max(0.0, float(every_var.get()))
-                except (tk.TclError, ValueError):
-                    return
-                m.buffs = b
-                self.tab.request_save()
-            spin = ttk.Spinbox(self.mtable, from_=0, to=7200, increment=10, textvariable=every_var, width=5,
-                               command=set_every)
-            spin.grid(row=i, column=3, padx=(6, 0))  # rc13.5: this member's own every (s), 0 = the spell's
-            spin.bind("<FocusOut>", lambda _e, f=set_every: f())
+    def _picture(self, sig):
+        img = party_bars.sig_image(sig)
+        if img is None:
+            return None
+        png = cv2.imencode(".png", cv2.resize(img.astype("uint8"), None, fx=2, fy=2,
+                                              interpolation=cv2.INTER_NEAREST))[1]
+        try:
+            return tk.PhotoImage(data=png.tobytes(), format="png")
+        except tk.TclError:
+            return None
 
-            def toggle(i=i, var=var):
-                b = self._member_buffs(m)
-                b[i][1] = var.get()
-                m.buffs = b
-                self.tab.request_save()
-            ttk.Checkbutton(self.mtable, text=icon, variable=var, command=toggle).grid(row=i, column=0, sticky="w")
-            ttk.Button(self.mtable, text="↑", width=2, command=lambda i=i: self._member_move(i, -1)).grid(
-                row=i, column=1)
-            ttk.Button(self.mtable, text="↓", width=2, command=lambda i=i: self._member_move(i, 1)).grid(
-                row=i, column=2)
+    def _member_store(self):
+        changed = False
+        for v in self.mvars:
+            m = v["m"]
+            buffs = [[b["icon"], float(_num(b["every"], 0, 0, 7200)), _num(b["hp"], 0, 0, 100)] for b in v["buffs"]]
+            new = (v["name"].get().strip(), _num(v["heal"], m.heal_pct, 0, 95), buffs)
+            if new != (m.name, m.heal_pct, m.buffs):
+                m.name, m.heal_pct, m.buffs = new
+                changed = True
+        if changed:
+            self.tab.request_save()
 
-    def _member_move(self, i, step):
-        b = self._member_buffs(self._current)
-        j = i + step
-        if 0 <= j < len(b):
-            b[i], b[j] = b[j], b[i]
-            self._current.buffs = b
+    def add_buff(self, v):
+        icon = v["add"].get()
+        self._member_store()
+        if icon and not v["m"].entry(icon):
+            v["m"].buffs.append([icon, 0.0, 0])  # 0 / 0 = the skill row's every / HP below
             self._member_draw()
             self.tab.request_save()
 
-    def _member_store(self):
-        m = self._current
-        if m is None:
-            return
-        name = self.mname.get().strip()
-        try:
-            heal = min(95, max(0, int(self.mheal.get())))
-        except (tk.TclError, ValueError):
-            heal = m.heal_pct
-        if (name, heal) != (m.name, m.heal_pct):
-            m.name, m.heal_pct = name, heal
+    def move_buff(self, m, j, step):
+        self._member_store()
+        k = j + step
+        if 0 <= k < len(m.buffs):
+            m.buffs[j], m.buffs[k] = m.buffs[k], m.buffs[j]
+            self._member_draw()
             self.tab.request_save()
-            self.member_box["values"] = [self._member_label(i, x) for i, x in enumerate(self._mlist)]
+
+    def delete_buff(self, m, j):
+        self._member_store()
+        del m.buffs[j]
+        self._member_draw()
+        self.tab.request_save()
+
+    def delete_member(self, m):
+        self._member_store()
+        self.account.support.members.remove(m)
+        self._member_draw()
+        self.tab.request_save()
 
     def read_party(self):
         """The names of rows 2..7 on the game screen now -> members (a new name is added at once)."""
@@ -300,44 +280,73 @@ class SupportPanel(Panel):
         except Exception as exc:  # window gone / minimised
             session.ctx.log(f"read party panel: {exc}")
             return
-        rows = session.support.identify(party_bars.read_panel(frame), register=1)
-        known = [r["name_key"] for r in rows if r.get("sig") not in (None, "self")]
         self._member_store()
-        self._current = next((m for m in self.account.support.members if known and m.sig == known[0]), self._current)
-        self._members_pick()
+        session.support.identify(party_bars.read_panel(frame), register=1)
+        self._member_draw()
         self.tab.request_save()
 
-    def delete_member(self):
-        m = self._current
-        if m is None or m.sig == "self":
-            return
-        self.account.support.members.remove(m)
-        self._current = None
-        self._members_pick()
-        self.tab.request_save()
+    # ---------------------------------------------------------------- C. status
+    def status_lines(self, status):
+        lines = []
+        for page, key, name, state, who, sec in status or ():
+            slot, name = f"{page}-{key or '?'}", name or "?"
+            if state == "next":
+                who = self.t("support_member_self") if who == "self" else who
+                lines.append(self.t("support_st_next", slot=slot, name=name, who=who, sec=sec))
+            else:
+                lines.append(self.t(f"support_st_{state}", slot=slot, name=name))
+        return lines
+
+    # ---------------------------------------------------------------- Panel
+    def load(self):
+        s = self.account.support
+        self.enabled.set(s.enabled)
+        self.danger.set(s.danger_pct)
+        self._draw(s.spells)
+        self._member_draw()
+        self._migrated()
+
+    def _migrated(self):
+        if getattr(self.account.support, "migrated", None):
+            self.lbl_migrated.config(text=self.t("support_migrated"))
+            self.lbl_migrated.pack(anchor="w", before=self.table)
+        else:
+            self.lbl_migrated.pack_forget()
+
+    def store(self):
+        s = self.account.support
+        s.enabled = self.enabled.get()
+        s.danger_pct = _num(self.danger, s.danger_pct, 0, 95)
+        s.spells = self._spells()
+        self._member_store()
 
     def apply_language(self):
         self.frame.config(text=f" {self.t('sec_support')} ")
         self.chk_enabled.config(text=self.t("support_enabled"))
-        self.lbl_heal.config(text=self.t("support_heal_pct"))
-        self.lbl_mp.config(text=self.t("support_mp_low"))
+        self.lbl_danger.config(text=self.t("support_danger"))
         self.btn_add.config(text=self.t("support_add"))
         self.lbl_hint.config(text=self.t("support_hint"))
         self._draw(self._spells() if self.rows else self.account.support.spells)
         self.mframe.config(text=f" {self.t('sec_support_members')} ")
         self.btn_read.config(text=self.t("support_read_party"))
-        self.btn_del.config(text=self.t("support_member_del"))
-        self.lbl_mname.config(text=self.t("support_member_name"))
-        self.lbl_mheal.config(text=self.t("support_member_heal"))
         self.lbl_mhint.config(text=self.t("support_member_hint"))
-        self._members_pick()
+        self._member_store()
+        self._member_draw()
+        self.sframe.config(text=f" {self.t('sec_support_status')} ")
+        self._migrated()
 
     def set_busy(self, running):
+        status = self.tab.session.ctx.state.get("support_status")
+        self.lbl_status.config(text="\n".join(self.status_lines(status)))
+        if running == getattr(self, "_busy", None):
+            return
+        self._busy = running
         if not running:
-            self._members_pick()  # a hunt may have met new members
+            self._member_draw()  # a hunt may have met new members
         for child in self.table.winfo_children():
             try:
+                # the name box (width 13) takes a typed name; the other boxes are pick-only
                 child.config(state="disabled" if running else ("readonly" if isinstance(child, ttk.Combobox)
-                                                                else "normal"))
+                                                                and child.cget("width") != 13 else "normal"))
             except tk.TclError:
                 pass

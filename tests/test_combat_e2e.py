@@ -137,6 +137,13 @@ class FakeGame:
         self.walk_to = None
         self.weapon, self.reach = weapon, reach
         self.reach_v = None  # rc13.10.4: the bow's real vertical reach (isometric px), None = the iso circle
+        # rc13.11: the party panel (rows 2..) for the support wizard - [{"sig", "hp", "dmg", "floor"}]
+        self.party, self.party_hits = [], []  # party_hits: [(t, member index, hp)] set when the clock passes t
+        self.self_keys, self.heal_keys = set(), set()  # a key cast on us at once / a key that heals
+        self.armed, self.page = None, "F1"
+        self.casts = []  # (t, key, row): what went out on whom (row 0 = us)
+        self.key_t = {}
+        self.tick_fn = None  # rc13.11: scenario hook, called every 50 ms step with the game
         self.monsters = []
         self.leader = leader  # world (x, y) of the leader's feet, None = solo
         self.crowns = crowns  # [(x, y), (x, y)]: the crown read jumps between two places (one per read)
@@ -243,6 +250,13 @@ class FakeGame:
                     k = min(1.0, 70.0 * dt / d)
                     mo.x, mo.y = mo.x + dx * k, mo.y + dy * k
         self.mp = min(self.mp_max, self.mp + self.mp_regen * dt)
+        for m in self.party:  # rc13.11: party HP falls (dmg %/s) to a floor; scripted hits
+            m["hp"] = max(m.get("floor", 0), m["hp"] - m.get("dmg", 0) * dt)
+        if self.tick_fn is not None:
+            self.tick_fn(self)
+        while self.party_hits and self.party_hits[0][0] <= self.t:
+            _t, i, hp = self.party_hits.pop(0)
+            self.party[i]["hp"] = hp
         self.attacking_t = self.t if attacking else self.attacking_t
         # idle with a monster in reach
         reach = self.reach if self.weapon == "bow" else 3 * SWORD_PX
@@ -303,7 +317,48 @@ class FakeGame:
         sx, sy = self.screen((lx, ly))
         return (sx, sy - party_screen.BAR_DY)
 
+    # -- the party panel (rc13.11)
+    def panel_rows(self, frame=None):
+        rows = [{"row": 0, "hp": self.hp, "mp": round(100 * self.mp / self.mp_max), "grey": False, "selected": False,
+                 "sig": "self", "name_key": "self"}]
+        return rows + [{"row": i, "hp": round(m["hp"]), "mp": None, "grey": False, "selected": False, "sig": m["sig"],
+                        "name_key": m["sig"]} for i, m in enumerate(self.party, 1)]
+
+    def on_key(self, key):
+        if key in ("F1", "F2", "F3"):
+            self.page = key
+            return
+        self.key_t[key] = self.t
+        if key in self.self_keys:
+            self._cast(key, 0)
+        elif self.party:
+            self.armed = key  # key_click: the picker cursor until a click on a name
+
+    def _cast(self, key, row):
+        self.casts.append((self.t, key, row))
+        if key in self.heal_keys:
+            if row == 0:
+                self.hp = min(100, self.hp + 30)
+            else:
+                self.party[row - 1]["hp"] = min(100, self.party[row - 1]["hp"] + 30)
+
+    def panel_click(self, s, button):
+        """True when the click landed on the party panel (it never walks there)."""
+        from lineage_auto.vision import party_bars
+        if not (party_bars.PANEL_X[0] < s[0] < party_bars.PANEL_X[1] and self.party):
+            return False
+        if button != "left":
+            self.armed = None
+            return True
+        row = next((r for r in range(len(self.party) + 1) if abs(party_bars.row_click(r)[1] - s[1]) < 8), None)
+        if self.armed is not None and row is not None:
+            self._cast(self.armed, row)
+        self.armed = None
+        return True
+
     def cursor(self):
+        if self.armed is not None:
+            return HASH["cast"]
         mx, my = self.mouse
         for mo in self.monsters:
             sx, sy = self.screen((mo.x, mo.y))
@@ -361,12 +416,15 @@ class FakeBackend:
             self.game.release()
 
     def click(self, button="left"):
+        if self.game.panel_click(self.game.mouse, button):
+            return
         if button == "left":
             self.game.press_at(self.game.mouse)
             self.game.release()
 
     def press(self, key):
         self.game.keys.append((self.game.t, key))
+        self.game.on_key(key)
         if key not in ("F1", "F2", "F3"):  # a hotbar slot (not a page): a spell costs MP, the HUD shows it
             self.game.mp = max(0, self.game.mp - SPELL_MP) if self.game.mp >= SPELL_MP else self.game.mp
 
@@ -485,6 +543,12 @@ def install_vision(game, real_vision=False):
         setp(party_bars, "looks_wizard", lambda *a, **k: False)
         setp(sess_mod, "own_class", lambda *a, **k: None)
         setp(sess_mod, "looks_wizard", lambda *a, **k: False)
+        if game.party:  # rc13.11: the support wizard reads the fake party panel / hotbar page / countdown
+            from lineage_auto.vision import buff_column, hotbar
+            setp(party_bars, "read_panel", game.panel_rows)
+            setp(hotbar, "open_page", lambda f: game.page)
+            setp(hotbar, "slot_ready", lambda f, key, icon: game.t - game.key_t.get(key, -9.0) >= 1.0)
+            setp(buff_column, "has", lambda f, icon: False)
     return saved
 
 
@@ -814,6 +878,113 @@ def sc_h():
     return r, res
 
 
+def _support_party(game, n, hps, **kw):
+    """rc13.11: n party members with made-up name pictures (party_bars.sig_similarity tells them apart)."""
+    from lineage_auto.vision import party_bars
+    rng = np.random.default_rng(5)
+    x0, x1, dy0, dy1 = party_bars.NAME_BOX
+    game.party = [dict(sig=party_bars._sig_str(rng.random((dy0 - dy1, x1 - x0)) > 0.75), hp=float(hp), **kw)
+                  for hp in hps[:n]]
+    return [m["sig"] for m in game.party]
+
+
+def _spell(icon, key, target, every, hp=100, mp_stop=0):
+    from lineage_auto.config.models import SupportSpell
+    return SupportSpell.from_dict({"icon": icon, "page": "F2", "key": key, "target": target, "repeat_sec": every,
+                                   "hp_below": hp, "mp_stop_pct": mp_stop, "mp_need": SPELL_MP, "enabled": True})
+
+
+def _presses(game):
+    """{(key, row): [t, ...]} of what the fake game saw go out."""
+    out = {}
+    for t, key, row in game.casts:
+        out.setdefault((key, row), []).append(round(t, 1))
+    return out
+
+
+def sc_h2():
+    """rc13.11 Support tab: wizard, 3 members, heal both < 70 %, pinwheel party 120 s, shield 300 s for one member,
+    ray_sword self 600 s; MP low 420-520 s = buffs stop, heals go on. 600 fake s."""
+    from lineage_auto.config.models import SupportMember
+
+    def setup(acc, game, run):
+        sigs = _support_party(game, 3, (100, 100, 100))
+        acc.support.spells = [_spell("heal", "F5", "both", 0, hp=70), _spell("pinwheel", "F9", "party", 120, mp_stop=40),
+                              _spell("shield", "F6", "party", 300, mp_stop=40),
+                              _spell("ray_sword", "F8", "self", 600, mp_stop=40)]
+        acc.support.members = [SupportMember(sig=sigs[0], name="m1", buffs=[["pinwheel", 0.0, 0]]),
+                               SupportMember(sig=sigs[1], name="m2", buffs=[["pinwheel", 0.0, 0]]),
+                               SupportMember(sig=sigs[2], name="m3", buffs=[["pinwheel", 0.0, 0], ["shield", 0.0, 0]])]
+        game.self_keys, game.heal_keys, game.mp_regen = {"F8"}, {"F5"}, 5.0
+        game.party_hits = [(100.0, 0, 50), (250.0, 1, 65), (330.0, 2, 60), (450.0, 0, 40), (470.0, 2, 55)]
+
+        def mp_window(g):
+            if 420 <= g.t < 520:
+                g.mp, g.mp_regen = min(g.mp, 30), 0.0
+            elif g.t >= 520 and g.mp_regen == 0.0:
+                g.mp, g.mp_regen = 100, 5.0
+        game.tick_fn = mp_window
+    r = Run("wizard", "", move_range=0, leader_steps=1.0, setup=setup, seconds=600.0)
+    res = r.general("h2")
+    p = _presses(r.game)
+    res["casts"] = {f"{k}>{row}": len(v) for (k, row), v in sorted(p.items())}
+    check(r.game.drags == 0 and r.kinds.get("drag_chat", 0) == 0, "h2: no drag_chat")
+    check({row for (k, row) in p if k == "F9"} == {1, 2, 3} and {row for (k, row) in p if k == "F6"} == {3}
+          and {row for (k, row) in p if k == "F8"} == {0}, f"h2: every buff on its targets only ({res['casts']})")
+    late = []
+    for (key, row), ts in p.items():
+        every = {"F9": 120, "F6": 300, "F8": 600}.get(key)
+        if every is None:
+            continue
+        check(ts[0] <= 15, f"h2: {key} -> row {row} first at {ts[0]} s")
+        for a, b in zip(ts, ts[1:]):
+            if b < 420 or a >= 520:
+                late += [] if abs(b - a - every) <= 2 else [(key, row, a, b)]
+    check(not late, f"h2: every buff on its clock +-2 s ({late})")
+    buff_in_low = [(t, k) for t, k, _r in r.game.casts if k != "F5" and 421 <= t < 520]
+    heal_in_low = [t for t, k, _r in r.game.casts if k == "F5" and 420 <= t < 520]
+    check(not buff_in_low and heal_in_low, f"h2: MP low 420-520 s: no buff ({buff_in_low}), heals {heal_in_low}")
+    check(any(k == "F9" and t >= 520 for t, k, _r in r.game.casts), "h2: buffs back after the MP came back")
+    heals = [e for e in r.events if e["kind"] == "heal"]
+    check(heals and all(e["hp_before"] < 70 for e in heals), f"h2: heals only under 70 % "
+                                                             f"({[e['hp_before'] for e in heals]})")
+    skips = Counter(e["reason"] for e in r.events if e["kind"] == "skill_skip")
+    res.update(heals=len(heals), skips=dict(skips))
+    check(skips.get("mp_low", 0) >= 1, f"h2: skill_skip mp_low logged ({dict(skips)})")
+    return r, res
+
+
+def sc_h3():
+    """rc13.11 (0b, m7AJBUJV: 19 heals, 0 buffs): 3 members swinging 55-79 % all the time (heal under 80 %), 4 buffs
+    every 120 s - each buff goes out <= 10 s after it is due, heals go on."""
+    def setup(acc, game, run):
+        _support_party(game, 3, (60, 70, 79), dmg=3.0, floor=55.0)
+        acc.support.spells = [_spell("heal", "F5", "both", 0, hp=80), _spell("pinwheel", "F9", "party", 120),
+                              _spell("winged_sword", "F10", "party", 120), _spell("haste", "F7", "party", 120),
+                              _spell("ray_sword", "F8", "self", 120)]
+        acc.support.members = []
+        game.self_keys, game.heal_keys, game.mp_regen = {"F8"}, {"F5"}, 5.0  # 5 x mana.SETTLE_SEC < SPELL_MP: a press shows
+    r = Run("wizard", "", move_range=0, leader_steps=1.0, setup=setup, seconds=300.0)
+    res = r.general("h3")
+    p = _presses(r.game)
+    worst, first, n = 0.0, 0.0, 0
+    for (key, row), ts in p.items():
+        if key == "F5":
+            continue
+        first, n, due = max(first, ts[0]), n + 1, ts[0] + 120  # t=0: all 10 presses due at once (start burst)
+        for t in ts[1:]:
+            worst, n, due = max(worst, t - due), n + 1, t + 120
+        if r.game.t - due > 10:  # due before the end and never pressed
+            worst = max(worst, r.game.t - due)
+    heals = sum(len(ts) for (k, _r), ts in p.items() if k == "F5")
+    res.update(buff_casts=n, worst_delay_s=round(worst, 1), start_burst_s=round(first, 1), heals=heals)
+    check(n >= 3 * 3 * 3 + 3, f"h3: 3 party buffs x 3 members + ray_sword, every 120 s ({n} casts)")
+    check(worst <= 10.0, f"h3: every buff pressed <= 10 s after it was due (worst {worst:.1f} s)")
+    check(first <= 15.0, f"h3: the start burst (10 presses due at t=0) done by {first:.1f} s")
+    check(heals >= 30, f"h3: heals go on ({heals})")
+    return r, res
+
+
 def _plate(cls):
     return cv2.imread(os.path.join(ROOT, "lineage_auto", "data", "monsters", "names", "pirate_island", f"{cls}.png"),
                       cv2.IMREAD_GRAYSCALE)
@@ -922,7 +1093,8 @@ def sc_j():
     return r, res
 
 
-SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "i": sc_i, "j": sc_j}
+SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "i": sc_i,
+             "j": sc_j}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

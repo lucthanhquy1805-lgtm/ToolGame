@@ -418,7 +418,7 @@ def test_support_every():
           and all(abs(t - 150 * i) <= 2 for i, t in enumerate(presses["F7"])), "each within 2 s of its time")
     # per member: the member's own every wins over the spell's
     from lineage_auto.config.models import SupportMember
-    m = SupportMember(sig="self", buffs=[["shield", True, 60]])
+    m = SupportMember(sig="self", buffs=[["shield", 60, 0]])  # rc13.11: [icon, every_s, hp_below]
     feat.settings.members = [m]
     check(feat.every(a, "self") == 60 and feat.every(b, "self") == 150, "member every_s 60 overrides 120")
 

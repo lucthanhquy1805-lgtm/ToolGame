@@ -312,8 +312,9 @@ def _wizard_skills():
     import test_support as ts
     from lineage_auto.config.models import BuffSkillSetting, SupportSpell
     from lineage_auto.features import buff as bf
-    spells = [SupportSpell(role="buff", icon="shield", page="F2", key="F6", target="self"),
-              SupportSpell(role="buff", icon="winged_sword", page="F2", key="F7", target="party")]
+    spells = [SupportSpell(role="buff", icon="shield", page="F2", key="F6", target="self", repeat_sec=120.0),
+              SupportSpell(role="buff", icon="winged_sword", page="F2", key="F7", target="party",
+                           repeat_sec=120.0)]  # rc13.11: every 0 = by HP
     party = ts.Party([100, 100])
     feat, ctx, clock, events, rect = ts.setup(party, spells=spells)
     ts.run(feat, rect, 6)

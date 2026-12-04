@@ -1,10 +1,8 @@
 """Giai đoạn B/C: a wizard that stands still and keeps the party alive (heal / buffs), from the party panel.
 
-Measured on records_game/mage_video (the leader wizard 길이다, 1280x960). One action per tick, in this order:
-1. the member with the lowest HP% under ``heal_pct`` (not grey = in range) gets the heal spell (us too);
-2. MP under ``mp_low_pct`` = heals only;
-3. our own buffs whose icon left the right-edge column (vision.buff_column) are cast again;
-4. party buffs by timer per member x spell, again ``refresh_sec`` before they run out (members that are not grey).
+Measured on records_game/mage_video (the leader wizard 길이다, 1280x960). One action per tick, chosen by plan()
+(rc13.11, see the end of this docstring; the v1 order heal > "MP low = heals only" > own buffs by icon > party buffs
+by timer is gone).
 Each spell has its order (rc13.1, customer): "key_click" (default) = the key first, the cursor turns into the
 target picker (read, up to CURSOR_WAIT), then a click on the member's NAME in the party panel; checked by the HP
 rising / the hotbar countdown, else a right click cancels the armed spell (ESC is the bot's own stop key) and
@@ -24,6 +22,14 @@ rc13.5 (wizard 20261202_190245: "shield" on row 1 pressed 6 times in 9 s, 6 targ
 - the rest after a fail (FAIL_SKIP_SEC) holds for row 1 too; FAIL_PAUSE_N fails of one spell in a row = that spell
   paused FAIL_PAUSE_SEC (state["support_paused"], red line on the Support tab); never the same buff on the same
   member twice within RECAST_MIN_SEC.
+rc13.11 (wizard m7AJBUJV 0041-0046: 19 heals, 0 buffs - a heal under 80 % came first every tick and "MP under 60 % =
+heals only" stopped the rest): every row of the table is a skill with "every (s)" (0 = by HP) / "HP below %" /
+"stop under MP %", for us / the party / both; a member's own list (SupportMember.buffs) replaces the table's party
+skills for it. plan(): a member under danger_pct is healed first; otherwise a buff due for BUFF_WAIT_SEC or after
+HEAL_RUN_MAX heals in a row goes before the next heal; then the lowest HP under its skill's limit; then the due buffs
+in table order. One press per MIN_GAP_SEC. Every due skill not pressed = skill_skip {key, reason, member}
+(heal_first / mp_low / member_absent / wait_mp / no_key, once per key and reason every SKIP_LOG_SEC); event
+support_cast {key, skill, target, hp_before, mp_before, ok}; ctx.state["support_status"] for the tab.
 """
 import os
 import time
@@ -49,7 +55,6 @@ RECAST_GUARD = 3.0  # our buff icon needs a moment to appear: no second cast bef
 GONE_READS = 2  # icon missing this many ticks in a row = the buff ran out
 MIN_LEARN_SEC = 5.0
 IDLE_SLEEP = 0.2  # nothing to do: the session waits this long before the next tick
-MP_SKIP_LOG_SEC = 30.0  # rc13.10.1: skill_skip wait_mp once per key this often (like mana's spell_wait_mp)
 CURSOR_WAIT = 0.5  # key_click: the key -> the target cursor, then the click (customer: up to 0.5 s)
 CURSOR_POLL = 0.03
 REGISTER_READS = 3  # a new name read this many times = a member (saved in SupportSettings.members)
@@ -59,6 +64,10 @@ EVIDENCE_POLL = 0.25
 RECAST_MIN_SEC = 10.0
 FAIL_PAUSE_N = 3
 FAIL_PAUSE_SEC = 60.0
+BUFF_WAIT_SEC = 5.0  # rc13.11: a due buff waits at most this long behind heals above danger_pct
+HEAL_RUN_MAX = 3  # rc13.11: ... or this many heals in a row
+MIN_GAP_SEC = 0.6  # rc13.11: one press per this
+SKIP_LOG_SEC = 30.0  # rc13.11: skill_skip once per (key, reason, member) this often
 
 
 class SupportFeature(Feature):
@@ -92,8 +101,12 @@ class SupportFeature(Feature):
         self._paused = {}  # icon -> monotonic until which the spell rests (FAIL_PAUSE_SEC)
         self.ctx.state["support_paused"] = []
         self._party_t = -1e9
-        self._mp_low = False
         self._new = []  # [sig, reads] of names not yet saved as members
+        self._due_t = {}  # rc13.11: (name_key, icon) -> monotonic when that buff first stood due
+        self._heal_run = 0
+        self._last_cast = -1e9
+        self._skip_t = {}
+        self.ctx.state["support_status"] = []
 
     # ---------------------------------------------------------------- helpers
     def icon(self, name):
@@ -114,18 +127,27 @@ class SupportFeature(Feature):
         return spell.duration or spell.learned or DEFAULT_BUFF_SEC
 
     def every(self, spell, name_key):
-        """rc13.5: the fixed repeat (s) of ``spell`` on this member (its own, else the spell's), 0 = none."""
+        """The seconds between two presses of ``spell`` on this member (its own, else the skill's), 0 = by HP."""
         m = self.member(name_key)
-        return (m.every(spell.icon) if m is not None else 0.0) or spell.repeat_sec
+        return (m.every(spell.icon) if m is not None else 0.0) or spell.repeat_sec or spell.duration
 
-    def _spells(self, role, now=None):
+    def hp_limit(self, spell, row):
+        """rc13.11: cast only while the target's HP% is under this (the member's own value, else the skill's)."""
+        m = self.member(row["name_key"])
+        own = m.entry(spell.icon) if m is not None else None
+        if own and own[2]:
+            return own[2]
+        if m is not None and m.heal_pct and not self.every(spell, row["name_key"]):
+            return m.heal_pct  # the per-member "heal at %" of a by-HP skill
+        return spell.hp_below
+
+    def _spells(self, role=None, now=None):
         now = self.clock() if now is None else now
-        return [s for s in self.settings.spells if s.enabled and s.role == role and self._paused.get(s.icon, 0) <= now]
+        return [s for s in self.settings.spells if s.enabled and (role is None or s.role == role)
+                and self._paused.get(s.icon, 0) <= now]
 
     def _fixed(self, spell, name_key):
-        """rc13.5: the seconds between two presses when the user gave a time (repeat / member every / duration),
-        else 0 (measured on our column / DEFAULT_BUFF_SEC)."""
-        return self.every(spell, name_key) or spell.duration
+        return self.every(spell, name_key)
 
     def _recent(self, name_key, spell, now):
         last = self._pressed.get((name_key, spell.icon))
@@ -164,18 +186,14 @@ class SupportFeature(Feature):
     def member(self, name_key):
         return next((m for m in self.settings.members if m.sig == name_key), None)
 
-    def heal_pct(self, row):
-        m = self.member(row["name_key"])
-        return m.heal_pct if m is not None and m.heal_pct else self.settings.heal_pct
 
     def buff_list(self, row, spells):
-        """``spells`` in this member's own order, the ones it switched off left out (unknown member: as given)."""
+        """rc13.11: a member's own list (SupportMember.buffs, in its order) replaces the table's skills for it."""
         m = self.member(row["name_key"])
         if m is None or not m.buffs:
             return list(spells)
-        order = {icon: (i, on) for i, (icon, on) in enumerate(m.buffs)}
-        return [s for s in sorted(spells, key=lambda s: order.get(s.icon, (len(order), True))[0])
-                if order.get(s.icon, (0, True))[1]]
+        by = {s.icon: s for s in spells}
+        return [by[b[0]] for b in m.buffs if b[0] in by]
 
     # ---------------------------------------------------------------- reading
     def _watch(self, rows, now):
@@ -194,98 +212,93 @@ class SupportFeature(Feature):
             return 100.0 * mp[0] / mp[1]
         return rows[0]["mp"] if rows and rows[0]["row"] == 0 else None
 
-    def _learn(self, frame, now):
-        """Our own buffs: present / gone on the column; a buff we cast that ran out teaches its duration."""
-        for spell in self._spells("buff"):
-            icon = self.icon(spell.icon)
-            if spell.target == "party" or icon is None or self._fixed(spell, "self"):
-                continue  # rc13.5: a buff with a time is never recast early because its icon is not seen
-            if buff_column.has(frame, icon):
-                self._gone[spell.icon] = 0
-                self._seen[spell.icon] = True
+
+    # ---------------------------------------------------------------- deciding (rc13.11)
+    def _skip(self, now, key, reason, **data):
+        k = (key, reason, data.get("member"))
+        if now - self._skip_t.get(k, -1e9) >= SKIP_LOG_SEC:
+            self._skip_t[k] = now
+            self._event("skill_skip", key=key, reason=reason, **data)
+
+    def _who(self, row):
+        if row["row"] == 0:
+            return "self"
+        m = self.member(row["name_key"])
+        return (m.name if m is not None and m.name else None) or f"row{row['row'] + 1}"
+
+    def _targets(self, spell, rows, now):
+        out = []
+        for r in rows:
+            if r["grey"] or self._fail_until.get(r["name_key"], 0) > now:
                 continue
-            self._gone[spell.icon] = self._gone.get(spell.icon, 0) + 1
-            cast = self._self_cast.get(spell.icon)
-            if self._gone[spell.icon] == GONE_READS and cast is not None and now - cast > RECAST_GUARD:
-                sec = now - cast
-                if not spell.duration and sec >= MIN_LEARN_SEC:
-                    spell.learned = round(sec, 1)
-                self._self_cast.pop(spell.icon, None)
-                self._event("buff_expired", spell=spell.icon, who=0, sec=round(sec, 1))
+            if r["row"] == 0 and spell.target in ("self", "both"):
+                out.append(r)
+            elif r["row"] and spell.target in ("party", "both") and (
+                    spell in self.buff_list(r, [spell]) or not (spell.repeat_sec or spell.duration)):
+                # a member's own list filters the timed skills; a by-HP skill (heal) reaches every member
+                out.append(r)
+        return out
 
-    # ---------------------------------------------------------------- deciding
-    def _heal_target(self, rows, now):
-        heals = self._spells("heal")
-        if not heals:
-            return None
-        cands = sorted((r for r in rows if not r["grey"] and r["hp"] < self.heal_pct(r)
-                        and self._fail_until.get(r["name_key"], 0) <= now), key=lambda r: r["hp"])
-        for r in cands:
-            spell = next((s for s in heals if s.target == "both" or (s.target == "self") == (r["row"] == 0)), None)
-            if spell is not None:
-                return r, spell
-        return None
-
-    def _self_due(self, frame, spell, now):
-        cast = self._self_cast.get(spell.icon)
-        if self._recent("self", spell, now):
-            return False
-        every = self._fixed(spell, "self")
-        if every:
-            return cast is None or now >= cast + every  # rc13.5: the schedule, whatever the icon says
-        # an icon that never showed after our cast is not read (another skin / scale): the timer decides, no spam
-        if self.icon(spell.icon) is not None and (cast is None or self._seen.get(spell.icon, True)):
-            return self._gone.get(spell.icon, 0) >= GONE_READS and (cast is None or now - cast > RECAST_GUARD)
-        return cast is None or now >= cast + self.duration(spell) - self.settings.refresh_sec
-
-    def _party_due(self, row, spell, now):
-        key = (row["name_key"], spell.icon)
-        cast = self.timers.get(key)
-        if self._recent(row["name_key"], spell, now):
-            return False
-        if cast is None:
-            return True
-        every = self._fixed(spell, row["name_key"])
-        if every:
-            return now >= cast + every
-        end = cast + self.duration(spell)
-        if now >= end and key not in self._expired:
-            self._expired.add(key)
-            self._event("buff_expired", spell=spell.icon, who=row["row"], sec=round(now - cast, 1))
-        return now >= end - self.settings.refresh_sec
+    def _absent(self, rows, now):
+        """rc13.11: a member with its own list that is not in the party panel now -> skill_skip member_absent."""
+        seen = {r["name_key"] for r in rows}
+        for m in self.settings.members:
+            if m.sig != "self" and m.buffs and m.sig not in seen:
+                self._skip(now, None, "member_absent", member=m.name or m.sig[:8])
 
     def plan(self, frame, rows, now):
-        """(row, spell) to cast now, or None."""
-        heal = self._heal_target(rows, now)
-        if heal is not None:
-            return heal
+        """(row, spell) to cast now, or None (see the module docstring, rc13.11)."""
         mp = self._mp(rows)
-        low = mp is not None and mp < self.settings.mp_low_pct
-        if low != self._mp_low:
-            self._mp_low = low
-            if low:
-                self._event("mp_low", mp=round(mp))
-        if low:
-            return None
-        buffs = [s for s in self._spells("buff") if s.key]
-        me = next((r for r in rows if r["row"] == 0), None)
-        if me is not None and self._fail_until.get(me["name_key"], 0) <= now:  # rc13.5: row 1 rests too
-            for spell in self.buff_list(me, [s for s in buffs if s.target in ("self", "both")]):
-                if self._self_due(frame, spell, now):
-                    return me, spell
-            if any(0 < self._gone.get(s.icon, 0) < GONE_READS for s in buffs if s.target != "party"):
-                return None  # one of our icons just went: read it again before the party's turn
-        party = [s for s in buffs if s.target in ("party", "both")]
-        best = None  # (rank in the member's own list, row): everyone's first buff before anyone's second
-        for r in rows:
-            if not r["row"] or r["grey"] or self._fail_until.get(r["name_key"], 0) > now:
+        heals, buffs, status = [], [], []
+        self._absent(rows, now)
+        for i, spell in enumerate(s for s in self.settings.spells if s.enabled or s.key):
+            label = (spell.page, spell.key, spell.icon)
+            if not spell.key:
+                status.append(label + ("no_key", None, None))
                 continue
-            for rank, spell in enumerate(self.buff_list(r, party)):
-                if self._party_due(r, spell, now):
-                    if best is None or rank < best[0]:
-                        best = (rank, r, spell)
-                    break
-        return best[1:] if best else None
+            if not spell.enabled or self._paused.get(spell.icon, 0) > now:
+                status.append(label + ("off", None, None))
+                continue
+            if mp is not None and mp < spell.mp_stop_pct:
+                status.append(label + ("mp", None, None))
+                if self._targets(spell, rows, now):
+                    self._skip(now, spell.key, "mp_low", spell=spell.icon, mp=round(mp))
+                continue
+            soonest = None
+            for r in self._targets(spell, rows, now):
+                limit, every = self.hp_limit(spell, r), self.every(spell, r["name_key"])
+                if not every:  # by HP: only under the limit
+                    if r["hp"] < limit:
+                        heals.append((r["hp"], i, r, spell))
+                    continue
+                if limit < 100 and r["hp"] >= limit:  # a timed skill: 100 = whatever the HP
+                    continue
+                key = (r["name_key"], spell.icon)
+                last = self.timers.get(key)
+                due = now if last is None else last + every
+                if (soonest is None or due < soonest[0]):
+                    soonest = (due, self._who(r))
+                if now >= due and not self._recent(r["name_key"], spell, now):
+                    self._due_t.setdefault(key, now)
+                    buffs.append((i, r["row"], r, spell, now - self._due_t[key]))
+            status.append(label + ("next", soonest[1], max(0, round(soonest[0] - now))) if soonest
+                          else label + ("idle", None, None))
+        self.ctx.state["support_status"] = status
+        heals.sort(key=lambda h: (h[0], h[1]))
+        buffs.sort(key=lambda b: (b[0], b[1]))
+        danger = [h for h in heals if h[0] < self.settings.danger_pct]
+        if danger:
+            return self._heal(danger[0], buffs, now)
+        if buffs and (not heals or self._heal_run >= HEAL_RUN_MAX or max(b[4] for b in buffs) >= BUFF_WAIT_SEC):
+            return buffs[0][2], buffs[0][3]
+        if heals:
+            return self._heal(heals[0], buffs, now)
+        return (buffs[0][2], buffs[0][3]) if buffs else None
+
+    def _heal(self, heal, buffs, now):
+        for b in buffs:
+            self._skip(now, b[3].key, "heal_first", spell=b[3].icon, member=self._who(b[2]))
+        return heal[2], heal[3]
 
     # ---------------------------------------------------------------- acting
     def _name_point(self, rect, row):
@@ -354,6 +367,7 @@ class SupportFeature(Feature):
             self._event("spell_paused", spell=spell.icon, fails=n, sec=FAIL_PAUSE_SEC)
             self.log(f"{spell.icon}: {n} fails in a row - paused {FAIL_PAUSE_SEC:.0f} s")
         self._event("target_fail", row=row["row"], spell=spell.icon, order=spell.order, **data)
+        self._event("support_cast", ok=False, **getattr(self, "_cast_ctx", {}))
         self.log(f"target_fail: party row {row['row'] + 1} for {spell.icon} ({spell.order})")
         return False
 
@@ -362,14 +376,17 @@ class SupportFeature(Feature):
         now = self.clock() if now is None else now
         r, name_key, before = row["row"], row["name_key"], row["hp"]
         if not mana.ok(self.ctx, spell.page, spell.key, spell.mp_need):
-            said = getattr(self, "_mp_skip_t", None)
-            if said is None:
-                said = self._mp_skip_t = {}
-            if now - said.get(spell.key, -1e9) >= MP_SKIP_LOG_SEC:  # rc13.10.1: was every beat (21/s, e2e h)
-                said[spell.key] = now
-                self._event("skill_skip", key=spell.key, spell=spell.icon, reason="wait_mp")
+            self._skip(now, spell.key, "wait_mp", spell=spell.icon)  # rc13.10.1: once per key / 30 s
+            self.ctx.state["support_status"] = [st[:3] + ("mp", None, None) if st[1] == spell.key and st[0] == spell.page
+                                                 else st for st in self.ctx.state.get("support_status") or []]
             return False  # rc13.10: not booked - cast at the first pick the MP pays for it
+        gap = MIN_GAP_SEC - (self.clock() - self._last_cast)
+        if gap > 0:
+            self.ctx.sleep(gap)  # rc13.11: one press per MIN_GAP_SEC
         self._pressed[(name_key, spell.icon)] = now
+        self._last_cast = self.clock()
+        self._cast_ctx = {"key": spell.key, "skill": spell.icon, "target": self._who(row), "hp_before": before,
+                          "mp_before": None if self._mp([row]) is None else round(self._mp([row]))}
         armed = cursor = None
         if spell.role == "buff" and spell.target == "self":
             # rc13.5: a self buff (shield...) goes out on the key alone - no name click, no cursor, no right click
@@ -407,6 +424,8 @@ class SupportFeature(Feature):
                 self.input.click_right()  # still armed: cancel it where the mouse is (over the panel)
                 return self._fail(row, spell, now, cursor_changed=armed, hp_before=before, hp_after=after)
         self._spell_fails[spell.icon] = 0
+        self._heal_run += 1
+        self._event("support_cast", ok=True, **self._cast_ctx)
         self._event("heal", who=r, hp_before=before, hp_after=after, countdown=cooled)
         self.log(f"heal row {r + 1}: {before}% -> {after}%")
         self.ctx.goto_page(self.settings.return_page)
@@ -438,6 +457,9 @@ class SupportFeature(Feature):
         if fixed and prev is not None and 0 <= now - (prev + fixed) < fixed:
             now = prev + fixed  # rc13.5: booked at the time it was due - a late tick never adds up
         self.timers[(name_key, spell.icon)] = now
+        self._due_t.pop((name_key, spell.icon), None)
+        self._heal_run = 0
+        self._event("support_cast", ok=bool(proof), **getattr(self, "_cast_ctx", {}))
         self._expired.discard((name_key, spell.icon))
         self._spell_fails[spell.icon] = 0
         if r == 0:
@@ -469,7 +491,6 @@ class SupportFeature(Feature):
                     self._event("skill_skip", key=s.key, spell=s.icon, reason="no_target")
         now = self.clock()
         self._watch(rows, now)
-        self._learn(frame, now)
         todo = self.plan(frame, rows, now)
         if todo is None:
             return False

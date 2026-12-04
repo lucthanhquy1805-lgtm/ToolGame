@@ -247,8 +247,11 @@ class AccountSession:
         if acc.character_class == "wizard":
             for sp in acc.support.spells:
                 if sp.enabled and sp.key:
+                    members = [m.name or m.sig[:8] for m in acc.support.members if m.sig != "self"
+                               and (not m.buffs or m.entry(sp.icon)) and sp.target != "self"]
                     rows.append(dict(key=sp.key, page=sp.page, every_s=sp.repeat_sec or sp.duration or None,
                                      target=sp.target, role=f"support_{sp.role}", skill=sp.icon,
+                                     hp_below=sp.hp_below, mp_stop_pct=sp.mp_stop_pct, members=members,
                                      active=acc.support.enabled, **({} if acc.support.enabled else
                                                                     {"reason": "disabled"})))
         rec = self.ctx.recorder
@@ -307,6 +310,7 @@ class AccountSession:
             # rc13.6 (203905: 20 steps = 400 px set, the bow walked at 282 px): the real reach first
             self.ctx.log("bow: measure the attack range first (Hunt tab, 'measure attack range') - not starting")
             return False  # the Main tab shows warn_need_range (control_panel) until it is measured
+        resized = wrong_client_size(self.ctx.window.client_rect())  # rc13.11: event window_resize below
         bad = fit_client(self.ctx.window, self.ctx.log)
         if bad:
             self.ctx.log(f"WARNING: game window {bad[0]}x{bad[1]}, the bot needs {CLIENT_SIZE[0]}x{CLIENT_SIZE[1]} "
@@ -366,6 +370,11 @@ class AccountSession:
                 self.ctx.log(f"recording -> {self.ctx.recorder.path}")
             except Exception as exc:
                 self.ctx.log(f"record start error: {exc}")
+        if resized and self.ctx.recorder is not None:
+            self.ctx.recorder.event("window_resize", was=list(resized[:2]), now=list(CLIENT_SIZE), ok=True)
+        notes = getattr(self.account.support, "migrated", None)
+        if notes:  # rc13.11: a v1 Support config was turned into skill rows when it was loaded
+            self.ctx.log("support config migrated to rc13.11 rows - check the Support tab: " + "; ".join(notes))
         self._skills_loaded()
         # PLAN 0.31: YOLOX on its own thread; targeting / combat read its newest result.
         try:

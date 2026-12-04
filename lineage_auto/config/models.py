@@ -504,7 +504,9 @@ DEFAULT_SUPPORT_SPELLS = (
 
 @dataclass
 class SupportSpell:
-    """One support spell row (Hỗ trợ tab). duration 0 = measured: the icon on us from the cast until it goes."""
+    """One support skill row (Hỗ trợ tab). rc13.11: icon = the skill's name (a data/support/icons picture, or typed);
+    repeat_sec = "every (s)": 0 = by HP (role heal: cast when the target's HP% < hp_below), > 0 = on that clock (role
+    buff, and only while HP% < hp_below - 100 = always); mp_stop_pct = not cast while OUR MP% is under it."""
 
     role: str = "buff"
     icon: str = ""
@@ -517,31 +519,37 @@ class SupportSpell:
     order: str = "key_click"
     repeat_sec: float = 0.0  # rc13.5: press again this long after the last press (0 = duration / measured)
     mp_need: int = 0  # rc13.10: typed MP cost, 0 = learned (features/mana.py)
+    hp_below: int = 100  # rc13.11
+    mp_stop_pct: int = 0  # rc13.11
 
     @classmethod
     def from_dict(cls, data):
         data = data or {}
+        repeat = min(7200.0, max(0.0, float(data.get("repeat_sec", 0) or 0)))
+        key = str(data.get("key", "")) if str(data.get("key", "")) in HOTKEYS else ""
         return cls(
-            role=data.get("role") if data.get("role") in SUPPORT_ROLES else "buff",
+            role="buff" if repeat else "heal",  # rc13.11: the clock decides (SupportSettings.from_dict migrates v1)
             icon=str(data.get("icon", "")),
             page=hotbar_page(data.get("page"), "F2"),
-            key=str(data.get("key", "")) if str(data.get("key", "")) in HOTKEYS else "",
+            key=key,
             target=data.get("target") if data.get("target") in SUPPORT_TARGETS else "party",
             duration=min(7200.0, max(0.0, float(data.get("duration", 0) or 0))),
             learned=min(7200.0, max(0.0, float(data.get("learned", 0) or 0))),
-            enabled=bool(data.get("enabled", True)),
+            enabled=bool(data.get("enabled", True)) and bool(key),  # rc13.11: no key = never on
             order=data.get("order") if data.get("order") in SUPPORT_ORDERS else "key_click",
-            repeat_sec=min(7200.0, max(0.0, float(data.get("repeat_sec", 0) or 0))),
+            repeat_sec=repeat,
             mp_need=min(9999, max(0, int(data.get("mp_need", 0) or 0))),
+            hp_below=min(100, max(1, int(data.get("hp_below", 100) or 100))),
+            mp_stop_pct=min(95, max(0, int(data.get("mp_stop_pct", 0) or 0))),
         )
 
 
 @dataclass
 class SupportMember:
     """rc13.1: one party member's own buff list, kept by the picture of the NAME (vision.party_bars.name_sig),
-    so a member keeps it when the party rows move. sig "self" = us (row 1). buffs = [[icon, on], ...] in order;
-    a spell missing from it comes after, on. heal_pct 0 = SupportSettings.heal_pct. rc13.5: [icon, on, every_s] - a
-    third value > 0 = this member's own repeat for that spell (0 / missing = the spell's)."""
+    so a member keeps it when the party rows move. sig "self" = us (row 1). heal_pct 0 = the skill's hp_below.
+    rc13.11: buffs = [[icon, every_s, hp_below], ...] in order = the ONLY skills cast on this member (empty = every
+    party / both skill of the table); every_s / hp_below 0 = the skill's own value."""
 
     sig: str = ""
     name: str = ""  # what the user typed (no OCR of the Korean name)
@@ -553,17 +561,54 @@ class SupportMember:
         data = data or {}
         return cls(sig=str(data.get("sig", "")), name=str(data.get("name", "")),
                    heal_pct=min(95, max(0, int(data.get("heal_pct", 0) or 0))),
-                   buffs=[[str(b[0]), bool(b[1])] + ([max(0.0, float(b[2] or 0))] if len(b) > 2 else [])
-                          for b in data.get("buffs") or [] if isinstance(b, (list, tuple)) and len(b) in (2, 3)])
+                   buffs=[[str(b[0]), max(0.0, float(b[1] or 0)), min(100, max(0, int(b[2] or 0)))]
+                          for b in data.get("buffs") or [] if isinstance(b, (list, tuple)) and len(b) == 3])
+
+    def entry(self, icon):
+        """rc13.11: [icon, every_s, hp_below] of this member for a skill, None = not listed."""
+        return next((b for b in self.buffs if b[0] == icon), None)
 
     def every(self, icon):
         """rc13.5: this member's own repeat (s) for a spell, 0 = none."""
-        return next((float(b[2]) for b in self.buffs if b[0] == icon and len(b) > 2), 0.0)
+        b = self.entry(icon)
+        return float(b[1]) if b else 0.0
 
 
 def _default_support_spells():
-    return [SupportSpell(role=r, icon=i, page=p, key=k, target=t, enabled=bool(k))
+    return [SupportSpell(role=r, icon=i, page=p, key=k, target=t, enabled=bool(k),
+                         repeat_sec=0.0 if r == "heal" else DEFAULT_SUPPORT_EVERY,
+                         hp_below=70 if r == "heal" else 100, mp_stop_pct=0 if r == "heal" else 30)
             for r, i, p, k, t in DEFAULT_SUPPORT_SPELLS]
+
+
+DEFAULT_SUPPORT_EVERY = 120.0  # rc13.11: a buff migrated without any time / a new default row
+
+
+def migrate_support_v1(data):
+    """rc13.11: a v1 Support config (role / duration / learned / repeat, one heal % and "MP % under = heals only")
+    -> v2 rows (every s / HP below % / stop under MP %) and member lists [icon, every_s, hp_below]. -> (data, notes)."""
+    notes = []
+    heal_pct = int(data.get("heal_pct", 70) or 70)
+    mp_low = int(data.get("mp_low_pct", 60) if data.get("mp_low_pct") is not None else 60)
+    spells = []
+    for d in data.get("spells") or []:
+        d = dict(d or {})
+        if d.get("role") == "heal":
+            d.update(repeat_sec=0.0, hp_below=heal_pct, mp_stop_pct=0)
+        else:
+            d.update(repeat_sec=float(d.get("repeat_sec") or d.get("duration") or d.get("learned")
+                                      or DEFAULT_SUPPORT_EVERY), hp_below=100, mp_stop_pct=mp_low)
+        spells.append(d)
+        notes.append(f"{d.get('page', 'F2')}-{d.get('key') or '?'} {d.get('icon') or '?'} {d.get('role', 'buff')} "
+                     f"-> every {d['repeat_sec']:.0f}s, HP < {d['hp_below']}%, stop MP < {d['mp_stop_pct']}%"
+                     + ("" if d.get("key") else " (NO KEY: off)"))
+    members = []
+    for m in data.get("members") or []:
+        m = dict(m or {})
+        m["buffs"] = [[str(b[0]), float(b[2]) if len(b) > 2 else 0.0, 0]
+                      for b in m.get("buffs") or [] if isinstance(b, (list, tuple)) and len(b) >= 2 and b[1]]
+        members.append(m)
+    return dict(data, spells=spells, members=members, version=2), notes
 
 
 @dataclass
@@ -571,8 +616,10 @@ class SupportSettings:
     """Giai đoạn B/C: a wizard stands still and heals / buffs the party (list order = priority)."""
 
     enabled: bool = True  # only a wizard reads it
-    heal_pct: int = 70
-    mp_low_pct: int = 30
+    heal_pct: int = 70  # rc13.11: v1 only (migrated into the heal rows' hp_below)
+    mp_low_pct: int = 30  # rc13.11: v1 only (migrated into the buff rows' mp_stop_pct)
+    danger_pct: int = 50  # rc13.11: a member under this = heal before anything; above it buffs get their turn
+    version: int = 2
     refresh_sec: float = 10.0  # a party buff with less than this left is cast again
     attack_idle: bool = False  # nothing to do -> shoot monsters in reach like an elf
     return_page: str = "F2"
@@ -582,8 +629,11 @@ class SupportSettings:
     @classmethod
     def from_dict(cls, data):
         data = data or {}
+        notes = None
+        if isinstance(data.get("spells"), list) and int(data.get("version", 1) or 1) < 2:
+            data, notes = migrate_support_v1(data)
         spells = data.get("spells")
-        return cls(
+        out = cls(
             enabled=bool(data.get("enabled", True)),
             heal_pct=min(95, max(5, int(data.get("heal_pct", 70)))),
             mp_low_pct=min(90, max(0, int(data.get("mp_low_pct", 30)))),
@@ -593,7 +643,10 @@ class SupportSettings:
             spells=[SupportSpell.from_dict(d) for d in spells] if isinstance(spells, list) else
             _default_support_spells(),
             members=[SupportMember.from_dict(d) for d in data.get("members") or [] if isinstance(d, dict)],
+            danger_pct=min(95, max(0, int(data.get("danger_pct", 50)))),
         )
+        out.migrated = notes  # rc13.11: not saved - the Support tab's green line + the session log (None = no)
+        return out
 
 
 OLD_DEFAULT_MAX_FRAMES = 600

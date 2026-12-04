@@ -67,6 +67,13 @@ def metrics(events, duration, kills=None, frames=None):
         if e.get("kind") == "kill_next" and (e.get("ms") or 0) > SLOW_NEXT_MS:
             why = slow_reason(events, e["t"] - e["ms"] / 1000.0, e["t"] - 0.01)
             slow[why] = slow.get(why, 0) + 1
+    casts, skips = {}, {}
+    for e in events:  # rc13.11: the support wizard - casts per skill x target, skill_skip per reason
+        if e.get("kind") == "support_cast":
+            k = f"{e.get('skill')}>{e.get('target')}"
+            casts[k] = casts.get(k, 0) + 1
+        elif e.get("kind") == "skill_skip":
+            skips[str(e.get("reason"))] = skips.get(str(e.get("reason")), 0) + 1
     signals = {}
     for e in events:
         if e.get("kind") == "kill_next":
@@ -92,6 +99,10 @@ def metrics(events, duration, kills=None, frames=None):
         "next_target_ms": {"p50": _pct(next_ms, 50), "p90": _pct(next_ms, 90), "n": len(next_ms)},
         "next_target_slow": {"n": sum(slow.values()), "why": slow},  # rc13.10.4: kill -> next > 3 s, why
         "death_signal_counts": signals,
+        "support_casts": casts,
+        "support_heals": sum(1 for e in events if e.get("kind") == "heal"),
+        "support_buffs": sum(1 for e in events if e.get("kind") == "buff_cast"),
+        "skill_skip": skips,
         "drags_per_kill": round(drags / kills, 2) if kills else None,
         # rc13.8: how often the hunt had to follow the leader, how far it stood from the crown, stale reads
         "leader_follow_n": sum(1 for e in events if e.get("kind") == "leader_follow"),

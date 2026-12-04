@@ -304,6 +304,19 @@ The dev machine has no game; the bot will run on a separate game PC.
   `REACH_STEP_IDLE` 2 s, leader <= move_range + `REACH_STEP_LEASH` 3 steps after it, iso <= reach toward + 60 (the
   360 px screen cap is gone). Summary `next_target_slow {n, why: out_of_range / missed / no_box}` (kill_next > 3 s).
   003436 estimate: p90 8.8 -> 6.7 s, the 4 waits left are no box / a failed fight (not reach).
+- rc13.11: `python tests/test_rc13_11.py` + `tests/test_combat_e2e.py h2 h3` (wizard m7AJBUJV: 19 heals, 0 buffs) —
+  Support tab = skill rows (`SupportSpell`: on, icon or typed name, page, key - none = red "no key", never on -, target
+  self / party / both, `repeat_sec` "every" (0 = by HP), `hp_below`, `mp_stop_pct`, `mp_need`; ↑↓ = buff priority, +/✕)
+  and per member (`SupportMember.buffs` [icon, every_s, hp_below], 0 = the row's; "+ add buff" offers only party / both
+  rows: `support_panel.member_skill_choices`; a member with a list gets only those timed skills, by-HP skills reach
+  every member). `SupportSettings.version` 2: a v1 config is migrated on load (`migrate_support_v1`: heal -> every 0 /
+  HP < old heal_pct / MP stop 0, buff -> every repeat|duration|120 / MP stop = old mp_low_pct; `.migrated` notes ->
+  session_log + green UI line). `support.plan`: a heal first only under `danger_pct` 50; else a buff that waited
+  `BUFF_WAIT_SEC` 5 s or `HEAL_RUN_MAX` 3 heals in a row = the buff; `MIN_GAP_SEC` 0.6 between presses; skill_skip
+  {key, reason heal_first / mp_low / member_absent / wait_mp / no_key} once per key / `SKIP_LOG_SEC`; support_cast
+  {key, skill, target, hp_before, mp_before, ok}; `ctx.state["support_status"]` = the tab's status lines. Summary
+  support_casts (skill>target) / support_heals / support_buffs / skill_skip; event window_resize at start. e2e harness:
+  FakeGame.party (fake party panel, key arms the cast cursor, a click on a row casts), `tick_fn` hook.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

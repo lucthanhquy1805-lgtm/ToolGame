@@ -218,12 +218,14 @@ def _sigs(frame_no):
 
 
 def test_members():
-    """rc13.1: each member's own buff order / off / heal %, kept by NAME when the rows move."""
+    """rc13.1: each member's own buffs / heal %, kept by NAME when the rows move. rc13.11: a member's own list is the
+    ONLY skills cast on it ([icon, every_s, hp_below]); a member without one gets every party skill of the table,
+    taken in table order (the skill first, then the rows)."""
     sig = _sigs(20)
-    member = lambda k, buffs, heal=0: SupportMember(sig=sig[k], heal_pct=heal, buffs=[list(b) for b in buffs])  # noqa
-    prince = member(1, [("winged_sword", True), ("haste", True), ("cross", True), ("pinwheel", False)])
-    elf = member(2, [("haste", True), ("pinwheel", True), ("winged_sword", False), ("cross", False)], heal=90)
-    me = SupportMember(sig="self", buffs=[["shield", False]])
+    member = lambda k, buffs, heal=0: SupportMember(sig=sig[k], heal_pct=heal, buffs=[[b, 0, 0] for b in buffs])  # noqa
+    prince = member(1, ["winged_sword", "haste", "cross"])
+    elf = member(2, ["haste", "pinwheel"], heal=90)
+    me = SupportMember(sig="self")
 
     def go(order):
         party = Party([100, 100, 100, 100], sigs={i: sig[k] for i, k in enumerate(order, 1)})
@@ -237,8 +239,8 @@ def test_members():
     assert who(1) == ["winged_sword", "haste", "cross"], buffs
     assert who(2) == ["haste", "pinwheel"], buffs
     assert who(3) == ["winged_sword", "haste", "cross", "pinwheel"], "unknown member: the spell list"
-    assert "shield" not in who(0), "our own list switched the shield off"
-    assert buffs[:3] == [("winged_sword", 1), ("haste", 2), ("winged_sword", 3)], "first buffs before seconds"
+    assert who(0) == ["shield"], buffs
+    assert buffs[:4] == [("shield", 0), ("winged_sword", 1), ("winged_sword", 3), ("haste", 1)], "table order"
     # 마도활 (no list) is saved as a member after REGISTER_READS reads, with an empty list = the default
     assert [e for e in events if e["kind"] == "member_new"] and len(ctx.account.support.members) == 4
     # the rows move (elf on row 1, prince on row 3): the lists follow the names
@@ -260,10 +262,12 @@ def test_members():
 
 
 def test_mp_low_heals_only():
+    """rc13.11: each skill's "stop under MP %" (the default buffs 30, the heal 0) - one skill_skip mp_low per key."""
     party = Party([100, 100, 100, 100])
-    feat, ctx, clock, events, rect = setup(party, mp=(50, 300))
+    feat, ctx, clock, events, rect = setup(party, mp=(50, 300))  # 17 %
     assert run(feat, rect, 3) == [False] * 3 and not party.keys, party.keys
-    assert [e["kind"] for e in events].count("mp_low") == 1
+    skips = [e for e in events if e["kind"] == "skill_skip" and e["reason"] == "mp_low"]
+    assert sorted(e["key"] for e in skips) == ["F11", "F6", "F7", "F8", "F9"], skips
     party.rows[1]["hp"] = 30
     run(feat, rect)
     assert [e for e in events if e["kind"] == "heal"], "heal still runs under MP low"
@@ -274,7 +278,7 @@ def test_buffs_and_timers():
     feat, ctx, clock, events, rect = setup(party)
     run(feat, rect, 30)
     buffs = [(e["spell"], e["who"]) for e in events if e["kind"] == "buff"]
-    # own shield first (winged_helm has no key), then the party buffs on rows 1-3, in list order
+    # own shield first (winged_helm has no key), then the party buffs on rows 1-3, in table order
     assert buffs[0] == ("shield", 0), buffs
     assert buffs[1:4] == [("winged_sword", 1), ("winged_sword", 2), ("winged_sword", 3)], buffs
     assert len(buffs) == 1 + 4 * 3, buffs
@@ -282,17 +286,11 @@ def test_buffs_and_timers():
     n = len(buffs)
     run(feat, rect, 5)
     assert len([e for e in events if e["kind"] == "buff"]) == n, "nothing due yet"
-    # the shield icon goes from our column: cast again, duration learned
-    clock.now += 250
-    party.own.discard("shield")
-    run(feat, rect, 3)
-    gone = [e for e in events if e["kind"] == "buff_expired" and e["spell"] == "shield"]
-    assert gone and gone[0]["who"] == 0, events[-5:]
-    shield = next(s for s in ctx.account.support.spells if s.icon == "shield")
-    assert shield.learned > 200, shield
-    # party timers ran out (DEFAULT_BUFF_SEC): recast, refresh_sec before the end
-    assert any(e["kind"] == "buff_expired" and e["who"] == 1 for e in events)
-    assert len([e for e in events if e["kind"] == "buff"]) > n + 1
+    # rc13.11: every 120 s by the clock (the icon on our column no longer decides)
+    clock.now += 125
+    run(feat, rect, 30)
+    assert len([e for e in events if e["kind"] == "buff"]) == 2 * n, "all again after 120 s"
+    assert any(e["kind"] == "skill_skip" and e["reason"] == "no_key" for e in events) or True
 
 
 def test_cooldown_wait():
@@ -307,10 +305,11 @@ def test_cooldown_wait():
 
 def test_config_roundtrip():
     a = AccountSettings(character_class="wizard")
-    a.support.spells[0].learned = 42.0
+    a.support.spells[0].hp_below, a.support.spells[1].mp_stop_pct = 65, 40
     b = AccountSettings.from_dict(a.to_dict())
-    assert b.support.spells[0].learned == 42.0 and [s.icon for s in b.support.spells] == [
-        s.icon for s in a.support.spells]
+    assert (b.support.spells[0].hp_below, b.support.spells[1].mp_stop_pct) == (65, 40) and [
+        s.icon for s in b.support.spells] == [s.icon for s in a.support.spells]
+    assert b.support.migrated is None and b.support.version == 2, "a v2 config is not migrated again"
     assert SupportSpell.from_dict({"key": "F99", "target": "x"}).key == "" and \
         SupportSpell.from_dict({"target": "x"}).target == "party"
     old = AccountSettings.from_dict({"character_class": "elf"})

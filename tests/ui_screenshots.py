@@ -1,6 +1,7 @@
 """UI v7 preview: run the tool in demo mode on the dev PC and save one picture per tab.
 
-Usage:  python tests/ui_screenshots.py [--out docs/ui_v7] [--size 440x640] [--langs vi,ko]
+Usage:  python tests/ui_screenshots.py [--out docs/ui_v7] [--size 440x640] [--langs vi,ko] [--tabs support]
+rc13.11: the Support tab is wide - python tests/ui_screenshots.py --tabs support --size 1100x900
 
 Demo mode: a temporary data folder (the real lineage_auto_config.json is never touched) with the game PC
 config of 23/11 19:56, the "cursors seen" box filled from records_game/20261123_193903_observe, fake HP/MP and
@@ -21,6 +22,7 @@ def main():
     parser.add_argument("--out", default=os.path.join(ROOT, "docs", "ui_v7"))
     parser.add_argument("--size", default="440x640")
     parser.add_argument("--langs", default="vi,ko")
+    parser.add_argument("--tabs", default="", help="only these tabs (comma list), e.g. support")
     args = parser.parse_args()
 
     import cv2
@@ -54,6 +56,26 @@ def main():
     tab.session.ctx.state.update(hp_abs=(156, 190), mp_abs=(240, 317), kills=7)
     tab.show_hp(82)
     tab.show_mp(76)
+    if args.tabs:  # rc13.11: a wizard with two read members, one with its own buffs, a status and the green line
+        from lineage_auto.config.models import SupportMember, SupportSettings
+        import numpy as np_
+        acc = tab.account
+        acc.character_class = "wizard"
+        acc.support = SupportSettings.from_dict({"spells": [s.__dict__ for s in acc.support.spells], "version": 1,
+                                                 "mp_low_pct": 60, "heal_pct": 70})
+        from lineage_auto.vision import party_bars
+        rng = np_.random.default_rng(3)
+        x0, x1, dy0, dy1 = party_bars.NAME_BOX
+        sig = lambda: party_bars._sig_str(rng.random((dy0 - dy1, x1 - x0)) > 0.75)  # noqa: E731
+        acc.support.members = [SupportMember(sig=sig(), name="길이", heal_pct=60,
+                                             buffs=[["pinwheel", 300.0, 0], ["winged_sword", 0.0, 90]]),
+                               SupportMember(sig=sig(), name="여걸이")]
+        tab.session.ctx.state["support_status"] = [("F2", "F5", "heal", "idle", None, None),
+                                                   ("F1", "F6", "shield", "next", "self", 84),
+                                                   ("F2", "F9", "pinwheel", "next", "길이", 212),
+                                                   ("F2", "F11", "cross", "mp", None, None),
+                                                   ("F2", "", "winged_helm", "no_key", None, None)]
+        tab.support.load()
     os.makedirs(args.out, exist_ok=True)
     fits = {}
     with mss.mss() as grab:
@@ -61,7 +83,7 @@ def main():
             app.translator.lang = lang
             app.apply_language()
             tab.cursor._refresh_seen(force=True)
-            for key in UI_TABS:
+            for key in [k for k in UI_TABS if not args.tabs or k in args.tabs.split(",")]:
                 tab.select_page(key)
                 for _ in range(5):
                     root.update()
