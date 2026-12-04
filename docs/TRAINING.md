@@ -467,6 +467,21 @@ Chọn được train 45 / test 14 (374 s, cách >= 4 s, luật khác cảnh; 25
 dưới con trỏ (`cursor+yolox`, đúng cỡ heo / gấu / vẹt) + khung pirate_v0 conf >= 0,2. Sau duyệt: pirate_v1 trên cả 3 bản
 ghi → `model/yolox_tiny_pirate_island.onnx`, nhận khi ngày >= 90 %, đêm >= 85 %, không box trên người / pet / hòm.
 
+**pirate_v1 (05/12): CHƯA NHẬN.** 181 ảnh train (151 / val 30, 1625 box) 100 epoch → `model/yolox_tiny_pirate_v1.onnx`
+(chép ở `model/yolox_tiny_pirate_island.onnx`, HuntMap vẫn `trial=True`). Test 50 ảnh, 640, chỉ đếm box trong vùng bot
+nhìn (`yolox_mobs._blank_play_hud`: x > 0,86·rộng = minimap / cột buff bị tô đen trước YOLOX; 68 / 349 box test nằm
+đó, `eval_detection.py` vẫn đếm chúng là trượt → 79–90 %):
+
+| conf | model | ngày | đêm | fp | ghi chú |
+|---|---|---|---|---|---|
+| 0,3 | v0 | 206/210 (98 %) | 70/71 (99 %) | 9 | 2 trên người chơi (061327 f_00290 / 00320) |
+| 0,3 | v1 | 205/210 (98 %) | 70/71 (99 %) | 28 | ~13 trên chó cưng (chuồng 펫 관리인 한스, f_00285-320), 5 người chơi, hàng rào gỗ |
+| 0,6 | v1 | 190/210 (90 %) | 68/71 (96 %) | 13 | vẫn 8 ở khu làng |
+
+Loài: nhãn test chỉ có `wild_venom` (42 box, 39 ở cột buff, người duyệt gán 1 phím cho mọi con heo) → không đo được
+theo loài. Nhãn train 061327 có ~15 box trên icon HUD / minimap (gợi ý v0 nhận nhầm), vô hại khi săn (vùng bị tô đen).
+Cần: khung âm (không box) ở làng / cạnh người chơi / pet / 작은 상자 → pirate_v2.
+
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
     python train/hard_cases_prep.py          # zip của các máy ở records_game/hard_cases/<máy>_<ngày>.zip
