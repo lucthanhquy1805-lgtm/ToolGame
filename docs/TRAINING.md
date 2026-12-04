@@ -452,6 +452,21 @@ Tên bãi trên HUD: `data/map_names/pirate_island.png` (đêm, chữ hồng) + 
 cỏ); đọc mỗi `session.MAP_HUD_SEC` 10 s khi săn / quan sát → frames.jsonl `real_map_hud`, khác bãi đã chọn 2 lần
 liền → dòng cam `warn_map_hud` + event `map_hud`.
 
+**pirate_v0 (rc13.10.1, 04/12):** train 6.2 trên 136 ảnh đã duyệt (114 train / 22 val), 80 epoch →
+`model/yolox_tiny_pirate_v0.onnx` (bản chép tạm ở `model/yolox_tiny_pirate_island.onnx` để `--map-model pirate_island` /
+`eval_detection --maps pirate_island` dùng được; HuntMap vẫn `trial=True`, không đóng gói). Test 36 ảnh, 640, conf 0,3:
+ngày 56/71 (79 %), đêm 74/84 (88 %), 2 fp (precision 97–100 %).
+Bản ghi `20261204_061327_observe` (ngày, Quân Chủ đi nhiều khu, đủ 7 loài): tên 7 loài cắt từ khung này
+(`names/pirate_island/`), `monster_names` của 36 khung attack điền bằng mắt (f_00141 lúc ghi đọc nhầm 슬라임).
+
+    python tests/analyze_records.py --set-map pirate_island records_game/20261204_061327_observe
+    python tests/prelabel.py --train records_game/20261204_061327_observe:100 --test records_game/20261204_061327_observe:25 --n-train 100 --n-test 25 --glow none --map-model pirate_island --yolox-conf 0.2 --test-tail 0.25 --fill
+    python tests/label_tool.py records_game/20261204_061327_observe --review
+
+Chọn được train 45 / test 14 (374 s, cách >= 4 s, luật khác cảnh; 25 % cuối có 32 s đứng yên). Gợi ý: khung pirate_v0
+dưới con trỏ (`cursor+yolox`, đúng cỡ heo / gấu / vẹt) + khung pirate_v0 conf >= 0,2. Sau duyệt: pirate_v1 trên cả 3 bản
+ghi → `model/yolox_tiny_pirate_island.onnx`, nhận khi ngày >= 90 %, đêm >= 85 %, không box trên người / pet / hòm.
+
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
     python train/hard_cases_prep.py          # zip của các máy ở records_game/hard_cases/<máy>_<ngày>.zip
