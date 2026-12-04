@@ -19,7 +19,7 @@ from ..features.exploration import ExplorationFeature
 from ..features.grid_scan import GridScanFeature
 from ..features.ring_probe import RingProbeFeature
 from ..features.loot import LootFeature
-from ..features.leader import ARRIVE_STEPS
+from ..features.leader import ARRIVE_STEPS, FIGHT_SLACK
 from ..features.lure import LureFeature
 from ..features.support import IDLE_SLEEP as SUPPORT_IDLE, SupportFeature
 from ..features.survival import HealthFeature
@@ -36,7 +36,7 @@ from ..winapi.cursor import CursorProbe, save_png
 from ..winapi.hotkeys import poll_escape
 from .context import BotContext
 from .detector import DetectorThread
-from .recorder import Recorder, prune_records
+from .recorder import SUMMARY_SEC, Recorder, prune_records
 
 # Seconds a session waits for the shared mouse before skipping its turn.
 MOUSE_WAIT = 8.0
@@ -93,8 +93,29 @@ REACH_STEP_MAX_PX = 360
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
 PULL_GAP_SEC = 3.0  # rc13.10: a knight looks for a pull at most this often
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
-STALL_FREE = ("engage", "walk_home", "wander", "support")  # support waits the shared countdown
+STALL_FREE = ("engage", "walk_home", "wander", "support", "tank_pull")  # support waits the shared countdown; a pull walks
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
+# rc13.10.1 (20261204_031912 / 052106: 126k leader_return a run, 1 frame, 0 kills): a follow decision always clicks
+# or sleeps FOLLOW_IDLE_SEC; a monster in reach is fought first while the leader is within leash + FOLLOW_FIGHT_SLACK;
+# FOLLOW_BLOCK_CLICKS clicks without FOLLOW_PROGRESS steps of progress = turn +-45 deg, still none = follow_blocked
+# (follow paused FOLLOW_PAUSE_SEC, hunt in place); leader events at most every FOLLOW_LOG_SEC unless the state changes.
+FOLLOW_IDLE_SEC = 0.3
+FOLLOW_FIGHT_SLACK = FIGHT_SLACK
+FOLLOW_BLOCK_CLICKS = 3
+FOLLOW_PROGRESS = 0.5
+FOLLOW_PAUSE_SEC = 5.0
+FOLLOW_LOG_SEC = 2.0
+# after follow_blocked the same fence is not tried again until the leader's distance changed FOLLOW_MOVED_STEPS or
+# FOLLOW_HOLD_SEC passed (e2e b: 4 blocks in 120 s at the same 3.8 steps)
+FOLLOW_MOVED_STEPS = 2.0
+FOLLOW_HOLD_SEC = 60.0
+# rc13.10.1 watchdog: a beat never runs faster than MIN_BEAT_SEC (<= 50 loops/s); the same event more than
+# recorder.STORM_RATE times in a second = loop_stall {event, rate}, sleep STORM_SLEEP_SEC, that branch off STORM_LOCK_SEC.
+MIN_BEAT_SEC = 0.02
+STORM_SLEEP_SEC = 1.0
+STORM_LOCK_SEC = 5.0
+STORM_BRANCH = {"leader_return": "leader", "leader_follow": "leader", "follow_blocked": "leader",
+                "reach_step": "reach_step", "pull_start": "tank_pull", "pull_abort": "tank_pull"}
 DEFEND_PX = 70
 MISSED_NEAR_PX = 150  # rc13.9: HP falling, no box this close = a monster the model misses (hard case)
 MISSED_NEAR_SEC = 10.0
@@ -502,6 +523,11 @@ class AccountSession:
         rec = self.ctx.recorder
         if rec is None:
             return
+        now = time.monotonic()
+        if now - getattr(self, "_summary_t", now) >= SUMMARY_SEC and callable(getattr(rec, "snapshot", None)):
+            rec.snapshot()  # rc13.10.1: summary.json exists even when the run is killed
+        if not hasattr(self, "_summary_t") or now - self._summary_t >= SUMMARY_SEC:
+            self._summary_t = now
         if rec.full:
             self._close_recorder()
             self.ctx.log("recording cap reached, hunting continues")
@@ -615,12 +641,15 @@ class AccountSession:
         rec.real_map = new.zone_name
         return new
 
-    def _walk_home(self, rect):
+    def _walk_home(self, rect, follow=False):
         """PLAN 1.7: walk back the way we came, one click at a time, after a fight out in the field.
 
         PLAN 1.11: ExplorationFeature.walk_home, which walks back even with a monster in reach (wander, used
         here before, refuses to), until the offset says we are there (or GO_HOME_MAX_SEC passes - a fence may
         be in the way).
+        rc13.10.1: -> walk clicks made. ``follow`` = walking after a SEEN leader (session._leader_return): the
+        move_range 0 / home_ok gates are for the spot of Start and do not apply; FOLLOW_BLOCK_CLICKS clicks without
+        progress = +-45 deg, then follow_blocked (follow paused FOLLOW_PAUSE_SEC).
         """
         away = self.targeting.steps_from_home()
         # PLAN 1.11: after a fight, anything past HOME_AFTER_FIGHT steps is walked back before the next target
@@ -629,9 +658,9 @@ class AccountSession:
                 and not self.lure.active):  # PLAN 0.50: a lure trip walks home only when the lure says so
             self.ctx.state["go_home"] = True
         if not self.ctx.state.pop("go_home", False):
-            return
+            return 0
         scan = self.account.scan
-        if not scan.move_range and not scan.roam:
+        if not scan.move_range and not scan.roam and not follow:
             # Giai đoạn A: move_range 0 never walks, not even home (a range_walk only ends the fight).
             # rc12.3: say so when the character has drifted off its spot - a warning only, no step.
             warned = self.ctx.state.get("drift_warned", 0.0)
@@ -642,13 +671,13 @@ class AccountSession:
                 rec = self.ctx.recorder
                 if rec:
                     rec.event("drift_warning", steps=round(away, 1))
-            return
+            return 0
         home_ok = getattr(type(self.exploration), "home_ok", None)  # the class: doubles answer any name
-        if not scan.roam and self.account.character.style.name != "MELEE" and callable(home_ok) and not home_ok(
-                self.exploration, away if away is not None else 0.0):
-            return  # rc13.3: a standing class never walks home right after a fight / without the minimap
+        if (not follow and not scan.roam and self.account.character.style.name != "MELEE" and callable(home_ok)
+                and not home_ok(self.exploration, away if away is not None else 0.0)):
+            return 0  # rc13.3: a standing class never walks home right after a fight / without the minimap
         # rc11.1: within 4 steps nobody walks (a click is 2 steps: it only overshoots)
-        deadline = time.monotonic() + (0 if away is not None and away <= exploration.GO_HOME_START
+        deadline = time.monotonic() + (0 if away is not None and away <= exploration.GO_HOME_START and not follow
                                        else GO_HOME_MAX_SEC)
         leader = getattr(self.targeting, "leader", None)
         # rc11: a ranged class gives the walk up after HOME_MAX_CLICKS and shoots again (r010326: 21 clicks, 20 s)
@@ -658,6 +687,12 @@ class AccountSession:
         # rc12.4: a melee class never gives up - stuck = fight what blocks the way / turn round it (home_walk)
         unstick = None if ranged else getattr(self.exploration, "unstick", None)
         clicks, carry_on, last_way = 0, False, None
+        # rc13.10.1: (leader steps, odometry) per follow click and the +-45 deg tries - kept across beats (a ranged walk
+        # stops after HOME_MAX_CLICKS) until progress, follow_blocked or the leader is near again
+        if follow and not hasattr(self, "_follow_prog"):
+            self._follow_prog, self._follow_turns = [], []
+        prog, turns = (self._follow_prog, self._follow_turns) if follow else ([], [])
+        turn_idx = None
         see_home = getattr(type(self.targeting), "see_home", None)  # the class: doubles answer any name
         while self.ctx.running and time.monotonic() < deadline and (cap is None or clicks < cap):
             poll_escape(self.ctx)
@@ -717,6 +752,11 @@ class AccountSession:
                     carry_on = True
                     break
                 idx = arg
+            elif follow and seen:
+                blocked, turn_idx = self._follow_progress(prog, turns, way, leader)
+                if blocked:
+                    break
+                idx = turn_idx
             if not self.exploration.walk_home(rect, self.ctx.char_pos(rect), idx):
                 break
             clicks += 1
@@ -725,16 +765,52 @@ class AccountSession:
             carry_on = unstick is not None and self.ctx.running and clicks > 0  # the slice is over, not the walk
         if carry_on:
             self.ctx.state["go_home"] = True  # the next beat (heal / buff / fight first) walks on
-            return
+            return clicks
         if unstick is not None:
             unstick.reset()
         self.lure.home()
         pull = self.ctx.state.get("pull")
         if pull and pull.get("until") is None:
             pull["until"] = time.monotonic() + combat.PULL_FOLLOW_SEC
-        self.ctx.log(f"back at the start ({self.targeting.steps_from_home():.1f} steps off"
+        left = self.targeting.steps_from_home()
+        self.ctx.log(f"back at the start ({left if left is not None else 0.0:.1f} steps off"
                      + (f", drift vs minimap {self.targeting.home_drift():.1f})"
                         if self.targeting.home_drift() is not None else ")"))
+        return clicks
+
+    def _follow_progress(self, prog, turns, way, leader):
+        """rc13.10.1: one follow click's progress check -> (blocked, direction override or None).
+
+        Progress = the leader's distance falling or the odometry moving FOLLOW_PROGRESS steps over the last
+        FOLLOW_BLOCK_CLICKS clicks. None: the +-45 deg directions one click each, then follow_blocked."""
+        odo = getattr(getattr(self.targeting, "odo", None), "pos", None)
+        prog.append((leader.steps(), odo))
+        if len(prog) <= FOLLOW_BLOCK_CLICKS:
+            return False, turns[-1] if turns else None  # a turn is held for FOLLOW_BLOCK_CLICKS clicks
+        (s0, o0), (s1, o1) = prog[-1 - FOLLOW_BLOCK_CLICKS], prog[-1]
+        walked = leader.steps((o1[0] - o0[0], o1[1] - o0[1])) if o0 is not None and o1 is not None else 0.0
+        if s0 - s1 >= FOLLOW_PROGRESS or walked >= FOLLOW_PROGRESS:
+            del prog[:-1]
+            turns.clear()  # moving again: straight at the leader
+            return False, None
+        if way is not None and len(turns) < 2:
+            base = way if not turns else (turns[0] - 1) % 8  # +45 deg, then -45 deg off the same heading
+            turns.append((base + 1) % 8 if not turns else (base - 1) % 8)
+            del prog[:-1]  # FOLLOW_BLOCK_CLICKS fresh clicks for this direction
+            return False, turns[-1]
+        # the same fence again: 5 s, then 10 / 20 / 40 s (b: 9 blocks in 120 s at a flat 5 s) until near the leader
+        self._follow_blocks = getattr(self, "_follow_blocks", 0) + 1
+        pause = FOLLOW_PAUSE_SEC * 2 ** min(self._follow_blocks - 1, 3)
+        self._follow_pause = time.monotonic() + pause
+        self._follow_hold = (s1, time.monotonic() + FOLLOW_HOLD_SEC)
+        prog.clear()
+        turns.clear()
+        self.ctx.log(f"follow blocked: {s1:.1f} steps from the leader, no progress - fighting here {pause:.0f} s")
+        rec = self.ctx.recorder
+        if rec:
+            rec.count("follow_blocked")
+            rec.event("follow_blocked", steps=round(s1, 1), pause_s=pause)
+        return True, None
 
     def _melee_home(self):
         """rc12.4: nothing to fight - a melee guard off its leader walks home by _walk_home (stuck -> fight the
@@ -876,7 +952,8 @@ class AccountSession:
         """rc13.10: a knight with nothing to fight by the group pulls ONE monster from out there (features/tank.Pull)."""
         tg, scan = self.targeting, self.account.scan
         now = time.monotonic() if now is None else now
-        if not (scan.tank_pull and hasattr(tg, "tank") and tg.tank()) or now - getattr(self, "_pull_t", -1e9) < PULL_GAP_SEC:
+        if (not (scan.tank_pull and hasattr(tg, "tank") and tg.tank()) or now - getattr(self, "_pull_t", -1e9) < PULL_GAP_SEC
+                or _storm_locked(self, "tank_pull", now)):
             return False
         lead = getattr(tg, "leader", None)
         if getattr(lead, "point", None) is None:
@@ -903,7 +980,7 @@ class AccountSession:
 
         def click(p):
             r, c = fresh()
-            self.input.click_at(*r.to_screen(*p))
+            ctx.input.click_at(*r.to_screen(*p))  # rc13.10.1: was self.input (no such attribute: every pull crashed)
             ctx.note_walk(c, p, r)
 
         def event(kind, **data):
@@ -925,6 +1002,7 @@ class AccountSession:
         tg, scan = self.targeting, self.account.scan
         far = list(getattr(tg, "last_out_points", None) or ())
         if (not self.attacks() or not far or not scan.move_range or now - last_target < REACH_STEP_IDLE
+                or _storm_locked(self, "reach_step", now)
                 or now - getattr(self, "_step_t", -1e9) < REACH_STEP_IDLE):
             return False
         lead = getattr(tg, "leader", None)
@@ -989,16 +1067,67 @@ class AccountSession:
             st.pop("leader_return", None)
         follow = getattr(lead, "follow", None)  # rc13.9: also a leader walking away (moving), past ARRIVE_STEPS
         steps = follow() if callable(follow) else lead.far()
-        if steps is None:
+        now = time.monotonic()
+        hold = getattr(self, "_follow_hold", None)
+        held = hold is not None and steps is not None and now < hold[1] and abs(steps - hold[0]) < FOLLOW_MOVED_STEPS
+        if (steps is None or held or now < getattr(self, "_follow_pause", 0.0)
+                or _storm_locked(self, "leader", now)):
+            self._follow_log(rec, None, now)
+            if steps is None and getattr(self, "_follow_prog", None) is not None:
+                self._follow_prog.clear()  # near the leader again: a new follow starts from scratch
+                self._follow_turns.clear()
+                self._follow_blocks, self._follow_hold = 0, None
             return False
+        # rc13.10.1: a monster in reach is fought first while the leader is within leash + FOLLOW_FIGHT_SLACK
+        leash = lead.leash() if callable(getattr(lead, "leash", None)) else scan.move_range
+        in_reach = getattr(getattr(self, "exploration", None), "_monster_in_reach", None)
+        if steps <= leash + FOLLOW_FIGHT_SLACK and callable(in_reach) and in_reach():
+            self._follow_log(rec, "fight_first", now, steps, lead)
+            return False
+        self._follow_log(rec, "far", now, steps, lead)
+        st["go_home"] = True
+        if self._walk_home(rect, follow=True):
+            return True
+        # no click (arrived / lost / blocked on the way): never decide again without a pause (031912: 126k a run)
+        st.pop("go_home", None)
+        self.ctx.sleep(FOLLOW_IDLE_SEC)
+        return False
+
+    def _follow_log(self, rec, why, now, steps=None, lead=None):
+        """rc13.10.1: leader_return / leader_follow on a change of state or every FOLLOW_LOG_SEC, not every beat."""
+        last = getattr(self, "_follow_last", (None, -1e9))
+        if why is None or (why == last[0] and now - last[1] < FOLLOW_LOG_SEC):
+            if why is None:
+                self._follow_last = (None, last[1])
+            return
+        self._follow_last = (why, now)
+        scan = self.account.scan
+        if why == "far":
+            self.ctx.log(f"leader {steps:.1f} steps away (> move range {scan.move_range}): walking back before hunting")
         if rec:
             rec.count("leader_return")
-            rec.event("leader_return", why="far", steps=round(steps, 1), move_range=scan.move_range)
+            rec.event("leader_return", why=why, steps=round(steps, 1), move_range=scan.move_range)
             rec.event("leader_follow", dist=round(steps, 1), src=lead.src, during_fight=False,
-                      moving=bool(getattr(lead, "moving", False)))
-        self.ctx.log(f"leader {steps:.1f} steps away (> move range {scan.move_range}): walking back before hunting")
-        st["go_home"] = True
-        self._walk_home(rect)
+                      moving=bool(getattr(lead, "moving", False)), fight_first=why == "fight_first")
+
+    def _storm_check(self):
+        """rc13.10.1 watchdog: the recorder saw one event kind > STORM_RATE times in a second -> loop_stall
+        {event, rate}, sleep STORM_SLEEP_SEC, that branch off STORM_LOCK_SEC, then the normal hunt beat."""
+        rec = self.ctx.recorder
+        storm = getattr(rec, "storm", None) if rec else None
+        if not storm:
+            return False
+        rec.storm = None
+        kind, rate = storm
+        self.ctx.log(f"loop stall: event {kind} {rate}/s - pausing {STORM_SLEEP_SEC:.0f} s")
+        rec.count("loop_stall")
+        rec.event("loop_stall", event=kind, rate=rate)
+        branch = STORM_BRANCH.get(kind)
+        if branch:
+            if not hasattr(self, "_storm_lock"):
+                self._storm_lock = {}
+            self._storm_lock[branch] = time.monotonic() + STORM_SLEEP_SEC + STORM_LOCK_SEC
+        self.ctx.sleep(STORM_SLEEP_SEC)
         return True
 
     def _stall_check(self, steps):
@@ -1037,8 +1166,13 @@ class AccountSession:
         self._mem_next, self._mem_last, self._mem_rises, self._hud_seen = 0.0, None, 0, None
         self._hp_prev = self._idle_open = None
         self._class_t = -CLASS_CHECK_SEC
+        beat_t = time.monotonic()
         try:
             while self.ctx.running:
+                gap = MIN_BEAT_SEC - (time.monotonic() - beat_t)  # rc13.10.1: <= 50 beats/s on every path
+                if gap > 0:
+                    time.sleep(gap)
+                beat_t = time.monotonic()
                 poll_escape(self.ctx)
                 if not self.ctx.running or self._limit_reached():
                     break
@@ -1048,6 +1182,8 @@ class AccountSession:
 
                 self._recording_tick()
                 self._watch_memory()
+                if self._storm_check():
+                    continue
                 try:
                     rect = self.ctx.rect()
                     char = self.ctx.char_pos(rect)
@@ -1201,6 +1337,12 @@ class AccountSession:
             self.ctx.grabber.close_thread()
             if self.state == SessionState.RUNNING:
                 self._set_state(SessionState.STOPPED)
+
+
+def _storm_locked(session, branch, now=None):
+    """rc13.10.1: a branch the watchdog switched off (STORM_LOCK_SEC after an event storm)."""
+    until = getattr(session, "_storm_lock", {}).get(branch)
+    return until is not None and (time.monotonic() if now is None else now) < until
 
 
 def _home_boxes(targeting, rect, char, radius=BLOCK_SCAN_PX):

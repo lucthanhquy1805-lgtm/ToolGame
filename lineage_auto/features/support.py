@@ -49,6 +49,7 @@ RECAST_GUARD = 3.0  # our buff icon needs a moment to appear: no second cast bef
 GONE_READS = 2  # icon missing this many ticks in a row = the buff ran out
 MIN_LEARN_SEC = 5.0
 IDLE_SLEEP = 0.2  # nothing to do: the session waits this long before the next tick
+MP_SKIP_LOG_SEC = 30.0  # rc13.10.1: skill_skip wait_mp once per key this often (like mana's spell_wait_mp)
 CURSOR_WAIT = 0.5  # key_click: the key -> the target cursor, then the click (customer: up to 0.5 s)
 CURSOR_POLL = 0.03
 REGISTER_READS = 3  # a new name read this many times = a member (saved in SupportSettings.members)
@@ -361,7 +362,12 @@ class SupportFeature(Feature):
         now = self.clock() if now is None else now
         r, name_key, before = row["row"], row["name_key"], row["hp"]
         if not mana.ok(self.ctx, spell.page, spell.key, spell.mp_need):
-            self._event("skill_skip", key=spell.key, spell=spell.icon, reason="wait_mp")
+            said = getattr(self, "_mp_skip_t", None)
+            if said is None:
+                said = self._mp_skip_t = {}
+            if now - said.get(spell.key, -1e9) >= MP_SKIP_LOG_SEC:  # rc13.10.1: was every beat (21/s, e2e h)
+                said[spell.key] = now
+                self._event("skill_skip", key=spell.key, spell=spell.icon, reason="wait_mp")
             return False  # rc13.10: not booked - cast at the first pick the MP pays for it
         self._pressed[(name_key, spell.icon)] = now
         armed = cursor = None

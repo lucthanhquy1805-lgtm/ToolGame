@@ -1,0 +1,49 @@
+# rc13.10.1: the one way to build a release (PowerShell, repo root):
+#   powershell -ExecutionPolicy Bypass -File build.ps1
+# 1. only on DESKTOP-S9B3N7M with .venv (Python 3.12) - CLAUDE.md rc13.9
+# 2. tests/test_combat_e2e.py MUST pass (the real session loop against a fake game) - else no build
+# 3. pyinstaller main.spec -> dist\main
+# 4. dist\LineageAuto_<yyyymmdd>_v21<BUILD>\ = deploy\*.bat/*.txt + Interception (from the last release) + main + BUILD
+#    file (build, commit, python, machine, date), then the zip next to it
+param([switch]$SkipE2E)  # never for a release: only to rebuild a folder whose code was already tested
+$ErrorActionPreference = "Stop"
+$root = $PSScriptRoot
+Set-Location $root
+$py = Join-Path $root ".venv\Scripts\python.exe"
+$env:PYTHONIOENCODING = "utf-8"
+
+if ($env:COMPUTERNAME -ne "DESKTOP-S9B3N7M") { throw "build only on DESKTOP-S9B3N7M (this is $env:COMPUTERNAME)" }
+$pyver = (& $py -c "import platform; print(platform.python_version())").Trim()
+if (-not $pyver.StartsWith("3.12")) { throw ".venv is Python $pyver, the build needs 3.12" }
+$build = (& $py -c "import lineage_auto; print(lineage_auto.BUILD)").Trim()
+$commit = (git rev-parse --short HEAD).Trim()
+if (git status --porcelain -- lineage_auto main.py main.spec) { Write-Warning "uncommitted changes in the shipped code: BUILD names $commit" }
+
+if (-not $SkipE2E) {
+    Write-Host "== e2e attack tests (tests\test_combat_e2e.py)"
+    & $py -u tests\test_combat_e2e.py
+    if ($LASTEXITCODE -ne 0) { throw "test_combat_e2e failed - no build" }
+}
+
+Write-Host "== pyinstaller"
+& (Join-Path $root ".venv\Scripts\pyinstaller.exe") --noconfirm main.spec
+if ($LASTEXITCODE -ne 0) { throw "pyinstaller failed" }
+
+$name = "LineageAuto_{0}_v21{1}" -f (Get-Date -Format "yyyyMMdd"), $build
+$out = Join-Path $root "dist\$name"
+$last = Get-ChildItem (Join-Path $root "dist") -Directory -Filter "LineageAuto_*" |
+        Where-Object { $_.Name -ne $name -and (Test-Path (Join-Path $_.FullName "Interception")) } |
+        Sort-Object LastWriteTime | Select-Object -Last 1
+if (-not $last) { throw "no earlier release folder with Interception\ in dist" }
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+New-Item -ItemType Directory $out | Out-Null
+Copy-Item (Join-Path $root "deploy\*.bat"), (Join-Path $root "deploy\*.txt") $out
+Copy-Item -Recurse (Join-Path $last.FullName "Interception") $out
+Copy-Item -Recurse (Join-Path $root "dist\main") $out
+@("build=$build", "commit=$commit", "python=$pyver", "machine=$env:COMPUTERNAME",
+  "date=$(Get-Date -Format 'yyyy-MM-dd')") | Set-Content -Encoding ascii (Join-Path $out "BUILD")
+$zip = "$out.zip"
+if (Test-Path $zip) { Remove-Item -Force $zip }
+& $py -c "import shutil, sys; shutil.make_archive(sys.argv[1], 'zip', root_dir=sys.argv[2], base_dir=sys.argv[3])" $out (Join-Path $root "dist") $name
+if ($LASTEXITCODE -ne 0) { throw "zip failed" }
+Write-Host ("== {0} ({1:N1} MB), BUILD: build={2} commit={3} python={4}" -f $zip, ((Get-Item $zip).Length / 1MB), $build, $commit, $pyver)

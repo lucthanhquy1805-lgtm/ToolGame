@@ -1,0 +1,868 @@
+"""rc13.10.1: end-to-end attack tests - the REAL AccountSession.start() + _run() beat against a fake game.
+
+Unit tests never ran the session loop, so the leader_follow loop of 20261204_031912 / 052106 (126k decisions a run,
+the elf stood still, 0 kills) got through. Here the whole hunt runs on a fake clock against FakeGame:
+  * a synthetic 1280x960 frame: a noise ground that slides when the character walks (vision/drift, self_active and
+    the brake read it for real), monsters = magenta boxes, corpses grey, the leader's crown yellow, the HUD EXP
+    text white (vision/exp_watch reads it for real);
+  * yolox_mobs.detect finds the magenta boxes, party_screen.find the yellow crown (one track or two jumping
+    places), the cursor under the mouse is attack / corpse / ground, the HUD numbers come from the game state;
+  * a press on a monster with the attack cursor = the game attacks it until it dies (a bow from its reach, a sword
+    walks next to it), a press on the ground walks there unless the wall is in the way;
+  * monsters that are hit chase the character (the knight's pull), every kill writes a chat kill line.
+Every scenario runs 120 fake seconds; general rules: no event > 20/s, <= 50 beats/s, a full frame every second,
+never 3 s idle with a monster in reach, summary.json written at the stop.
+Smoke: the f_*.jpg of records_game/20261204_031912_hunt.zip / 052106 as the screen (real YOLOX, real crown reader),
+60 fake s: at least one walk click or drag_chat, no loop_stall that lasts.
+Usage: python tests/test_combat_e2e.py [scenario ...]   (exit 1 on any failure; build.ps1 runs it first)
+"""
+import glob
+import json
+import math
+import os
+import random
+import shutil
+import sys
+import tempfile
+import time
+import types
+import zipfile
+from collections import Counter, defaultdict
+
+import cv2
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.chdir(ROOT)
+
+W, H = 1280, 960
+HASH = {"attack_bow": "c0c0201818000000", "attack_sword": "c0e0783028000000", "corpse": "f0f0f03800000000",
+        "ground": "80e0e0e060000000", "npc": "f0f0602000000000", "cast": "fcfefe3800000000"}
+MAGENTA, CROWN = (255, 0, 255), (0, 215, 255)  # BGR
+STEP = 20.0  # screen px per step (vision/drift: one step = (20, 10) px at 1280)
+SPEED = 90.0  # px/s walking
+SWORD_PX = 60
+CORPSE_SEC = 2.0
+SPELL_MP = 6  # MP a slot press costs when there is enough (regen MP_REGEN / s)
+MP_REGEN = 1.0
+AGGRO_PX = 80  # an orc comes for a character that walks this close
+CURSOR_R = 24  # the attack cursor shows over the whole sprite: +-24 px wide, +-36 px tall
+CURSOR_H = 36
+REAL_TIME = time.time
+
+FAILS = []
+
+
+def check(cond, msg):
+    print(("ok   " if cond else "FAIL ") + msg)
+    if not cond:
+        FAILS.append(msg)
+    return cond
+
+
+# ------------------------------------------------------------------------------------------------ fake clock
+class Clock:
+    def __init__(self, game):
+        self.now = REAL_TIME()  # record folders get today's stamp
+        self.game = game
+
+    def time(self):
+        return self.now
+
+    def sleep(self, dt):
+        dt = max(0.0, float(dt or 0.0))
+        self.now += dt
+        self.game.advance(dt)
+
+    def tick(self):  # every read of the clock costs a little: a loop that never sleeps still moves time
+        self.now += 0.0002
+        self.game.advance(0.0002)
+        return self.now
+
+
+_REAL = {}
+
+
+def patch_time(clock):
+    for name in ("time", "monotonic", "perf_counter", "sleep"):
+        _REAL[name] = getattr(time, name)
+    time.time = time.monotonic = time.perf_counter = clock.tick
+    time.sleep = clock.sleep
+
+
+def unpatch_time():
+    for name, fn in _REAL.items():
+        setattr(time, name, fn)
+
+
+def fake_clocks(root, clock, depth=3, seen=None):
+    """Features take ``clock=time.time`` / ``time.monotonic`` as a default argument - bound at import, before
+    patch_time. Every such clock reachable from the session goes to the fake one."""
+    seen = set() if seen is None else seen
+    if depth < 0 or id(root) in seen:
+        return
+    seen.add(id(root))
+    for name, value in list(getattr(root, "__dict__", {}).items()):
+        if name == "clock" and value in (_REAL["time"], _REAL["monotonic"]):
+            setattr(root, name, clock.tick)
+        elif name == "sleep" and value is _REAL["sleep"]:
+            setattr(root, name, clock.sleep)
+        elif type(value).__module__.startswith("lineage_auto"):
+            fake_clocks(value, clock, depth - 1, seen)
+
+
+# ------------------------------------------------------------------------------------------------ the game
+def iso(dx, dy):
+    """The ground distance the game measures a reach on (targeting.iso_dist: a screen dy counts double)."""
+    return math.hypot(dx, 2 * dy)
+
+
+class Monster:
+    def __init__(self, mid, x, y, hp_sec=3.0, name="오크"):
+        self.id, self.x, self.y, self.hp, self.name = mid, float(x), float(y), hp_sec, name
+        self.dead_t = None
+        self.aggro = False
+
+
+class FakeGame:
+    """World px: the character's screen position is CHAR, a world point w shows at CHAR + (w - P)."""
+
+    def __init__(self, char, weapon="bow", reach=320, leader=None, crowns=None, wall=None, mp=100, mp_max=100):
+        self.char = char
+        self.P = [0.0, 0.0]
+        self.walk_to = None
+        self.weapon, self.reach = weapon, reach
+        self.monsters = []
+        self.leader = leader  # world (x, y) of the leader's feet, None = solo
+        self.crowns = crowns  # [(x, y), (x, y)]: the crown read jumps between two places (one per read)
+        self._crown_i = 0
+        self.wall = wall  # x of a vertical fence in world px: the character never crosses it
+        self.hp, self.mp, self.mp_max, self.mp_regen = 100, mp, mp_max, MP_REGEN
+        self.mouse = (0, 0)
+        self.down = None  # (screen point, what was under it) at mouse_down
+        self.target = None
+        self.kills, self.kill_t, self.exp = [], [], 0
+        self.lines = []
+        self.keys = []  # (t, key)
+        self.drags = 0
+        self.walk_clicks = []  # (t, direction index of the click, world point)
+        self.t = 0.0
+        self.idle = 0.0
+        self.idle_max = 0.0
+        self.attacking_t = None
+        rng = np.random.default_rng(7)
+        noise = rng.integers(0, 255, (512, 512, 3), dtype=np.uint8)
+        self.ground = cv2.resize(cv2.GaussianBlur(noise, (0, 0), 3), (2048, 2048), interpolation=cv2.INTER_LINEAR)
+        self.ground = (self.ground.astype(np.float32) * 0.5 + 40).astype(np.uint8)  # dark: no fake HUD glyphs
+        self._frame = None
+        self._frame_key = None
+        self.grabs_full = []
+
+    # -- geometry
+    def screen(self, w):
+        return (self.char[0] + w[0] - self.P[0], self.char[1] + w[1] - self.P[1])
+
+    def world(self, s):
+        return (s[0] - self.char[0] + self.P[0], s[1] - self.char[1] + self.P[1])
+
+    def alive(self):
+        return [m for m in self.monsters if m.dead_t is None]
+
+    def add(self, x, y, **k):
+        m = Monster(len(self.monsters), x, y, **k)
+        self.monsters.append(m)
+        return m
+
+    # -- time
+    def advance(self, dt):
+        while dt > 1e-9:
+            step = min(dt, 0.05)
+            self._step(step)
+            dt -= step
+
+    def _move_toward(self, goal, dist_stop):
+        dx, dy = goal[0] - self.P[0], goal[1] - self.P[1]
+        d = math.hypot(dx, dy)
+        if d <= dist_stop:
+            return True
+        k = min(1.0, (SPEED * self._dt) / d)
+        nx, ny = self.P[0] + dx * k, self.P[1] + dy * k
+        if self.wall is not None and (self.P[0] - self.wall) * (nx - self.wall) <= 0:
+            return False  # the fence: stuck where we are
+        self.P = [nx, ny]
+        return False
+
+    def _step(self, dt):
+        self._dt = dt
+        self.t += dt
+        walking = attacking = False
+        m = self.target
+        if m is not None and m.dead_t is not None:
+            self.target = m = None
+        if m is not None:
+            reach = self.reach if self.weapon == "bow" else SWORD_PX
+            if iso(m.x - self.P[0], m.y - self.P[1]) > reach:
+                self._move_toward((m.x, m.y), 1.0)  # the game walks until it is in (isometric) reach
+                walking = True
+            else:
+                attacking = True
+                m.aggro = True
+                m.hp -= dt
+                if m.hp <= 0:
+                    m.dead_t = self.t
+                    self.kills.append(m.id)
+                    self.kill_t.append(self.t)
+                    self.lines.append(m.name)
+                    self.exp += 1
+                    self.target = None
+        elif self.walk_to is not None:
+            walking = True
+            if self._move_toward(self.walk_to, 2.0):
+                self.walk_to = None
+        for mo in self.alive():  # a monster that was hit, or that we walked up to, comes for us
+            if math.hypot(mo.x - self.P[0], mo.y - self.P[1]) <= AGGRO_PX:
+                mo.aggro = True
+            if mo.aggro and mo is not self.target:
+                dx, dy = self.P[0] - mo.x, self.P[1] - mo.y
+                d = math.hypot(dx, dy)
+                if d > SWORD_PX * 0.8:
+                    k = min(1.0, 70.0 * dt / d)
+                    mo.x, mo.y = mo.x + dx * k, mo.y + dy * k
+        self.mp = min(self.mp_max, self.mp + self.mp_regen * dt)
+        self.attacking_t = self.t if attacking else self.attacking_t
+        # idle with a monster in reach
+        reach = self.reach if self.weapon == "bow" else 3 * SWORD_PX
+        near = any(iso(mo.x - self.P[0], mo.y - self.P[1]) <= reach for mo in self.alive())
+        if near and not walking and not attacking:
+            self.idle += dt
+            self.idle_max = max(self.idle_max, self.idle)
+        else:
+            self.idle = 0.0
+
+    # -- what the bot sees
+    def frame(self):
+        key = (round(self.P[0]), round(self.P[1]), round(self.t, 1), self.exp)
+        if key == self._frame_key:
+            return self._frame
+        ox = int(self.P[0] - self.char[0]) % (2048 - W)
+        oy = int(self.P[1] - self.char[1]) % (2048 - H)
+        img = self.ground[oy:oy + H, ox:ox + W].copy()
+        # the character: still = one grey block, attacking = a block that changes every read (self_active)
+        cx, cy = int(self.char[0]), int(self.char[1])
+        if self.attacking_t is not None and self.t - self.attacking_t < 0.3:
+            img[cy - 60:cy + 20, cx - 25:cx + 25] = np.random.default_rng(int(self.t * 20)).integers(
+                0, 255, (80, 50, 3), dtype=np.uint8)
+        else:
+            img[cy - 60:cy + 20, cx - 25:cx + 25] = 90
+        for mo in self.monsters:
+            sx, sy = self.screen((mo.x, mo.y))
+            if not (0 <= sx < W and 0 <= sy < H):
+                continue
+            color = MAGENTA if mo.dead_t is None else (70, 70, 70)
+            if mo.dead_t is not None and self.t - mo.dead_t > CORPSE_SEC:
+                continue
+            cv2.rectangle(img, (int(sx) - 16, int(sy) - 22), (int(sx) + 16, int(sy) + 22), color, -1)
+        crown = self.crown_point()
+        if crown is not None:
+            cv2.circle(img, (int(crown[0]), int(crown[1])), 7, CROWN, -1)
+        cv2.rectangle(img, (120, 772), (216, 796), (0, 0, 0), -1)
+        cv2.putText(img, f"{(self.exp * 1371) % 99999:05d}", (125, 792), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                    (255, 255, 255), 1)
+        self._frame, self._frame_key = img, key
+        return img
+
+    def crown_point(self):
+        from lineage_auto.vision import party_screen
+        if self.leader is None:
+            return None
+        lx, ly = self.leader
+        if self.crowns:
+            lx, ly = self.crowns[self._crown_i % len(self.crowns)]
+        sx, sy = self.screen((lx, ly))
+        return (sx, sy - party_screen.BAR_DY)
+
+    def cursor(self):
+        mx, my = self.mouse
+        for mo in self.monsters:
+            sx, sy = self.screen((mo.x, mo.y))
+            if abs(mx - sx) <= CURSOR_R and abs(my - sy) <= CURSOR_H:
+                if mo.dead_t is None:
+                    return HASH["attack_bow" if self.weapon == "bow" else "attack_sword"]
+                if self.t - mo.dead_t <= CORPSE_SEC:
+                    return HASH["corpse"]
+        return HASH["ground"]
+
+    def under(self, s):
+        for mo in self.alive():
+            sx, sy = self.screen((mo.x, mo.y))
+            if abs(s[0] - sx) <= CURSOR_R and abs(s[1] - sy) <= CURSOR_H:
+                return mo
+        return None
+
+    # -- input
+    def press_at(self, s):
+        self.down = (s, self.under(s))
+
+    def release(self):
+        if self.down is None:
+            return
+        s, mo = self.down
+        self.down = None
+        if mo is not None:
+            self.target, self.walk_to = mo, None
+            self.drags += 1
+            return
+        if s[1] > 740:  # the chat / HUD: no walk
+            return
+        self.target = None
+        self.walk_to = self.world(s)
+        from lineage_auto.vision.geometry import direction_index
+        self.walk_clicks.append((self.t, direction_index(s[0] - self.char[0], s[1] - self.char[1]), self.walk_to))
+
+
+class FakeBackend:
+    name, trusted = "fake", True
+
+    def __init__(self, game):
+        self.game = game
+
+    def move(self, x, y):
+        self.game.mouse = (x, y)
+
+    def mouse_down(self, button="left"):
+        if button == "left":
+            self.game.press_at(self.game.mouse)
+
+    def mouse_up(self, button="left"):
+        if button == "left":
+            self.game.release()
+
+    def click(self, button="left"):
+        if button == "left":
+            self.game.press_at(self.game.mouse)
+            self.game.release()
+
+    def press(self, key):
+        self.game.keys.append((self.game.t, key))
+        if key not in ("F1", "F2", "F3"):  # a hotbar slot (not a page): a spell costs MP, the HUD shows it
+            self.game.mp = max(0, self.game.mp - SPELL_MP) if self.game.mp >= SPELL_MP else self.game.mp
+
+    def key_up(self, key):
+        pass
+
+
+class FakeGrabber:
+    def __init__(self, game, frames=None):
+        self.game, self.frames = game, frames
+
+    def _full(self):
+        if self.frames:
+            i = int(self.game.t // 1.0) % len(self.frames)
+            return self.frames[i]
+        return self.game.frame()
+
+    def grab_bgr(self, rect):
+        img = self._full()
+        if rect is not None and (rect.w, rect.h) != (W, H):
+            x, y = int(rect.x), int(rect.y)
+            return img[y:y + int(rect.h), x:x + int(rect.w)].copy()
+        self.game.grabs_full.append(self.game.t)
+        return img
+
+    def grab_bgra(self, rect):
+        return cv2.cvtColor(self.grab_bgr(rect), cv2.COLOR_BGR2BGRA)
+
+    def grab_gray(self, rect):
+        return cv2.cvtColor(self.grab_bgr(rect), cv2.COLOR_BGR2GRAY)
+
+    def close_thread(self):
+        pass
+
+
+class FakeWindow:
+    attached, hwnd, title = True, 1, "fake"
+
+    def client_rect(self):
+        from lineage_auto.winapi.window import ClientRect
+        return ClientRect(0, 0, W, H)
+
+    def is_alive(self):
+        return True
+
+    def is_foreground(self):
+        return True
+
+    def activate(self):
+        return True
+
+    def __getattr__(self, name):  # resize / admin helpers: nothing to do
+        return lambda *a, **k: None
+
+
+class FakeKills:
+    readable, fail_reason, magic_fail, no_mp, no_arrows, available = True, None, 0, 0, 0, True
+
+    def __init__(self, game):
+        self.game = game
+
+    def update(self, frame):
+        out, self.game.lines = list(self.game.lines), []
+        return out
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
+# ------------------------------------------------------------------------------------------------ vision patches
+def fake_detect(frame_bgr, cx, cy, radius, *a, **k):
+    if frame_bgr is None or frame_bgr.size == 0:
+        return [], [], []
+    mask = cv2.inRange(frame_bgr[:, :, :3], np.array(MAGENTA), np.array(MAGENTA))
+    n, _lab, stats, cent = cv2.connectedComponentsWithStats(mask)
+    pts = [(int(cent[i][0]), int(cent[i][1])) for i in range(1, n) if stats[i][4] >= 80]
+    pts = [p for p in pts if math.hypot(p[0] - cx, p[1] - cy) <= radius]
+    pts.sort(key=lambda p: math.hypot(p[0] - cx, p[1] - cy))
+    return pts, [], []
+
+
+def install_vision(game, real_vision=False):
+    from lineage_auto.vision import minimap, party_bars, party_minimap, party_screen, yolox_mobs
+    from lineage_auto.winapi import cursor as wcursor, hotkeys
+    from lineage_auto.runtime import session as sess_mod
+
+    saved = []
+
+    def setp(obj, name, value):
+        saved.append((obj, name, getattr(obj, name)))
+        setattr(obj, name, value)
+
+    setp(wcursor.CursorProbe, "_current_hash", staticmethod(game.cursor))
+    setp(hotkeys, "escape_is_down", lambda: False)
+    setp(hotkeys, "own_window_focused", lambda: False)
+    setp(sess_mod, "fit_client", lambda *a, **k: None)
+    setp(sess_mod, "session_device", lambda *a, **k: "fake")
+    setp(sess_mod, "DetectorThread", _no_detector)
+    setp(sess_mod, "threading", types.SimpleNamespace(Thread=_NoThread, Lock=__import__("threading").Lock))
+    if not real_vision:
+        setp(yolox_mobs, "detect", fake_detect)
+        setp(yolox_mobs, "model_path", lambda *a, **k: None)
+        setp(sess_mod, "ensure_session", lambda *a, **k: None)
+
+        def find(frame, char=None):
+            p = game.crown_point()
+            if game.crowns:
+                game._crown_i += 1  # 031912: the crown read jumped between two places, read after read
+            return p if p is not None and 0 <= p[0] < W and 0 <= p[1] < 760 else None
+        setp(party_screen, "find", find)
+        setp(minimap, "read", lambda *a, **k: None)
+        setp(party_minimap, "read", lambda *a, **k: None)
+        setp(party_minimap, "self_is_leader", lambda *a, **k: False)
+        setp(party_bars, "members", lambda *a, **k: [])
+        setp(party_bars, "own_class", lambda *a, **k: None)
+        setp(party_bars, "name_near", lambda *a, **k: False)
+        setp(party_bars, "looks_wizard", lambda *a, **k: False)
+        setp(sess_mod, "own_class", lambda *a, **k: None)
+        setp(sess_mod, "looks_wizard", lambda *a, **k: False)
+    return saved
+
+
+def restore(saved):
+    for obj, name, value in reversed(saved):
+        setattr(obj, name, value)
+
+
+def _no_detector(ctx):
+    raise RuntimeError("e2e: detect in the loop")
+
+
+class _NoThread:
+    def __init__(self, *a, **k):
+        pass
+
+    def start(self):
+        pass
+
+    def is_alive(self):
+        return True
+
+
+# ------------------------------------------------------------------------------------------------ one run
+class Run:
+    def __init__(self, cls="elf", weapon="bow", move_range=1, reach=320, leader_steps=None, leader_dir=(-1, -1),
+                 crowns=None, wall=None, mp=100, real_frames=None, setup=None, seconds=120.0, quiet=True):
+        from lineage_auto.config.models import AccountSettings
+        from lineage_auto.control.arbiter import InputArbiter
+        from lineage_auto.runtime import session as sess_mod
+        from lineage_auto.runtime.recorder import Recorder
+        from lineage_auto.vision.geometry import char_anchor
+
+        random.seed(11)  # walk clicks are jittered: the same run every time
+        self.char = char_anchor(W, H)
+        self.game = game = FakeGame(self.char, weapon=weapon, reach=reach, wall=wall, mp=mp)
+        if leader_steps is not None:
+            n = math.hypot(*leader_dir)
+            game.leader = self.leader_at(leader_steps, leader_dir[0] / n, leader_dir[1] / n)
+        if crowns:
+            game.crowns = [self.leader_at(s, dx / math.hypot(dx, dy), dy / math.hypot(dx, dy))
+                           for s, (dx, dy) in crowns]
+            game.leader = game.crowns[0]
+        self.clock = clock = Clock(game)
+        self.tmp = tempfile.mkdtemp(prefix="e2e_")
+        acc = AccountSettings(character_class=cls)
+        acc.name = f"e2e_{cls}"
+        acc.weapon = weapon if cls != "wizard" else ""
+        acc.hunt_map = "blessed_orc"
+        acc.scan.move_range = move_range
+        acc.scan.attack_range_px = reach if weapon == "bow" else 0
+        acc.scan.home_mode = "leader" if (leader_steps is not None or crowns) else acc.scan.home_mode
+        acc.record.while_hunting = True
+        acc.record.interval_sec = 1.0
+        acc.health.read_hud_numbers = True
+        acc.cursor_hashes.update(attack=f"{HASH['attack_bow']},{HASH['attack_sword']}", corpse=HASH["corpse"],
+                                 ground=HASH["ground"], npc=HASH["npc"], cast=HASH["cast"])
+        if setup:
+            setup(acc, game, self)
+        self.acc = acc
+        self.real_frames = real_frames
+        self.saved = install_vision(game, real_vision=real_frames is not None)
+        patch_time(clock)
+        self.saved.append((sess_mod, "Recorder", sess_mod.Recorder))
+        self.rec_t0 = 0.0
+
+        def recorder(account, mode, rect=None, **k):
+            self.rec_t0 = game.t  # events.jsonl "t" = game.t - rec_t0
+            return Recorder(account, mode, rect=rect, root=self.tmp, clock=time.time)
+        sess_mod.Recorder = recorder
+        self.logs = []
+        try:
+            from lineage_auto.runtime.session import AccountSession
+            self.s = s = AccountSession(acc, FakeBackend(game), FakeGrabber(game, real_frames), InputArbiter())
+            s.ctx.window = FakeWindow()
+            s.ctx.sleep = lambda t: (clock.sleep(t), s.ctx.running)[1]
+            s.ctx.log = (lambda m: self.logs.append((round(game.t, 2), m))) if quiet else print
+            s.ctx.hud = types.SimpleNamespace(available=True, read=lambda f: {
+                "hp": (game.hp, 100), "mp": (int(game.mp), game.mp_max)})
+            fake_clocks(s, clock)
+            self.beats = []
+            tick = s._recording_tick  # called once at the top of every beat
+            end = clock.now + seconds
+
+            def counted():
+                self.beats.append(game.t)
+                if clock.now >= end:
+                    s.ctx.request_stop()
+                return tick()
+            s._recording_tick = counted
+            self.started = s.start()
+            if self.started:
+                if real_frames is None:
+                    s.targeting.kill_watch = FakeKills(game)
+                s._run()
+        finally:
+            unpatch_time()
+            restore(self.saved)
+        self.read_record()
+
+    def leader_at(self, steps, ux, uy):
+        """World feet of a leader ``steps`` away along (ux, uy), as LeaderHome measures it (minimap px / step)."""
+        from lineage_auto.vision import minimap
+        k = minimap.SCALE  # client px per minimap px at 1280
+        px = steps * minimap.STEP_MM * k
+        return (ux * px, uy * px)
+
+    def read_record(self):
+        dirs = sorted(glob.glob(os.path.join(self.tmp, "*_hunt")))
+        self.events, self.summary = [], None
+        for d in dirs:
+            p = os.path.join(d, "events.jsonl")
+            if os.path.exists(p):
+                self.events += [json.loads(x) for x in open(p, encoding="utf-8") if x.strip()]
+            sp = os.path.join(d, "summary.json")
+            if os.path.exists(sp):
+                self.summary = json.load(open(sp, encoding="utf-8"))
+        self.kinds = Counter(e["kind"] for e in self.events)
+
+    # -- measures
+    def max_event_rate(self):
+        per = defaultdict(Counter)
+        for e in self.events:
+            if e["kind"] in ("skills_loaded",):
+                continue
+            per[int(e["t"])][e["kind"]] += 1
+        worst = max(((n, k) for c in per.values() for k, n in c.items()), default=(0, None))
+        return worst
+
+    def max_beats(self):
+        c = Counter(int(t) for t in self.beats)
+        return max(c.values(), default=0)
+
+    def frame_gap(self):
+        t = sorted(self.game.grabs_full)
+        if not t:
+            return 999.0
+        return max([b - a for a, b in zip(t, t[1:])] + [t[0] - 0.0])
+
+    def general(self, name):
+        rate, kind = self.max_event_rate()
+        res = dict(kills=len(self.game.kills), max_rate=rate, rate_kind=kind, beats=self.max_beats(),
+                   frame_gap=round(self.frame_gap(), 2), idle=round(self.game.idle_max, 1),
+                   loop_stall=self.kinds.get("loop_stall", 0), summary=self.summary is not None)
+        check(rate <= 20, f"{name}: no event > 20/s (max {rate} {kind})")
+        check(res["beats"] <= 50, f"{name}: <= 50 beats/s ({res['beats']})")
+        check(res["frame_gap"] <= 1.5, f"{name}: a frame every second (longest gap {res['frame_gap']} s)")
+        check(res["summary"], f"{name}: summary.json written")
+        return res
+
+    def cleanup(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+def back_and_forth(clicks):
+    """How many times the walk turned round (a click opposite +-1 of the one before)."""
+    n = 0
+    dirs = [d for _t, d, _w in clicks if d is not None]
+    for a, b in zip(dirs, dirs[1:]):
+        if (b - a) % 8 in (3, 4, 5):
+            n += 1
+    return n
+
+
+RESULTS = {}
+
+
+def idle_ok(name, r, limit=3.0):
+    return check(r.game.idle_max <= limit, f"{name}: never idle > {limit:.0f} s with a monster in reach "
+                                           f"({r.game.idle_max:.1f} s)")
+
+
+# ------------------------------------------------------------------------------------------------ scenarios
+def sc_a():
+    """Elf bow, leader 7.6 steps, move_range 1, 3 monsters in reach of the leader's spot."""
+    def setup(acc, game, run):
+        lx, ly = game.leader
+        for dx, dy in ((80, -40), (-90, 30), (40, 90)):
+            game.add(lx + dx, ly + dy)
+    r = Run("elf", "bow", move_range=1, leader_steps=7.6, setup=setup)
+    res = r.general("a")
+    d = math.hypot(r.game.P[0] - r.game.leader[0], r.game.P[1] - r.game.leader[1]) / STEP
+    check(r.game.walk_clicks, f"a: walked toward the leader ({len(r.game.walk_clicks)} clicks, ends {d:.1f} steps)")
+    check(len(r.game.kills) >= 3, f"a: kills >= 3 ({len(r.game.kills)})")
+    check(r.kinds.get("loop_stall", 0) == 0, f"a: no loop_stall ({r.kinds.get('loop_stall', 0)})")
+    idle_ok("a", r)
+    return r, res
+
+
+def sc_b():
+    """As a, but a fence between us and the leader: follow_blocked <= 3, monsters in reach are still shot."""
+    def setup(acc, game, run):
+        lx, ly = game.leader
+        for dx, dy in ((80, -40), (-90, 30), (40, 90)):
+            game.add(lx + dx, ly + dy)
+    r = Run("elf", "bow", move_range=1, leader_steps=7.6, wall=-40, setup=setup)
+    res = r.general("b")
+    nb = r.kinds.get("follow_blocked", 0)
+    res["follow_blocked"] = nb
+    check(1 <= nb <= 3, f"b: follow_blocked 1..3 ({nb})")
+    check(len(r.game.kills) >= 2, f"b: kills >= 2 ({len(r.game.kills)})")
+    idle_ok("b", r)
+    return r, res
+
+
+def sc_c():
+    """The crown read jumps S 11 <-> NE 5 steps every read (031912), move_range 10."""
+    r = Run("elf", "bow", move_range=10, crowns=[(11, (0, 1)), (5, (1, -1))])
+    res = r.general("c")
+    turns = back_and_forth(r.game.walk_clicks)
+    res["turns"] = turns
+    check(turns <= 2, f"c: no walking back and forth (turned {turns} times, {len(r.game.walk_clicks)} clicks)")
+    check(r.kinds.get("leader_jump", 0) > 0, f"c: leader_jump logged ({r.kinds.get('leader_jump', 0)})")
+    return r, res
+
+
+def sc_d():
+    """A crowd of 4 by the leader: the next one is attacked within 2 s of a kill, no capped fight."""
+    def setup(acc, game, run):
+        lx, ly = game.leader
+        for dx, dy in ((30, -20), (-30, 20), (10, 30), (-20, -30)):
+            game.add(lx + dx, ly + dy, hp_sec=4.0)
+    r = Run("elf", "bow", move_range=3, leader_steps=4.0, leader_dir=(1, -1), setup=setup)
+    res = r.general("d")
+    idle_ok("d", r)
+    drags = sorted(e["t"] for e in r.events if e["kind"] == "drag_chat")
+    gaps = []  # kill (game clock) -> the next drag_chat (recorder clock), the last kill has no next
+    for k in r.game.kill_t[:-1]:
+        nxt = [d for d in drags if d >= k - r.rec_t0]
+        if nxt:
+            gaps.append(nxt[0] - (k - r.rec_t0))
+    worst = max(gaps, default=99.0)
+    res["kill_to_next"] = round(worst, 2)
+    caps = sum(1 for e in r.events if e["kind"] == "fight_end" and "cap" in str(e.get("outcome", "")))
+    check(len(r.game.kills) >= 3 and worst <= 2.0, f"d: next attack <= 2 s after a kill (worst {worst:.2f} s, "
+                                                   f"{len(r.game.kills)} kills)")
+    check(caps == 0, f"d: no capped fight ({caps})")
+    return r, res
+
+
+def sc_e():
+    """MP under the spell's cost: the spell key is never pressed, hand attacks go on."""
+    def setup(acc, game, run):
+        slot = acc.attack("F5")
+        game.mp_regen = 0.0  # MP stays under the cost the whole hunt
+        slot.enabled, slot.skill_id, slot.page, slot.min_mp = True, "386", "F1", 0
+        if hasattr(slot, "mp_need"):
+            slot.mp_need = 50
+        lx, ly = game.leader
+        for dx, dy in ((80, -40), (-90, 30), (40, 90)):
+            game.add(lx + dx, ly + dy)
+    r = Run("elf", "bow", move_range=3, leader_steps=2.0, mp=10, setup=setup)
+    res = r.general("e")
+    f5 = [k for _t, k in r.game.keys if k == "F5"]
+    res["spell_keys"] = len(f5)
+    check(not f5, f"e: 0 presses of the spell key ({len(f5)})")
+    check(len(r.game.kills) >= 2, f"e: hand attacks still kill ({len(r.game.kills)})")
+    return r, res
+
+
+def sc_f():
+    """Sword prince, monsters 214-347 px off within 20 steps of the group: walks over and kills, no reach learning."""
+    def setup(acc, game, run):
+        acc.scan.tank_guard_steps = 20
+        for ang, d in ((0.2, 214), (3.0, 280), (-0.15, 347)):  # isometric: 347 px across = 17-18 steps
+            game.add(math.cos(ang) * d, math.sin(ang) * d)
+    r = Run("prince", "sword", move_range=0, leader_steps=1.0, setup=setup)
+    res = r.general("f")
+    learned = r.kinds.get("reach_learn", 0)
+    check(len(r.game.kills) >= 3, f"f: kills >= 3 ({len(r.game.kills)})")
+    check(learned == 0, f"f: no reach_learn ({learned})")
+    return r, res
+
+
+def sc_g():
+    """Knight: nothing within 20 steps of the crown, one monster 24 steps out -> pull_start -> pull_back -> kill."""
+    def setup(acc, game, run):
+        acc.scan.tank_pull, acc.scan.tank_guard_steps, acc.scan.tank_pull_steps = True, 20, 30
+        lx, ly = game.leader
+        game.add(lx + 24 * STEP * 0.7, ly + 24 * STEP * 0.5, hp_sec=3.0)
+    r = Run("knight", "sword", move_range=0, leader_steps=1.0, setup=setup)
+    res = r.general("g")
+    seq = [e["kind"] for e in r.events if e["kind"] in ("pull_start", "pull_back", "pull_hit", "pull_abort")]
+    res["pull"] = seq[:6]
+    ok_seq = "pull_start" in seq and "pull_back" in seq and seq.index("pull_start") < seq.index("pull_back")
+    near = False
+    if r.game.kills:
+        m = r.game.monsters[r.game.kills[0]]
+        lx, ly = r.game.leader
+        near = math.hypot(m.x - lx, m.y - ly) <= 8 * STEP
+    check(ok_seq, f"g: pull_start -> pull_back ({seq[:6]})")
+    check(near, f"g: the pulled monster dies next to the group ({len(r.game.kills)} kills)")
+    return r, res
+
+
+def sc_h():
+    """Wizard with 3 buff skills: each pressed on its schedule, never a drag."""
+    every = {"F7": 20.0, "F10": 30.0, "F12": 40.0}
+
+    def setup(acc, game, run):
+        # the three self buffs of the 031912 / 052106 elf (skills_loaded): 385 / 397 / 391
+        run.buff_keys = {}
+        for (key, sec), skill in zip(every.items(), ("385", "397", "391")):
+            slot = acc.buff(key)
+            slot.enabled, slot.skill_id, slot.page, slot.repeat_sec, slot.duration_sec = True, skill, "F1", sec, sec
+            run.buff_keys[key] = sec
+    r = Run("wizard", "", move_range=0, leader_steps=1.0, setup=setup)
+    res = r.general("h")
+    # the game's own key log (the opening casts run before the recorder exists): a double press = one cast
+    casts = Counter()
+    last = {}
+    for t, k in r.game.keys:
+        if t - last.get(k, -9.0) > 0.5:
+            casts[k] += 1
+        last[k] = t
+    ok = bool(getattr(r, "buff_keys", None))
+    detail = {}
+    for key, sec in (getattr(r, "buff_keys", None) or {}).items():
+        n = casts.get(key, 0)  # a buff key goes out as a double press: count the casts
+        want = int(120 // sec)
+        detail[key] = n
+        ok = ok and want <= n <= want + 1
+    res["buff_presses"] = detail
+    check(ok, f"h: 3 buffs pressed on schedule ({detail}, every {every})")
+    check(r.game.drags == 0 and r.kinds.get("drag_chat", 0) == 0, f"h: no drag_chat ({r.game.drags})")
+    return r, res
+
+
+SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h}
+
+
+# ------------------------------------------------------------------------------------------------ smoke replays
+def smoke(stamp):
+    z = os.path.join(ROOT, "records_game", f"20261204_{stamp}_hunt.zip")
+    if not os.path.exists(z):
+        print(f"skip smoke {stamp}: {z} not on this machine")
+        return None
+    meta = json.loads(zipfile.ZipFile(z).read("meta.json").decode("utf-8"))
+    frames = []
+    with zipfile.ZipFile(z) as zf:
+        for name in sorted(n for n in zf.namelist() if n.startswith("f_") and n.endswith(".jpg")):
+            frames.append(cv2.imdecode(np.frombuffer(zf.read(name), np.uint8), cv2.IMREAD_COLOR))
+    scan = meta.get("scan") or {}
+
+    def setup(acc, game, run):
+        for k in ("move_range", "attack_range_px", "home_mode", "detect_provider", "input_size"):
+            if k in scan:
+                setattr(acc.scan, k, scan[k])
+        acc.scan.detect_provider = "cpu"
+        acc.hunt_map = meta.get("hunt_map") or acc.hunt_map
+    r = Run(meta.get("class") or "elf", "bow", move_range=scan.get("move_range", 1), real_frames=frames,
+            setup=setup, seconds=60.0)
+    acted = len(r.game.walk_clicks) + r.kinds.get("drag_chat", 0)
+    stalls = r.kinds.get("loop_stall", 0)
+    lr = r.kinds.get("leader_return", 0)
+    check(r.started, f"smoke {stamp}: the hunt started")
+    check(acted >= 1, f"smoke {stamp}: a walk click or drag_chat ({len(r.game.walk_clicks)} walks, "
+                      f"{r.kinds.get('drag_chat', 0)} drags)")
+    check(stalls <= 2 and lr <= 60, f"smoke {stamp}: no lasting loop (loop_stall {stalls}, leader_return {lr} in 60 s)")
+    rate, kind = r.max_event_rate()
+    check(rate <= 20, f"smoke {stamp}: no event > 20/s (max {rate} {kind})")
+    r.cleanup()
+    return dict(walks=len(r.game.walk_clicks), drags=r.kinds.get("drag_chat", 0), loop_stall=stalls,
+                leader_return=lr, max_rate=rate)
+
+
+def main():
+    want = sys.argv[1:] or list(SCENARIOS) + ["smoke"]
+    t0 = REAL_TIME()
+    table = []
+    for name in want:
+        if name == "smoke":
+            for stamp in ("031912", "052106"):
+                RESULTS[f"smoke_{stamp}"] = smoke(stamp)
+            continue
+        print(f"-- scenario {name}: {SCENARIOS[name].__doc__.strip()}")
+        start = REAL_TIME()
+        r, res = SCENARIOS[name]()
+        res["wall_s"] = round(REAL_TIME() - start, 1)
+        RESULTS[name] = res
+        table.append((name, res))
+        if os.environ.get("E2E_KEEP"):
+            with open(os.path.join(r.tmp, "log.txt"), "w", encoding="utf-8") as fh:
+                fh.writelines(f"{t:8.2f} {m}\n" for t, m in r.logs)
+            print(f"   record kept: {r.tmp}")
+        else:
+            r.cleanup()
+        print(f"   {res}")
+    print("\n| sc | kills | max event/s | longest idle s | loop_stall | extra |")
+    for name, res in table:
+        extra = {k: v for k, v in res.items() if k not in ("kills", "max_rate", "rate_kind", "idle", "loop_stall",
+                                                           "beats", "frame_gap", "summary", "wall_s")}
+        print(f"| {name} | {res['kills']} | {res['max_rate']} | {res['idle']} | {res['loop_stall']} | {extra} |")
+    for k, v in RESULTS.items():
+        if k.startswith("smoke"):
+            print(f"{k}: {v}")
+    print(f"e2e: {len(FAILS)} failure(s) in {REAL_TIME() - t0:.0f} s")
+    sys.exit(1 if FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()

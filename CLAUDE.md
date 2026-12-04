@@ -258,6 +258,23 @@ The dev machine has no game; the bot will run on a separate game PC.
   `ring_probe.CPU_HIGH` 85 = ring sweeps every `COOLDOWN_BUSY` 6 s, inner circle only. Chat "마법 사용: 불가(MP 부족)" =
   `data/chat/no_mp.png` (002259 f_00016; it also scored 0.76 as magic_fail - the better template wins) ->
   `mana.chat_no_mp` (spell_fail reason chat_no_mp).
+- rc13.10.1: `python tests/test_combat_e2e.py [a..h|smoke]` — the REAL `AccountSession.start()` + `_run()` against
+  FakeGame (synthetic frames: noise ground that slides, magenta monsters, yellow crown, white EXP text; fake clock via
+  `time.*` + every feature's `clock=` / `sleep=` default; cursor by mouse position; a press on a monster = the game
+  attacks it, bow from its iso reach, sword next to it; walls; aggro). 8 scenarios x 120 fake s (+ general rules: no
+  event > 20/s, <= 50 beats/s, a frame every second, never 3 s idle with a monster in reach, summary.json) and smoke
+  replays of the frames of records_game/20261204_031912 / 052106 (real YOLOX + crown reader). `build.ps1` runs it
+  first and stops on a failure (no other build path). Fixes: `session._leader_return` clicks (`_walk_home(follow=True)`
+  skips the move_range 0 / home_ok gates) or sleeps `FOLLOW_IDLE_SEC` (031912 / 052106: `continue` without a sleep
+  or a crown read = 126k decisions); a monster in reach is fought while the leader is within leash +
+  `leader.FIGHT_SLACK` 4 (combat `_leader_far` too); `FOLLOW_BLOCK_CLICKS` 3 clicks without progress -> +-45 deg ->
+  `follow_blocked` (pause 5/10/20/40 s, then held until the leader moved `FOLLOW_MOVED_STEPS` or `FOLLOW_HOLD_SEC`);
+  `LeaderHome._one_track` (a read > `JUMP_STEPS` 4 off the last one within `JUMP_FRESH_SEC` waits for its repeat,
+  event `leader_jump`); leader_return / leader_follow on a change or every 2 s; watchdog: `MIN_BEAT_SEC` (<= 50
+  beats/s) + `Recorder.storm` (> `STORM_RATE` 20 of one event in a second -> `loop_stall {event, rate}`, sleep 1 s,
+  branch off 5 s); `Recorder.snapshot` = summary.json every `SUMMARY_SEC` 60 (partial); `session._tank_pull` walked
+  back with `self.input` (crashed every pull); support `skill_skip wait_mp` once per key / 30 s; Hunt tab
+  "Tầm đang dùng: X px (đo tay / tự học / mặc định)".
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

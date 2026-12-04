@@ -19,6 +19,7 @@ from ..vision.motion_watch import DeathWatch
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
 from . import mana, tank, weapon
+from .leader import FIGHT_SLACK
 from .self_active import SelfActive
 from .base import Feature
 from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP, TEAM_PX
@@ -1411,7 +1412,8 @@ class CombatFeature(Feature):
         """rc13.8: the leader is past move_range + leader.FOLLOW_SLACK steps - the fight gets LEADER_ABORT_SEC,
         then it ends so the beat can walk after the crown (event leader_follow during_fight)."""
         lead = getattr(self.targeting, "leader", None)
-        far = lead.far() if lead is not None and hasattr(lead, "far") else None
+        # rc13.10.1: a fight in reach finishes while the leader is within leash + FIGHT_SLACK (4 steps)
+        far = lead.far(slack=FIGHT_SLACK) if lead is not None and hasattr(lead, "far") else None
         if far is None or now - started < LEADER_ABORT_SEC:
             return False
         self._event("leader_follow", dist=round(far, 1), src=getattr(lead, "src", None), during_fight=True)

@@ -40,12 +40,18 @@ EDGE_MM = 12  # minimap px (1280 grid) from the minimap edge = about to lose the
 STALE_SEC = 10.0
 STALE_STEPS = 1.0
 FOLLOW_SLACK = 2.0  # steps past move_range before the hunt stops to follow the leader
+FIGHT_SLACK = 4.0  # rc13.10.1: a fight (or a monster in reach) goes on until the leader is past leash + this
 # rc13.9: the odometry carries the last crown position at most ODO_MAX_SEC (then: lost); a leader walking faster than
 # MOVING_STEPS_S steps/s (two real reads >= MOVING_GAP_SEC apart, odometry coordinates) is followed at once, past
 # ARRIVE_STEPS, between fights (follow()).
 ODO_MAX_SEC = 5.0
 MOVING_STEPS_S = 1.0
 MOVING_GAP_SEC = 1.0
+# rc13.10.1 (20261204_031912: the crown read jumped S 11 <-> NE 5 steps every beat, the walk went back and forth): one
+# track - a real read more than JUMP_STEPS from the last one is taken only when the next read repeats it (event
+# leader_jump otherwise; the old reading stands).
+JUMP_STEPS = 4.0
+JUMP_FRESH_SEC = 2.0  # only reads this close in time are compared (a pull trip walks 9 steps between two reads)
 
 
 class LeaderHome:
@@ -72,6 +78,7 @@ class LeaderHome:
         self._walk = None  # (time, epoch, leader world position) of the read the speed is measured from
         self.bar_dy = party_screen.BAR_DY
         self._bar = []
+        self._jump = None  # rc13.10.1: a far read waiting for its repeat
         self.ctx.state["leader"], self.ctx.state["leader_mode"] = None, False
         self.ctx.state["leader_lost"] = False
 
@@ -153,6 +160,22 @@ class LeaderHome:
         steps = self.steps()
         return steps if steps is not None and steps > ARRIVE_STEPS else None
 
+    def _one_track(self, vec, src):
+        """rc13.10.1: True = this real read is JUMP_STEPS off the last accepted one and is held back (event
+        leader_jump) until the next read repeats it.
+        shortcut: compares reads relative to us (no odometry correction) - a click walks < JUMP_STEPS between reads."""
+        old = self._seen_t is None or self.clock() - self._seen_t > JUMP_FRESH_SEC
+        if (vec is None or self.vec is None or old
+                or self.steps((vec[0] - self.vec[0], vec[1] - self.vec[1])) <= JUMP_STEPS):
+            self._jump = None
+            return False
+        if self._jump is not None and self.steps((vec[0] - self._jump[0], vec[1] - self._jump[1])) <= JUMP_STEPS:
+            self._jump = None  # the same far place twice in a row: the leader really is there
+            return False
+        self._jump = vec
+        self._event("leader_jump", steps=round(self.steps(vec), 1), kept=round(self.steps(), 1), src=src)
+        return True
+
     def _speed(self, now):
         """rc13.9: the leader's own speed from two real reads in odometry coordinates -> self.moving."""
         if self.world is None:
@@ -202,6 +225,8 @@ class LeaderHome:
             self.bar_dy = statistics.median(self._bar)  # this leader's sprite height (px at 1280)
         # rc13.5: the minimap crown first (034542: 134 of 140 reads came from the screen crown, 5 from the minimap)
         vec, src = (mm, "minimap") if mm is not None else (scr, "screen") if scr is not None else (None, None)
+        if self._one_track(vec, src):
+            return  # rc13.10.1: a jump waits for its repeat - nothing changes on this read
         if vec is not None and odo is not None and odo.pos is not None:
             self.world = (odo.epoch, (odo.pos[0] + vec[0], odo.pos[1] + vec[1]))
         now = self.clock()

@@ -1,5 +1,5 @@
 {
- "_doc": "해적섬 (Pirate Island): wild boars, spiders, scorpions... - no orcs. Recordings 20261202_002114_observe (night) + 012315 (day), prince LV40; the meta says 타락한 축복의 땅 (zone not picked) - analyze with --set-map pirate_island. Names: none read yet - add them with tests/build_name_templates.py (docs/ADD_NEW_MAP.md 2). One label class for the first model (pirate_v1).",
+ "_doc": "해적섬 (Pirate Island). Recordings 20261202_002114_observe (night) + 012315 (day) + 20261204_061327_observe (day, every species hovered; the meta says 타락한 축복의 땅 - analyze with --set-map pirate_island). Names cut with tests/build_name_templates.py from 061327. One label class (pirate_mob) for the model; species classes for names.",
  "key": "pirate_island",
  "real_map": "해적섬",
  "name_en": "Pirate Island",
@@ -7,11 +7,82 @@
  "group": "pirate_mob",
  "monsters": [
   {
+   "name": "와일드 베놈",
+   "class": "wild_venom",
+   "name_en": "Wild Venom (brown boar)",
+   "name_vi": "Heo nâu",
+   "template": "wild_venom.png",
+   "note": "name cut from 061327 f_00023"
+  },
+  {
+   "name": "와일드 팡",
+   "class": "wild_fang",
+   "name_en": "Wild Fang (red boar)",
+   "name_vi": "Heo đỏ",
+   "template": "wild_fang.png",
+   "note": "name cut from 061327 f_00210"
+  },
+  {
+   "name": "와일드 매직",
+   "class": "wild_magic",
+   "name_en": "Wild Magic (black spiked boar)",
+   "name_vi": "Heo đen gai",
+   "template": "wild_magic.png",
+   "note": "name cut from 061327 f_00200"
+  },
+  {
+   "name": "블루 테일",
+   "class": "blue_tail",
+   "name_en": "Blue Tail (blue lizard)",
+   "name_vi": "Thằn lằn xanh",
+   "template": "blue_tail.png",
+   "note": "name cut from 061327 f_00065"
+  },
+  {
+   "name": "매드 리자드맨",
+   "class": "mad_lizardman",
+   "name_en": "Mad Lizardman (shield + sword)",
+   "name_vi": "Thằn lằn người",
+   "template": "mad_lizardman.png",
+   "note": "name cut from 061327 f_00126"
+  },
+  {
+   "name": "곰",
+   "class": "bear",
+   "name_en": "Bear",
+   "name_vi": "Gấu",
+   "template": "bear.png",
+   "note": "name cut from 061327 f_00133"
+  },
+  {
+   "name": "키위 패롯",
+   "class": "kiwi_parrot",
+   "name_en": "Kiwi Parrot",
+   "name_vi": "Vẹt",
+   "template": "kiwi_parrot.png",
+   "note": "name cut from 061327 f_00145"
+  },
+  {
    "name": "",
    "class": "pirate_mob",
-   "level": null,
-   "attack": null,
-   "note": "every monster of the island for now; split by species once names are cut"
+   "note": "a monster whose species was not read (the reviewed 002114 / 012315 labels): the one model class"
+  },
+  {
+   "name": "작은 상자",
+   "class": "small_box",
+   "name_en": "Small box (chest)",
+   "name_vi": "Hòm nhỏ",
+   "no_attack": true,
+   "note": "a chest, never a target (no name picture yet)"
+  },
+  {
+   "name": "슬라임",
+   "class": "slime_pet",
+   "name_en": "Slime (summoned pet)",
+   "name_vi": "Slime (thú cưng)",
+   "no_attack": true,
+   "template": "slime_pet.png",
+   "note": "a player's pet; picture from blessed_orc"
   }
  ]
 }

@@ -36,6 +36,8 @@ JPEG_QUALITY = 92
 CURSOR_CLASSIFIER = 2
 # PLAN 0.38 (24/7 runs): a long recording is split into one folder per ROTATE_SEC, and records/ is kept under
 # RecordSettings.max_gb by deleting the oldest recordings.
+SUMMARY_SEC = 60.0  # rc13.10.1: a partial summary.json this often (session._recording_tick)
+STORM_RATE = 20  # rc13.10.1: one event kind more often than this per second = a stuck loop (session._storm_check)
 ROTATE_SEC = 15 * 60
 
 
@@ -268,7 +270,20 @@ class Recorder:
         })
 
     def event(self, kind, **data):
-        """One decision of the hunt (fight end, wander direction, loot) for later measuring (PLAN 0.27)."""
+        """One decision of the hunt (fight end, wander direction, loot) for later measuring (PLAN 0.27).
+        rc13.10.1: one kind more than STORM_RATE times within a second sets ``storm`` = (kind, rate) once per second;
+        session._storm_check reacts (loop_stall, pause, branch lock)."""
+        now = self.clock()
+        rate = getattr(self, "_rate", None)
+        if rate is None:
+            rate = self._rate = {}
+        w = rate.get(kind)
+        if w is None or now - w[0] >= 1.0:
+            rate[kind] = [now, 1]
+        else:
+            w[1] += 1
+            if w[1] == STORM_RATE + 1 and kind != "loop_stall" and getattr(self, "storm", None) is None:
+                self.storm = (kind, w[1])
         self._append("events.jsonl", {"t": round(self.clock() - self.started, 2), "kind": kind, "scan": self.scan,
                                       "frame": self._scan_frame, **data})
 
@@ -353,6 +368,14 @@ class Recorder:
         except OSError:
             pass
         return rows
+
+    def snapshot(self):
+        """rc13.10.1 (052106: a stuck run killed by hand left no summary.json): the counters so far, every
+        SUMMARY_SEC from session._recording_tick; close() overwrites it with the full summary."""
+        try:
+            self._write_json("summary.json", dict(self.summary(), partial=True))
+        except Exception:
+            pass
 
     def close(self):
         if self.minimap_off:  # rc13.8: written at the end - the hunt only knows it once it has run

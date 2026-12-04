@@ -58,6 +58,8 @@ def category_of(box, mode, catalog):
         label = box_label(box)
         if label in monsters.COMMON_CLASSES or label == "player":
             return None
+        if catalog is not None and catalog.by_class(label) and not catalog.is_monster(label):
+            return None  # rc13.10.1: a pet / chest / NPC of the catalog (no_attack) is never a monster box
         return catalog.group if catalog is not None else "monster"
     if mode == "model":
         return CLASS_NAMES[box[4] if len(box) > 4 else 0]

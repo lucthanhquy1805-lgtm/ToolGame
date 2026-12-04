@@ -280,9 +280,10 @@ def test_idle_reason_and_leader_return():
     lead = types.SimpleNamespace(active=lambda: True, vec=(1, 1), steps=lambda: 11.0, src="screen")
     lead.far = lambda slack=2.0: (lead.steps() if lead.steps() > acc.scan.move_range + slack else None)
     fake = types.SimpleNamespace(
-        account=acc, lure=types.SimpleNamespace(active=False), _walk_home=lambda r: walked.append(1),
+        account=acc, lure=types.SimpleNamespace(active=False), _walk_home=lambda r, follow=False: walked.append(1) or 1,
         targeting=types.SimpleNamespace(guard=lambda: True, leader=lead),
-        ctx=types.SimpleNamespace(state={}, recorder=rec, log=lambda m: None))
+        ctx=types.SimpleNamespace(state={}, recorder=rec, log=lambda m: None, sleep=lambda t: None))
+    fake._follow_log = lambda *a, **k: AccountSession._follow_log(fake, *a, **k)
     # rc13.8: leader_return is followed by a leader_follow event (dist / src / during_fight)
     check(AccountSession._leader_return(fake, None) and walked
           and [e for e in events if "why" in e][-1]["why"] == "far" and events[-1]["src"] == "screen",

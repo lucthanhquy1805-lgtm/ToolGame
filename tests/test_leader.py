@@ -158,7 +158,10 @@ def test_leader_home():
     lh.update(frame(ELF, 1), 1280)
     check(lh.arrived(), "2 reads <= 2.5 steps = at the leader")
     _start_trip(ctx, lure, clock)
+    lh.update(frame(ELF, 1), 1280)  # a fresh read (the trip waited 9 s > JUMP_FRESH_SEC: an old read is no track)
     lh.update(frame(R232815, 27), 1280)
+    check(ctx.recorder.kinds("leader_jump") and lh.steps() <= 1.0, "rc13.10.1: a 25-step jump waits for its repeat")
+    lh.update(frame(R232815, 27), 1280)  # the same far place twice in a row: taken
     s = TargetingFeature.steps_from_home(types.SimpleNamespace(ctx=ctx, step_px=ctx.step_px))
     check(abs(s - lh.steps()) < 0.2 and 24 <= s <= 27 and ctx.offset()[0] > 0 and not lh.arrived(),
           f"r232815 f_00027: steps_from_home = {s:.1f} = the leader, we are E of it")
@@ -174,7 +177,8 @@ def test_leader_home():
     # the session's walk home: to the crown, re-read after each click, 0.7 s per click
     from lineage_auto.runtime.session import AccountSession
     tg = _tg(ctx, lh)
-    ctx.frames = [frame(R232815, 27), frame(R232815, 30), frame(ELF, 1), frame(ELF, 1)]
+    # rc13.10.1: the jump from r232815 to the elf recording is held back one read (leader_jump) -> one more click
+    ctx.frames = [frame(R232815, 27), frame(R232815, 30), frame(ELF, 1), frame(ELF, 1), frame(ELF, 1)]
     naps = []
     ctx.sleep = lambda t: naps.append(t) or True
     expl = ex.ExplorationFeature(ctx, targeting=tg)
@@ -182,7 +186,7 @@ def test_leader_home():
     ctx.input.log.clear()
     AccountSession._walk_home(st, ctx.rect())
     clicks = [x for x in ctx.input.log if x[0] == "click"]
-    check(len(clicks) == 2 and all(x[1] < CHAR[0] for x in clicks) and lh.arrived(),
+    check(len(clicks) == 3 and all(x[1] < CHAR[0] for x in clicks) and lh.arrived(),
           f"walk_home: {len(clicks)} clicks west to the crown, then 2 reads at it without a click")
     check(naps.count(ex.HOME_CLICK_SEC) == len(clicks) + 1, "one walk click per 0.7 s (no stacked clicks)")
     home = ctx.recorder.kinds("lure_home")

@@ -9,7 +9,7 @@ from ... import hunt_maps
 from ...config.models import (ATTACK_RANGE_MAX, CHAT_X, CHAT_Y, GUARD_PX_MAX, GUARD_PX_MIN, INPUT_SIZES,
                               MAX_PROBE_POINTS, MOVE_RANGES, PROVIDERS, SEARCH_RANGE_MAX)
 from ...features import range_probe
-from ...features.targeting import REMEASURE_PX, SWORD_MAX_PX, hand_reach_px
+from ...features.targeting import REMEASURE_PX, SWORD_MAX_PX, hand_reach_px, set_reach_px
 from ...vision import drift
 from ...vision import minimap
 from .base import Panel
@@ -355,7 +355,10 @@ class ScanPanel(Panel):
         # rc12.3: the one number the targeting really uses
         bow = self.account.weapon_kind() == "bow"
         in_use = round(hand_reach_px(steps, width or drift.BASE_W, self.account.scan, bow=bow))
-        text += "  ·  " + self.t("range_in_use", px=in_use)
+        set_px = round(set_reach_px(steps, width or drift.BASE_W, self.account.scan, bow=bow))
+        src = ("range_src_learned" if in_use != set_px else  # rc13.10.1: say where the number comes from
+               "range_src_hand" if self.account.scan.attack_range_px and steps > 1 else "range_src_default")
+        text += "  ·  " + self.t("range_in_use", px=in_use, src=self.t(src))
         # rc13.2: yellow when the hunt uses less than the set reach (a learned drop)
         short = in_use < round(hand_reach_px(steps, width or drift.BASE_W, type(self.account.scan)(), bow=bow))
         # rc13.8: the steps are only a label - the measured px decide. Orange when they disagree.

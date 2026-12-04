@@ -148,9 +148,10 @@ def test_leader_follow_beat():
                                  far=lambda slack=2.0: 11.0)
     rec = types.SimpleNamespace(count=lambda k, n=1: None, event=lambda k, **d: events_.append((k, d)))
     fake = types.SimpleNamespace(
-        account=acc, lure=types.SimpleNamespace(active=False), _walk_home=lambda r: walked.append(1),
+        account=acc, lure=types.SimpleNamespace(active=False), _walk_home=lambda r, follow=False: walked.append(1) or 1,
         targeting=types.SimpleNamespace(leader=lead),  # no guard(): an elf
-        ctx=types.SimpleNamespace(state={}, recorder=rec, log=lambda m: None))
+        ctx=types.SimpleNamespace(state={}, recorder=rec, log=lambda m: None, sleep=lambda t: None))
+    fake._follow_log = lambda *a, **k: AccountSession._follow_log(fake, *a, **k)
     check(AccountSession._leader_return(fake, None) and walked, "an elf 11 steps off the crown walks back")
     follow = [d for k, d in events_ if k == "leader_follow"]
     check(follow and follow[-1]["dist"] == 11.0 and follow[-1]["src"] == "screen"

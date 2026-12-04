@@ -47,7 +47,10 @@ DAY_BRIGHTNESS = 95  # mean BGR of a 오크의 땅 day frame; night frames (43-6
 DARK_V = 75  # ring pixels darker than this (daylight) are leaf shadow
 RING_GREEN_MAX = 0.3
 RING_DARK_MAX = 0.2
-RARE = {"orc_archer": 2.0, "orc_axe": 2.0, "orc": 1.0}
+RARE = {"orc_archer": 2.0, "orc_axe": 2.0, "orc": 1.0,
+        # 해적섬 (061327: venom 14 hovers, lizardman 8, blue tail 6, parrot 3, fang 4, magic 2, bear 1)
+        "wild_venom": 0.5, "mad_lizardman": 1.0, "blue_tail": 1.0, "wild_fang": 2.0, "kiwi_parrot": 2.0,
+        "wild_magic": 2.0, "bear": 2.0}
 YOLOX_CONF = 0.03
 YOLOX_GREEN_MIN = 0.10
 THUMB = (8, 6)
@@ -191,6 +194,7 @@ def suggest(frame, entry, reader=None, yolox_map=None, yolox_conf=YOLOX_CONF, gl
     f = scale_of(frame)
     out = [[*g[:4], 0, None, "glow", g[4]] for g in (glow_boxes(frame, glow) if glow != "none" else [])]
     named = {(p[0], p[1]): p[2] for p in entry.get("monster_names", [])}
+    ybox = yolox_boxes(frame, yolox_map, yolox_conf) if yolox_map else []
     hard = 0
     for x, y in entry.get("monster", []):
         label = named.get((x, y))
@@ -199,6 +203,11 @@ def suggest(frame, entry, reader=None, yolox_map=None, yolox_conf=YOLOX_CONF, gl
             hit[5], hit[6], hit[7] = label, "cursor+glow", 1.0
             continue
         hard += 1
+        # glow none (no colour cue): the model box under the cursor has the monster's real size (boar, bear, parrot)
+        mine = [b for b in ybox if glow == "none" and contains(b, x, y)] if ybox else []
+        if mine:
+            out.append([*max(mine, key=lambda b: b[4])[:4], 0, label, "cursor+yolox", 1.0])
+            continue
         name = reader.read_near(frame, [x, y]) if reader is not None else None
         if name is not None and abs((name["box"][0] + name["box"][2]) / 2 - x) < 60 * f:
             nx = (name["box"][0] + name["box"][2]) / 2
@@ -210,7 +219,7 @@ def suggest(frame, entry, reader=None, yolox_map=None, yolox_conf=YOLOX_CONF, gl
             box = box_at(x, y, f)
         out.append([*box, 0, label, "cursor", 1.0])
     if yolox_map:
-        for b in yolox_boxes(frame, yolox_map, yolox_conf):
+        for b in ybox:
             if (glow == "none" or green_share(frame, b, glow) >= YOLOX_GREEN_MIN) and all(iou(b, s) < 0.3 for s in out):
                 out.append([*b[:4], 0, None, "yolox", b[4]])
     boxes = entry.get("boxes", [])
