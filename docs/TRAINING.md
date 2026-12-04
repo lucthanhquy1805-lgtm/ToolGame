@@ -509,6 +509,23 @@ con trỏ npc / attack, chuồng sói f_00068-75) → `label_tool records_game/2
 vẽ). Tên cắt từ bản ghi này: 늑대 (sói chuồng làng - con trỏ ATTACK, f_00070), 돼지 (f_00029), 도일의 개 (f_00008) =
 `no_attack`. Không thấy 펫 관리인 한스 (NPC thấy: 도일, 카루, 마르셀, 루케인, 쿠드 [창고지기], 바란 [장비 세공사]).
 
+**pirate_v2 (04/12): CHƯA NHẬN, v0 giữ.** 3 bản ghi + 30 khung âm làng đã duyệt (0 box): 170 train / 33 val, 1608 box,
+100 epoch, 20,6 phút → `model/yolox_tiny_pirate_v2.onnx` (không commit). Test 50 ảnh + 8 khung âm làng, 640,
+vùng nhìn; FP ngoài làng = khung không đọc ra "Safety zone":
+
+| conf | model | ngày | đêm | FP ngoài làng | FP trong làng | FP trên 8 khung âm làng |
+|---|---|---|---|---|---|---|
+| 0,3 | v0 | 206/210 (98 %) | 70/71 (99 %) | 7 | 4 | 2 |
+| 0,3 | v1 | 205/210 (98 %) | 70/71 (99 %) | 10 | 30 | 12 |
+| 0,3 | v2 | 201/210 (96 %) | 69/71 (97 %) | 8 | 5 | 0 |
+| 0,4 | v0 | 204/210 (97 %) | 69/71 (97 %) | 6 | 2 | 1 |
+| 0,4 | v2 | 199/210 (95 %) | 69/71 (97 %) | 7 | 1 | 0 |
+
+Tiêu chí (recall >= 95 %, FP ngoài làng <= 7 của v0): ở conf 0,3 (conf của HuntMap) v2 trượt (8 FP); ở 0,4 v2 vừa
+đạt (95 %, 7) nhưng v0 cùng 0,4 tốt hơn ở cả hai (97 %, 6). v2 chỉ hơn ở khung âm làng (0 so với 2), nơi luật
+Safety zone + tên 늑대 / 돼지 / 도일의 개 đã chặn. FP ngoài làng của cả hai: heo thật trong đám đông (thiếu nhãn) +
+1 cái máng, 0 trên người chơi. v1 (conf 0,3): 10 FP ngoài làng - 2 khung làng không đọc ra Safety zone.
+
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
     python train/hard_cases_prep.py          # zip của các máy ở records_game/hard_cases/<máy>_<ngày>.zip
