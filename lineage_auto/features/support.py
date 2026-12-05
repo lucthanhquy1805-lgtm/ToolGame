@@ -38,12 +38,21 @@ order and tick() takes the next one when a press still finds no MP. A booked buf
 saved only after REGISTER_READS reads over REGISTER_SEC, never a near-empty picture (< SIG_MEMBER_PX), never past
 MAX_UNNAMED unnamed members. Every due skill not pressed in a tick: skill_skip heal_first / buff_first / blocked_by;
 count support_due_not_cast_s (a heal due, none pressed).
+rc13.11.3 (m7AJBUJV/20261205_221638: the row "ray_sword" F1:F6 was really haste - the name and the picture came from
+the old default list, the icon never matched, every press "failed" at a full MP bar): a row is (page, key) (``slot``):
+timers / pauses / member lists go by it, the name is the user's free text, the "Loại" box (role + target) decides how
+it is pressed. Proof without a picture: the slot's own crop just before the key (``_ref``: the brightest one seen =
+ready) going dark, the target's HP rising (heal) or the MP drop (mana.settle). A picture is optional (the Support tab's
+"capture icon" -> CAPTURE_DIR). A press that cost no MP while the MP paid for it = mana reason "no_effect": due again
+min(every, NO_EFFECT_RETRY_SEC), never paused; NO_EFFECT_WARN of them in a row = state["support_no_effect"] (yellow
+line). state["support_last"] {slot: ok / no_effect / wait_mp / far}, state["support_party"] (members in range, all).
 """
 import os
 import time
 
 import cv2
 
+from .. import app_paths
 from ..config.models import SupportMember
 from ..vision import buff_column, hotbar, party_bars
 from ..winapi.cursor import CursorProbe
@@ -51,6 +60,9 @@ from . import mana
 from .base import Feature
 
 ICON_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "support", "icons")
+CAPTURE_DIR = app_paths.data_path("support_icons")  # rc13.11.3: pictures the user captured (Support tab)
+NO_EFFECT_RETRY_SEC = 60.0  # rc13.11.3: a press that did nothing at a paid MP is tried again at most this soon
+NO_EFFECT_WARN = 3
 PARTY_HP_EVERY = 5.0  # event party_hp
 SELECT_RETRIES = 2  # clicks on a name after the first one before the turn is given up (target_fail)
 SELECT_WAIT = 0.15  # s from a click on a name to the yellow frame
@@ -125,12 +137,35 @@ class SupportFeature(Feature):
         self._last_tick = None
         self._seen_t = {}  # rc13.11.1: member sig -> monotonic it was last in the party panel
         self.ctx.state["support_absent"] = []
+        self._refs = {}  # rc13.11.3: slot -> the brightest crop of it seen before a press (= ready)
+        self._no_effect = {}  # rc13.11.3: slot -> no_effect presses in a row
+        self.ctx.state["support_no_effect"] = []
+        self.ctx.state["support_last"] = {}
+        self.ctx.state["support_party"] = None
 
     # ---------------------------------------------------------------- helpers
     def icon(self, name):
+        """The row's optional picture: a captured one (CAPTURE_DIR), else a bundled one; "" = none."""
         if name not in self._icons:
-            self._icons[name] = cv2.imread(os.path.join(ICON_DIR, f"{name}.png")) if name else None
+            path = next((p for p in (os.path.join(CAPTURE_DIR, f"{name}.png"), os.path.join(ICON_DIR, f"{name}.png"))
+                         if os.path.exists(p)), None) if name else None
+            self._icons[name] = cv2.imread(path) if path else None
         return self._icons[name]
+
+    def _ref(self, spell, frame=None):
+        """rc13.11.3: the slot's ready picture: the row's own picture, else the brightest pre-press crop seen; with
+        ``frame`` (the open page just before a key) that crop is offered first."""
+        own = self.icon(spell.icon)
+        if own is not None:
+            return own
+        crop = hotbar.slot_icon(frame, spell.key) if frame is not None else None
+        old = self._refs.get(spell.slot)
+        if crop is not None and crop.size and (old is None or hotbar.bright_share(crop) > hotbar.bright_share(old)):
+            self._refs[spell.slot] = old = crop.copy()
+        return old
+
+    def _last(self, spell, what):
+        self.ctx.state.setdefault("support_last", {})[spell.slot] = what
 
     def _event(self, kind, **data):
         rec = getattr(self.ctx, "recorder", None)
@@ -146,13 +181,15 @@ class SupportFeature(Feature):
 
     def every(self, spell, name_key):
         """The seconds between two presses of ``spell`` on this member (its own, else the skill's), 0 = by HP."""
+        if spell.role == "heal":
+            return 0.0  # rc13.11.3: the "Loại" box: a heal goes by HP only
         m = self.member(name_key)
-        return (m.every(spell.icon) if m is not None else 0.0) or spell.repeat_sec or spell.duration
+        return (m.every(spell) if m is not None else 0.0) or spell.repeat_sec or spell.duration
 
     def hp_limit(self, spell, row):
         """rc13.11: cast only while the target's HP% is under this (the member's own value, else the skill's)."""
         m = self.member(row["name_key"])
-        own = m.entry(spell.icon) if m is not None else None
+        own = m.entry(spell) if m is not None else None
         if own and own[2]:
             return own[2]
         if m is not None and m.heal_pct and not self.every(spell, row["name_key"]):
@@ -162,13 +199,13 @@ class SupportFeature(Feature):
     def _spells(self, role=None, now=None):
         now = self.clock() if now is None else now
         return [s for s in self.settings.spells if s.enabled and (role is None or s.role == role)
-                and self._paused.get(s.icon, 0) <= now]
+                and self._paused.get(s.slot, 0) <= now]
 
     def _fixed(self, spell, name_key):
         return self.every(spell, name_key)
 
     def _recent(self, name_key, spell, now):
-        last = self._pressed.get((name_key, spell.icon))
+        last = self._pressed.get((name_key, spell.slot))
         return last is not None and now - last < RECAST_MIN_SEC
 
     # ---------------------------------------------------------------- members (rc13.1)
@@ -226,14 +263,18 @@ class SupportFeature(Feature):
         m = self.member(row["name_key"])
         if m is None or not m.buffs:
             return list(spells)
-        by = {s.icon: s for s in spells}
-        return [by[b[0]] for b in m.buffs if b[0] in by]
+        out = []
+        for b in m.buffs:  # rc13.11.3: an entry names the row's slot (or its old name)
+            out += [s for s in spells if b[0] in s.refs() and s not in out]
+        return out
 
     # ---------------------------------------------------------------- reading
     def _watch(self, rows, now):
         if now - self._party_t >= PARTY_HP_EVERY:
             self._party_t = now
             self._event("party_hp", hp=[r["hp"] for r in rows], grey=[r["row"] for r in rows if r["grey"]])
+        party = [r for r in rows if r["row"]]
+        self.ctx.state["support_party"] = (sum(1 for r in party if not r["grey"]), len(party))
         grey = {r["name_key"] for r in rows if r["grey"]}
         for r in rows:
             if r["grey"] and r["name_key"] not in self._grey:
@@ -268,7 +309,7 @@ class SupportFeature(Feature):
             if r["row"] == 0 and spell.target in ("self", "both"):
                 out.append(r)
             elif r["row"] and spell.target in ("party", "both") and (
-                    spell in self.buff_list(r, [spell]) or not (spell.repeat_sec or spell.duration)):
+                    spell in self.buff_list(r, [spell]) or not self.every(spell, r["name_key"])):
                 # a member's own list filters the timed skills; a by-HP skill (heal) reaches every member
                 out.append(r)
         return out
@@ -293,19 +334,22 @@ class SupportFeature(Feature):
         heals, buffs, status = [], [], []
         self._absent(rows, now)
         for i, spell in enumerate(s for s in self.settings.spells if s.enabled or s.key):
-            label = (spell.page, spell.key, spell.icon)
+            label = (spell.page, spell.key, spell.label)
             if not spell.key:
                 status.append(label + ("no_key", None, None))
                 continue
-            if not spell.enabled or self._paused.get(spell.icon, 0) > now:
+            if not spell.enabled or self._paused.get(spell.slot, 0) > now:
                 status.append(label + ("off", None, None))
                 continue
             if mp is not None and mp < spell.mp_stop_pct:
                 status.append(label + ("mp", None, None))
                 if self._targets(spell, rows, now):
-                    self._skip(now, spell.key, "mp_low", spell=spell.icon, mp=round(mp))
+                    self._skip(now, spell.key, "mp_low", spell=spell.label, mp=round(mp))
                 continue
             soonest, mine_h, mine_b = None, [], []
+            if spell.target != "self" and not self._targets(spell, rows, now) and any(
+                    r["row"] and r["grey"] for r in rows):
+                self._last(spell, "far")  # rc13.11.3: every member it could reach is grey (out of range)
             for r in self._targets(spell, rows, now):
                 limit, every = self.hp_limit(spell, r), self.every(spell, r["name_key"])
                 if not every:  # by HP: only under the limit
@@ -314,7 +358,7 @@ class SupportFeature(Feature):
                     continue
                 if limit < 100 and r["hp"] >= limit:  # a timed skill: 100 = whatever the HP
                     continue
-                key = (r["name_key"], spell.icon)
+                key = (r["name_key"], spell.slot)
                 last = self.timers.get(key)
                 due = now if last is None else last + every
                 if (soonest is None or due < soonest[0]):
@@ -325,7 +369,8 @@ class SupportFeature(Feature):
                 # rc13.11.1: only this skill waits for mana - no turn taken, its wait does not count (BUFF_WAIT_SEC)
                 for b in mine_b:
                     self._due_t.pop(b[4], None)
-                self._skip(now, spell.key, "wait_mp", spell=spell.icon)
+                self._skip(now, spell.key, "wait_mp", spell=spell.label)
+                self._last(spell, "wait_mp")
                 status.append(label + ("mp", None, None))
                 continue
             heals += mine_h
@@ -353,7 +398,7 @@ class SupportFeature(Feature):
                 reason = "heal_first" if by[2] == "heal" else "buff_first"
             else:
                 reason = "blocked_by"
-            self._skip(now, spell.key, reason, spell=spell.icon, member=self._who(row), by=by[1].key)
+            self._skip(now, spell.key, reason, spell=spell.label, member=self._who(row), by=by[1].key)
 
     # ---------------------------------------------------------------- acting
     def _name_point(self, rect, row):
@@ -398,7 +443,7 @@ class SupportFeature(Feature):
         return frame
 
     def _wait_ready(self, rect, spell, frame):
-        icon = self.icon(spell.icon)
+        icon = self._ref(spell)
         if icon is None:
             return frame
         start, logged = self.clock(), False
@@ -407,7 +452,7 @@ class SupportFeature(Feature):
                 break
             if not logged:
                 logged = True
-                self._event("cooldown_wait", spell=spell.icon)
+                self._event("cooldown_wait", spell=spell.label)
             self.ctx.sleep(COOLDOWN_POLL)
             frame = self._grab(rect)
         return frame
@@ -415,64 +460,88 @@ class SupportFeature(Feature):
     def _fail(self, row, spell, now, **data):
         self._fail_until[row["name_key"]] = now + FAIL_SKIP_SEC
         self._count_fail(spell, now)
-        self._event("target_fail", row=row["row"], spell=spell.icon, order=spell.order, **data)
+        self._event("target_fail", row=row["row"], spell=spell.label, order=spell.order, **data)
         self._event("support_cast", ok=False, **getattr(self, "_cast_ctx", {}))
-        self.log(f"target_fail: party row {row['row'] + 1} for {spell.icon} ({spell.order})")
+        self.log(f"target_fail: party row {row['row'] + 1} for {spell.label} ({spell.order})")
         return False
 
     def _count_fail(self, spell, now):
-        n = self._spell_fails[spell.icon] = self._spell_fails.get(spell.icon, 0) + 1
+        n = self._spell_fails[spell.slot] = self._spell_fails.get(spell.slot, 0) + 1
         if n >= FAIL_PAUSE_N:
-            self._spell_fails[spell.icon] = 0
-            self._paused[spell.icon] = now + FAIL_PAUSE_SEC
-            self.ctx.state["support_paused"] = sorted({*self.ctx.state.get("support_paused", []), spell.icon})
-            self._event("spell_paused", spell=spell.icon, fails=n, sec=FAIL_PAUSE_SEC)
-            self.log(f"{spell.icon}: {n} fails in a row - paused {FAIL_PAUSE_SEC:.0f} s")
+            self._spell_fails[spell.slot] = 0
+            self._paused[spell.slot] = now + FAIL_PAUSE_SEC
+            self.ctx.state["support_paused"] = sorted({*self.ctx.state.get("support_paused", []), spell.label})
+            self._event("spell_paused", spell=spell.label, fails=n, sec=FAIL_PAUSE_SEC)
+            self.log(f"{spell.label}: {n} fails in a row - paused {FAIL_PAUSE_SEC:.0f} s")
 
     def _mana_failed(self, now):
         """rc13.11.1 (035730: ray_sword pressed, no MP drop, next in 1500 s): a booked buff whose press failed in
         mana.settle() is due again RETRY_SEC from now."""
-        self._booking = {k: b for k, b in self._booking.items() if now - b[2] <= BOOK_FRESH_SEC}
+        for k, b in list(self._booking.items()):
+            if now - b[2] > BOOK_FRESH_SEC:  # settled without a fail: it went out
+                del self._booking[k]
+                self._worked(b[1])
         bad = mana.failed(self.ctx, {b[0] for b in self._booking.values()})
         for key, (slot, spell, _t) in list(self._booking.items()):
             if slot not in bad:
                 continue
             del self._booking[key]
             every = self.every(spell, key[0])
+            if mana.reason(self.ctx, slot) == "no_effect":
+                # rc13.11.3: it did nothing at a paid MP (the effect still runs / a speed potion...): not mana, no pause
+                retry = min(every or NO_EFFECT_RETRY_SEC, NO_EFFECT_RETRY_SEC)
+                n = self._no_effect[slot] = self._no_effect.get(slot, 0) + 1
+                self._last(spell, "no_effect")
+                if n >= NO_EFFECT_WARN:
+                    self._warn_no_effect(spell, True)
+            else:
+                retry = RETRY_SEC
+                self._count_fail(spell, now)
             if every:
-                self.timers[key] = now - every + RETRY_SEC
-            self._count_fail(spell, now)
-            self._event("buff_retry", skill=spell.icon, key=slot, member=key[0][:8], in_s=RETRY_SEC)
+                self.timers[key] = now - every + retry
+            self._event("buff_retry", skill=spell.label, key=slot, member=key[0][:8], in_s=retry,
+                        reason=mana.reason(self.ctx, slot))
+
+    def _warn_no_effect(self, spell, on):
+        text = f"{spell.label} ({spell.slot})"
+        warn = [w for w in self.ctx.state.get("support_no_effect") or [] if w != text]
+        self.ctx.state["support_no_effect"] = warn + [text] if on else warn
+
+    def _worked(self, spell):
+        self._no_effect.pop(spell.slot, None)
+        self._warn_no_effect(spell, False)
+        self._last(spell, "ok")
 
     def cast(self, rect, row, spell, now=None):
         """Target ``row`` in the party panel and cast ``spell`` in its order; True when it went out."""
         now = self.clock() if now is None else now
         r, name_key, before = row["row"], row["name_key"], row["hp"]
         if not mana.ok(self.ctx, spell.page, spell.key, spell.mp_need):
-            self._skip(now, spell.key, "wait_mp", spell=spell.icon)  # rc13.10.1: once per key / 30 s
+            self._skip(now, spell.key, "wait_mp", spell=spell.label)  # rc13.10.1: once per key / 30 s
+            self._last(spell, "wait_mp")
             self.ctx.state["support_status"] = [st[:3] + ("mp", None, None) if st[1] == spell.key and st[0] == spell.page
                                                  else st for st in self.ctx.state.get("support_status") or []]
             return None  # rc13.10: not booked; rc13.11.1: None = tick() tries the next skill
         gap = MIN_GAP_SEC - (self.clock() - self._last_cast)
         if gap > 0:
             self.ctx.sleep(gap)  # rc13.11: one press per MIN_GAP_SEC
-        self._pressed[(name_key, spell.icon)] = now
+        self._pressed[(name_key, spell.slot)] = now
         self._last_cast = self.clock()
-        self._cast_ctx = {"key": spell.key, "skill": spell.icon, "target": self._who(row), "hp_before": before,
+        self._cast_ctx = {"key": spell.key, "skill": spell.label, "target": self._who(row), "hp_before": before,
                           "mp_before": None if self._mp([row]) is None else round(self._mp([row]))}
         armed = cursor = None
         if spell.role == "buff" and spell.target == "self":
             # rc13.5: a self buff (shield...) goes out on the key alone - no name click, no cursor, no right click
-            self._wait_ready(rect, spell, self._open(rect, spell.page))
+            ref = self._ref(spell, self._wait_ready(rect, spell, self._open(rect, spell.page)))
             self.input.press(spell.key)
-            return self._booked(rect, row, spell, now, self._evidence(rect, spell, r))
+            return self._booked(rect, row, spell, now, self._evidence(rect, spell, r, ref))
         if spell.order == "click_key":
             if not self._select(rect, r):
                 return self._fail(row, spell, now)
-            self._wait_ready(rect, spell, self._open(rect, spell.page))
+            ref = self._ref(spell, self._wait_ready(rect, spell, self._open(rect, spell.page)))
             self.input.press(spell.key)
         else:
-            self._wait_ready(rect, spell, self._open(rect, spell.page))
+            ref = self._ref(spell, self._wait_ready(rect, spell, self._open(rect, spell.page)))
             point = self._name_point(rect, r)
             self.input.move(*point)  # the picker cursor then shows over the name, the click lands there
             cursor = self.read_cursor()
@@ -481,22 +550,22 @@ class SupportFeature(Feature):
             self.input.click_at(*point)
         if spell.role == "buff":
             # rc13.5: a party buff is booked at the key press, proof or not (a missing countdown is no fail)
-            proof = self._evidence(rect, spell, r)
+            proof = self._evidence(rect, spell, r, ref)
             if not proof and armed and self.read_cursor() != cursor:
                 self.input.click_right()  # the picker is still up: cancel it over the panel, the timer runs anyway
             return self._booked(rect, row, spell, now, proof)
         self.ctx.sleep(CONFIRM_SEC)
         after_frame = self._grab(rect)
         rows = party_bars.read_panel(after_frame)
-        icon = self.icon(spell.icon)
-        cooled = hotbar.slot_ready(after_frame, spell.key, icon) is False if icon is not None else None
+        cooled = hotbar.slot_ready(after_frame, spell.key, ref) is False if ref is not None else None
         after = next((x["hp"] for x in rows if x["row"] == r), None)
         if armed is not None:
             went = cooled or (after is not None and after > before)
             if not went:
                 self.input.click_right()  # still armed: cancel it where the mouse is (over the panel)
                 return self._fail(row, spell, now, cursor_changed=armed, hp_before=before, hp_after=after)
-        self._spell_fails[spell.icon] = 0
+        self._spell_fails[spell.slot] = 0
+        self._worked(spell)
         self._heal_run += 1
         self._event("support_cast", ok=True, **self._cast_ctx)
         self._event("heal", who=r, hp_before=before, hp_after=after, countdown=cooled)
@@ -504,18 +573,18 @@ class SupportFeature(Feature):
         self.ctx.goto_page(self.settings.return_page)
         return True
 
-    def _evidence(self, rect, spell, r):
-        """rc13.5: "icon" (ours on the buff column, row 1 only) / "countdown" (the hotbar slot) within EVIDENCE_SEC,
-        or None."""
+    def _evidence(self, rect, spell, r, ref=None):
+        """rc13.5: "icon" (the row's picture on our buff column, row 1 only) / "countdown" (the hotbar slot darker than
+        its ready crop ``ref``) within EVIDENCE_SEC, or None (rc13.11.3: then the MP drop decides, mana.settle)."""
         icon = self.icon(spell.icon)
-        if icon is None:
+        if icon is None and ref is None:
             return None
         start = self.clock()
         while self.ctx.running:
             frame = self._grab(rect)
-            if r == 0 and buff_column.has(frame, icon):
+            if r == 0 and icon is not None and buff_column.has(frame, icon):
                 return "icon"
-            if hotbar.slot_ready(frame, spell.key, icon) is False:
+            if ref is not None and hotbar.slot_ready(frame, spell.key, ref) is False:
                 return "countdown"
             if self.clock() - start >= EVIDENCE_SEC:
                 return None
@@ -526,33 +595,34 @@ class SupportFeature(Feature):
         """Start the buff's timer at the key press (``now``) whatever the proof says."""
         r, name_key = row["row"], row["name_key"]
         fixed = self._fixed(spell, name_key)
-        prev = self.timers.get((name_key, spell.icon))
+        prev = self.timers.get((name_key, spell.slot))
         if fixed and prev is not None and 0 <= now - (prev + fixed) < fixed:
             now = prev + fixed  # rc13.5: booked at the time it was due - a late tick never adds up
-        self.timers[(name_key, spell.icon)] = now
-        self._due_t.pop((name_key, spell.icon), None)
+        self.timers[(name_key, spell.slot)] = now
+        self._due_t.pop((name_key, spell.slot), None)
         self._heal_run = 0
         self._event("support_cast", ok=bool(proof), **getattr(self, "_cast_ctx", {}))
-        self._expired.discard((name_key, spell.icon))
+        self._expired.discard((name_key, spell.slot))
         if proof:
-            self._spell_fails[spell.icon] = 0
+            self._spell_fails[spell.slot] = 0
+            self._worked(spell)
         else:
             # rc13.11.1: an unconfirmed press may still fail in mana.settle() -> retried (a proven one went out: an MP
             # read that missed the drop is no fail). rc13.11.2: kept per member, so every member's failed press is
             # retried, not only the last one
-            self._booking[(name_key, spell.icon)] = (mana._slot(spell.page, spell.key), spell, self.clock())
+            self._booking[(name_key, spell.slot)] = (spell.slot, spell, self.clock())
         if r == 0:
-            self._self_cast[spell.icon] = now
-            self._gone[spell.icon] = 0
-            self._seen[spell.icon] = proof == "icon"
+            self._self_cast[spell.slot] = now
+            self._gone[spell.slot] = 0
+            self._seen[spell.slot] = proof == "icon"
         if proof:
-            self._event("buff", spell=spell.icon, who=r, countdown=proof == "countdown", proof=proof)
+            self._event("buff", spell=spell.label, who=r, countdown=proof == "countdown", proof=proof)
         else:
-            self._event("buff_unconfirmed", spell=spell.icon, who=r)
+            self._event("buff_unconfirmed", spell=spell.label, who=r)
         every = self._fixed(spell, name_key) or self.duration(spell) - self.settings.refresh_sec
-        self._event("buff_cast", who=r, skill=spell.icon, key=spell.key, every_s=round(every, 1),
+        self._event("buff_cast", who=r, skill=spell.label, key=spell.key, every_s=round(every, 1),
                     next_in_s=round(every, 1), proof=proof)
-        self.log(f"buff {spell.icon} on row {r + 1} ({proof or 'unconfirmed'}), next in {every:.0f}s")
+        self.log(f"buff {spell.label} on row {r + 1} ({proof or 'unconfirmed'}), next in {every:.0f}s")
         self.ctx.goto_page(self.settings.return_page)
         return True
 
@@ -565,9 +635,9 @@ class SupportFeature(Feature):
             # still run on their schedule (a "self" row: key only, no heal - a heal needs the name click)
             rows = [{"row": 0, "hp": 100, "grey": False, "name_key": "self", "sig": "self", "mp": None}]
             for s in self._spells("buff"):
-                if s.key and s.target == "party" and s.icon not in self._skip_said:
-                    self._skip_said.add(s.icon)
-                    self._event("skill_skip", key=s.key, spell=s.icon, reason="no_target")
+                if s.key and s.target == "party" and s.slot not in self._skip_said:
+                    self._skip_said.add(s.slot)
+                    self._event("skill_skip", key=s.key, spell=s.label, reason="no_target")
         now = self.clock()
         self._mana_failed(now)
         self._watch(rows, now)

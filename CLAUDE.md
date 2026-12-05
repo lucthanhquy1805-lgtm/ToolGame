@@ -343,6 +343,16 @@ The dev machine has no game; the bot will run on a separate game PC.
   `warn_measure_hand` for a bow without `attack_range_dxy`, `warn_in_place_no_skill` only for the wizard. Unproven
   support buffs booked per (member, icon) (`BOOK_FRESH_SEC`); old Buff tab: an icon-less press whose MP did not drop =
   due again `buff.RETRY_SEC` 20 s (`RETRY_MAX` 3); `mana.failed(ctx, slots)`.
+- rc13.11.3: `python tests/test_rc13_11_3.py` (wizard m7AJBUJV/20261205_221638: "ray_sword" F1:F6 was really haste,
+  26 fails at MP 319/319; an rc13.2 build on the same config path rewrote the Support table) — a Support row is
+  (page, key) (`SupportSpell.slot`): timers / pauses / member entries by slot, `name` = free text, "Loại"
+  (`SUPPORT_KINDS` heal / self / party / both = role + target, saved role), `icon` = optional picture ("📷" =
+  `buff_column.new_icon` -> `support.CAPTURE_DIR`); proof = the slot's own pre-press crop going dark (`support._ref`),
+  HP up, or the MP drop. `mana` reason `no_effect` (no drop while MP >= cost + MARGIN, or a full bar with no cost): no
+  need, retry min(every, `NO_EFFECT_RETRY_SEC` 60), never paused, `NO_EFFECT_WARN` 3 = yellow line; a full bar never
+  waits. Config v3 (`_support_v3`: old picture name -> name, no picture), v1 rows with no time = OFF + red line;
+  `ConfigStore` keeps `<config>.support.json` and restores it when the main file's table is older (written by an older
+  build). Tab: "Lần cuối" (`state["support_last"]`), "Đồng đội trong tầm n/m" (`state["support_party"]`).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

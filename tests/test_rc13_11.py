@@ -46,9 +46,10 @@ def _spell(icon, key, target, every, hp=100, mp_stop=0):
 
 def test_migrate_7ajbujv():
     s = SupportSettings.from_dict(V1_7AJBUJV)
-    by = {x.icon: x for x in s.spells}
+    by = {x.name: x for x in s.spells}  # rc13.11.3: the old picture name is the free name, no picture
     print("   migration notes:\n     " + "\n     ".join(s.migrated))
-    check(s.version == 2 and len(s.migrated) == 7, "v1 -> v2, one note per row")
+    check(s.version == 3 and len(s.migrated) == 7 and not any(x.icon for x in s.spells),
+          "v1 -> v3, one note per row, no picture by name")
     heal = by["heal"]
     check(heal.enabled and heal.repeat_sec == 0 and heal.hp_below == 80 and heal.mp_stop_pct == 0
           and heal.target == "both" and (heal.page, heal.key) == ("F2", "F5"),
@@ -60,11 +61,11 @@ def test_migrate_7ajbujv():
           "every = the old repeat, else the duration, else 120 s")
     check(by["shield"].target == "both" and by["shield"].page == "F1", "target / page kept")
     check(not by["cross"].enabled and by["cross"].key == "", "\"Buff cross F2\" without a key: off")
-    check(s.members[0].buffs == [["pinwheel", 0.0, 0]], "member: the ticked buff kept, every / HP = the skill's")
+    check(s.members[0].buffs == [["F2:F9", 0.0, 0]], "member: the ticked buff kept as its slot, every / HP = the skill's")
     a = AccountSettings.from_dict({"character_class": "wizard", "support": V1_7AJBUJV})
     b = AccountSettings.from_dict(a.to_dict())
-    check(b.support.migrated is None and [x.icon for x in b.support.spells] == [x.icon for x in s.spells],
-          "saved again: v2, not migrated twice")
+    check(b.support.migrated is None and [x.name for x in b.support.spells] == [x.name for x in s.spells],
+          "saved again: v3, not migrated twice")
 
 
 def test_hp_gate():
@@ -97,7 +98,8 @@ def test_member_choices():
     from lineage_auto.ui.panels.support_panel import member_skill_choices
     spells = [_spell("heal", "F5", "both", 0), _spell("ray_sword", "F8", "self", 600),
               _spell("pinwheel", "F9", "party", 120), _spell("shield", "F6", "both", 300)]
-    check(member_skill_choices(spells) == ["heal", "pinwheel", "shield"], "member dropdown: party / both skills only")
+    check(member_skill_choices(spells) == ["F2:F9 pinwheel", "F2:F6 shield"],
+          "member dropdown: party / both buffs only, as slot + name (rc13.11.3; a heal reaches every member)")
 
 
 def test_member_override():

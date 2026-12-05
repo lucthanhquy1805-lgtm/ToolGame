@@ -15,6 +15,10 @@ every heal / buff behind it): the typed "MP cần" beats the learned cost; a dro
 over max - 5) is no sample; a saved cost >= max MP is dropped (event spell_mp_reset). ``can_pay`` = the same test as
 ``ok`` without booking a press, so a caller can skip a spell the MP does not pay for and take the next one.
 A failed press is kept in state["mana"]["failed"] (slot -> time) for ``failed()`` (support: retry the booked buff).
+rc13.11.3 (m7AJBUJV/20261205_221638: a haste buff pressed 26 times at MP 319/319, every one mp_not_dropped, then
+"wait_mp" at a full bar): no MP drop while the MP paid for it (MP >= cost + MARGIN, or a full bar with no known cost) is
+``no_effect`` (a speed buff while a speed potion runs...), not mana - no need, no wait; ``reason(ctx, slot)`` says
+which. A full bar never waits for mana.
 """
 import statistics
 import time
@@ -42,7 +46,8 @@ def _mp(ctx):
 
 
 def _state(ctx):
-    return ctx.state.setdefault("mana", {"need": {}, "pending": [], "said": {}, "samples": {}, "failed": {}})
+    return ctx.state.setdefault("mana", {"need": {}, "pending": [], "said": {}, "samples": {}, "failed": {},
+                                         "why": {}, "typed": {}})
 
 
 def _event(ctx, kind, **data):
@@ -70,6 +75,11 @@ def _need(ctx, st, page, key, typed, mp):
     _sane(ctx, slot, mp[1])
     need = cost(ctx, page, key, typed)
     return max(need + MARGIN if need else 0, st["need"].get(slot, 0))
+
+
+def reason(ctx, slot):
+    """rc13.11.3: why the last press of ``slot`` failed: "no_effect" / "mp_not_dropped" / "chat_no_mp" / None."""
+    return _state(ctx).setdefault("why", {}).get(slot)
 
 
 def failed(ctx, slots):
@@ -105,7 +115,18 @@ def settle(ctx, now=None):
                 spell_mp[slot] = int(statistics.median(samples))
             st["need"].pop(slot, None)
         else:
-            _fail(ctx, st, slot, mp, "mp_not_dropped", now)
+            page, key = slot.split(":", 1)
+            c = cost(ctx, page, key, st.setdefault("typed", {}).get(slot, 0))
+            if (c and before >= c + MARGIN) or (not c and mp[1] and before >= mp[1]):
+                _no_effect(ctx, st, slot, before, now)
+            else:
+                _fail(ctx, st, slot, mp, "mp_not_dropped", now)
+
+
+def _no_effect(ctx, st, slot, mp, now=None):
+    st["failed"][slot] = time.time() if now is None else now
+    st.setdefault("why", {})[slot] = "no_effect"
+    _event(ctx, "spell_fail", key=slot, reason="no_effect", mp=mp, need=None)
 
 
 def _fail(ctx, st, slot, mp, reason, now=None):
@@ -114,6 +135,7 @@ def _fail(ctx, st, slot, mp, reason, now=None):
     # rc13.11.1: never more than the full bar (a key that did nothing at full MP must stay pressable)
     st["need"][slot] = known + MARGIN if known else min(mp[0] + 1, mp[1] or mp[0] + 1)
     st["failed"][slot] = time.time() if now is None else now
+    st.setdefault("why", {})[slot] = reason
     _event(ctx, "spell_fail", key=slot, reason=reason, mp=mp[0], need=st["need"][slot])
 
 
@@ -139,7 +161,7 @@ def can_pay(ctx, page, key, typed=0):
     need = _need(ctx, _state(ctx), page, key, typed, mp)
     waiting = ctx.state.setdefault("mana_wait", [])
     slot = _slot(page, key)
-    pay = not need or mp[0] >= need
+    pay = not need or mp[0] >= need or bool(mp[1] and mp[0] >= mp[1])  # rc13.11.3: a full bar never waits
     if not pay and slot not in waiting:
         waiting.append(slot)
     elif pay and slot in waiting:
@@ -158,7 +180,8 @@ def ok(ctx, page, key, typed=0, now=None):
         return True  # no HUD numbers: nothing to judge by
     need = _need(ctx, st, page, key, typed, mp)
     waiting = ctx.state.setdefault("mana_wait", [])
-    if need and mp[0] < need:
+    st.setdefault("typed", {})[slot] = typed
+    if need and mp[0] < need and not (mp[1] and mp[0] >= mp[1]):
         if slot not in waiting:
             waiting.append(slot)
         if now - st["said"].get(slot, -1e9) >= WAIT_LOG_SEC:

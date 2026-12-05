@@ -489,27 +489,26 @@ LOOT_MODES = ("auto", "walk_f4", "walk_click")
 SUPPORT_TARGETS = ("self", "party", "both")
 SUPPORT_ROLES = ("heal", "buff")
 SUPPORT_ORDERS = ("key_click", "click_key")  # rc13.1: the key arms the spell, then a click on the name (customer)
-# Giai đoạn B/C: the wizard (party leader) of records_game/mage_video. Icons = data/support/icons/<icon>.png, cut
-# from its hotbar; winged_helm is not on the hotbar yet (no key: the user assigns it).
+SUPPORT_KINDS = ("heal", "self", "party", "both")  # rc13.11.3: the "Loại" box = (role, target)
+SUPPORT_VERSION = 3
+# Giai đoạn B/C: the rows of a brand-new config only (rc13.11.3: no names, no pictures - the user names them).
 DEFAULT_SUPPORT_SPELLS = (
-    ("heal", "heal", "F2", "F5", "both"),
-    ("buff", "shield", "F1", "F6", "self"),
-    ("buff", "winged_helm", "F2", "", "self"),
-    ("buff", "winged_sword", "F2", "F8", "party"),
-    ("buff", "haste", "F2", "F7", "party"),
-    ("buff", "cross", "F2", "F11", "party"),
-    ("buff", "pinwheel", "F2", "F9", "party"),
+    ("heal", "", "F2", "F5", "both"),
+    ("buff", "", "F1", "F6", "self"),
+    ("buff", "", "F2", "F8", "party"),
 )
 
 
 @dataclass
 class SupportSpell:
-    """One support skill row (Hỗ trợ tab). rc13.11: icon = the skill's name (a data/support/icons picture, or typed);
-    repeat_sec = "every (s)": 0 = by HP (role heal: cast when the target's HP% < hp_below), > 0 = on that clock (role
+    """One support skill row (Hỗ trợ tab). rc13.11.3: name = free text for the user only (never changes how it is
+    pressed / proven); the row is known by (page, key) = ``slot``; icon = an optional picture (the "capture icon"
+    button), "" = none; role + target = the "Loại" box (``kind``). repeat_sec = "every (s)": 0 = by HP (role heal: cast when the target's HP% < hp_below), > 0 = on that clock (role
     buff, and only while HP% < hp_below - 100 = always); mp_stop_pct = not cast while OUR MP% is under it."""
 
     role: str = "buff"
     icon: str = ""
+    name: str = ""  # rc13.11.3
     page: str = "F2"
     key: str = ""
     target: str = "party"
@@ -528,8 +527,10 @@ class SupportSpell:
         repeat = min(7200.0, max(0.0, float(data.get("repeat_sec", 0) or 0)))
         key = str(data.get("key", "")) if str(data.get("key", "")) in HOTKEYS else ""
         return cls(
-            role="buff" if repeat else "heal",  # rc13.11: the clock decides (SupportSettings.from_dict migrates v1)
+            # rc13.11.3: the saved role (the "Loại" box); none = the clock decides (rc13.11)
+            role=data.get("role") if data.get("role") in SUPPORT_ROLES else ("buff" if repeat else "heal"),
             icon=str(data.get("icon", "")),
+            name=str(data.get("name", "")),
             page=hotbar_page(data.get("page"), "F2"),
             key=key,
             target=data.get("target") if data.get("target") in SUPPORT_TARGETS else "party",
@@ -542,6 +543,23 @@ class SupportSpell:
             hp_below=min(100, max(1, int(data.get("hp_below", 100) or 100))),
             mp_stop_pct=min(95, max(0, int(data.get("mp_stop_pct", 0) or 0))),
         )
+
+    @property
+    def slot(self):
+        """rc13.11.3: what the row IS - timers, pauses, member lists go by it, never by the name."""
+        return f"{self.page}:{self.key}"
+
+    @property
+    def label(self):
+        return self.name or self.icon or self.slot
+
+    @property
+    def kind(self):
+        return "heal" if self.role == "heal" else self.target
+
+    def refs(self):
+        """What a member's buff entry may hold for this row: the slot (rc13.11.3), or the old name (tests / v2)."""
+        return {self.slot, self.name or self.icon} - {""}
 
 
 @dataclass
@@ -564,24 +582,48 @@ class SupportMember:
                    buffs=[[str(b[0]), max(0.0, float(b[1] or 0)), min(100, max(0, int(b[2] or 0)))]
                           for b in data.get("buffs") or [] if isinstance(b, (list, tuple)) and len(b) == 3])
 
-    def entry(self, icon):
-        """rc13.11: [icon, every_s, hp_below] of this member for a skill, None = not listed."""
-        return next((b for b in self.buffs if b[0] == icon), None)
+    def entry(self, spell):
+        """rc13.11: [slot, every_s, hp_below] of this member for a skill (a SupportSpell or the entry's text), None =
+        not listed."""
+        refs = {spell} if isinstance(spell, str) else spell.refs()
+        return next((b for b in self.buffs if b[0] in refs), None)
 
-    def every(self, icon):
+    def every(self, spell):
         """rc13.5: this member's own repeat (s) for a spell, 0 = none."""
-        b = self.entry(icon)
+        b = self.entry(spell)
         return float(b[1]) if b else 0.0
 
 
 def _default_support_spells():
-    return [SupportSpell(role=r, icon=i, page=p, key=k, target=t, enabled=bool(k),
+    return [SupportSpell(role=r, name=i, page=p, key=k, target=t, enabled=False,
                          repeat_sec=0.0 if r == "heal" else DEFAULT_SUPPORT_EVERY,
                          hp_below=70 if r == "heal" else 100, mp_stop_pct=0 if r == "heal" else 30)
             for r, i, p, k, t in DEFAULT_SUPPORT_SPELLS]
 
 
 DEFAULT_SUPPORT_EVERY = 120.0  # rc13.11: a buff migrated without any time / a new default row
+
+
+def _support_v3(data):
+    """rc13.11.3: v2 -> v3, keys / pages / times untouched: the old picture name becomes the free name (no picture -
+    proof never comes from a bundled icon by name), the role is the one the clock gave in v2, a member's entries point
+    at the row's slot."""
+    spells, slot_of = [], {}
+    for d in data.get("spells") or []:
+        d = dict(d or {})
+        d["name"] = d.get("name") or d.get("icon", "")
+        d["icon"] = ""
+        d["role"] = "buff" if float(d.get("repeat_sec", 0) or 0) else "heal"
+        if d["name"] and d.get("key"):
+            slot_of.setdefault(d["name"], f"{hotbar_page(d.get('page'), 'F2')}:{d['key']}")
+        spells.append(d)
+    members = []
+    for m in data.get("members") or []:
+        m = dict(m or {})
+        m["buffs"] = [[slot_of.get(str(b[0]), b[0])] + list(b[1:]) for b in m.get("buffs") or []
+                      if isinstance(b, (list, tuple))]
+        members.append(m)
+    return dict(data, spells=spells, members=members, version=SUPPORT_VERSION)
 
 
 def migrate_support_v1(data):
@@ -596,12 +638,17 @@ def migrate_support_v1(data):
         if d.get("role") == "heal":
             d.update(repeat_sec=0.0, hp_below=heal_pct, mp_stop_pct=0)
         else:
-            d.update(repeat_sec=float(d.get("repeat_sec") or d.get("duration") or d.get("learned")
-                                      or DEFAULT_SUPPORT_EVERY), hp_below=100, mp_stop_pct=mp_low)
+            every = float(d.get("repeat_sec") or d.get("duration") or d.get("learned") or 0)
+            if not every and d.get("enabled", True) and d.get("key"):
+                d["enabled"] = False  # rc13.11.3: no time of the user's = no guess turned on (red line)
+                d["unsure"] = True
+            d.update(repeat_sec=every or DEFAULT_SUPPORT_EVERY, hp_below=100, mp_stop_pct=mp_low)
         spells.append(d)
-        notes.append(f"{d.get('page', 'F2')}-{d.get('key') or '?'} {d.get('icon') or '?'} {d.get('role', 'buff')} "
-                     f"-> every {d['repeat_sec']:.0f}s, HP < {d['hp_below']}%, stop MP < {d['mp_stop_pct']}%"
-                     + ("" if d.get("key") else " (NO KEY: off)"))
+        notes.append(f"{d.get('page', 'F2')}-{d.get('key') or '?'} {d.get('name') or d.get('icon') or '?'} "
+                     f"{d.get('role', 'buff')} -> every {d['repeat_sec']:.0f}s, HP < {d['hp_below']}%, "
+                     f"stop MP < {d['mp_stop_pct']}%"
+                     + ("" if d.get("key") else " (NO KEY: off)") + (" (NO TIME: OFF, check it)" if d.pop("unsure", 0)
+                                                                    else ""))
     members = []
     for m in data.get("members") or []:
         m = dict(m or {})
@@ -619,7 +666,7 @@ class SupportSettings:
     heal_pct: int = 70  # rc13.11: v1 only (migrated into the heal rows' hp_below)
     mp_low_pct: int = 30  # rc13.11: v1 only (migrated into the buff rows' mp_stop_pct)
     danger_pct: int = 50  # rc13.11: a member under this = heal before anything; above it buffs get their turn
-    version: int = 2
+    version: int = SUPPORT_VERSION
     refresh_sec: float = 10.0  # a party buff with less than this left is cast again
     attack_idle: bool = False  # nothing to do -> shoot monsters in reach like an elf
     return_page: str = "F2"
@@ -632,6 +679,8 @@ class SupportSettings:
         notes = None
         if isinstance(data.get("spells"), list) and int(data.get("version", 1) or 1) < 2:
             data, notes = migrate_support_v1(data)
+        if isinstance(data.get("spells"), list) and int(data.get("version", 1) or 1) < SUPPORT_VERSION:
+            data = _support_v3(data)
         spells = data.get("spells")
         out = cls(
             enabled=bool(data.get("enabled", True)),

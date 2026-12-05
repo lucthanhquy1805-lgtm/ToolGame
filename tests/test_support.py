@@ -94,11 +94,23 @@ class Party:
         self._apply(spell, next(r for r in self.rows if r["selected"]), clock)
 
 
+# rc13.11.3: a new config has nameless rows; the tests keep the old rows of mage_video (bundled pictures by name)
+OLD_DEFAULTS = (("heal", "heal", "F2", "F5", "both"), ("buff", "shield", "F1", "F6", "self"),
+                ("buff", "winged_helm", "F2", "", "self"), ("buff", "winged_sword", "F2", "F8", "party"),
+                ("buff", "haste", "F2", "F7", "party"), ("buff", "cross", "F2", "F11", "party"),
+                ("buff", "pinwheel", "F2", "F9", "party"))
+
+
+def old_defaults():
+    return [SupportSpell(role=r, icon=i, page=p, key=k, target=t, enabled=bool(k),
+                         repeat_sec=0.0 if r == "heal" else 120.0, hp_below=70 if r == "heal" else 100,
+                         mp_stop_pct=0 if r == "heal" else 30) for r, i, p, k, t in OLD_DEFAULTS]
+
+
 def setup(party, mp=(200, 300), spells=None, order=None):
     clock = Clock()
     account = AccountSettings(character_class="wizard")
-    if spells is not None:
-        account.support.spells = spells
+    account.support.spells = spells if spells is not None else old_defaults()
     for s in account.support.spells:
         s.order = order or s.order
 
@@ -309,7 +321,7 @@ def test_config_roundtrip():
     b = AccountSettings.from_dict(a.to_dict())
     assert (b.support.spells[0].hp_below, b.support.spells[1].mp_stop_pct) == (65, 40) and [
         s.icon for s in b.support.spells] == [s.icon for s in a.support.spells]
-    assert b.support.migrated is None and b.support.version == 2, "a v2 config is not migrated again"
+    assert b.support.migrated is None and b.support.version == 3, "a v3 config is not migrated again"
     assert SupportSpell.from_dict({"key": "F99", "target": "x"}).key == "" and \
         SupportSpell.from_dict({"target": "x"}).target == "party"
     old = AccountSettings.from_dict({"character_class": "elf"})

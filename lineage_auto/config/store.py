@@ -5,7 +5,8 @@ import shutil
 import time
 
 from .. import app_paths
-from .models import AccountSettings, AppSettings, HealthSettings, migrate_legacy_skills
+from .models import (SUPPORT_VERSION, AccountSettings, AppSettings, HealthSettings, SupportSettings,
+                     migrate_legacy_skills)
 
 
 def _import_legacy(path):
@@ -48,14 +49,38 @@ class ConfigStore:
         # PLAN 0.17: cursor aHashes the user removed on purpose (delete / move / ignore) since the last save.
         self.removed_cursors = set()
 
+    @property
+    def support_path(self):
+        """rc13.11.3: a copy of every account's Support table that older builds never write (m7AJBUJV 05/12: an rc13.2
+        build ran on the same config at 22:03, saved the table without its version / every / HP / MP stop, and the next
+        rc13.11.2 start migrated it again)."""
+        return os.path.splitext(self.path)[0] + ".support.json"
+
+    def _restore_support(self, raw, settings):
+        try:
+            with open(self.support_path, "r", encoding="utf-8") as f:
+                copy = json.load(f)
+        except (OSError, ValueError):
+            return
+        for acc, data in zip(settings.accounts, raw.get("accounts") or []):
+            saved = copy.get(acc.id)
+            old = int(((data or {}).get("support") or {}).get("version", 1) or 1)
+            if isinstance(saved, dict) and old < SUPPORT_VERSION <= int(saved.get("version", 1) or 1):
+                acc.support = SupportSettings.from_dict(saved)
+                print(f"[CONFIG] {acc.name}: Support table v{old} (written by an older build) -> restored from "
+                      f"{os.path.basename(self.support_path)}")
+
     def load(self):
         if os.path.exists(self.path):
             try:
                 with open(self.path, "r", encoding="utf-8") as f:
-                    return AppSettings.from_dict(json.load(f))
+                    raw = json.load(f)
+                settings = AppSettings.from_dict(raw)
             except Exception as exc:
                 print(f"[CONFIG] unreadable, using defaults: {exc}")
                 return AppSettings()
+            self._restore_support(raw, settings)
+            return settings
 
         if os.path.exists(self.legacy_path):
             try:
@@ -109,6 +134,9 @@ class ConfigStore:
                 os.fsync(f.fileno())
             os.replace(tmp, self.path)
             self.removed_cursors.clear()
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({a.id: a.to_dict()["support"] for a in settings.accounts}, f, indent=1, ensure_ascii=False)
+            os.replace(tmp, self.support_path)
             return True
         except Exception as exc:
             print(f"[CONFIG] save failed: {exc}")

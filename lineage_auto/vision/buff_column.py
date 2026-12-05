@@ -27,3 +27,31 @@ def score(frame, icon):
 def has(frame, icon):
     """True when the buff drawn like ``icon`` is on us."""
     return score(frame, icon) >= MATCH
+
+
+SLOT_Y0, SLOT_DY, SLOT_H = 4, 67, 56  # rc13.11.3: icon rows inside the column at 1280 (module docstring)
+ICON_X = (6, 58)  # the 52 px picture inside the 64 px column (data/support/icons are 52 x 52)
+NEW_DIFF = 25.0  # mean change of an icon row between two reads = something new there
+
+
+def new_icon(before, after):
+    """rc13.11.3 "capture icon": the 52 px picture of the icon row that changed most between two column crops
+    (``column(frame)`` before / after a press by hand), None when nothing changed. Icons pack from the top, so a new
+    one may also shift the rows under it - the biggest change wins; capture again if it took the wrong one."""
+    import cv2
+    if before is None or after is None or before.shape != after.shape:
+        return None
+    f = after.shape[1] / (COLUMN[1] - COLUMN[0])
+    diff = cv2.absdiff(before, after).max(axis=2)
+    best = None
+    for i in range(16):
+        y, h = round((SLOT_Y0 + SLOT_DY * i) * f), round(SLOT_H * f)
+        if y + h > after.shape[0]:
+            break
+        d = float(diff[y:y + h].mean())
+        if d >= NEW_DIFF and (best is None or d > best[0]):
+            best = (d, y)
+    if best is None:
+        return None
+    y, x0, x1 = best[1], round(ICON_X[0] * f), round(ICON_X[1] * f)
+    return after[y + round(2 * f):y + round(54 * f), x0:x1].copy()

@@ -159,16 +159,17 @@ def test_retry_failed_buff():
     run(feat, rect)
     check(_casts(events) == ["ray_sword"], "pressed once")
     mana.settle(ctx, now=time.time() + 1)
-    check(any(e["kind"] == "spell_fail" for e in events), "settle: mp_not_dropped")
+    # rc13.11.3: MP 261 paid for the learned 39 + 2: no MP drop = no_effect (not mana), retried after 60 s, no pause
+    check(any(e["kind"] == "spell_fail" and e["reason"] == "no_effect" for e in events), "settle: no_effect")
     clock.now += 1
     run(feat, rect)
-    clock.now += 10
+    clock.now += 20
     run(feat, rect)
-    check(_casts(events) == ["ray_sword"], "not again before RETRY_SEC")
-    clock.now += 10
+    check(_casts(events) == ["ray_sword"], "not again after RETRY_SEC: a no_effect waits NO_EFFECT_RETRY_SEC")
+    clock.now += 40
     run(feat, rect)
-    check(_casts(events) == ["ray_sword", "ray_sword"] and any(e["kind"] == "buff_retry" for e in events),
-          "pressed again RETRY_SEC (20 s) later, not in 1500 s")
+    check(_casts(events) == ["ray_sword", "ray_sword"] and any(e["kind"] == "buff_retry" for e in events)
+          and not any(e["kind"] == "spell_paused" for e in events), "pressed again 60 s later, not in 1500 s")
 
 
 def test_support_owns_key():

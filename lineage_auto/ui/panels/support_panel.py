@@ -8,36 +8,44 @@ B. "per member" - "read party panel" adds the names of rows 2-7 (known by the pi
    party_bars.sig_image); each member: name, heal % (0 = the skill's), "+ add buff" (only party / both skills of A),
    each buff with its own every / HP below (0 = the skill's), ↑↓, ✕.
 C. one status line per skill from ctx.state["support_status"] (features/support.plan), refreshed on the UI poll.
-A green line says when a v1 config was migrated (SupportSettings.migrated)."""
+A green line says when a v1 config was migrated (SupportSettings.migrated).
+rc13.11.3 (customer: nothing fixed by name): "name" is free text, "Loại" (heal / self / party / both) says how it is
+pressed, "last" = the row's last result (ok / no effect / waiting for MP / members far), "📷" captures the picture
+of the buff that shows on our column after the user presses the key by hand (optional proof); a red line when the
+migration turned a row off, a yellow one per row whose presses did nothing 3 times, "members in range n/m"."""
 import os
+import time
 import tkinter as tk
 from tkinter import ttk
 
 import cv2
 
 from ...characters.base import HOTKEYS
-from ...config.models import HOTBAR_PAGES, SUPPORT_TARGETS, SupportSpell
-from ...features.support import ICON_DIR
-from ...vision import party_bars
+from ...config.models import HOTBAR_PAGES, SUPPORT_KINDS, SupportSpell
+from ...features.support import CAPTURE_DIR
+from ...vision import buff_column, party_bars
 from .base import Panel
 
-COLS = ("on", "name", "page", "key", "target", "every", "hp", "mpstop", "mpneed", "learned")
-
-
-def icon_names():
-    try:
-        return sorted(os.path.splitext(n)[0] for n in os.listdir(ICON_DIR) if n.endswith(".png"))
-    except OSError:
-        return []
+COLS = ("on", "name", "page", "key", "kind", "every", "hp", "mpstop", "mpneed", "learned", "last")
+CAPTURE_SEC = 10.0  # rc13.11.3: "📷" waits this long for the user's key press in the game
 
 
 def member_skill_choices(spells):
-    """rc13.11: the skills a member's "+ add buff" offers - party / both rows of the table that have a name."""
+    """rc13.11: the skills a member's "+ add buff" offers - party / both buff rows with a key, as "page:key name"
+    (rc13.11.3: a member's entry keeps the slot, the name is only shown)."""
     out = []
     for s in spells:
-        if s.target in ("party", "both") and s.icon and s.icon not in out:
-            out.append(s.icon)
+        if s.role == "buff" and s.target in ("party", "both") and s.key and f"{s.slot} {s.label}" not in out:
+            out.append(f"{s.slot} {s.label}" if s.label != s.slot else s.slot)
     return out
+
+
+def spell_from_row(old, name, icon, page, key, kind, **rest):
+    """rc13.11.3: one table row -> SupportSpell; "Loại" = role + target (a heal keeps its own target, else both)."""
+    role = "heal" if kind == "heal" else "buff"
+    target = (old.target if old.role == "heal" else "both") if kind == "heal" else kind
+    return SupportSpell.from_dict(dict(rest, role=role, name=name, icon=icon, page=page, key=key, target=target,
+                                       order=old.order, duration=old.duration, learned=old.learned))
 
 
 def _num(var, default, lo, hi, kind=int):
@@ -88,12 +96,16 @@ class SupportPanel(Panel):
         self.mvars, self._pics = [], []
         self.sframe = ttk.LabelFrame(self.parent, text=" ", padding=6)
         self.sframe.pack(fill="x", padx=8, pady=3)
+        self.lbl_party = ttk.Label(self.sframe, justify="left")  # rc13.11.3
+        self.lbl_party.pack(anchor="w")
+        self.lbl_no_effect = ttk.Label(self.sframe, foreground="#b07800", wraplength=760, justify="left")
+        self.lbl_no_effect.pack(anchor="w")
         self.lbl_status = ttk.Label(self.sframe, justify="left")
         self.lbl_status.pack(anchor="w")
 
     # ---------------------------------------------------------------- A. skills
-    def _target_labels(self):
-        return [self.t(f"support_target_{t}") for t in SUPPORT_TARGETS]
+    def _kind_labels(self):
+        return [self.t(f"support_kind_{k}") for k in SUPPORT_KINDS]
 
     def _draw(self, spells):
         for child in self.table.winfo_children():
@@ -103,19 +115,18 @@ class SupportPanel(Panel):
         self.rows = []
         save = lambda *_a: self.tab.request_save()  # noqa: E731
         for i, spell in enumerate(spells, start=1):
-            v = {"enabled": tk.BooleanVar(value=spell.enabled), "icon": tk.StringVar(value=spell.icon),
-                 "page": tk.StringVar(value=spell.page), "key": tk.StringVar(value=spell.key),
-                 "target": tk.StringVar(value=self._target_labels()[SUPPORT_TARGETS.index(spell.target)]),
+            v = {"enabled": tk.BooleanVar(value=spell.enabled), "name": tk.StringVar(value=spell.name),
+                 "icon": spell.icon, "page": tk.StringVar(value=spell.page), "key": tk.StringVar(value=spell.key),
+                 "kind": tk.StringVar(value=self._kind_labels()[SUPPORT_KINDS.index(spell.kind)]),
                  "every": tk.IntVar(value=int(spell.repeat_sec or spell.duration)),
                  "hp": tk.IntVar(value=spell.hp_below), "mpstop": tk.IntVar(value=spell.mp_stop_pct),
                  "mpneed": tk.IntVar(value=spell.mp_need), "spell": spell}
             ttk.Checkbutton(self.table, variable=v["enabled"], command=save).grid(row=i, column=0)
-            name = ttk.Combobox(self.table, textvariable=v["icon"], values=icon_names(), width=13)  # typed = ok
+            name = ttk.Entry(self.table, textvariable=v["name"], width=14)  # rc13.11.3: free text, only for the user
             name.grid(row=i, column=1, padx=1)
-            name.bind("<<ComboboxSelected>>", save)
             name.bind("<FocusOut>", save)
             for col, key, values, width in ((2, "page", HOTBAR_PAGES, 3), (3, "key", ("",) + tuple(HOTKEYS), 4),
-                                            (4, "target", self._target_labels(), 17)):
+                                            (4, "kind", self._kind_labels(), 15)):
                 box = ttk.Combobox(self.table, textvariable=v[key], values=values, width=width, state="readonly")
                 box.grid(row=i, column=col, padx=1)
                 box.bind("<<ComboboxSelected>>", lambda _e, i=i: (self._mark(i - 1), save()))
@@ -129,12 +140,15 @@ class SupportPanel(Panel):
             # rc13.11.1: the MP cost learned in the hunt for this slot (the typed "MP need" wins) + forget it
             v["learned"] = ttk.Label(self.table, text=self._learned(spell), width=5, anchor="e")
             v["learned"].grid(row=i, column=9, padx=1)
-            for col, text, cmd in ((10, "⟲", lambda i=i: self.clear_learned(i - 1)),
-                                   (11, "↑", lambda i=i: self.move(i - 1, -1)), (12, "↓", lambda i=i: self.move(i - 1, 1)),
-                                   (13, "✕", lambda i=i: self.delete_row(i - 1))):
+            v["last"] = ttk.Label(self.table, text="-", width=12)  # rc13.11.3: refreshed on the UI poll
+            v["last"].grid(row=i, column=10, padx=1)
+            for col, text, cmd in ((11, "⟲", lambda i=i: self.clear_learned(i - 1)),
+                                   (12, "📷", lambda i=i: self.capture(i - 1)),
+                                   (13, "↑", lambda i=i: self.move(i - 1, -1)), (14, "↓", lambda i=i: self.move(i - 1, 1)),
+                                   (15, "✕", lambda i=i: self.delete_row(i - 1))):
                 ttk.Button(self.table, text=text, width=2, command=cmd).grid(row=i, column=col)
             v["warn"] = ttk.Label(self.table, foreground="#c00000")
-            v["warn"].grid(row=i, column=14, sticky="w", padx=(4, 0))
+            v["warn"].grid(row=i, column=16, sticky="w", padx=(4, 0))
             self.rows.append(v)
             self._mark(i - 1)
 
@@ -163,14 +177,50 @@ class SupportPanel(Panel):
     def _spells(self):
         out = []
         for v in self.rows:
-            target = v["target_box"].current()
-            out.append(SupportSpell.from_dict({
-                "icon": v["icon"].get().strip(), "page": v["page"].get(), "key": v["key"].get(),
-                "target": SUPPORT_TARGETS[target] if target >= 0 else "party", "enabled": v["enabled"].get(),
-                "repeat_sec": _num(v["every"], 0.0, 0.0, 7200.0, float), "hp_below": _num(v["hp"], 100, 1, 100),
-                "mp_stop_pct": _num(v["mpstop"], 0, 0, 95), "mp_need": _num(v["mpneed"], 0, 0, 999),
-                "order": v["spell"].order}))
+            kind = v["kind_box"].current()
+            out.append(spell_from_row(
+                v["spell"], v["name"].get().strip(), v["icon"], v["page"].get(), v["key"].get(),
+                SUPPORT_KINDS[kind] if kind >= 0 else "party", enabled=v["enabled"].get(),
+                repeat_sec=_num(v["every"], 0.0, 0.0, 7200.0, float), hp_below=_num(v["hp"], 100, 1, 100),
+                mp_stop_pct=_num(v["mpstop"], 0, 0, 95), mp_need=_num(v["mpneed"], 0, 0, 999)))
         return out
+
+    # ---------------------------------------------------------------- 📷 (rc13.11.3)
+    def capture(self, i):
+        """Read our buff column, then wait up to CAPTURE_SEC for a new icon there (the user presses the key in the
+        game) and keep its picture as this row's proof (CAPTURE_DIR/<page>_<key>.png)."""
+        session, v = self.tab.session, self.rows[i]
+        if not session.window.attached or not v["key"].get():
+            v["last"].config(text=self.t("support_capture_fail"))
+            return
+        try:
+            before = buff_column.column(session.ctx.grabber.grab_bgr(session.ctx.rect())).copy()
+        except Exception as exc:  # window gone / minimised
+            session.ctx.log(f"capture icon: {exc}")
+            return
+        v["last"].config(text=self.t("support_capture_wait"))
+        self._capture_poll(i, before, time.monotonic() + CAPTURE_SEC)
+
+    def _capture_poll(self, i, before, until):
+        session, v = self.tab.session, self.rows[i]
+        try:
+            pic = buff_column.new_icon(before, buff_column.column(session.ctx.grabber.grab_bgr(session.ctx.rect())))
+        except Exception as exc:
+            session.ctx.log(f"capture icon: {exc}")
+            pic = None
+            until = 0
+        if pic is not None:
+            name = f"{v['page'].get()}_{v['key'].get()}"
+            os.makedirs(CAPTURE_DIR, exist_ok=True)
+            cv2.imwrite(os.path.join(CAPTURE_DIR, f"{name}.png"), pic)
+            v["icon"] = name
+            session.support._icons.pop(name, None)
+            v["last"].config(text=self.t("support_capture_ok"))
+            self.tab.request_save()
+        elif time.monotonic() < until:
+            self.frame.after(250, lambda: self._capture_poll(i, before, until))
+        else:
+            v["last"].config(text=self.t("support_capture_fail"))
 
     def move(self, i, step):
         spells = self._spells()
@@ -228,7 +278,8 @@ class SupportPanel(Panel):
             grid.pack(fill="x", padx=(24, 0))
             for j, (icon, every, hp) in enumerate(m.buffs):
                 b = {"icon": icon, "every": tk.IntVar(value=int(every)), "hp": tk.IntVar(value=int(hp))}
-                ttk.Label(grid, text=icon, width=14).grid(row=j, column=0, sticky="w")
+                shown = next((f"{s.slot} {s.label}" for s in self.account.support.spells if icon in s.refs()), icon)
+                ttk.Label(grid, text=shown, width=20).grid(row=j, column=0, sticky="w")
                 for col, key, top, step in ((1, "every", 7200, 10), (3, "hp", 100, 5)):
                     ttk.Label(grid, text=self.t("support_col_every" if key == "every" else "support_col_hp")).grid(
                         row=j, column=col, sticky="e", padx=(8, 0))
@@ -269,6 +320,7 @@ class SupportPanel(Panel):
     def add_buff(self, v):
         icon = v["add"].get()
         self._member_store()
+        icon = icon.split(" ", 1)[0]  # rc13.11.3: "page:key name" -> the slot
         if icon and not v["m"].entry(icon):
             v["m"].buffs.append([icon, 0.0, 0])  # 0 / 0 = the skill row's every / HP below
             self._member_draw()
@@ -338,8 +390,12 @@ class SupportPanel(Panel):
         self._migrated()
 
     def _migrated(self):
-        if getattr(self.account.support, "migrated", None):
-            self.lbl_migrated.config(text=self.t("support_migrated"))
+        notes = getattr(self.account.support, "migrated", None)
+        if notes:
+            unsure = [n for n in notes if "OFF" in n]  # rc13.11.3: a row with no time of the user's: turned off
+            self.lbl_migrated.config(text=self.t("support_migrated") + "".join(
+                "\n" + self.t("support_migrate_unsure", row=n) for n in unsure),
+                                     foreground="#c00000" if unsure else "#1a7f1a")
             self.lbl_migrated.pack(anchor="w", before=self.table)
         else:
             self.lbl_migrated.pack_forget()
@@ -370,6 +426,15 @@ class SupportPanel(Panel):
     def set_busy(self, running):
         state = self.tab.session.ctx.state
         self.lbl_status.config(text="\n".join(self.status_lines(state.get("support_status"))))
+        party = state.get("support_party")  # rc13.11.3
+        self.lbl_party.config(text=self.t("support_party_in", n=party[0], m=party[1]) if party else "")
+        bad = state.get("support_no_effect") or []
+        self.lbl_no_effect.config(text="\n".join(self.t("support_no_effect", row=r) for r in bad))
+        last = state.get("support_last") or {}
+        for v in self.rows:
+            what = last.get(f"{v['page'].get()}:{v['key'].get()}")
+            if what and v["last"].cget("text") != self.t("support_capture_wait"):
+                v["last"].config(text=self.t(f"support_last_{what}"))
         absent = state.get("support_absent") or []  # rc13.11.1
         self.lbl_absent.config(text=self.t("support_absent", names=", ".join(absent)) if absent else "")
         owned = self.account.support_keys()
@@ -383,8 +448,8 @@ class SupportPanel(Panel):
             self._member_draw()  # a hunt may have met new members
         for child in self.table.winfo_children():
             try:
-                # the name box (width 13) takes a typed name; the other boxes are pick-only
+                # the name box is an Entry (typed); every Combobox is pick-only
                 child.config(state="disabled" if running else ("readonly" if isinstance(child, ttk.Combobox)
-                                                                and child.cget("width") != 13 else "normal"))
+                                                                else "normal"))
             except tk.TclError:
                 pass
