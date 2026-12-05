@@ -253,6 +253,16 @@ class Recorder:
         })
         return name
 
+    def snap(self, frame_bgr, why):
+        """rc13.11.5: a picture a feature needs whatever the cap / interval (an event frame: outside the cap)."""
+        self.frames += 1
+        self.event_frames += 1
+        name = f"f_{self.frames:05d}.jpg"
+        cv2.imwrite(os.path.join(self.path, name), frame_bgr, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+        self._append("frames.jsonl", {"file": name, "t": round(self.clock() - self.started, 2), "scan": self.scan,
+                                      "event": why})
+        return name
+
     def hover(self, local_xy, kind, src="probe", cursor=None, weapon=None):
         """One hover result. kind: attack / corpse / ground / npc / unknown; src: probe or grid."""
         # Grid hovers get their own counters so hover_confirm_rate stays about YOLOX detections.

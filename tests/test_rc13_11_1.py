@@ -18,7 +18,7 @@ import numpy as np  # noqa: E402
 
 from test_support import Party, run, setup  # noqa: E402
 from lineage_auto.config.models import BuffSkillSetting, SupportMember, SupportSpell  # noqa: E402
-from lineage_auto.features import mana  # noqa: E402
+from lineage_auto.features import mana, support as sp  # noqa: E402
 from lineage_auto.vision import party_bars  # noqa: E402
 
 
@@ -158,18 +158,17 @@ def test_retry_failed_buff():
     _hud(feat, ctx, 261, 318, {})  # the key does nothing: MP never drops
     run(feat, rect)
     check(_casts(events) == ["ray_sword"], "pressed once")
-    mana.settle(ctx, now=time.time() + 1)
-    # rc13.11.3: MP 261 paid for the learned 39 + 2: no MP drop = no_effect (not mana), retried after 60 s, no pause
-    check(any(e["kind"] == "spell_fail" and e["reason"] == "no_effect" for e in events), "settle: no_effect")
+    # rc13.11.5: no icon, no countdown, no MP drop = a dead press (the game took no key): not booked for 1500 s, not
+    # settled as mana / no_effect; the same key on us waits RECAST_MIN_SEC, the second dead press = input_lost
+    check(any(e["kind"] == "spell_dead" for e in events) and ("self", "F1:F6") not in feat.timers
+          and not any(e["kind"] == "spell_fail" for e in events), "dead press: no timer, no spell_fail")
     clock.now += 1
     run(feat, rect)
-    clock.now += 20
+    check(_casts(events) == ["ray_sword"], "not again within RECAST_MIN_SEC")
+    clock.now += sp.RECAST_MIN_SEC
     run(feat, rect)
-    check(_casts(events) == ["ray_sword"], "not again after RETRY_SEC: a no_effect waits NO_EFFECT_RETRY_SEC")
-    clock.now += 40
-    run(feat, rect)
-    check(_casts(events) == ["ray_sword", "ray_sword"] and any(e["kind"] == "buff_retry" for e in events)
-          and not any(e["kind"] == "spell_paused" for e in events), "pressed again 60 s later, not in 1500 s")
+    check(_casts(events) == ["ray_sword", "ray_sword"] and any(e["kind"] == "input_lost" for e in events)
+          and not any(e["kind"] == "spell_paused" for e in events), "pressed again 10 s later, input_lost, no pause")
 
 
 def test_support_owns_key():

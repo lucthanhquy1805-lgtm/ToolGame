@@ -1,5 +1,6 @@
 """Bottom bar, always visible outside the tabs (UI v7): big Start/Stop for the mode chosen on the Main tab,
 a separate Observe button, live HP/MP, short state, stop-key hint."""
+import time
 import tkinter as tk
 from tkinter import ttk
 
@@ -115,6 +116,8 @@ class ControlPanel(Panel):
                 red.append(self.t("warn_mana_wait", keys=", ".join(st["mana_wait"])))
             if st.get("support_paused"):
                 red.append(self.t("warn_support_paused", spells=", ".join(st["support_paused"])))
+            if st.get("support_input_lost"):  # rc13.11.5: wall time the game stopped taking spell keys
+                red.append(self.t("warn_input_lost", at=time.strftime("%H:%M", time.localtime(st["support_input_lost"]))))
             scan = self.account.scan
             if scan.pull_mode and scan.home_mode == "leader":  # rc13.5: off by default, on only by hand
                 warnings.append(self.t("warn_pull_leader"))

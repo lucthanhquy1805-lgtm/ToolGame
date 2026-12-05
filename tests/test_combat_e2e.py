@@ -158,6 +158,7 @@ class FakeGame:
         self.kills, self.kill_t, self.exp = [], [], 0
         self.lines = []
         self.keys = []  # (t, key)
+        self.chat = False  # rc13.11.5: an open chat box swallows every key; Enter closes / opens it
         self.drags = 0
         self.dragged = []  # ids pressed + released on (each drag)
         self.safety = False  # rc13.10.2: the HUD label reads "Safety zone" (blue)
@@ -425,6 +426,10 @@ class FakeBackend:
             self.game.release()
 
     def press(self, key):
+        if key == "enter" or self.game.chat:
+            self.game.keys.append((self.game.t, f"chat:{key}"))
+            self.game.chat = not self.game.chat if key == "enter" else True
+            return
         self.game.keys.append((self.game.t, key))
         self.game.on_key(key)
         if key not in ("F1", "F2", "F3"):  # a hotbar slot (not a page): a spell costs MP, the HUD shows it
@@ -989,6 +994,36 @@ def sc_h3():
     return r, res
 
 
+def sc_l():
+    """rc13.11.5 (m7AJBUJV/20261206_001308: no spell went out from 230 s): a chat box opens at 40 s and swallows every
+    key - input_lost, the ladder's Enter (never ESC) brings the heals / buffs back, nothing paused, the hunt goes on."""
+    def setup(acc, game, run):
+        _support_party(game, 3, (60, 70, 79), dmg=3.0, floor=55.0)
+        acc.support.spells = [_spell("heal", "F5", "both", 0, hp=80), _spell("pinwheel", "F9", "party", 60)]
+        acc.support.members = []
+        game.heal_keys, game.mp_regen = {"F5"}, 5.0
+
+        def chat_at_40(g):
+            if 40.0 <= g.t and not getattr(g, "chat_done", False):
+                g.chat = g.chat_done = True
+        game.tick_fn = chat_at_40
+    r = Run("wizard", "", move_range=0, leader_steps=1.0, setup=setup, seconds=120.0)
+    res = r.general("l")
+    lost = [e for e in r.events if e["kind"] == "input_lost"]
+    rec = [e for e in r.events if e["kind"] == "input_recover"]
+    res.update(input_lost=len(lost), recover=[(e["step"], e["seconds"]) for e in rec],
+               summary_lost=(r.summary or {}).get("input_lost"))
+    check(lost and rec and rec[0]["step"] == "c" and rec[0]["seconds"] <= 15, f"l: input_lost, Enter brought it back {rec}")
+    check(not r.kinds.get("spell_paused") and not r.kinds.get("target_fail"), "l: no spell_paused, no target_fail")
+    check(not any("esc" in str(k).lower() for _t, k in r.game.keys) and not r.game.chat, "l: no ESC sent, chat closed")
+    t_back = rec[0]["t"] + r.rec_t0
+    after = [t for t, k, _row in r.game.casts if t > t_back]
+    check(any(k == "F5" for t, k, _row in r.game.casts if t > t_back) and len(after) >= 5,
+          f"l: heals / buffs go on after the recovery ({len(after)} casts)")
+    check((r.summary or {}).get("input_lost", {}).get("recovered_by") == {"c": 1}, f"l: summary {res['summary_lost']}")
+    return r, res
+
+
 def sc_k():
     """rc13.11.2 (033835): bow prince standing, a lizard with NO box 50 px under us walking around us at 25 px/s
     and hitting us - the cursor ring finds it and the first drag goes out within 3 s, no 0-click ring_gone."""
@@ -1124,7 +1159,7 @@ def sc_j():
     return r, res
 
 
-SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "i": sc_i, "k": sc_k,
+SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "i": sc_i, "k": sc_k, "l": sc_l,
              "j": sc_j}
 
 

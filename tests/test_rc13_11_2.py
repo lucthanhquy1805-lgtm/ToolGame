@@ -158,7 +158,7 @@ def test_weapon_mismatch():
 
 def _support(dead=True):
     from test_support import Party, setup
-    party = Party([100, 100, 100], dead_key=dead)
+    party = Party([100, 100, 100], stuck=dead)  # rc13.11.5: the picker comes, nothing lands (a dead key = input)
     spell = SupportSpell.from_dict({"icon": "winged_sword", "page": "F2", "key": "F6", "target": "party",
                                     "repeat_sec": 300, "enabled": True})
     feat, ctx, clock, events, rect = setup(party, spells=[spell])
@@ -180,12 +180,12 @@ def test_party_retry_every_member():
     feat.tick(rect)
     retries = [e for e in events if e["kind"] == "buff_retry"]
     check(len(retries) == 2, f"both failed presses retried, not only the last ({len(retries)})")
-    clock.now += 59  # rc13.11.3: MP 200 paid for 30 + 2 = no_effect, retried after 60 s
+    clock.now += 5  # rc13.11.3: MP 200 paid for 30 + 2 = no_effect; rc13.11.5: a round member again after 5 s
     for _ in range(3):
         feat.tick(rect)
         clock.now += 1
     who = [e["target"] for e in events if e["kind"] == "support_cast"]
-    check(len(who) == 4 and set(who[2:]) == set(who[:2]), f"both members pressed again ~60 s later (no_effect) ({who})")
+    check(len(who) == 4 and set(who[2:]) == set(who[:2]), f"both members pressed again ~5 s later (no_effect, OWED_BACKOFF) ({who})")
 
 
 def test_old_buff_retry():

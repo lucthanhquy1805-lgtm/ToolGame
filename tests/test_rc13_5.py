@@ -428,13 +428,14 @@ def test_support_fail_rest():
     heal = SupportSpell(role="heal", icon="heal", page="F2", key="F5", target="both")
     party, feat, ctx, clock, events, rect = _support([heal], {"stuck": True})
     party.rows[0]["hp"] = 30
-    for _ in range(60):  # 30 s: fails at ~0 / 5 / 10 s (FAIL_SKIP_SEC), then the spell rests
+    for _ in range(60):  # 30 s: fails every ~5 s (FAIL_SKIP_SEC)
         feat.tick(rect)
         clock.now += 0.5
     fails = [e for e in events if e["kind"] == "target_fail"]
     check(fails and all(e["row"] == 0 for e in fails), "heal on row 1 that never lands: target_fail")
-    check(len(fails) <= sp.FAIL_PAUSE_N and any(e["kind"] == "spell_paused" for e in events)
-          and ctx.state["support_paused"] == ["heal"], "3 fails in a row: the spell rests 60 s (red line)")
+    # rc13.11.5: one member never pauses the spell - only that member rests FAIL_SKIP_SEC, then it is tried again
+    check(len(fails) >= 4 and not any(e["kind"] == "spell_paused" for e in events)
+          and not ctx.state["support_paused"], f"{len(fails)} fails in 30 s: the member rests 5 s, no spell pause")
 
 
 # ---------------------------------------------------------------- 7. config / summary

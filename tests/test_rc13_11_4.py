@@ -72,7 +72,7 @@ def test_grey_owed():
     r = [e for e in events if e["kind"] == "buff_round"][0]
     check(r["owed"] == [4] and r["reason"] == "grey", f"row 4 owed ({r})")
     st = ctx.state["support_round"]["F1:F6"]
-    check(st["ok"] == 2 and st["n"] == 3 and st["owed"] == [("row4", "grey")], f"tab: 2/3 ok, owed row4 grey ({st})")
+    check(st["ok"] == 2 and st["n"] == 3 and st["owed"] == [("row4", "grey", 0)], f"tab: 2/3 ok, owed row4 grey ({st})")
     party.rows[3]["grey"] = False
     clock.now = t1 + 400
     n = len(events)

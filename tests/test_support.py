@@ -81,7 +81,9 @@ class Party:
         if k in ("F1", "F2", "F3"):
             self.page = k
             return
-        spell = next(s for s in spells if s.key == k and s.page == self.page)
+        spell = next((s for s in spells if s.key == k and s.page == self.page), None)
+        if spell is None:  # rc13.11.5: Enter (input_lost step c) / a key of no row
+            return
         self.log.append(("key", clock.now))
         if spell.role == "buff" and spell.target == "self":  # rc13.5: a self buff goes out on the key alone
             if not self.dead_key:
@@ -187,14 +189,15 @@ def test_key_then_click():
     assert len(party.clicks) == 1 and party.right == 0
     x, y = party.clicks[0]
     assert (x, y) == party_bars.row_click(1)
-    # the key never arms: clicked after CURSOR_WAIT anyway (inside the panel), nothing happened -> right click
+    # the key never arms: clicked after CURSOR_WAIT anyway (inside the panel), nothing happened. rc13.11.5: a dead
+    # press (the game took no key) - not the member's fault: no target_fail, no rest, nothing armed to cancel
     party = Party([100, 40, 100, 100], dead_key=True)
     feat, ctx, clock, events, rect = setup(party)
     run(feat, rect)
-    fail = [e for e in events if e["kind"] == "target_fail"]
-    assert fail and fail[0]["cursor_changed"] is False and party.right == 1, events
+    dead = [e for e in events if e["kind"] == "spell_dead"]
+    assert dead and not [e for e in events if e["kind"] == "target_fail"] and party.right == 0, events
     assert not [e for e in events if e["kind"] == "heal"]
-    assert feat._fail_until.get("m1", 0) > clock.now
+    assert feat._fail_until.get("m1", 0) <= clock.now
     # armed, but the click hit nobody (stuck): HP does not rise, no countdown -> cancel + target_fail
     party = Party([100, 40, 100, 100], stuck=True)
     feat, ctx, clock, events, rect = setup(party)

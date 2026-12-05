@@ -361,6 +361,21 @@ The dev machine has no game; the bot will run on a separate game PC.
   (`state["support_round"]`). Kind `self_click` (key + click row 1); a "self" press that shows the target cursor =
   right click, `spell_fail needs_target`, yellow line, no press loop. `mana.NO_EFFECT_MP_SHARE` 0.5: no known cost
   and MP >= 50 % with no drop = no_effect.
+- rc13.11.5: `python tests/test_rc13_11_5.py` + `tests/test_combat_e2e.py l` (wizard m7AJBUJV/20261206_001308: from 230 s
+  no spell went out at MP 319/319, no picker cursor, 14 target_fail on row 2, heal spell_paused x 4) - a "dead" press (no
+  picker cursor for a target spell, no countdown / icon / HP rise, no MP drop `mana.SETTLE_SEC` after the key) is never the
+  spell's / member's fault (no fail count / pause / timer / mana settle; `RECAST_MIN_SEC` still guards it), event
+  spell_dead; `support.INPUT_LOST_N` 2 in a row = input_lost: one `LADDER` step per retry press (heals first) - a window
+  to the front + click our party row, b hotbar page again, c `CHAT_KEY` Enter (undone if it did not help; ESC is never
+  sent), d right click on the panel, e the row's order flipped (`_flip`), then every `LOST_RETRY_SEC` 5 s + event
+  input_lost {step f} + `state["support_input_lost"]` (red line `warn_input_lost`); event input_recover {step, seconds}.
+  A target_fail never pauses the spell (member rests FAIL_SKIP_SEC); a round member that failed is retried after
+  `OWED_BACKOFF` 5/10/20/40/60 s (`_tries`, tab "lần thử k"), clicked at `NAME_DX` middle / left / right, owed "far"
+  after `FAR_TRIES` when fewer bars stand on screen than members in range. One round seat = one member (a name matched to
+  2 saved members gave targets [1, 2, 2, 3, 4]). Pictures `Recorder.snap` (outside the frame cap; recording off =
+  records/support_snaps/), max `MAX_SNAPS` 200: first fail of a slot, every input_lost, every buff_round. Summary
+  `input_lost {n, total_s, recovered_by}`, `buff_round_done_pct` (debts paid count), `owed_open_at_end`. The yellow
+  selection frame does not change a row's HP / name picture (mage_video seg 17/18).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

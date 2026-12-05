@@ -35,6 +35,9 @@ if (-not $SkipE2E) {
     Write-Host "== buff rounds / self_click / needs_target (tests\test_rc13_11_4.py)"
     & $py -u tests\test_rc13_11_4.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_4 failed - no build" }
+    Write-Host "== input_lost ladder / member backoff / unique seats (tests	est_rc13_11_5.py)"
+    & $py -u tests	est_rc13_11_5.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_5 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

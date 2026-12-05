@@ -101,6 +101,8 @@ def metrics(events, duration, kills=None, frames=None):
         "death_signal_counts": signals,
         "support_casts": casts,
         "buff_rounds": _rounds(events),  # rc13.11.4
+        "input_lost": _input_lost(events, duration),  # rc13.11.5
+        **_owed(events),
         "support_heals": sum(1 for e in events if e.get("kind") == "heal"),
         "support_buffs": sum(1 for e in events if e.get("kind") == "buff_cast"),
         "skill_skip": skips,
@@ -144,6 +146,43 @@ def _rounds(events):
             o["n"] += 1
             o["pct"].append(100.0 * len(e.get("done") or []) / len(e["targets"]))
     return {k: {"n": v["n"], "avg_done_pct": round(sum(v["pct"]) / len(v["pct"]), 1)} for k, v in out.items()}
+
+
+def _input_lost(events, duration):
+    """rc13.11.5: {n, total_s, recovered_by: {step: n}} of the input_lost episodes (one open at the end counts to the
+    end of the record)."""
+    n, total, by, start = 0, 0.0, {}, None
+    for e in events:
+        if e.get("kind") == "input_lost" and e.get("step") == "detect":
+            n, start = n + 1, e.get("t", 0.0)
+        elif e.get("kind") == "input_recover":
+            total += e.get("seconds") or 0.0
+            by[str(e.get("step"))] = by.get(str(e.get("step")), 0) + 1
+            start = None
+    if start is not None:
+        total += max(0.0, duration - start)
+    return {"n": n, "total_s": round(total, 1), "recovered_by": by}
+
+
+def _owed(events):
+    """rc13.11.5: buff_round_done_pct (done + owed members paid before the row's next round, over the targets) and
+    owed_open_at_end (["skill:rowN"] still owed by the last round of each row)."""
+    rounds, paid = [], {}
+    for e in events:
+        if e.get("kind") == "buff_round" and e.get("targets"):
+            rounds.append(e)
+            paid[id(e)] = set()
+        elif e.get("kind") == "buff_owed_cast":
+            last = next((r for r in reversed(rounds) if r.get("skill") == e.get("skill")), None)
+            if last is not None:
+                paid[id(last)].add(e.get("row"))
+    pct = [100.0 * (len(set(r.get("done") or [])) + len(paid[id(r)] & set(r.get("owed") or []))) / len(set(r["targets"]))
+           for r in rounds]
+    last = {}
+    for r in rounds:
+        last[r.get("skill")] = r
+    open_ = [f"{k}:row{row}" for k, r in last.items() for row in sorted(set(r.get("owed") or []) - paid[id(r)])]
+    return {"buff_round_done_pct": round(sum(pct) / len(pct), 1) if pct else None, "owed_open_at_end": open_}
 
 
 def _pct(values, q):

@@ -56,6 +56,21 @@ by itself after RETRY_SEC / min(every, 60 s). A member's own "every" does not ap
 {key, page, skill, targets, done, owed, reason} (once a round), buff_owed_cast; state["support_round"] for the tab.
 Kind "self_click" = the key + a click on our own name (row 1); a "self" (key only) press that brings up the target
 cursor is cancelled (right click on the party panel): spell_fail needs_target, state["support_needs_target"] (yellow).
+rc13.11.5 (m7AJBUJV/20261206_001308: from t 230 s no spell went out - MP 319/319, no picker cursor after the key, 14
+target_fail on row 2, heal spell_paused x 4, row 2 never buffed): a press that did NOTHING (no picker cursor for a
+target spell, no countdown / icon / HP rise, no MP drop) is "dead" - never the spell's or the member's fault (no fail
+count, no pause, no timer, no mana settle, no member rest). INPUT_LOST_N dead presses in a row = input_lost: one recovery
+step per retry press (heals first), LADDER a: game window to the front + a click on our row of the party panel, b: the
+hotbar page pressed again, c: Enter (an open chat box swallows keys; undone before the next step when it did not help;
+ESC is the bot's stop key, never sent), d: right click over the party panel (a stuck target picker), e: the row's order
+flipped (key_click <-> click_key); then every LOST_RETRY_SEC the ladder again, a picture, event input_lost {step f},
+state["support_input_lost"] (red line). The step a press came back on = event input_recover {step, seconds}.
+A member whose press did not land (the picker came, nothing happened) is retried by itself after OWED_BACKOFF (5, 10,
+20, 40, 60, 60 ... s, never given up), the name clicked at NAME_DX (middle / left / right); after 3 the member is
+owed "far" when fewer members stand on screen than are in range. A target_fail never pauses the spell (only that member
+rests FAIL_SKIP_SEC). One seat of a round = one member (a name read as another saved member took 2 seats: targets
+[1, 2, 2, 3, 4]). Pictures (max MAX_SNAPS a hunt, also with recording off): a spell's first fail, every input_lost,
+every buff_round.
 """
 import os
 import time
@@ -104,6 +119,15 @@ BUFF_WAIT_SEC = 5.0  # rc13.11: a due buff waits at most this long behind heals 
 HEAL_RUN_MAX = 3  # rc13.11: ... or this many heals in a row
 MIN_GAP_SEC = 0.6  # rc13.11: one press per this
 SKIP_LOG_SEC = 30.0  # rc13.11: skill_skip once per (key, reason, member) this often
+INPUT_LOST_N = 2  # rc13.11.5: dead presses in a row = the game takes no input (module docstring)
+LADDER = "abcde"
+LOST_RETRY_SEC = 5.0
+CHAT_KEY = "enter"
+OWED_BACKOFF = (5.0, 10.0, 20.0, 40.0, 60.0)
+NAME_DX = (0, -40, 40)  # px from row_click x 130: the name box is x 80-206
+FAR_TRIES = 3
+MAX_SNAPS = 200
+SNAP_DIR = "support_snaps"  # under records/ when the hunt is not recorded
 
 
 class SupportFeature(Feature):
@@ -155,6 +179,15 @@ class SupportFeature(Feature):
         self._rounds = {}  # rc13.11.4: slot -> the row's round (see the module docstring)
         self.ctx.state["support_round"] = {}
         self.ctx.state["support_needs_target"] = []
+        self._dead_n = 0  # rc13.11.5: dead presses in a row
+        self._lost = None  # rc13.11.5: the input_lost episode {t0, wall, i, next, step, slot, enter}
+        self._flip = set()  # rc13.11.5: slots pressed in the other order (step e)
+        self._tries = {}  # rc13.11.5: (name_key, slot) -> fails in a row of that member
+        self._snap_n = 0
+        self._snapped = set()  # slots whose first fail was pictured
+        self._press_t = -1e9
+        self._rect = None
+        self.ctx.state["support_input_lost"] = None
 
     # ---------------------------------------------------------------- helpers
     def icon(self, name):
@@ -405,7 +438,7 @@ class SupportFeature(Feature):
         self.ctx.state["support_status"] = status
         heals.sort(key=lambda h: (h[0], h[1]))
         buffs.sort(key=lambda b: (b[0], b[1]))
-        danger = any(h[0] < self.settings.danger_pct for h in heals)
+        danger = any(h[0] < self.settings.danger_pct for h in heals) or self._lost is not None  # rc13.11.5
         h = [(x[2], x[3], "heal") for x in heals]
         b = [(x[2], x[3], "buff") for x in buffs]
         if not danger and buffs and (not heals or self._heal_run >= HEAL_RUN_MAX
@@ -437,13 +470,21 @@ class SupportFeature(Feature):
             limit = self.hp_limit(spell, r)
             if limit < 100 and r["hp"] >= limit:
                 continue
+            for k2, seat in list(rd["rows"].items()):
+                if seat == r["row"] + 1 and k2 != nk:  # rc13.11.5: one seat = one member (its name read as another)
+                    del rd["rows"][k2]
+                    for part in ("done", "owed", "retry"):
+                        if k2 in rd[part]:
+                            rd[part].setdefault(nk, rd[part].pop(k2))
             rd["rows"][nk] = r["row"] + 1
             if nk in rd["done"]:
                 continue
             if r["grey"]:
                 rd["owed"].setdefault(nk, "grey")
                 continue
-            if self._fail_until.get(nk, 0) > now or rd["retry"].get(nk, 0) > now or self._recent(nk, spell, now):
+            # rc13.11.5: a failed member goes by its backoff (OWED_BACKOFF 5 s < RECAST_MIN_SEC)
+            if (self._fail_until.get(nk, 0) > now or rd["retry"].get(nk, 0) > now
+                    or (nk not in rd["retry"] and self._recent(nk, spell, now))):
                 continue
             due.append((i, r["row"], r, spell, (nk, spell.slot)))
         if not due and rd["rows"]:
@@ -460,14 +501,15 @@ class SupportFeature(Feature):
         self._event("buff_round", key=spell.key, page=spell.page, skill=spell.label, targets=sorted(rows.values()),
                     done=sorted(rows[k] for k in rd["done"] if k in rows),
                     owed=sorted(rows[k] for k in rd["owed"] if k in rows and k not in rd["done"]), reason=reason)
+        self._snap("buff_round")
 
     def _round_state(self, spell, rd, now):
         wall = time.time() - now
         rows = rd["rows"]
         self.ctx.state.setdefault("support_round", {})[spell.slot] = {
             "t": wall + rd["t"], "next": wall + rd["t"] + rd["every"], "ok": len(rd["done"]), "n": len(rows),
-            "owed": [(f"row{rows[k]}" if rows[k] > 1 else "self", why) for k, why in rd["owed"].items()
-                     if k in rows and k not in rd["done"]]}
+            "owed": [(f"row{rows[k]}" if rows[k] > 1 else "self", why, self._tries.get((k, spell.slot), 0))
+                     for k, why in rd["owed"].items() if k in rows and k not in rd["done"]]}
 
     def _round_pressed(self, spell, name_key, now):
         rd = self._rounds.get(spell.slot) if self._round_row(spell) else None
@@ -481,16 +523,28 @@ class SupportFeature(Feature):
                         row=rd["rows"].get(name_key), owed=why)
         self._round_state(spell, rd, now)
 
-    def _round_failed(self, spell, name_key, now, retry):
-        """A member of a round failed: retried alone after ``retry`` s, the row's clock stays. -> True if a round row."""
+    def _round_failed(self, spell, name_key, now):
+        """A member of a round failed: retried alone after OWED_BACKOFF (rc13.11.5), the row's clock stays.
+        -> the retry in s, None if not a round row."""
+        k = self._tries[(name_key, spell.slot)] = self._tries.get((name_key, spell.slot), 0) + 1
         rd = self._rounds.get(spell.slot) if self._round_row(spell) else None
         if rd is None:
-            return False
+            return None
+        retry = OWED_BACKOFF[min(k, len(OWED_BACKOFF)) - 1]
         rd["done"].pop(name_key, None)
         rd["retry"][name_key] = now + retry
-        rd["owed"][name_key] = "fail"
+        rd["owed"][name_key] = "far" if k >= FAR_TRIES and self._far() else "fail"
         self._round_state(spell, rd, now)
-        return True
+        return retry
+
+    def _far(self):
+        """rc13.11.5: fewer party members on screen (their HP bar over the head) than in range in the panel."""
+        # shortcut: counts only, it cannot tell WHICH member is off screen; upgrade with a name read over the bars
+        frame = self._grab(self._rect) if self._rect is not None else None
+        if not hasattr(frame, "shape"):
+            return False
+        rows = party_bars.read_panel(frame)
+        return len(party_bars.members(frame)) < sum(1 for r in rows if r["row"] and not r["grey"])
 
     def _skip_rest(self, todo, done, now):
         """rc13.11.1: every due skill this tick did not press says why (``done`` = the one pressed)."""
@@ -503,9 +557,10 @@ class SupportFeature(Feature):
             self._skip(now, spell.key, reason, spell=spell.label, member=self._who(row), by=by[1].key)
 
     # ---------------------------------------------------------------- acting
-    def _name_point(self, rect, row):
+    def _name_point(self, rect, row, dx=0):
         f = rect.w / party_bars.BASE_W
         x, y = party_bars.row_click(row, f)
+        x += round(dx * f)
         # never a click outside the party panel: a click on the ground walks the character / drops the spell there
         if not (party_bars.PANEL_X[0] * f < x < party_bars.PANEL_X[1] * f
                 and party_bars.row_top(0, f) <= y < party_bars.row_top(party_bars.PANEL_ROWS, f)):
@@ -560,10 +615,11 @@ class SupportFeature(Feature):
         return frame
 
     def _fail(self, row, spell, now, **data):
+        # rc13.11.5: only that member rests (FAIL_SKIP_SEC / the round's backoff) - one member never pauses the spell
         self._fail_until[row["name_key"]] = now + FAIL_SKIP_SEC
-        self._round_failed(spell, row["name_key"], now, RETRY_SEC)
-        self._count_fail(spell, now)
-        self._event("target_fail", row=row["row"], spell=spell.label, order=spell.order, **data)
+        self._round_failed(spell, row["name_key"], now)
+        self._event("target_fail", row=row["row"], spell=spell.label, order=self._order(spell), **data)
+        self._snap_first(spell)
         self._event("support_cast", ok=False, **getattr(self, "_cast_ctx", {}))
         self.log(f"target_fail: party row {row['row'] + 1} for {spell.label} ({spell.order})")
         return False
@@ -583,6 +639,7 @@ class SupportFeature(Feature):
         for k, b in list(self._booking.items()):
             if now - b[2] > BOOK_FRESH_SEC:  # settled without a fail: it went out
                 del self._booking[k]
+                self._tries.pop(k, None)
                 self._worked(b[1])
         bad = mana.failed(self.ctx, {b[0] for b in self._booking.values()})
         for key, (slot, spell, _t) in list(self._booking.items()):
@@ -590,6 +647,7 @@ class SupportFeature(Feature):
                 continue
             del self._booking[key]
             every = self.every(spell, key[0])
+            self._snap_first(spell)
             if mana.reason(self.ctx, slot) == "no_effect":
                 # rc13.11.3: it did nothing at a paid MP (the effect still runs / a speed potion...): not mana, no pause
                 retry = min(every or NO_EFFECT_RETRY_SEC, NO_EFFECT_RETRY_SEC)
@@ -600,8 +658,9 @@ class SupportFeature(Feature):
             else:
                 retry = RETRY_SEC
                 self._count_fail(spell, now)
-            if self._round_failed(spell, key[0], now, retry):
-                pass  # rc13.11.4: only that member again, the row's clock stays
+            back = self._round_failed(spell, key[0], now)
+            if back is not None:
+                retry = back  # rc13.11.4: only that member again, the row's clock stays; rc13.11.5: 5 -> 60 s
             elif every:
                 self.timers[key] = now - every + retry
             self._event("buff_retry", skill=spell.label, key=slot, member=key[0][:8], in_s=retry,
@@ -618,7 +677,8 @@ class SupportFeature(Feature):
         self._last(spell, "ok")
 
     def cast(self, rect, row, spell, now=None):
-        """Target ``row`` in the party panel and cast ``spell`` in its order; True when it went out."""
+        """Target ``row`` in the party panel and cast ``spell`` in its order; True when it went out, False = tried
+        (failed / dead), None = no MP (tick() tries the next skill)."""
         now = self.clock() if now is None else now
         r, name_key, before = row["row"], row["name_key"], row["hp"]
         if not mana.ok(self.ctx, spell.page, spell.key, spell.mp_need):
@@ -632,6 +692,7 @@ class SupportFeature(Feature):
             self.ctx.sleep(gap)  # rc13.11: one press per MIN_GAP_SEC
         self._pressed[(name_key, spell.slot)] = now
         self._last_cast = self.clock()
+        mp0 = self._mp_abs()
         self._cast_ctx = {"key": spell.key, "skill": spell.label, "target": self._who(row), "hp_before": before,
                           "mp_before": None if self._mp([row]) is None else round(self._mp([row]))}
         armed = cursor = None
@@ -639,26 +700,33 @@ class SupportFeature(Feature):
             # rc13.5: a self buff (shield...) goes out on the key alone - no name click, no cursor, no right click
             ref = self._ref(spell, self._wait_ready(rect, spell, self._open(rect, spell.page)))
             cursor = self.read_cursor()
-            self.input.press(spell.key)
+            self._key(spell)
             if self._wait_cursor(cursor):
+                self._alive()
                 return self._needs_target(rect, row, spell, now)
-            return self._booked(rect, row, spell, now, self._evidence(rect, spell, r, ref))
-        if spell.order == "click_key":
+            proof = self._evidence(rect, spell, r, ref)
+            if not proof and self._dead(mp0, None):
+                return self._dead_press(rect, row, spell, now)
+            return self._booked(rect, row, spell, now, proof)
+        if self._order(spell) == "click_key":
             if not self._select(rect, r):
                 return self._fail(row, spell, now)
             ref = self._ref(spell, self._wait_ready(rect, spell, self._open(rect, spell.page)))
-            self.input.press(spell.key)
+            self._key(spell)
         else:
             ref = self._ref(spell, self._wait_ready(rect, spell, self._open(rect, spell.page)))
-            point = self._name_point(rect, r)
+            # rc13.11.5: a member whose press did not land is clicked at another spot of its name
+            point = self._name_point(rect, r, NAME_DX[self._tries.get((name_key, spell.slot), 0) % len(NAME_DX)])
             self.input.move(*point)  # the picker cursor then shows over the name, the click lands there
             cursor = self.read_cursor()
-            self.input.press(spell.key)
+            self._key(spell)
             armed = self._wait_cursor(cursor)
             self.input.click_at(*point)
         if spell.role == "buff":
             # rc13.5: a party buff is booked at the key press, proof or not (a missing countdown is no fail)
             proof = self._evidence(rect, spell, r, ref)
+            if not proof and self._dead(mp0, armed):
+                return self._dead_press(rect, row, spell, now)
             if not proof and armed and self.read_cursor() != cursor:
                 self.input.click_right()  # the picker is still up: cancel it over the panel, the timer runs anyway
             return self._booked(rect, row, spell, now, proof)
@@ -667,12 +735,15 @@ class SupportFeature(Feature):
         rows = party_bars.read_panel(after_frame)
         cooled = hotbar.slot_ready(after_frame, spell.key, ref) is False if ref is not None else None
         after = next((x["hp"] for x in rows if x["row"] == r), None)
-        if armed is not None:
-            went = cooled or (after is not None and after > before)
-            if not went:
-                self.input.click_right()  # still armed: cancel it where the mouse is (over the panel)
-                return self._fail(row, spell, now, cursor_changed=armed, hp_before=before, hp_after=after)
+        went = cooled or (after is not None and after > before)
+        if not went and self._dead(mp0, armed):
+            return self._dead_press(rect, row, spell, now)
+        self._alive()
+        if armed is not None and not went:
+            self.input.click_right()  # still armed: cancel it where the mouse is (over the panel)
+            return self._fail(row, spell, now, cursor_changed=armed, hp_before=before, hp_after=after)
         self._spell_fails[spell.slot] = 0
+        self._tries.pop((name_key, spell.slot), None)
         self._worked(spell)
         self._heal_run += 1
         self._event("support_cast", ok=True, **self._cast_ctx)
@@ -680,6 +751,133 @@ class SupportFeature(Feature):
         self.log(f"heal row {r + 1}: {before}% -> {after}%")
         self.ctx.goto_page(self.settings.return_page)
         return True
+
+    # ---------------------------------------------------------------- input lost (rc13.11.5)
+    def _order(self, spell):
+        if spell.slot not in self._flip:
+            return spell.order
+        return "key_click" if spell.order == "click_key" else "click_key"
+
+    def _key(self, spell):
+        self.input.press(spell.key)
+        self._press_t = self.clock()
+
+    def _mp_abs(self):
+        mp = mana._mp(self.ctx)
+        return mp[0] if mp else None
+
+    def _dead(self, mp0, armed):
+        """The press did nothing: no picker cursor (``armed`` False; None = no cursor to wait for) and the MP did not
+        drop (read mana.SETTLE_SEC after the key). Without HUD numbers only a missing cursor says so."""
+        if armed:
+            return False
+        wait = mana.SETTLE_SEC - (self.clock() - self._press_t)
+        if wait > 0:
+            self.ctx.sleep(wait)
+        mp1 = self._mp_abs()
+        if mp0 is None or mp1 is None:
+            return armed is False
+        return mp1 >= mp0
+
+    def _dead_press(self, rect, row, spell, now):
+        """Not the spell's nor the member's fault: no fail count / pause / timer / mana settle / member rest."""
+        mana.forget(self.ctx, spell.slot)
+        self._dead_n += 1
+        self._event("support_cast", ok=False, dead=True, **self._cast_ctx)
+        self._event("spell_dead", key=spell.slot, skill=spell.label, target=self._who(row), n=self._dead_n)
+        self._snap_first(spell)
+        lost = self._lost
+        if lost is None and self._dead_n >= INPUT_LOST_N:
+            lost = self._lost = {"t0": now, "wall": time.time(), "i": 0, "next": now, "step": None}
+            self._event("input_lost", step="detect", seconds=0.0)
+            self._snap("input_lost")
+            self.log(f"input_lost: {self._dead_n} presses in a row did nothing (no cursor / countdown / MP drop)"
+                     " - recovering")
+        elif lost is not None:
+            if lost["i"] < len(LADDER):
+                lost["next"] = now  # the first pass: the next step at once
+            else:
+                lost["next"] = self.clock() + LOST_RETRY_SEC
+                if lost["i"] % len(LADDER) == 0:  # a whole pass did not help: step f
+                    secs = round(self.clock() - lost["t0"], 1)
+                    self.ctx.state["support_input_lost"] = lost["wall"]
+                    self._event("input_lost", step="f", seconds=secs)
+                    self._snap("input_lost")
+                    self.log(f"input_lost for {secs:.0f} s - trying again every {LOST_RETRY_SEC:.0f} s")
+        if lost is not None:
+            lost["slot"] = spell.slot
+            self._pressed.pop((row["name_key"], spell.slot), None)  # the retry after the next step: at once
+        # else: RECAST_MIN_SEC guards the same spell on the same member (no press loop on a key that shows nothing)
+        self.ctx.goto_page(self.settings.return_page)
+        return False
+
+    def _alive(self):
+        """A press reached the game (cursor / countdown / MP / HP): the input works."""
+        self._dead_n = 0
+        lost, self._lost = self._lost, None
+        if lost is None:
+            return
+        self.ctx.state["support_input_lost"] = None
+        secs = round(self.clock() - lost["t0"], 1)
+        self._event("input_recover", step=lost["step"], seconds=secs)
+        self.log(f"input_recover: step {lost['step']} after {secs:.0f} s")
+
+    def _recover_step(self, rect):
+        """One step of LADDER before the next retry press (module docstring)."""
+        lost = self._lost
+        if lost.pop("enter", False):
+            self.input.press(CHAT_KEY)  # step c did not help: the chat as it was
+        step = LADDER[lost["i"] % len(LADDER)]
+        lost["i"] += 1
+        lost["step"] = step
+        panel = self._name_point(rect, 0)  # our own row: a click there never walks
+        if step == "a":
+            window = getattr(self.ctx, "window", None)
+            if window is not None:
+                window.activate()
+            self.input.click_at(*panel)
+        elif step == "b":
+            frame = self._grab(rect)
+            page = self.ctx.state.get("hotbar_page")
+            if page is None or hotbar.open_page(frame) != page:
+                self.ctx.state["hotbar_page"] = None
+            self.ctx.goto_page(self.settings.return_page)
+        elif step == "c":
+            self.input.press(CHAT_KEY)  # never ESC: the bot's own stop key
+            lost["enter"] = True
+        elif step == "d":
+            self.input.move(*panel)
+            self.input.click_right()
+        elif step == "e" and lost.get("slot"):
+            self._flip ^= {lost["slot"]}
+        self._event("input_step", step=step)
+
+    def _snap(self, why):
+        """A picture for the record, outside the frame cap / interval (MAX_SNAPS a hunt); recording off =
+        records/support_snaps/."""
+        if self._snap_n >= MAX_SNAPS or self._rect is None:
+            return
+        frame = self._grab(self._rect)
+        if not hasattr(frame, "shape"):
+            return
+        self._snap_n += 1
+        rec = getattr(self.ctx, "recorder", None)
+        try:
+            if rec is not None:
+                name = rec.snap(frame, why)
+            else:
+                from ..runtime.recorder import records_root
+                folder = os.path.join(records_root(), SNAP_DIR)
+                os.makedirs(folder, exist_ok=True)
+                name = os.path.join(folder, f"{time.strftime('%Y%m%d_%H%M%S')}_{self._snap_n:03d}_{why}.jpg")
+                cv2.imwrite(name, frame)
+        except Exception as exc:  # a picture is never worth stopping the support for
+            self.log(f"support snap error: {exc}")
+
+    def _snap_first(self, spell):
+        if spell.slot not in self._snapped:
+            self._snapped.add(spell.slot)
+            self._snap("spell_fail")
 
     def _needs_target(self, rect, row, spell, now):
         """rc13.11.4: a "self (key only)" press brought up the target cursor: cancel it over the party panel, never
@@ -727,6 +925,9 @@ class SupportFeature(Feature):
         self._round_pressed(spell, name_key, now)
         self._due_t.pop((name_key, spell.slot), None)
         self._heal_run = 0
+        self._alive()
+        if proof:
+            self._tries.pop((name_key, spell.slot), None)
         self._event("support_cast", ok=bool(proof), **getattr(self, "_cast_ctx", {}))
         self._expired.discard((name_key, spell.slot))
         if proof:
@@ -754,6 +955,11 @@ class SupportFeature(Feature):
 
     def tick(self, rect):
         """One support action. True when a spell went out (or was tried)."""
+        self._rect = rect
+        if self._lost is not None:  # rc13.11.5: one recovery step, then one retry press
+            if self.clock() < self._lost["next"]:
+                return False
+            self._recover_step(rect)
         frame = self._grab(rect)
         rows = self.identify(party_bars.read_panel(frame))
         if not rows:
