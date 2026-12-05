@@ -302,6 +302,10 @@ HAND_NO_SWORD = 3
 # head, both sides. r010326: 3 fights of 19-22 s on monsters 33-103 px away with no sword on the centre alone (it
 # overlaps our own character). Spots on our own body (targeting.in_self) are skipped.
 HOVER_SPOTS = ((0, 0), (0, -18), (0, -34), (-14, -10), (14, -10))
+# rc13.11.2 (033835: 3 ring hits at 70 px, 0 clicks - the lizard had moved when the spot was hovered again): a ring
+# fight whose spot reads ground looks around it once (8 directions x these radii, one read each) and drags there
+RING_FOLLOW_RADII = (30, 55)
+RING_FOLLOW_MAX = 3  # a fight
 # rc12.1 (mSKCU724/r135815, elf Lv31, move_range 0: 189 s, 1 kill, walked 4x at 166-248 px, and 4 ring fights at
 # 45 px walked ~2 steps/s unseen because the drift check skipped everything under NEAR_KEEP).
 # rc12.4: a walk ends THAT fight and bans that monster DRIFT_SKIP_SEC - the hand reach is never cut (the rc12.1
@@ -613,7 +617,42 @@ class CombatFeature(Feature):
         scan = self.account.scan
         return rect.to_screen(scan.chat_drop_x * rect.w / 1280.0, scan.chat_drop_y * rect.h / 960.0)
 
-    def _drag_to_chat(self, screen_x, screen_y, why="first"):
+    def _ring_pre(self, target, ring):
+        """rc13.11.2: the attack cursor the ring sweep read on this very target (ring_probe state["ring_now"])."""
+        pre = self.ctx.state.pop("ring_now", None)
+        self._follows = 0
+        return pre[1] if ring and pre and tuple(pre[0]) == tuple(target.local) else None
+
+    def _ring_follow(self, rect, anchor):
+        """rc13.11.2: the ring target left its spot - one read on each point around it. -> (point, cursor) or None."""
+        if self._follows >= RING_FOLLOW_MAX:
+            return None
+        self._follows += 1
+        settle = self.account.scan.hover_settle
+        for r in RING_FOLLOW_RADII:
+            for i in range(8):
+                a = 2 * math.pi * i / 8
+                p = (int(anchor[0] + r * math.cos(a)), int(anchor[1] + r * math.sin(a)))
+                self.input.move(*rect.to_screen(*p))
+                time.sleep(settle)
+                cursor = CursorProbe.current_hash()
+                if self.ctx.cursors.is_attack(cursor):
+                    self._event("ring_follow", dist=r, to=list(p), **{"from": list(anchor)})
+                    return p, cursor
+        return None
+
+    def _ring_chase(self, rect, anchor):
+        """rc13.11.2: follow the ring target and drag it there at once -> the new anchor or None."""
+        hit = self._ring_follow(rect, anchor)
+        if hit is None:
+            return None
+        point, cursor = hit
+        self._end_attack("ring_follow")
+        self._drag_to_chat(*rect.to_screen(*point), why="ring_follow", cursor=cursor)
+        self._note_lock(point)
+        return point
+
+    def _drag_to_chat(self, screen_x, screen_y, why="first", cursor=None):
         """rc13.7 (customer, checked by hand): press on the monster, keep the button down, drag into the chat text
         and let go there - the character attacks that monster until it dies, bow and sword alike (clicking again
         and again stutters; 225134: 17 one-click fights capped at 25 s with no damage). The attack cursor is read
@@ -623,8 +662,9 @@ class CombatFeature(Feature):
             return False
         t0 = time.time()
         self.input.move(screen_x, screen_y)
-        time.sleep(HOLD_MOVE_SETTLE)
-        cursor = CursorProbe.current_hash()
+        if cursor is None:  # rc13.11.2: given = read on this very point a moment ago (ring), no second read
+            time.sleep(HOLD_MOVE_SETTLE)
+            cursor = CursorProbe.current_hash()
         if not self.ctx.cursors.is_attack(cursor):  # a press on the ground is a walk (rc12.5)
             self._skipped["sword_gone"] = self._skipped.get("sword_gone", 0) + 1
             return False
@@ -1230,6 +1270,7 @@ class CombatFeature(Feature):
         ``hold_walk`` + ``range_walk``. Ends on a kill line, the
         box gone, the lock out of reach (PLAN 1.7) or the fight cap."""
         self.last_outcome = None
+        pre = self._ring_pre(target, ring)
         skills, interval = self.active_skills(), self.character.skill_interval
         anchor = target.local
         if not skills and not self._hand_reach(anchor, char, rect, ring, keep=False):
@@ -1261,6 +1302,8 @@ class CombatFeature(Feature):
         moved_from = anchor
         # rc13.6 (mSKCU724/203819: 3 bow fights cut at 5.8 s by scan.melee_max_sec 5): a bow ignores the melee cap
         melee_max = RANGED_CAP_BOW_SEC if bow else min(self.account.melee_cap(), RANGED_CAP_SEC)
+        if pre is not None and self._drag_to_chat(*target.screen, why="ring_now", cursor=pre):
+            hand = True  # rc13.11.2: the ring read was the attack cursor on this spot - no hover first
         while self.ctx.running and time.time() - started < melee_max:
             poll_escape(self.ctx)
             if not self.ctx.running:
@@ -1321,8 +1364,12 @@ class CombatFeature(Feature):
                     ring_strikes = (0 if self._lock_alive(rect) or self._ring_box(anchor)
                                     else ring_strikes + 1)
                     if ring_strikes >= self._ring_strikes():
-                        return self._finish(target, "ring_gone", anchor,
-                                            f"{ring_strikes} cursor reads without the attack cursor (sword/bow)")
+                        moved = self._ring_chase(rect, anchor)  # rc13.11.2: ring_gone only when nothing is around
+                        if moved is None:
+                            return self._finish(target, "ring_gone", anchor,
+                                                f"{ring_strikes} cursor reads without the attack cursor (sword/bow)")
+                        anchor, ring_strikes, hand = moved, 0, hand or self._dragged is not None
+                        continue
             elif bow and updated is None and now - box_t >= BOX_GONE_FAST and (
                     self._die_near(anchor) or (now - box_t >= self._gone_sec(keep=True)
                                                and not self._lock_alive(rect))):
@@ -1361,6 +1408,11 @@ class CombatFeature(Feature):
                 sword, spot = self._hover_box(rect, anchor, char, spot)
                 if sword == "corpse":
                     return self._finish(target, "corpse_cursor", anchor)
+                if not sword and ring:
+                    moved = self._ring_chase(rect, anchor)  # rc13.11.2: it stepped away - look around, drag there
+                    if moved is not None:
+                        anchor, ring_strikes, hand = moved, 0, hand or self._dragged is not None
+                        continue
                 if not sword:
                     no_sword += 1
                     self._skipped["no_sword"] = self._skipped.get("no_sword", 0) + 1
@@ -1854,6 +1906,7 @@ class CombatFeature(Feature):
             finally:
                 self.input.release_left()  # PLAN 1.9: it may hold the button for a hand attack
         self.last_outcome = None
+        pre = self._ring_pre(target, ring)
         watch = DeathWatch()
         skills = self.active_skills()
         interval = self.character.skill_interval
@@ -1896,7 +1949,7 @@ class CombatFeature(Feature):
         reach_frame = (self._grab(rect) if getattr(self.targeting, "reach_melee", lambda: False)()
                        and self._dist > MELEE_DIST and self.targeting.in_hand_reach(anchor, char, rect) else None)
         reach_dist = self._dist
-        self._drag_to_chat(screen_x, screen_y)
+        self._drag_to_chat(screen_x, screen_y, why="ring_now" if pre else "first", cursor=pre)
 
         last_skill = 0.0
         self._spells = 0
@@ -2044,8 +2097,12 @@ class CombatFeature(Feature):
                     ring_t = now
                     ring_strikes = 0 if sword or self._ring_box(anchor) else ring_strikes + 1
                     if ring_strikes >= self._ring_strikes():
-                        return self._finish(target, "ring_gone", anchor,
-                                            f"{ring_strikes} cursor reads without the attack cursor (sword/bow)")
+                        moved = self._ring_chase(rect, anchor)  # rc13.11.2
+                        if moved is None:
+                            return self._finish(target, "ring_gone", anchor,
+                                                f"{ring_strikes} cursor reads without the attack cursor (sword/bow)")
+                        anchor, ring_strikes = moved, 0
+                        screen_x, screen_y = rect.to_screen(*moved)
                 # rc13.10: the rc13.9 switch rules (near_threat / stall / hit) for melee too, every SWITCH_CHECK_SEC
                 if not pull and not ring and now - getattr(self, "_melee_switch_t", 0.0) >= SWITCH_CHECK_SEC:
                     self._melee_switch_t, self._dist = now, dist

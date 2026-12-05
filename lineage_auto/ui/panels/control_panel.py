@@ -99,8 +99,8 @@ class ControlPanel(Panel):
             st = self.tab.session.ctx.state
             red = [self.t(k) for k in ("warn_out_of_arrows", "warn_no_damage",
                                        "warn_wizard_suspect", "warn_mp_out") if st.get(k[5:])]
-            if st.get("weapon_mismatch"):  # rc13.5: arrow with a 1-step melee class / sword with an elf
-                red.append(self.t("warn_weapon_mismatch", weapon=self.t(f"cursor_attack_{st['weapon_mismatch']}")))
+            if st.get("weapon_mismatch"):  # rc13.11.2: the cursor's weapon vs the Main tab weapon, both ways
+                red.append(self.t("warn_weapon_mismatch", weapon=self.t(f"weapon_{st['weapon_mismatch']}")))
             if st.get("class_suspect"):  # rc13.5: 034542 - crown (prince) icon on our row, class knight
                 red.append(self.t("warn_class_suspect", seen=self.t(f"class_{st['class_suspect']}"),
                                   cls=self.t(f"class_{self.account.character_class}")))
@@ -109,6 +109,8 @@ class ControlPanel(Panel):
                                                                            self.account.map_blocked)))
             if self.account.weapon_kind() == "bow" and not self.account.scan.attack_range_px:
                 red.append(self.t("warn_need_range"))  # rc13.6: Start refuses a bow without a measured reach
+            elif self.account.weapon_kind() == "bow" and not self.account.scan.attack_range_dxy:
+                warnings.append(self.t("warn_measure_hand"))  # rc13.11.2: no hand measure = the iso circle only
             if st.get("mana_wait"):  # rc13.10: spells held back until the MP pays for them (features/mana.py)
                 red.append(self.t("warn_mana_wait", keys=", ".join(st["mana_wait"])))
             if st.get("support_paused"):
@@ -129,7 +131,7 @@ class ControlPanel(Panel):
                 warnings.append(self.t("warn_potion_empty", slots=", ".join(empty)))
             # PLAN 0.44: a caster standing still with no attack spell cannot do anything (20261127_101929:
             # 68 fights, 0 spells). Warn before the hunt, not only in the log.
-            if self.account.character.style != CombatStyle.MELEE and not any(
+            if self.account.weapon_kind() is None and self.account.character.style != CombatStyle.MELEE and not any(
                     self.account.attack(k).enabled and self.account.attack(k).skill_id
                     for k in self.account.attack_skills):
                 warnings.append(self.t("warn_in_place_no_skill"))

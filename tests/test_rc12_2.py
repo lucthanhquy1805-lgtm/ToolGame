@@ -122,7 +122,7 @@ def test_session_order():
     src = open(os.path.join(ROOT, "lineage_auto", "runtime", "session.py"), encoding="utf-8").read()
     run = src[src.index("    def _run(self):"):]
     check(run.index("quick_next(rect)") < run.index("self.targeting.acquire(rect, char)")
-          and run.index('self.ring.sweep(rect, char, "hp_falling")') < run.index("self.targeting.acquire(rect, char)"),
+          and run.index('self.ring.sweep(rect, char, "hp_falling"') < run.index("self.targeting.acquire(rect, char)"),
           "session: preselected target and the HP ring come before acquire")
 
 

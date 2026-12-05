@@ -26,6 +26,9 @@ if (-not $SkipE2E) {
     Write-Host "== spell / MP rules (tests\test_rc13_11_1.py)"
     & $py -u tests\test_rc13_11_1.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_1 failed - no build" }
+    Write-Host "== ring / weapon rules (tests\test_rc13_11_2.py)"
+    & $py -u tests\test_rc13_11_2.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_2 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

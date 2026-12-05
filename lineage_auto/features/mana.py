@@ -72,11 +72,11 @@ def _need(ctx, st, page, key, typed, mp):
     return max(need + MARGIN if need else 0, st["need"].get(slot, 0))
 
 
-def failed(ctx):
-    """rc13.11.1: {slot: time} of the presses that failed since the last call (cleared)."""
+def failed(ctx, slots):
+    """rc13.11.1: {slot: time} of the presses of ``slots`` that failed since the last call (those are cleared;
+    rc13.11.2: the others stay for their own feature - support and the old Buff tab press different slots)."""
     st = _state(ctx)
-    out, st["failed"] = st["failed"], {}
-    return out
+    return {s: st["failed"].pop(s) for s in list(st["failed"]) if s in slots}
 
 
 def settle(ctx, now=None):

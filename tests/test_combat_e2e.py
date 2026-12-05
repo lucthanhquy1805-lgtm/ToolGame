@@ -126,6 +126,8 @@ class Monster:
         self.plate = plate  # rc13.10.2: whiteness picture of the name drawn over it (the real name template)
         self.pet = pet  # a pet / chest / player: the attack cursor shows, no aggro, not "a monster in reach"
         self.plate_bgr = plate_bgr  # rc13.10.3: (255, 0, 0) = a player's blue name
+        self.hidden = False  # rc13.11.2: never drawn (no box): only the cursor finds it
+        self.hit = (CURSOR_R, CURSOR_H)  # rc13.11.2: half width / height where the attack cursor shows
 
 
 class FakeGame:
@@ -287,7 +289,7 @@ class FakeGame:
             if not (0 <= sx < W and 0 <= sy < H):
                 continue
             color = MAGENTA if mo.dead_t is None else (70, 70, 70)
-            if mo.dead_t is not None and self.t - mo.dead_t > CORPSE_SEC:
+            if (mo.dead_t is not None and self.t - mo.dead_t > CORPSE_SEC) or mo.hidden:
                 continue
             cv2.rectangle(img, (int(sx) - 16, int(sy) - 22), (int(sx) + 16, int(sy) + 22), color, -1)
             if mo.plate is not None and mo.dead_t is None:  # the name, centred, its bottom 30 px over the box
@@ -362,7 +364,7 @@ class FakeGame:
         mx, my = self.mouse
         for mo in self.monsters:
             sx, sy = self.screen((mo.x, mo.y))
-            if abs(mx - sx) <= CURSOR_R and abs(my - sy) <= CURSOR_H:
+            if abs(mx - sx) <= mo.hit[0] and abs(my - sy) <= mo.hit[1]:
                 if mo.dead_t is None:
                     return HASH["attack_bow" if self.weapon == "bow" else "attack_sword"]
                 if self.t - mo.dead_t <= CORPSE_SEC:
@@ -372,7 +374,7 @@ class FakeGame:
     def under(self, s):
         for mo in self.alive():
             sx, sy = self.screen((mo.x, mo.y))
-            if abs(s[0] - sx) <= CURSOR_R and abs(s[1] - sy) <= CURSOR_H:
+            if abs(s[0] - sx) <= mo.hit[0] and abs(s[1] - sy) <= mo.hit[1]:
                 return mo
         return None
 
@@ -985,6 +987,33 @@ def sc_h3():
     return r, res
 
 
+def sc_k():
+    """rc13.11.2 (033835): bow prince standing, a lizard with NO box 50 px under us walking around us at 25 px/s
+    and hitting us - the cursor ring finds it and the first drag goes out within 3 s, no 0-click ring_gone."""
+    def setup(acc, game, run):
+        m = game.add(0, 50, hp_sec=6.0, name="블루 테일")
+        m.hidden, m.hit = True, (16, 12)  # a low lizard under our sprite: a small cursor spot
+
+        def circle(g):
+            if m.dead_t is not None:
+                return
+            a = math.pi / 2 + 0.5 * g.t  # 25 px/s of arc on a 50 px circle
+            m.x, m.y = g.P[0] + 50 * math.cos(a), g.P[1] + 50 * math.sin(a)
+            g.hp = max(30.0, g.hp - 4.0 * g._dt)
+        game.tick_fn = circle
+    r = Run("prince", "bow", move_range=0, setup=setup, seconds=30.0)
+    res = r.general("k")
+    drags = [e for e in r.events if e["kind"] == "drag_chat"]
+    first = drags[0]["t"] if drags else None
+    zero = [e for e in r.events if e["kind"] == "fight_end" and e.get("outcome") == "ring_gone" and not e.get("clicks")]
+    res.update(first_drag=first, ring_hits=r.kinds.get("ring_hit", 0), ring_follow=r.kinds.get("ring_follow", 0),
+               hurt_no_target_s=(r.summary or {}).get("hurt_no_target_s"))
+    check(first is not None and first <= 3.0, f"k: first drag within 3 s ({first})")
+    check(len(r.game.kills) == 1, f"k: the hidden lizard killed ({r.game.kills})")
+    check(not zero, f"k: no ring_gone with 0 clicks ({len(zero)})")
+    return r, res
+
+
 def _plate(cls):
     return cv2.imread(os.path.join(ROOT, "lineage_auto", "data", "monsters", "names", "pirate_island", f"{cls}.png"),
                       cv2.IMREAD_GRAYSCALE)
@@ -1093,7 +1122,7 @@ def sc_j():
     return r, res
 
 
-SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "i": sc_i,
+SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "i": sc_i, "k": sc_k,
              "j": sc_j}
 
 

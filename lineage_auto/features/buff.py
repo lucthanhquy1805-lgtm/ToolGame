@@ -28,6 +28,10 @@ CAST_POLL = 0.15
 CAST_SETTLE = CAST_WAIT_SEC
 # A press that did not go out (no MP) is tried again after this.
 REBUFF_FLOOR_SEC = 8.0
+# rc13.11.2 (mG1RN30H/20261205_033835: F1-F9 pressed, MP not dropped, booked 600 s): a press without the icon whose
+# MP did not drop (mana.settle) is due again this soon, at most RETRY_MAX times in a row
+RETRY_SEC = 20.0
+RETRY_MAX = 3
 # Minimum spacing between two buff presses so the next F-key is not eaten (also the longest a fight is held).
 CAST_GAP_SEC = 1.2
 
@@ -59,6 +63,8 @@ class BuffFeature(Feature):
         self._last_attempt = {}
         self._last_press = None
         self._skip_said = {}
+        self._unproven = {}  # rc13.11.2: "page:key" -> F-key of a press whose icon was not seen
+        self._retries = {}
 
     def enabled_keys(self):
         """F-keys with maintain_buff skills allowed in the current product phase."""
@@ -159,6 +165,8 @@ class BuffFeature(Feature):
         self._event("buff_cast", who="self", skill=skill_id, key=key, every_s=round(setting.period(), 1),
                     next_in_s=round(setting.period(), 1), fight=fight)
         self.cancel_aim(f"buff {skill_id}")  # PLAN 1.10
+        slot = mana._slot(setting.page, key)
+        self._unproven[slot] = key  # rc13.11.2: until the icon shows
         if fight:
             return True  # no icon wait in a fight: the next press waits CAST_GAP_SEC via _last_press
         deadline = pressed_at + self._cast_wait
@@ -167,6 +175,8 @@ class BuffFeature(Feature):
             if not self._still_running():
                 return False
             if self._icon_up(key):
+                self._unproven.pop(slot, None)
+                self._retries.pop(key, None)
                 break
             if time.monotonic() >= deadline:
                 self.log(f"{key} icon not seen, timer started anyway")
@@ -182,6 +192,8 @@ class BuffFeature(Feature):
         self.last_cast.clear()
         self._last_attempt.clear()
         self._skip_said.clear()
+        self._unproven.clear()
+        self._retries.clear()
         self._last_press = None
         for key in self.enabled_keys():
             if not self._still_running():
@@ -212,8 +224,23 @@ class BuffFeature(Feature):
         return (self.health is not None and self.health.active
                 and self.health.last_hp < self.health.settings.threshold_pct)
 
+    def _retry_failed(self):
+        """rc13.11.2: a press without the icon whose MP did not drop is due again RETRY_SEC from now."""
+        if not self._unproven:
+            return
+        now = self.clock()
+        for slot in mana.failed(self.ctx, set(self._unproven)):
+            key = self._unproven.pop(slot)
+            n = self._retries[key] = self._retries.get(key, 0) + 1
+            if n > RETRY_MAX:
+                continue  # its own schedule then
+            self.last_cast[self._slot(key)] = now - self.account.buff(key).period() + RETRY_SEC
+            self._last_attempt.pop(self._slot(key), None)
+            self._event("buff_retry", who="self", key=slot, skill=self.account.buff(key).skill_id, in_s=RETRY_SEC, n=n)
+
     def tick(self, rect):
         """Between fights: every due buff, CAST_GAP_SEC apart."""
+        self._retry_failed()
         due = self._due(self.clock())
         if self._healing():
             # Healing has priority; do not spend a turn on buffs at low HP (the chat lines wait in the state).
@@ -227,6 +254,7 @@ class BuffFeature(Feature):
     def tick_fight(self, rect):
         """rc13.5: inside a fight - at most ONE due buff, never sooner than CAST_GAP_SEC after the last press.
         True when a key went out (the fight clicks its lock again)."""
+        self._retry_failed()
         now = self.clock()
         if self._last_press is not None and now - self._last_press < self._cast_gap:
             return False

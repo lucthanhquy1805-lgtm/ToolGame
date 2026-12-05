@@ -93,8 +93,9 @@ class DetectorThread:
         keep = getattr(ctx.account, "lock_keep_on", None)
         # rc13.2's faster fight detection is for the reach melee (prince / knight with a bow) only - rc13.5 made the
         # lock keep the default of every hand class, which must not raise everyone's CPU
-        reach = (ctx.account.character_class in ("prince", "knight") and hasattr(ctx.account, "attack_steps")
-                 and ctx.account.attack_steps() > 1)
+        # rc13.11.2: by the weapon - a bow prince / knight runs the archer rules (below), a sword with a reach is this
+        kind = getattr(ctx.account, "weapon_kind", lambda: None)()
+        reach = kind == "sword" and hasattr(ctx.account, "attack_steps") and ctx.account.attack_steps() > 1
         self.floor = dict(FPS_FLOOR, fight=2) if keep and keep() and reach else dict(FPS_FLOOR)
         self.fps = {mode: max(self.floor[mode], scan.detect_fps) for mode in FPS_FLOOR}
         self._probes_n = self._rings_n = 0  # rc13.10: counts at the last detect_stats
@@ -104,7 +105,7 @@ class DetectorThread:
         if self.floor["fight"] > FPS_FLOOR["fight"]:
             self.fps["fight"] = max(self.fps["fight"], FIGHT_FPS_KEEP)
             self.fps_why["fight"] = "reach melee keep"
-        self.elf = ctx.account.character_class == "elf"
+        self.elf = kind == "bow"  # rc13.11.2: every bow, not the elf class
         sess = yolox_mobs.ensure_session(self.map_key, max(scan.input_size, SEARCH_MIN_SIZE), self.threads["search"])
         self.device = yolox_mobs.session_device(sess)
         self.gpu = self.device == "DmlExecutionProvider"

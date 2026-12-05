@@ -8,6 +8,12 @@ Two triggers, both rare: HP falling with no box next to us, and standing with no
 is 8 directions x 2 radii, read like the label grid sweep (ONE cursor read per point, ~0.05 s) and the first
 sword point is then confirmed by the full probe before anything is attacked - except within NEAR_NOW_PX,
 where the ring read is the attack (PLAN 1.10).
+rc13.11.2 (mG1RN30H/20261205_033835 t 139-195: a 블루 테일 20-110 px SE of the bow prince with no box, HP 307 ->
+168, 26 rings, 3 ring_hit, 0 clicks - the fight hovered the spot again and the lizard had moved): a hit within
+NEAR_NOW_PX or on an hp_falling sweep is attacked at once on THIS read (state["ring_now"], combat drags with the
+cursor already read); hp_falling with no box within 150 px sweeps every COOLDOWN_HURT, NEAR_POINTS, then FEET_POINTS
+(a low monster hides under the lower half of our sprite), then HURT_RADII - the inner circles even when the CPU is
+busy - and those points next to us are never skipped / banned while HP falls (it walks back and forth there).
 """
 import math
 import time
@@ -41,6 +47,10 @@ PHANTOM_R = 24
 PHANTOM_OUTCOMES = ("cap", "range_walk", "brake")  # rc12.5: brake = the click walked
 NO_KILL_OUTCOMES = PHANTOM_OUTCOMES + ("ring_gone", "lost")
 NEAR_POINTS = ((-20, 0), (20, 0), (0, -20), (0, 20))  # rc12.2, hit with no box next to us
+COOLDOWN_HURT = 1.0  # rc13.11.2
+FEET_POINTS = tuple((dx, dy) for dy in (10, 40, 70) for dx in (-40, -5, 30, 60))  # rc13.11.2
+SWEEP_MAX_SEC = 1.0  # rc13.11.2: an hp_falling sweep reads this long, the next one goes on where it stopped
+HURT_RADII = (35, 70, 130)  # rc13.11.2: busy CPU = the first two
 
 
 def ring_points(cx, cy, gw, gh, radii=RADII, directions=DIRECTIONS):
@@ -65,12 +75,16 @@ class RingProbeFeature(Feature):
         self.targeting = None  # set by the session (probe + hard cases live there)
         self._banned = []  # rc12.1: (x, y, until) client points of ring fights that found nothing
         self._duds = []  # rc12.1: (x, y) ring hits that ended without a kill, this hunt
+        self._no_ban = None  # rc13.11.2: the last hit was a point next to us while HP fell
+        self._resume = 0  # rc13.11.2: where the next hp_falling sweep starts
 
     def on_start(self):
         self._banned, self._duds = [], []
 
     def after_fight(self, point, outcome):
         """rc12.1: the session reports how a ring fight ended."""
+        if self._no_ban is not None and tuple(point) == self._no_ban:
+            return  # rc13.11.2: next to us while hit - the monster comes back to that very spot
         if outcome in NO_KILL_OUTCOMES:
             self._duds.append(tuple(point))
         if outcome in PHANTOM_OUTCOMES:
@@ -83,45 +97,64 @@ class RingProbeFeature(Feature):
     def busy(self):
         return (self.ctx.state.get("cpu_pct") or 0.0) > CPU_HIGH
 
-    def ready(self):
-        return self.clock() - self._last >= (COOLDOWN_BUSY if self.busy() else COOLDOWN)
+    def ready(self, urgent=False):
+        gap = COOLDOWN_HURT if urgent else (COOLDOWN_BUSY if self.busy() else COOLDOWN)
+        return self.clock() - self._last >= gap
 
-    def sweep(self, rect, char, why):
+    def sweep(self, rect, char, why, urgent=False):
         """Hover a ring around the character; returns a confirmed Target or None.
 
         The quick pass reads the cursor once per point (the full probe is ~0.2 s per miss, which is far too
         slow while something is hitting us); the first sword point is then re-read by targeting.probe, which
         is what every other attack path uses, so nothing is ever attacked on one cursor read alone."""
-        if self.targeting is None or not self.ready():
+        if self.targeting is None or not self.ready(urgent):
             return None
         self._last = self.clock()
         now = self.clock()
         self._banned = [b for b in self._banned if b[2] > now]
-        points = ring_points(char[0], char[1], rect.w, rect.h, radii=RADII[:1] if self.busy() else RADII)
+        free = []
         if why == "hp_falling":  # rc12.2: a monster standing ON the character is closer than the 45 px circle
-            points = [(char[0] + dx, char[1] + dy) for dx, dy in NEAR_POINTS] + points
-        points = [p for p in points if not self._near(self._banned, *p)]
+            free = [(char[0] + dx, char[1] + dy) for dx, dy in NEAR_POINTS + FEET_POINTS]
+            radii = HURT_RADII[:2] if self.busy() else HURT_RADII
+        else:
+            radii = RADII[:1] if self.busy() else RADII
+        points = free + ring_points(char[0], char[1], rect.w, rect.h, radii=radii)
+        # hit: the points within NEAR_NOW_PX of us are never skipped for a ban (it walks back and forth there)
+        close = {p for p in points if free and math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_NOW_PX}
+        points = [p for p in points if p in close or not self._near(self._banned, *p)]
+        if free:
+            start = self._resume if self._resume < len(points) else 0
+            points = points[start:]
+        t0, done = time.monotonic(), 0
         settle = self.account.scan.hover_settle
         self.input.release_left()
-        found = None
+        found = cursor = None
         banned = getattr(self.targeting, "is_banned", None)
         for x, y in points:
             poll_escape(self.ctx)
             if not self.ctx.running:
                 break
-            if callable(banned) and banned((x, y)):
+            if (x, y) not in close and callable(banned) and banned((x, y)):
                 continue  # rc13.10.2: a refused name (pet / chest) / a wall spot is not swept again
             self.input.move(*rect.to_screen(x, y))
             time.sleep(settle)
-            if self.ctx.cursors.is_attack(CursorProbe.current_hash()):
+            cursor = CursorProbe.current_hash()
+            done += 1
+            if self.ctx.cursors.is_attack(cursor):
                 found = (x, y)
                 break
+            if free and time.monotonic() - t0 >= SWEEP_MAX_SEC:
+                break  # the beat goes on (HP, frames); the next sweep starts at the next point
+        if free:
+            self._resume = 0 if found or done >= len(points) else start + done
         self._event("ring_probe", why=why, points=len(points), found=bool(found))
         if found is None:
             return None
         dist = math.hypot(found[0] - char[0], found[1] - char[1])
-        if dist <= NEAR_NOW_PX:
+        self._no_ban = found if found in close else None
+        if dist <= NEAR_NOW_PX or why == "hp_falling":
             target = Target(found[0], found[1], *rect.to_screen(*found))
+            self.ctx.state["ring_now"] = (found, cursor)  # rc13.11.2: combat drags on this read, no hover first
         else:
             target = self.targeting.probe([found], rect)
             if target is None:

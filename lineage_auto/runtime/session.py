@@ -896,7 +896,8 @@ class AccountSession:
         if dist is None or dist > RING_DEFEND_PX:
             # PLAN 0.46 B2.3: being hit by something the detector cannot see - ask the cursor.
             ring = getattr(self, "ring", None)  # test doubles call _defend on a bare namespace
-            return ring.sweep(rect, char, "hp_falling") if ring is not None else None
+            urgent = dist is None or dist > MISSED_NEAR_PX  # rc13.11.2
+            return ring.sweep(rect, char, "hp_falling", urgent=urgent) if ring is not None else None
         if dist > DEFEND_PX:
             return None
         target = self.targeting.probe([(int(point[0]), int(point[1]))], rect)
@@ -1251,11 +1252,13 @@ class AccountSession:
                         if target is None:
                             target = self.targeting.quick_next(rect)  # rc12.2: picked while the last one died
                         mark("quick_next")
-                        if (target is None and falling and not luring and self.ring.ready()
-                                and (self._nearest_box(char)[0] or 1e9) > DEFEND_PX):
+                        near_box = self._nearest_box(char)[0] or 1e9
+                        urgent = near_box > MISSED_NEAR_PX  # rc13.11.2: hit, nothing seen near = first job
+                        if (target is None and falling and not luring and self.ring.ready(urgent)
+                                and near_box > DEFEND_PX):
                             # rc12.2 (r135815 t=12): hit with no box next to us = a monster ON the character;
                             # acquire would take a far box first. Ring now (with the points next to us).
-                            target = self.ring.sweep(rect, char, "hp_falling")
+                            target = self.ring.sweep(rect, char, "hp_falling", urgent=urgent)
                             ring_hit = target is not None
                         if target is None and self.ctx.state.get("ring_first") and self.ring.ready() and not luring:
                             self.ctx.state.pop("ring_first", None)
@@ -1281,6 +1284,10 @@ class AccountSession:
                             ring_hit = target is not None
                         mark("defend_ring")
                         self._idle_watch(char, falling, acting=target is not None)
+                        beat_t = time.monotonic()
+                        if falling and target is None and self.ctx.recorder:  # rc13.11.2: hit, nothing to fight
+                            self.ctx.recorder.count("hurt_no_target_s", min(2.0, beat_t - getattr(self, "_hurt_t", beat_t)))
+                        self._hurt_t = beat_t
                         if target is None:
                             self._idle_reason()
 
@@ -1296,6 +1303,8 @@ class AccountSession:
                                 self._busy_end = time.monotonic()  # a fight is not idle (rc12.7)
                             if ring_hit:  # rc12.1: a ring spot that gave nothing is banned (phantom)
                                 self.ring.after_fight(target.local, self.combat.last_outcome)
+                                if rec and not getattr(self.combat, "_clicks", 0):
+                                    rec.count("ring_hit_no_click")  # rc13.11.2
                             self.loot.after_fight(self.combat.last_outcome, self.combat.last_anchor)
                             self.ctx.state.pop("home_fight", None)  # rc12.4: the blocker / attacker fought
                             self._walk_home(rect)  # PLAN 1.7: a fight in the field ends at the start point

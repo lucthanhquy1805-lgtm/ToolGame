@@ -330,6 +330,19 @@ The dev machine has no game; the bot will run on a separate game PC.
   a sig under `SIG_MEMBER_PX` 40 px, none past `MAX_UNNAMED` 8; "Dọn thành viên" (`clean_members`), absent > 60 s with
   own buffs = red line (`state["support_absent"]`). Table column "MP đã học" + ⟲ clears it. skill_skip heal_first /
   buff_first / blocked_by {by}; summary `support_due_not_cast_s`.
+- rc13.11.2: `python tests/test_rc13_11_2.py` + `tests/test_combat_e2e.py k` (bow prince mG1RN30H/20261205_033835 t 139-195:
+  a lizard with no box 20-110 px from us, 26 rings, 3 ring_hit, 0 clicks) — a ring hit within NEAR_NOW_PX or on an
+  hp_falling sweep is dragged on THAT read (`state["ring_now"]`, `combat._ring_pre`, `_drag_to_chat(cursor=)` skips the
+  re-read); a ring spot that reads ground = `combat._ring_chase` (8 dirs x `RING_FOLLOW_RADII` 30 / 55 around it, one read
+  each, drag there, `RING_FOLLOW_MAX` 3 a fight, event ring_follow) before ring_gone. hp_falling with no box within
+  `session.MISSED_NEAR_PX` = `ring.ready(urgent)` `COOLDOWN_HURT` 1 s; points NEAR_POINTS, `FEET_POINTS` (dx -40..60, dy
+  10..70), `HURT_RADII` 35 / 70 / 130 (busy CPU: 35 / 70), a sweep reads `SWEEP_MAX_SEC` 1 s and the next one goes on
+  (`_resume`); points within NEAR_NOW_PX are never skipped / banned while hit. Summary hurt_no_target_s /
+  ring_hit_no_click. Weapon: detector reach / bow fight size by `weapon_kind()` (not the class), Main tab line
+  "Nhân vật đang cầm X, đổi ô Vũ khí sang X" (weapon_mismatch, both ways when the box is set), yellow
+  `warn_measure_hand` for a bow without `attack_range_dxy`, `warn_in_place_no_skill` only for the wizard. Unproven
+  support buffs booked per (member, icon) (`BOOK_FRESH_SEC`); old Buff tab: an icon-less press whose MP did not drop =
+  due again `buff.RETRY_SEC` 20 s (`RETRY_MAX` 3); `mana.failed(ctx, slots)`.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

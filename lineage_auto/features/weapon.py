@@ -25,7 +25,8 @@ def weapon_of(account, cursor_hash):
 
 def expected(account):
     """The weapon the class / attack range implies: elf = bow, a 1-step melee class = sword, else None (any).
-    rc13.6: the weapon picked on the Main tab wins."""
+    rc13.6: the weapon picked on the Main tab wins (rc13.11.2: so bow <-> sword is caught both ways; the Main tab line
+    says which weapon the character holds)."""
     if getattr(account, "weapon", "") in WEAPONS:
         return account.weapon
     cls = getattr(account, "character_class", "")

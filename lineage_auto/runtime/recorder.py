@@ -354,6 +354,9 @@ class Recorder:
             "spell_fail_n": self.counts.get("spell_fail", 0),
             "mp_low_s": round(self.counts.get("mp_low_s", 0), 1),
             "support_due_not_cast_s": round(self.counts.get("support_due_not_cast_s", 0), 1),  # rc13.11.1
+            # rc13.11.2: hit with no fight (seconds), ring hits that never clicked
+            "hurt_no_target_s": round(self.counts.get("hurt_no_target_s", 0), 1),
+            "ring_hit_no_click": self.counts.get("ring_hit_no_click", 0),
             "group_threat_kills": self.counts.get("group_threat_kills", 0),  # rc13.10 knight
         }
 

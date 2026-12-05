@@ -70,6 +70,7 @@ REGISTER_SEC = 5.0  # ... over at least this long = a member (saved in SupportSe
 SIG_MEMBER_PX = 40  # rc13.11.1: name pixels; real names read 99-264 (mage 041633 / mage_video), noise 00000000...
 MAX_UNNAMED = 8  # rc13.11.1: no new member while this many have no name typed
 RETRY_SEC = 20.0  # rc13.11.1: a booked buff whose press cost no MP is due again this soon
+BOOK_FRESH_SEC = 6.0  # rc13.11.2: an unproven press is settled (mana.SETTLE_SEC) well within this
 ABSENT_WARN_SEC = 60.0  # rc13.11.1: a member with its own list unseen this long = red line on the tab
 MAX_MEMBERS = 30
 EVIDENCE_SEC = 2.0  # rc13.5: our buff icon / the countdown this soon after the key = it went out
@@ -120,7 +121,7 @@ class SupportFeature(Feature):
         self._last_cast = -1e9
         self._skip_t = {}
         self.ctx.state["support_status"] = []
-        self._booking = {}  # rc13.11.1: "page:key" -> ((name_key, icon), spell) of the last booked buff
+        self._booking = {}  # rc13.11.2: (name_key, icon) -> ("page:key", spell, monotonic) of unproven presses
         self._last_tick = None
         self._seen_t = {}  # rc13.11.1: member sig -> monotonic it was last in the party panel
         self.ctx.state["support_absent"] = []
@@ -431,16 +432,17 @@ class SupportFeature(Feature):
     def _mana_failed(self, now):
         """rc13.11.1 (035730: ray_sword pressed, no MP drop, next in 1500 s): a booked buff whose press failed in
         mana.settle() is due again RETRY_SEC from now."""
-        for slot in mana.failed(self.ctx):
-            booked = self._booking.pop(slot, None)
-            if booked is None:
+        self._booking = {k: b for k, b in self._booking.items() if now - b[2] <= BOOK_FRESH_SEC}
+        bad = mana.failed(self.ctx, {b[0] for b in self._booking.values()})
+        for key, (slot, spell, _t) in list(self._booking.items()):
+            if slot not in bad:
                 continue
-            key, spell = booked
+            del self._booking[key]
             every = self.every(spell, key[0])
             if every:
                 self.timers[key] = now - every + RETRY_SEC
             self._count_fail(spell, now)
-            self._event("buff_retry", skill=spell.icon, key=slot, in_s=RETRY_SEC)
+            self._event("buff_retry", skill=spell.icon, key=slot, member=key[0][:8], in_s=RETRY_SEC)
 
     def cast(self, rect, row, spell, now=None):
         """Target ``row`` in the party panel and cast ``spell`` in its order; True when it went out."""
@@ -536,9 +538,9 @@ class SupportFeature(Feature):
             self._spell_fails[spell.icon] = 0
         else:
             # rc13.11.1: an unconfirmed press may still fail in mana.settle() -> retried (a proven one went out: an MP
-            # read that missed the drop is no fail). shortcut: one booking per slot - a party buff on several members
-            # retries the last one; key it by the press if unproven multi-member fails show up in the records.
-            self._booking[mana._slot(spell.page, spell.key)] = ((name_key, spell.icon), spell)
+            # read that missed the drop is no fail). rc13.11.2: kept per member, so every member's failed press is
+            # retried, not only the last one
+            self._booking[(name_key, spell.icon)] = (mana._slot(spell.page, spell.key), spell, self.clock())
         if r == 0:
             self._self_cast[spell.icon] = now
             self._gone[spell.icon] = 0
