@@ -89,6 +89,20 @@ class InputController:
         finally:
             self._held_keys.discard(key)
 
+    def hotkey(self, *keys):
+        """rc13.11.6: a key combination (ctrl + a); False when the backend cannot send one."""
+        send = getattr(self.backend, "hotkey", None)
+        if send is None:
+            return False
+        if self._holding:
+            self.release_left()
+        self._held_keys.update(keys)  # release_all() lets them go if the combo is cut off
+        try:
+            send(*keys)
+        finally:
+            self._held_keys.difference_update(keys)
+        return True
+
     def double_press(self, key):
         self.press(key)
         time.sleep(self.key_repeat_gap)

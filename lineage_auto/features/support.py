@@ -61,10 +61,16 @@ target_fail on row 2, heal spell_paused x 4, row 2 never buffed): a press that d
 target spell, no countdown / icon / HP rise, no MP drop) is "dead" - never the spell's or the member's fault (no fail
 count, no pause, no timer, no mana settle, no member rest). INPUT_LOST_N dead presses in a row = input_lost: one recovery
 step per retry press (heals first), LADDER a: game window to the front + a click on our row of the party panel, b: the
-hotbar page pressed again, c: Enter (an open chat box swallows keys; undone before the next step when it did not help;
-ESC is the bot's stop key, never sent), d: right click over the party panel (a stuck target picker), e: the row's order
-flipped (key_click <-> click_key); then every LOST_RETRY_SEC the ladder again, a picture, event input_lost {step f},
-state["support_input_lost"] (red line). The step a press came back on = event input_recover {step, seconds}.
+hotbar page pressed again, c: the chat input closed (rc13.11.6: _close_chat), d: right click over the party panel (a
+stuck target picker), e: the row's order flipped (key_click <-> click_key); then the ladder again, a picture, event
+input_lost {step f}, state["support_input_lost"] (red line). The step a press came back on = event input_recover
+{step, seconds}.
+rc13.11.6: input_lost only for dead presses in a row on 2+ slots, or INPUT_LOST_N in a row of a slot that went out this
+run; a slot never ok this run that is dead = its own no_effect (waits min(every, 60 s), yellow line after 3, no ladder).
+At most one step per LOST_RETRY_SEC; between steps the slots not dead yet still press, one going out = input_recover
+other_ok. Step c reads the chat input line (vision/chat_input, the closed line learned on proven casts): closed / unsure
+= no Enter, empty = Enter, text = ctrl+a, backspace, Enter (event chat_cleared); still open after = red line, no
+repeat; at most once per CHAT_EVERY_SEC. ESC is never sent (the bot's stop key).
 A member whose press did not land (the picker came, nothing happened) is retried by itself after OWED_BACKOFF (5, 10,
 20, 40, 60, 60 ... s, never given up), the name clicked at NAME_DX (middle / left / right); after 3 the member is
 owed "far" when fewer members stand on screen than are in range. A target_fail never pauses the spell (only that member
@@ -79,7 +85,7 @@ import cv2
 
 from .. import app_paths
 from ..config.models import SupportMember
-from ..vision import buff_column, hotbar, party_bars
+from ..vision import buff_column, chat_input, hotbar, party_bars
 from ..winapi.cursor import CursorProbe
 from . import mana
 from .base import Feature
@@ -121,8 +127,11 @@ MIN_GAP_SEC = 0.6  # rc13.11: one press per this
 SKIP_LOG_SEC = 30.0  # rc13.11: skill_skip once per (key, reason, member) this often
 INPUT_LOST_N = 2  # rc13.11.5: dead presses in a row = the game takes no input (module docstring)
 LADDER = "abcde"
-LOST_RETRY_SEC = 5.0
+LOST_RETRY_SEC = 5.0  # rc13.11.6: also the least time between two steps
 CHAT_KEY = "enter"
+CHAT_EVERY_SEC = 60.0  # rc13.11.6: step c at most this often
+CHAT_SETTLE = 0.3
+CHAT_LEARN_SEC = 10.0
 OWED_BACKOFF = (5.0, 10.0, 20.0, 40.0, 60.0)
 NAME_DX = (0, -40, 40)  # px from row_click x 130: the name box is x 80-206
 FAR_TRIES = 3
@@ -180,7 +189,14 @@ class SupportFeature(Feature):
         self.ctx.state["support_round"] = {}
         self.ctx.state["support_needs_target"] = []
         self._dead_n = 0  # rc13.11.5: dead presses in a row
-        self._lost = None  # rc13.11.5: the input_lost episode {t0, wall, i, next, step, slot, enter}
+        self._lost = None  # rc13.11.5: the input_lost episode {t0, wall, i, next, step, slot, dead}
+        self._dead_streak = set()  # rc13.11.6: slots of the dead presses in a row
+        self._dead_slot = {}  # rc13.11.6: slot -> its dead presses in a row
+        self._ok_slots = set()  # rc13.11.6: slots that reached the game this run
+        self._dead_paused = set()  # rc13.11.6: slots waiting as their own no_effect
+        self._chat = chat_input.ChatInput()
+        self._chat_t = self._chat_learn_t = -1e9
+        self.ctx.state["support_chat_stuck"] = False
         self._flip = set()  # rc13.11.5: slots pressed in the other order (step e)
         self._tries = {}  # rc13.11.5: (name_key, slot) -> fails in a row of that member
         self._snap_n = 0
@@ -702,7 +718,7 @@ class SupportFeature(Feature):
             cursor = self.read_cursor()
             self._key(spell)
             if self._wait_cursor(cursor):
-                self._alive()
+                self._alive(spell)
                 return self._needs_target(rect, row, spell, now)
             proof = self._evidence(rect, spell, r, ref)
             if not proof and self._dead(mp0, None):
@@ -738,7 +754,7 @@ class SupportFeature(Feature):
         went = cooled or (after is not None and after > before)
         if not went and self._dead(mp0, armed):
             return self._dead_press(rect, row, spell, now)
-        self._alive()
+        self._alive(spell)
         if armed is not None and not went:
             self.input.click_right()  # still armed: cancel it where the mouse is (over the panel)
             return self._fail(row, spell, now, cursor_changed=armed, hp_before=before, hp_after=after)
@@ -780,57 +796,87 @@ class SupportFeature(Feature):
         return mp1 >= mp0
 
     def _dead_press(self, rect, row, spell, now):
-        """Not the spell's nor the member's fault: no fail count / pause / timer / mana settle / member rest."""
+        """Not the member's fault: no member rest / round fail / timer / mana settle. rc13.11.6: input_lost only when
+        INPUT_LOST_N dead presses in a row span 2 slots, or a slot that went out this run is dead INPUT_LOST_N times
+        in a row; a slot never ok this run that is dead = its own no_effect (no ladder)."""
         mana.forget(self.ctx, spell.slot)
         self._dead_n += 1
+        self._dead_streak.add(spell.slot)
+        n_slot = self._dead_slot[spell.slot] = self._dead_slot.get(spell.slot, 0) + 1
         self._event("support_cast", ok=False, dead=True, **self._cast_ctx)
         self._event("spell_dead", key=spell.slot, skill=spell.label, target=self._who(row), n=self._dead_n)
         self._snap_first(spell)
         lost = self._lost
-        if lost is None and self._dead_n >= INPUT_LOST_N:
-            lost = self._lost = {"t0": now, "wall": time.time(), "i": 0, "next": now, "step": None}
-            self._event("input_lost", step="detect", seconds=0.0)
-            self._snap("input_lost")
-            self.log(f"input_lost: {self._dead_n} presses in a row did nothing (no cursor / countdown / MP drop)"
-                     " - recovering")
-        elif lost is not None:
-            if lost["i"] < len(LADDER):
-                lost["next"] = now  # the first pass: the next step at once
-            else:
-                lost["next"] = self.clock() + LOST_RETRY_SEC
-                if lost["i"] % len(LADDER) == 0:  # a whole pass did not help: step f
-                    secs = round(self.clock() - lost["t0"], 1)
-                    self.ctx.state["support_input_lost"] = lost["wall"]
-                    self._event("input_lost", step="f", seconds=secs)
-                    self._snap("input_lost")
-                    self.log(f"input_lost for {secs:.0f} s - trying again every {LOST_RETRY_SEC:.0f} s")
+        if lost is None:
+            many = len(self._dead_streak) >= 2 and self._dead_n >= INPUT_LOST_N
+            known = spell.slot in self._ok_slots and n_slot >= INPUT_LOST_N
+            if many or known:
+                lost = self._lost = {"t0": now, "wall": time.time(), "i": 0, "next": now, "step": None,
+                                     "dead": set(self._dead_streak)}
+                for slot in self._dead_paused:  # it was the input after all: no own wait for those
+                    self._paused.pop(slot, None)
+                self._dead_paused.clear()
+                self._event("input_lost", step="detect", seconds=0.0, why="slots" if many else "was_ok")
+                self._snap("input_lost")
+                self.log(f"input_lost: {self._dead_n} presses in a row did nothing (no cursor / countdown / MP drop)"
+                         f" on {sorted(self._dead_streak)} - recovering")
+            elif spell.slot not in self._ok_slots:
+                self._no_effect_dead(spell, now)
+            # else: RECAST_MIN_SEC guards the same spell on the same member (no press loop on a key that shows nothing)
+        else:
+            lost["dead"].add(spell.slot)
+            lost["next"] = self.clock() + LOST_RETRY_SEC  # rc13.11.6: at most one step per 5 s
+            if lost["i"] >= len(LADDER) and lost["i"] % len(LADDER) == 0:  # a whole pass did not help: step f
+                secs = round(self.clock() - lost["t0"], 1)
+                self.ctx.state["support_input_lost"] = lost["wall"]
+                self._event("input_lost", step="f", seconds=secs)
+                self._snap("input_lost")
+                self.log(f"input_lost for {secs:.0f} s - trying again every {LOST_RETRY_SEC:.0f} s")
         if lost is not None:
             lost["slot"] = spell.slot
             self._pressed.pop((row["name_key"], spell.slot), None)  # the retry after the next step: at once
-        # else: RECAST_MIN_SEC guards the same spell on the same member (no press loop on a key that shows nothing)
         self.ctx.goto_page(self.settings.return_page)
         return False
 
-    def _alive(self):
-        """A press reached the game (cursor / countdown / MP / HP): the input works."""
+    def _no_effect_dead(self, spell, now):
+        """rc13.11.6: a slot that never went out this run and shows nothing (a speed buff while a speed potion runs,
+        a wrong key): that slot alone waits min(every, NO_EFFECT_RETRY_SEC), yellow line after NO_EFFECT_WARN."""
+        retry = min(spell.repeat_sec or spell.duration or NO_EFFECT_RETRY_SEC, NO_EFFECT_RETRY_SEC)
+        self._paused[spell.slot] = now + retry
+        self._dead_paused.add(spell.slot)
+        n = self._no_effect[spell.slot] = self._no_effect.get(spell.slot, 0) + 1
+        self._last(spell, "no_effect")
+        if n >= NO_EFFECT_WARN:
+            self._warn_no_effect(spell, True)
+        self._event("spell_fail", key=spell.slot, reason="no_effect", dead=True, retry_s=retry)
+
+    def _alive(self, spell):
+        """A press of ``spell`` reached the game (cursor / countdown / MP / HP): the input works."""
         self._dead_n = 0
+        self._dead_streak.clear()
+        self._dead_slot.clear()
+        self._ok_slots.add(spell.slot)
+        if self.clock() - self._chat_learn_t >= CHAT_LEARN_SEC and self._rect is not None:
+            self._chat_learn_t = self.clock()  # a key reached the game: the chat input is closed on this frame
+            self._chat.learn(self._grab(self._rect))
+        self.ctx.state["support_chat_stuck"] = False
         lost, self._lost = self._lost, None
         if lost is None:
             return
         self.ctx.state["support_input_lost"] = None
+        step = lost["step"] if spell.slot in lost["dead"] else "other_ok"  # rc13.11.6
         secs = round(self.clock() - lost["t0"], 1)
-        self._event("input_recover", step=lost["step"], seconds=secs)
-        self.log(f"input_recover: step {lost['step']} after {secs:.0f} s")
+        self._event("input_recover", step=step, seconds=secs, key=spell.slot)
+        self.log(f"input_recover: step {step} after {secs:.0f} s ({spell.label})")
 
     def _recover_step(self, rect):
         """One step of LADDER before the next retry press (module docstring)."""
         lost = self._lost
-        if lost.pop("enter", False):
-            self.input.press(CHAT_KEY)  # step c did not help: the chat as it was
         step = LADDER[lost["i"] % len(LADDER)]
         lost["i"] += 1
         lost["step"] = step
         panel = self._name_point(rect, 0)  # our own row: a click there never walks
+        data = {}
         if step == "a":
             window = getattr(self.ctx, "window", None)
             if window is not None:
@@ -843,14 +889,38 @@ class SupportFeature(Feature):
                 self.ctx.state["hotbar_page"] = None
             self.ctx.goto_page(self.settings.return_page)
         elif step == "c":
-            self.input.press(CHAT_KEY)  # never ESC: the bot's own stop key
-            lost["enter"] = True
+            data = self._close_chat(rect)
         elif step == "d":
             self.input.move(*panel)
             self.input.click_right()
         elif step == "e" and lost.get("slot"):
             self._flip ^= {lost["slot"]}
-        self._event("input_step", step=step)
+        self._event("input_step", step=step, **data)
+
+    def _close_chat(self, rect):
+        """rc13.11.6 step c: Enter only on an OPEN chat input (Enter on a closed one opens it), never a typed line sent
+        (ctrl+a, backspace first), at most once per CHAT_EVERY_SEC, checked closed after (else a red line, no repeat).
+        ESC is never sent: the bot's own stop key."""
+        now = self.clock()
+        if now - self._chat_t < CHAT_EVERY_SEC:
+            return {"chat": "wait"}
+        state = self._chat.read(self._grab(rect))
+        if state not in ("empty", "text"):
+            return {"chat": state or "unsure"}  # closed / no learned line: no Enter
+        self._chat_t = now
+        if state == "text":
+            if not self.input.hotkey("ctrl", "a"):
+                return {"chat": "text_no_hotkey"}
+            self.input.press("backspace")
+            self._event("chat_cleared")
+        self.input.press(CHAT_KEY)
+        self.ctx.sleep(CHAT_SETTLE)
+        after = self._chat.read(self._grab(rect))
+        if after != "closed":
+            self.ctx.state["support_chat_stuck"] = True
+            self._event("chat_stuck", chat=after)
+            self.log(f"chat input still {after} after Enter - no more Enter")
+        return {"chat": state, "after": after}
 
     def _snap(self, why):
         """A picture for the record, outside the frame cap / interval (MAX_SNAPS a hunt); recording off =
@@ -925,7 +995,7 @@ class SupportFeature(Feature):
         self._round_pressed(spell, name_key, now)
         self._due_t.pop((name_key, spell.slot), None)
         self._heal_run = 0
-        self._alive()
+        self._alive(spell)
         if proof:
             self._tries.pop((name_key, spell.slot), None)
         self._event("support_cast", ok=bool(proof), **getattr(self, "_cast_ctx", {}))
@@ -956,10 +1026,10 @@ class SupportFeature(Feature):
     def tick(self, rect):
         """One support action. True when a spell went out (or was tried)."""
         self._rect = rect
-        if self._lost is not None:  # rc13.11.5: one recovery step, then one retry press
-            if self.clock() < self._lost["next"]:
-                return False
-            self._recover_step(rect)
+        lost = self._lost
+        if lost is not None and self.clock() >= lost["next"]:
+            self._recover_step(rect)  # rc13.11.5: one recovery step, then one retry press
+            lost = None
         frame = self._grab(rect)
         rows = self.identify(party_bars.read_panel(frame))
         if not rows:
@@ -974,6 +1044,8 @@ class SupportFeature(Feature):
         self._mana_failed(now)
         self._watch(rows, now)
         todo = self.plan(frame, rows, now)
+        if lost is not None:  # rc13.11.6: between steps only a slot that did not die yet (its ok = other_ok)
+            todo = [t for t in todo if t[1].slot not in lost["dead"]]
         done = next((i for i, (row, spell, _k) in enumerate(todo)
                      if self.cast(rect, row, spell, now=now) is not None), None)  # None = no MP: the next one
         if done is not None:

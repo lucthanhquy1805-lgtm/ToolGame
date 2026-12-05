@@ -158,17 +158,19 @@ def test_retry_failed_buff():
     _hud(feat, ctx, 261, 318, {})  # the key does nothing: MP never drops
     run(feat, rect)
     check(_casts(events) == ["ray_sword"], "pressed once")
-    # rc13.11.5: no icon, no countdown, no MP drop = a dead press (the game took no key): not booked for 1500 s, not
-    # settled as mana / no_effect; the same key on us waits RECAST_MIN_SEC, the second dead press = input_lost
+    # rc13.11.5: no icon, no countdown, no MP drop = a dead press: not booked for 1500 s, not settled as mana.
+    # rc13.11.6: this slot never went out this run = its own no_effect: again min(every, 60 s) later, no input_lost
+    fails = [e for e in events if e["kind"] == "spell_fail"]
     check(any(e["kind"] == "spell_dead" for e in events) and ("self", "F1:F6") not in feat.timers
-          and not any(e["kind"] == "spell_fail" for e in events), "dead press: no timer, no spell_fail")
-    clock.now += 1
+          and fails and fails[0]["reason"] == "no_effect", "dead press of a never-ok slot: no timer, no_effect")
+    clock.now += 30
     run(feat, rect)
-    check(_casts(events) == ["ray_sword"], "not again within RECAST_MIN_SEC")
-    clock.now += sp.RECAST_MIN_SEC
+    check(_casts(events) == ["ray_sword"], "not again within 60 s")
+    clock.now += 31
     run(feat, rect)
-    check(_casts(events) == ["ray_sword", "ray_sword"] and any(e["kind"] == "input_lost" for e in events)
-          and not any(e["kind"] == "spell_paused" for e in events), "pressed again 10 s later, input_lost, no pause")
+    check(_casts(events) == ["ray_sword", "ray_sword"] and not any(e["kind"] in ("input_lost", "spell_paused")
+                                                                   for e in events),
+          "pressed again 60 s later, no input_lost, no spell_paused")
 
 
 def test_support_owns_key():

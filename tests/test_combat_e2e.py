@@ -272,7 +272,7 @@ class FakeGame:
 
     # -- what the bot sees
     def frame(self):
-        key = (round(self.P[0]), round(self.P[1]), round(self.t, 1), self.exp)
+        key = (round(self.P[0]), round(self.P[1]), round(self.t, 1), self.exp, self.chat)
         if key == self._frame_key:
             return self._frame
         ox = int(self.P[0] - self.char[0]) % (2048 - W)
@@ -304,6 +304,10 @@ class FakeGame:
         crown = self.crown_point()
         if crown is not None:
             cv2.circle(img, (int(crown[0]), int(crown[1])), 7, CROWN, -1)
+        # rc13.11.6: the chat input line (vision/chat_input.LINE): dark when closed, lighter with a caret when open
+        img[930:960, 230:930] = (110, 110, 110) if self.chat else (28, 28, 28)
+        if self.chat:
+            img[937:953, 254:256] = 255
         cv2.rectangle(img, (120, 772), (216, 796), (0, 0, 0), -1)
         cv2.putText(img, f"{(self.exp * 1371) % 99999:05d}", (125, 792), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
                     (255, 255, 255), 1)
@@ -1013,7 +1017,10 @@ def sc_l():
     rec = [e for e in r.events if e["kind"] == "input_recover"]
     res.update(input_lost=len(lost), recover=[(e["step"], e["seconds"]) for e in rec],
                summary_lost=(r.summary or {}).get("input_lost"))
-    check(lost and rec and rec[0]["step"] == "c" and rec[0]["seconds"] <= 15, f"l: input_lost, Enter brought it back {rec}")
+    # rc13.11.6: steps a, b, c 5 s apart; Enter only because the chat line READ open
+    check(lost and rec and rec[0]["step"] == "c" and rec[0]["seconds"] <= 20, f"l: input_lost, Enter brought it back {rec}")
+    enters = [t for t, k in r.game.keys if k == "chat:enter"]
+    check(len(enters) == 1, f"l: one Enter ({enters})")
     check(not r.kinds.get("spell_paused") and not r.kinds.get("target_fail"), "l: no spell_paused, no target_fail")
     check(not any("esc" in str(k).lower() for _t, k in r.game.keys) and not r.game.chat, "l: no ESC sent, chat closed")
     t_back = rec[0]["t"] + r.rec_t0

@@ -12,4 +12,4 @@ Layered package:
 """
 
 __version__ = "3.0.0"
-BUILD = "rc13.11.5"  # the customer build (dist/LineageAuto_<date>_v21<BUILD>.zip), written to every record's meta
+BUILD = "rc13.11.6"  # the customer build (dist/LineageAuto_<date>_v21<BUILD>.zip), written to every record's meta

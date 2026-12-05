@@ -92,6 +92,16 @@ class InterceptionBackend(InputBackend):
     def key_up(self, key):
         interception.key_up(str(key).lower())
 
+    def hotkey(self, *keys):
+        """rc13.11.6: a key combination (ctrl + a): down in order, up in reverse."""
+        keys = [str(k).lower() for k in keys]
+        try:
+            for k in keys:
+                interception.key_down(k)
+        finally:
+            for k in reversed(keys):
+                interception.key_up(k)
+
 
 class PyAutoGuiBackend(InputBackend):
     name = "pyautogui"
@@ -115,6 +125,9 @@ class PyAutoGuiBackend(InputBackend):
 
     def key_up(self, key):
         pyautogui.keyUp(str(key).lower())
+
+    def hotkey(self, *keys):
+        pyautogui.hotkey(*[str(k).lower() for k in keys])
 
 
 def create_backend():

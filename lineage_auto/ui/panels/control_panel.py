@@ -116,6 +116,8 @@ class ControlPanel(Panel):
                 red.append(self.t("warn_mana_wait", keys=", ".join(st["mana_wait"])))
             if st.get("support_paused"):
                 red.append(self.t("warn_support_paused", spells=", ".join(st["support_paused"])))
+            if st.get("support_chat_stuck"):  # rc13.11.6: step c's Enter did not close the chat input
+                red.append(self.t("warn_chat_stuck"))
             if st.get("support_input_lost"):  # rc13.11.5: wall time the game stopped taking spell keys
                 red.append(self.t("warn_input_lost", at=time.strftime("%H:%M", time.localtime(st["support_input_lost"]))))
             scan = self.account.scan

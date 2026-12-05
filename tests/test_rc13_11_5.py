@@ -103,28 +103,6 @@ def test_focus_lost_30s():
     check(ctx.state["support_input_lost"] is None and rec[0]["t"] - t0 < 30, "recovered within the 30 s, no red line")
 
 
-def test_chat_open():
-    party, feat, ctx, clock, events, rect, hud = _game([100, 50, 100, 100], [_heal()])
-    party.chat = True  # an open chat box swallows every key; Enter closes / opens it
-    press = ctx.input.press
-
-    def keys(k):
-        if k == "enter":
-            party.chat = not party.chat
-            party.keys.append(("chat", k))
-        elif party.chat:
-            party.keys.append(("chat", k))
-        else:
-            press(k)
-    ctx.input.press = keys
-    ctx.window = types.SimpleNamespace(activate=lambda: True)
-    _ticks(feat, ctx, rect, clock, 20)
-    rec = _kinds(events, "input_recover")
-    check(rec and rec[0]["step"] == "c", f"step c (Enter) closed the chat ({rec})")
-    check(not any(k.lower() == "esc" for _p, k in party.keys) and ctx.running, "no ESC sent, the bot keeps running")
-    check(_kinds(events, "heal") and not party.chat, "the heal went out, the chat stays closed")
-
-
 def test_one_member_backoff():
     party, feat, ctx, clock, events, rect, hud = _game([100, 100, 100, 100], [_haste()])
     y1 = party_bars.row_click(1)[1]
@@ -164,9 +142,14 @@ def test_order_flip():
     party, feat, ctx, clock, events, rect, hud = _game([100, 40, 100, 100], [_heal()])
     ctx.window = types.SimpleNamespace(activate=lambda: True)
     press = ctx.input.press
+    broken = {"on": False}  # rc13.11.6: the heal went out once this run, then key_click breaks
 
     def keys(k):
         moves = [e for e in party.log if e[0] in ("move", "click")]
+        if not broken["on"]:
+            press(k)
+            broken["on"] = k == "F5"
+            return
         if k not in ("F1", "F2", "F3", "enter") and moves and moves[-1][0] == "move":
             party.keys.append(("lost", k))
             return
@@ -176,7 +159,7 @@ def test_order_flip():
             return
         press(k)
     ctx.input.press = keys
-    _ticks(feat, ctx, rect, clock, 20)
+    _ticks(feat, ctx, rect, clock, 40)  # rc13.11.6: one step per 5 s
     rec = _kinds(events, "input_recover")
     check(rec and rec[0]["step"] == "e", f"click_key brought it back: input_recover step e ({rec})")
     check(_kinds(events, "heal") and "F1:F5" in feat._flip, "healed, the row keeps the other order")
@@ -258,7 +241,7 @@ def test_summary():
 if __name__ == "__main__":
     real = (sp.party_bars.read_panel, sp.hotbar.open_page, sp.hotbar.slot_ready, sp.buff_column.has, sp.time.sleep,
             mana.time)
-    for fn in (test_focus_lost_30s, test_chat_open, test_one_member_backoff, test_order_flip, test_round_unique_seats,
+    for fn in (test_focus_lost_30s, test_one_member_backoff, test_order_flip, test_round_unique_seats,
                test_snaps, test_summary):
         print("--", fn.__name__)
         fn()

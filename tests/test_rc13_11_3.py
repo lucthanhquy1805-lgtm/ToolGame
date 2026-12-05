@@ -87,17 +87,21 @@ def test_no_effect_full_mp():
         hud["mp"][0] = 319
         presses.append([k for k in party.keys[n:] if k[1] in ("F6", "F7")])
         clock.now += sp.NO_EFFECT_RETRY_SEC
-    # rc13.11.5: a self key that shows nothing (no countdown, no MP drop) at a full bar is a DEAD press (the game took
-    # no key) - not no_effect, not mana, never paused; the other spell's presses prove the input works (no input_lost)
+    # rc13.11.5: a self key that shows nothing (no countdown, no MP drop) is a dead press. rc13.11.6: a slot that never
+    # went out this run = its own no_effect (not mana, never paused, no ladder), again each 60 s, yellow after 3
     dead = [e for e in events if e["kind"] == "spell_dead"]
-    check(dead and all(e["key"] == "F1:F6" for e in dead) and not any(e["kind"] == "spell_fail" for e in events),
-          f"full MP, no drop, no countdown: spell_dead ({len(dead)}), no spell_fail")
+    fails = [e for e in events if e["kind"] == "spell_fail"]
+    check(dead and all(e["key"] == "F1:F6" for e in dead) and fails
+          and all(e["reason"] == "no_effect" and e["key"] == "F1:F6" for e in fails),
+          f"full MP, no drop, no countdown: spell_dead + no_effect ({len(fails)}), never mana")
     check(not any(e["kind"] in ("spell_wait_mp", "spell_paused", "input_lost") or e.get("reason") == "wait_mp"
                   for e in events), "no wait_mp, no pause, no input_lost")
-    check(all(("F1", "F6") in p for p in presses), f"tried again each cycle ({presses})")
+    check(all(("F1", "F6") in p for p in presses), f"tried again each {sp.NO_EFFECT_RETRY_SEC:.0f} s ({presses})")
+    check(any("toc do (F1:F6)" in w for w in ctx.state["support_no_effect"]), "3 in a row: the yellow line")
     check(all(("F1", "F7") in p for p in presses) and ctx.state["support_last"].get("F1:F7") == "ok",
           "the other spell goes on (ok)")
-    check(("self", "F1:F6") not in feat.timers, "a dead press books no timer")
+    check(ctx.state["support_last"].get("F1:F6") == "no_effect" and ("self", "F1:F6") not in feat.timers,
+          "last = no effect, no timer booked")
 
 
 def test_mana_rules():

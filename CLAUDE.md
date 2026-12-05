@@ -376,6 +376,15 @@ The dev machine has no game; the bot will run on a separate game PC.
   records/support_snaps/), max `MAX_SNAPS` 200: first fail of a slot, every input_lost, every buff_round. Summary
   `input_lost {n, total_s, recovered_by}`, `buff_round_done_pct` (debts paid count), `owed_open_at_end`. The yellow
   selection frame does not change a row's HP / name picture (mage_video seg 17/18).
+- rc13.11.6: `python tests/test_rc13_11_6.py` + e2e `l` — input_lost only for dead presses in a row on 2+ slots
+  (`why` slots) or `INPUT_LOST_N` in a row of a slot that went out this run (`_ok_slots`, `why` was_ok); a slot never ok
+  this run that is dead = its own no_effect (`_no_effect_dead`: `_paused` min(every, 60 s), yellow after 3, no ladder;
+  lifted when input_lost starts). One ladder step per `LOST_RETRY_SEC` 5 s; between steps the slots not dead yet press,
+  one going out = input_recover `other_ok`. Step c = `_close_chat`: `vision/chat_input.ChatInput` (input line
+  x 250-700 y 932-958; the CLOSED line is learned on proven casts every `CHAT_LEARN_SEC`, no real open-box frame exists)
+  closed / unsure = no Enter, empty = Enter, text = `InputController.hotkey("ctrl", "a")` + backspace + Enter
+  (event chat_cleared), still open = `state["support_chat_stuck"]` red line, no repeat; `CHAT_EVERY_SEC` 60.
+  build.ps1 stops when the build name is already in dist (any date) - raise `lineage_auto.BUILD` for every rebuild.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

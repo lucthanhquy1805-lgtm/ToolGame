@@ -16,6 +16,11 @@ if ($env:COMPUTERNAME -ne "DESKTOP-S9B3N7M") { throw "build only on DESKTOP-S9B3
 $pyver = (& $py -c "import platform; print(platform.python_version())").Trim()
 if (-not $pyver.StartsWith("3.12")) { throw ".venv is Python $pyver, the build needs 3.12" }
 $build = (& $py -c "import lineage_auto; print(lineage_auto.BUILD)").Trim()
+# rc13.11.6: one build name = one build. Two rc13.11.5 zips (1d9c54c / 737236b) could be mixed up by the user:
+# a release whose name already exists in dist (any date) stops here - raise lineage_auto.BUILD for every rebuild
+$taken = @(Get-ChildItem (Join-Path $root "dist") -Filter "LineageAuto_*_v21$build*" -ErrorAction SilentlyContinue |
+           Where-Object { $_.Name -match "_v21$([regex]::Escape($build))(\.zip)?$" })
+if ($taken) { throw "build $build already in dist ($($taken.Name -join ', ')) - raise lineage_auto.BUILD, never rebuild a name" }
 $commit = (git rev-parse --short HEAD).Trim()
 if (git status --porcelain -- lineage_auto main.py main.spec) { Write-Warning "uncommitted changes in the shipped code: BUILD names $commit" }
 
@@ -38,6 +43,9 @@ if (-not $SkipE2E) {
     Write-Host "== input_lost ladder / member backoff / unique seats (tests\test_rc13_11_5.py)"
     & $py -u tests\test_rc13_11_5.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_5 failed - no build" }
+    Write-Host "== chat step c / one dead spell is no input_lost (tests\test_rc13_11_6.py)"
+    & $py -u tests\test_rc13_11_6.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_6 failed - no build" }
 }
 
 Write-Host "== pyinstaller"
@@ -50,7 +58,7 @@ $last = Get-ChildItem (Join-Path $root "dist") -Directory -Filter "LineageAuto_*
         Where-Object { $_.Name -ne $name -and (Test-Path (Join-Path $_.FullName "Interception")) } |
         Sort-Object LastWriteTime | Select-Object -Last 1
 if (-not $last) { throw "no earlier release folder with Interception\ in dist" }
-if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+if (Test-Path $out) { throw "$out exists - never rebuild a name" }
 New-Item -ItemType Directory $out | Out-Null
 Copy-Item (Join-Path $root "deploy\*.bat"), (Join-Path $root "deploy\*.txt") $out
 Copy-Item -Recurse (Join-Path $last.FullName "Interception") $out
@@ -58,7 +66,7 @@ Copy-Item -Recurse (Join-Path $root "dist\main") $out
 @("build=$build", "commit=$commit", "python=$pyver", "machine=$env:COMPUTERNAME",
   "date=$(Get-Date -Format 'yyyy-MM-dd')") | Set-Content -Encoding ascii (Join-Path $out "BUILD")
 $zip = "$out.zip"
-if (Test-Path $zip) { Remove-Item -Force $zip }
+if (Test-Path $zip) { throw "$zip exists - never overwrite a release" }
 & $py -c "import shutil, sys; shutil.make_archive(sys.argv[1], 'zip', root_dir=sys.argv[2], base_dir=sys.argv[3])" $out (Join-Path $root "dist") $name
 if ($LASTEXITCODE -ne 0) { throw "zip failed" }
-Write-Host ("== {0} ({1:N1} MB), BUILD: build={2} commit={3} python={4}" -f $zip, ((Get-Item $zip).Length / 1MB), $build, $commit, $pyver)
+Write-Host ("== {0} ({1:N0} bytes), BUILD: build={2} commit={3} python={4}" -f $zip, (Get-Item $zip).Length, $build, $commit, $pyver)
