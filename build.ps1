@@ -23,8 +23,8 @@ if (-not $SkipE2E) {
     Write-Host "== e2e attack tests (tests\test_combat_e2e.py)"
     & $py -u tests\test_combat_e2e.py
     if ($LASTEXITCODE -ne 0) { throw "test_combat_e2e failed - no build" }
-    Write-Host "== spell / MP rules (tests	est_rc13_11_1.py)"
-    & $py -u tests	est_rc13_11_1.py
+    Write-Host "== spell / MP rules (tests\test_rc13_11_1.py)"
+    & $py -u tests\test_rc13_11_1.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_1 failed - no build" }
 }
 
