@@ -21,7 +21,7 @@ from ...features.support import ICON_DIR
 from ...vision import party_bars
 from .base import Panel
 
-COLS = ("on", "name", "page", "key", "target", "every", "hp", "mpstop", "mpneed")
+COLS = ("on", "name", "page", "key", "target", "every", "hp", "mpstop", "mpneed", "learned")
 
 
 def icon_names():
@@ -62,6 +62,8 @@ class SupportPanel(Panel):
         ttk.Spinbox(top, from_=0, to=95, increment=5, textvariable=self.danger, width=4,
                     command=self.tab.request_save).pack(side="left", padx=4)
         self.lbl_migrated = ttk.Label(self.frame, foreground="#1a7f1a")
+        self.lbl_owned = ttk.Label(self.frame, foreground="#c00000", wraplength=760, justify="left")  # rc13.11.1
+        self.lbl_owned.pack(anchor="w")
         self.table = ttk.Frame(self.frame)
         self.table.pack(fill="x", pady=(6, 0))
         self.btn_add = ttk.Button(self.frame, command=self.add_row)
@@ -75,6 +77,10 @@ class SupportPanel(Panel):
         mtop.pack(fill="x")
         self.btn_read = ttk.Button(mtop, command=self.read_party)
         self.btn_read.pack(side="left")
+        self.btn_clean = ttk.Button(mtop, command=self.clean_members)  # rc13.11.1
+        self.btn_clean.pack(side="left", padx=(8, 0))
+        self.lbl_absent = ttk.Label(self.mframe, foreground="#c00000", wraplength=760, justify="left")
+        self.lbl_absent.pack(anchor="w")
         self.lbl_mhint = ttk.Label(self.mframe, foreground="#555", wraplength=760, justify="left")
         self.lbl_mhint.pack(anchor="w", pady=(3, 0))
         self.mblocks = ttk.Frame(self.mframe)
@@ -120,13 +126,31 @@ class SupportPanel(Panel):
                                    command=save)
                 spin.grid(row=i, column=col, padx=1)
                 spin.bind("<FocusOut>", save)
-            for col, text, cmd in ((9, "↑", lambda i=i: self.move(i - 1, -1)), (10, "↓", lambda i=i: self.move(i - 1, 1)),
-                                   (11, "✕", lambda i=i: self.delete_row(i - 1))):
+            # rc13.11.1: the MP cost learned in the hunt for this slot (the typed "MP need" wins) + forget it
+            v["learned"] = ttk.Label(self.table, text=self._learned(spell), width=5, anchor="e")
+            v["learned"].grid(row=i, column=9, padx=1)
+            for col, text, cmd in ((10, "⟲", lambda i=i: self.clear_learned(i - 1)),
+                                   (11, "↑", lambda i=i: self.move(i - 1, -1)), (12, "↓", lambda i=i: self.move(i - 1, 1)),
+                                   (13, "✕", lambda i=i: self.delete_row(i - 1))):
                 ttk.Button(self.table, text=text, width=2, command=cmd).grid(row=i, column=col)
             v["warn"] = ttk.Label(self.table, foreground="#c00000")
-            v["warn"].grid(row=i, column=12, sticky="w", padx=(4, 0))
+            v["warn"].grid(row=i, column=14, sticky="w", padx=(4, 0))
             self.rows.append(v)
             self._mark(i - 1)
+
+    def _learned(self, spell):
+        return str((self.account.spell_mp or {}).get(f"{spell.page}:{spell.key}", "-"))
+
+    def clear_learned(self, i):
+        """rc13.11.1 "clear learned MP": forget the slot's learned cost (and this hunt's samples / need)."""
+        v = self.rows[i]
+        slot = f"{v['page'].get()}:{v['key'].get()}"
+        self.account.spell_mp.pop(slot, None)
+        mana = self.tab.session.ctx.state.get("mana") or {}
+        for part in ("need", "samples"):
+            (mana.get(part) or {}).pop(slot, None)
+        v["learned"].config(text="-")
+        self.tab.request_save()
 
     def _mark(self, i):
         """A row without a key is red ("no key") and cannot be on."""
@@ -285,6 +309,13 @@ class SupportPanel(Panel):
         self._member_draw()
         self.tab.request_save()
 
+    def clean_members(self):
+        """rc13.11.1: drop the members without a typed name and without their own buffs (noise reads)."""
+        self._member_store()
+        self.tab.session.support.clean_members()
+        self._member_draw()
+        self.tab.request_save()
+
     # ---------------------------------------------------------------- C. status
     def status_lines(self, status):
         lines = []
@@ -329,6 +360,7 @@ class SupportPanel(Panel):
         self._draw(self._spells() if self.rows else self.account.support.spells)
         self.mframe.config(text=f" {self.t('sec_support_members')} ")
         self.btn_read.config(text=self.t("support_read_party"))
+        self.btn_clean.config(text=self.t("support_clean_members"))
         self.lbl_mhint.config(text=self.t("support_member_hint"))
         self._member_store()
         self._member_draw()
@@ -336,8 +368,14 @@ class SupportPanel(Panel):
         self._migrated()
 
     def set_busy(self, running):
-        status = self.tab.session.ctx.state.get("support_status")
-        self.lbl_status.config(text="\n".join(self.status_lines(status)))
+        state = self.tab.session.ctx.state
+        self.lbl_status.config(text="\n".join(self.status_lines(state.get("support_status"))))
+        absent = state.get("support_absent") or []  # rc13.11.1
+        self.lbl_absent.config(text=self.t("support_absent", names=", ".join(absent)) if absent else "")
+        owned = self.account.support_keys()
+        dup = [f"{self.account.buff(k).page}-{k}" for k in HOTKEYS if self.account.buff(k).enabled
+               and self.account.buff(k).skill_id and (self.account.buff(k).page, k) in owned]
+        self.lbl_owned.config(text=self.t("support_owns_key", slots=", ".join(dup)) if dup else "")
         if running == getattr(self, "_busy", None):
             return
         self._busy = running

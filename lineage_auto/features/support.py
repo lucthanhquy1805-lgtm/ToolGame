@@ -30,6 +30,14 @@ HEAL_RUN_MAX heals in a row goes before the next heal; then the lowest HP under 
 in table order. One press per MIN_GAP_SEC. Every due skill not pressed = skill_skip {key, reason, member}
 (heal_first / mp_low / member_absent / wait_mp / no_key, once per key and reason every SKIP_LOG_SEC); event
 support_cast {key, skill, target, hp_before, mp_before, ok}; ctx.state["support_status"] for the tab.
+rc13.11.1 (wizard m7AJBUJV/20261205_035730: winged_helm, row 1, never paid by the MP, won the buff turn every tick -
+0 heals for 40 s with a member at 60-75 %): a skill the MP does not pay for (mana.can_pay) is left out of plan() -
+it waits alone, takes no turn and its due time does not count for BUFF_WAIT_SEC; plan() returns every candidate in
+order and tick() takes the next one when a press still finds no MP. A booked buff whose press mana.settle() failed
+(mp_not_dropped / chat_no_mp) is due again RETRY_SEC later (FAIL_PAUSE_N in a row = paused). Members: a new name is
+saved only after REGISTER_READS reads over REGISTER_SEC, never a near-empty picture (< SIG_MEMBER_PX), never past
+MAX_UNNAMED unnamed members. Every due skill not pressed in a tick: skill_skip heal_first / buff_first / blocked_by;
+count support_due_not_cast_s (a heal due, none pressed).
 """
 import os
 import time
@@ -57,7 +65,12 @@ MIN_LEARN_SEC = 5.0
 IDLE_SLEEP = 0.2  # nothing to do: the session waits this long before the next tick
 CURSOR_WAIT = 0.5  # key_click: the key -> the target cursor, then the click (customer: up to 0.5 s)
 CURSOR_POLL = 0.03
-REGISTER_READS = 3  # a new name read this many times = a member (saved in SupportSettings.members)
+REGISTER_READS = 10  # rc13.11.1: a new name read this many times ...
+REGISTER_SEC = 5.0  # ... over at least this long = a member (saved in SupportSettings.members)
+SIG_MEMBER_PX = 40  # rc13.11.1: name pixels; real names read 99-264 (mage 041633 / mage_video), noise 00000000...
+MAX_UNNAMED = 8  # rc13.11.1: no new member while this many have no name typed
+RETRY_SEC = 20.0  # rc13.11.1: a booked buff whose press cost no MP is due again this soon
+ABSENT_WARN_SEC = 60.0  # rc13.11.1: a member with its own list unseen this long = red line on the tab
 MAX_MEMBERS = 30
 EVIDENCE_SEC = 2.0  # rc13.5: our buff icon / the countdown this soon after the key = it went out
 EVIDENCE_POLL = 0.25
@@ -107,6 +120,10 @@ class SupportFeature(Feature):
         self._last_cast = -1e9
         self._skip_t = {}
         self.ctx.state["support_status"] = []
+        self._booking = {}  # rc13.11.1: "page:key" -> ((name_key, icon), spell) of the last booked buff
+        self._last_tick = None
+        self._seen_t = {}  # rc13.11.1: member sig -> monotonic it was last in the party panel
+        self.ctx.state["support_absent"] = []
 
     # ---------------------------------------------------------------- helpers
     def icon(self, name):
@@ -159,8 +176,10 @@ class SupportFeature(Feature):
         return best if best is not None and party_bars.sig_similarity(sig, best) >= party_bars.SIG_SAME else None
 
     def identify(self, rows, register=REGISTER_READS):
-        """name_key = the member's saved name picture (us: "self"); a name read ``register`` times is saved."""
+        """name_key = the member's saved name picture (us: "self"); a name read ``register`` times (over REGISTER_SEC
+        when more than once - the button reads once) is saved."""
         members = self.settings.members
+        now = self.clock()
         for r in rows:
             sig = r.get("sig")
             if sig == "self":
@@ -172,16 +191,30 @@ class SupportFeature(Feature):
                 new = next((n for n in self._new if party_bars.sig_similarity(sig, n[0]) >= party_bars.SIG_SAME),
                            None)
                 if new is None:
-                    new = [sig, 0]
+                    new = [sig, 0, now]
                     self._new.append(new)
                 new[1] += 1
                 known = new[0]
-                if new[1] >= register and len(members) < MAX_MEMBERS:
+                unnamed = sum(1 for m in members if m.sig != "self" and not m.name)
+                if (new[1] >= register and (register <= 1 or now - new[2] >= REGISTER_SEC)
+                        and len(members) < MAX_MEMBERS and unnamed < MAX_UNNAMED and not self._thin(sig)):
                     self._new.remove(new)
                     members.append(SupportMember(sig=known))
                     self._event("member_new", row=r["row"])
             r["name_key"] = known
         return rows
+
+    @staticmethod
+    def _thin(sig):
+        img = party_bars.sig_image(sig)
+        return img is None or int(img.sum()) // 255 < SIG_MEMBER_PX
+
+    def clean_members(self):
+        """rc13.11.1 (Support tab "clean members"): drop every member without a typed name and its own buffs."""
+        keep = [m for m in self.settings.members if m.sig == "self" or m.name or m.buffs]
+        n = len(self.settings.members) - len(keep)
+        self.settings.members[:] = keep
+        return n
 
     def member(self, name_key):
         return next((m for m in self.settings.members if m.sig == name_key), None)
@@ -242,12 +275,19 @@ class SupportFeature(Feature):
     def _absent(self, rows, now):
         """rc13.11: a member with its own list that is not in the party panel now -> skill_skip member_absent."""
         seen = {r["name_key"] for r in rows}
+        absent = []
         for m in self.settings.members:
+            if m.sig in seen:
+                self._seen_t[m.sig] = now
             if m.sig != "self" and m.buffs and m.sig not in seen:
                 self._skip(now, None, "member_absent", member=m.name or m.sig[:8])
+                if now - self._seen_t.setdefault(m.sig, now) >= ABSENT_WARN_SEC:
+                    absent.append(m.name or m.sig[:8])
+        self.ctx.state["support_absent"] = absent
 
     def plan(self, frame, rows, now):
-        """(row, spell) to cast now, or None (see the module docstring, rc13.11)."""
+        """[(row, spell, "heal" | "buff")] in the order to try them, [] = nothing due (module docstring, rc13.11 /
+        rc13.11.1)."""
         mp = self._mp(rows)
         heals, buffs, status = [], [], []
         self._absent(rows, now)
@@ -264,12 +304,12 @@ class SupportFeature(Feature):
                 if self._targets(spell, rows, now):
                     self._skip(now, spell.key, "mp_low", spell=spell.icon, mp=round(mp))
                 continue
-            soonest = None
+            soonest, mine_h, mine_b = None, [], []
             for r in self._targets(spell, rows, now):
                 limit, every = self.hp_limit(spell, r), self.every(spell, r["name_key"])
                 if not every:  # by HP: only under the limit
                     if r["hp"] < limit:
-                        heals.append((r["hp"], i, r, spell))
+                        mine_h.append((r["hp"], i, r, spell))
                     continue
                 if limit < 100 and r["hp"] >= limit:  # a timed skill: 100 = whatever the HP
                     continue
@@ -279,26 +319,40 @@ class SupportFeature(Feature):
                 if (soonest is None or due < soonest[0]):
                     soonest = (due, self._who(r))
                 if now >= due and not self._recent(r["name_key"], spell, now):
-                    self._due_t.setdefault(key, now)
-                    buffs.append((i, r["row"], r, spell, now - self._due_t[key]))
+                    mine_b.append((i, r["row"], r, spell, key))
+            if (mine_h or mine_b) and not mana.can_pay(self.ctx, spell.page, spell.key, spell.mp_need):
+                # rc13.11.1: only this skill waits for mana - no turn taken, its wait does not count (BUFF_WAIT_SEC)
+                for b in mine_b:
+                    self._due_t.pop(b[4], None)
+                self._skip(now, spell.key, "wait_mp", spell=spell.icon)
+                status.append(label + ("mp", None, None))
+                continue
+            heals += mine_h
+            for b in mine_b:
+                self._due_t.setdefault(b[4], now)
+                buffs.append(b[:4] + (now - self._due_t[b[4]],))
             status.append(label + ("next", soonest[1], max(0, round(soonest[0] - now))) if soonest
                           else label + ("idle", None, None))
         self.ctx.state["support_status"] = status
         heals.sort(key=lambda h: (h[0], h[1]))
         buffs.sort(key=lambda b: (b[0], b[1]))
-        danger = [h for h in heals if h[0] < self.settings.danger_pct]
-        if danger:
-            return self._heal(danger[0], buffs, now)
-        if buffs and (not heals or self._heal_run >= HEAL_RUN_MAX or max(b[4] for b in buffs) >= BUFF_WAIT_SEC):
-            return buffs[0][2], buffs[0][3]
-        if heals:
-            return self._heal(heals[0], buffs, now)
-        return (buffs[0][2], buffs[0][3]) if buffs else None
+        danger = any(h[0] < self.settings.danger_pct for h in heals)
+        h = [(x[2], x[3], "heal") for x in heals]
+        b = [(x[2], x[3], "buff") for x in buffs]
+        if not danger and buffs and (not heals or self._heal_run >= HEAL_RUN_MAX
+                                     or max(x[4] for x in buffs) >= BUFF_WAIT_SEC):
+            return b + h
+        return h + b
 
-    def _heal(self, heal, buffs, now):
-        for b in buffs:
-            self._skip(now, b[3].key, "heal_first", spell=b[3].icon, member=self._who(b[2]))
-        return heal[2], heal[3]
+    def _skip_rest(self, todo, done, now):
+        """rc13.11.1: every due skill this tick did not press says why (``done`` = the one pressed)."""
+        by = todo[done]
+        for row, spell, kind in todo[done + 1:]:
+            if kind != by[2]:
+                reason = "heal_first" if by[2] == "heal" else "buff_first"
+            else:
+                reason = "blocked_by"
+            self._skip(now, spell.key, reason, spell=spell.icon, member=self._who(row), by=by[1].key)
 
     # ---------------------------------------------------------------- acting
     def _name_point(self, rect, row):
@@ -359,6 +413,13 @@ class SupportFeature(Feature):
 
     def _fail(self, row, spell, now, **data):
         self._fail_until[row["name_key"]] = now + FAIL_SKIP_SEC
+        self._count_fail(spell, now)
+        self._event("target_fail", row=row["row"], spell=spell.icon, order=spell.order, **data)
+        self._event("support_cast", ok=False, **getattr(self, "_cast_ctx", {}))
+        self.log(f"target_fail: party row {row['row'] + 1} for {spell.icon} ({spell.order})")
+        return False
+
+    def _count_fail(self, spell, now):
         n = self._spell_fails[spell.icon] = self._spell_fails.get(spell.icon, 0) + 1
         if n >= FAIL_PAUSE_N:
             self._spell_fails[spell.icon] = 0
@@ -366,10 +427,20 @@ class SupportFeature(Feature):
             self.ctx.state["support_paused"] = sorted({*self.ctx.state.get("support_paused", []), spell.icon})
             self._event("spell_paused", spell=spell.icon, fails=n, sec=FAIL_PAUSE_SEC)
             self.log(f"{spell.icon}: {n} fails in a row - paused {FAIL_PAUSE_SEC:.0f} s")
-        self._event("target_fail", row=row["row"], spell=spell.icon, order=spell.order, **data)
-        self._event("support_cast", ok=False, **getattr(self, "_cast_ctx", {}))
-        self.log(f"target_fail: party row {row['row'] + 1} for {spell.icon} ({spell.order})")
-        return False
+
+    def _mana_failed(self, now):
+        """rc13.11.1 (035730: ray_sword pressed, no MP drop, next in 1500 s): a booked buff whose press failed in
+        mana.settle() is due again RETRY_SEC from now."""
+        for slot in mana.failed(self.ctx):
+            booked = self._booking.pop(slot, None)
+            if booked is None:
+                continue
+            key, spell = booked
+            every = self.every(spell, key[0])
+            if every:
+                self.timers[key] = now - every + RETRY_SEC
+            self._count_fail(spell, now)
+            self._event("buff_retry", skill=spell.icon, key=slot, in_s=RETRY_SEC)
 
     def cast(self, rect, row, spell, now=None):
         """Target ``row`` in the party panel and cast ``spell`` in its order; True when it went out."""
@@ -379,7 +450,7 @@ class SupportFeature(Feature):
             self._skip(now, spell.key, "wait_mp", spell=spell.icon)  # rc13.10.1: once per key / 30 s
             self.ctx.state["support_status"] = [st[:3] + ("mp", None, None) if st[1] == spell.key and st[0] == spell.page
                                                  else st for st in self.ctx.state.get("support_status") or []]
-            return False  # rc13.10: not booked - cast at the first pick the MP pays for it
+            return None  # rc13.10: not booked; rc13.11.1: None = tick() tries the next skill
         gap = MIN_GAP_SEC - (self.clock() - self._last_cast)
         if gap > 0:
             self.ctx.sleep(gap)  # rc13.11: one press per MIN_GAP_SEC
@@ -461,7 +532,13 @@ class SupportFeature(Feature):
         self._heal_run = 0
         self._event("support_cast", ok=bool(proof), **getattr(self, "_cast_ctx", {}))
         self._expired.discard((name_key, spell.icon))
-        self._spell_fails[spell.icon] = 0
+        if proof:
+            self._spell_fails[spell.icon] = 0
+        else:
+            # rc13.11.1: an unconfirmed press may still fail in mana.settle() -> retried (a proven one went out: an MP
+            # read that missed the drop is no fail). shortcut: one booking per slot - a party buff on several members
+            # retries the last one; key it by the press if unproven multi-member fails show up in the records.
+            self._booking[mana._slot(spell.page, spell.key)] = ((name_key, spell.icon), spell)
         if r == 0:
             self._self_cast[spell.icon] = now
             self._gone[spell.icon] = 0
@@ -490,8 +567,17 @@ class SupportFeature(Feature):
                     self._skip_said.add(s.icon)
                     self._event("skill_skip", key=s.key, spell=s.icon, reason="no_target")
         now = self.clock()
+        self._mana_failed(now)
         self._watch(rows, now)
         todo = self.plan(frame, rows, now)
-        if todo is None:
-            return False
-        return self.cast(rect, *todo, now=now) or True
+        done = next((i for i, (row, spell, _k) in enumerate(todo)
+                     if self.cast(rect, row, spell, now=now) is not None), None)  # None = no MP: the next one
+        if done is not None:
+            self._skip_rest(todo, done, now)
+        dt = 0.0 if self._last_tick is None else min(2.0, now - self._last_tick)
+        self._last_tick = now
+        if any(k == "heal" for _r, _s, k in todo) and (done is None or todo[done][2] != "heal"):
+            rec = getattr(self.ctx, "recorder", None)
+            if rec is not None:
+                rec.count("support_due_not_cast_s", dt)  # rc13.11.1: a heal due, none pressed
+        return done is not None

@@ -317,6 +317,19 @@ The dev machine has no game; the bot will run on a separate game PC.
   {key, skill, target, hp_before, mp_before, ok}; `ctx.state["support_status"]` = the tab's status lines. Summary
   support_casts (skill>target) / support_heals / support_buffs / skill_skip; event window_resize at start. e2e harness:
   FakeGame.party (fake party panel, key arms the cast cursor, a click on a row casts), `tick_fn` hook.
+- rc13.11.1: `python tests/test_rc13_11_1.py` (build.ps1 runs it after the e2e; wizard m7AJBUJV/20261205_035730: 0
+  heals in 40 s, winged_helm learned 318 of MP ~318 won every buff turn) — a spell the MP does not pay for waits ALONE:
+  `mana.can_pay` (read-only) filters it out of `support.plan` (skill_skip wait_mp, its wait does not count for
+  BUFF_WAIT_SEC), plan returns every candidate in order and `tick` takes the next when `cast` returns None (MP);
+  `combat._pick_skill` / `BuffFeature.tick_fight` skip to the next slot. `mana`: typed "MP cần" beats the learned
+  cost, a drop > `DROP_MAX_SHARE` 0.6 x max (or > max - 5) is no sample (`spell_mp_bad_sample`), a saved cost >= max
+  MP = `spell_mp_reset`, need after a fail <= max MP, `mana.failed()` -> a support buff booked WITHOUT proof whose
+  press failed is due again `support.RETRY_SEC` 20 s (`buff_retry`, counts toward FAIL_PAUSE_N; fails reset only on proof).
+  `AccountSettings.support_keys()`: the old Buff tab never presses a Support row's (page, key) (skills_loaded
+  reason `support_owns_key`, red line on the Support tab). Members: `REGISTER_READS` 10 over `REGISTER_SEC` 5 s, never
+  a sig under `SIG_MEMBER_PX` 40 px, none past `MAX_UNNAMED` 8; "Dọn thành viên" (`clean_members`), absent > 60 s with
+  own buffs = red line (`state["support_absent"]`). Table column "MP đã học" + ⟲ clears it. skill_skip heal_first /
+  buff_first / blocked_by {by}; summary `support_due_not_cast_s`.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

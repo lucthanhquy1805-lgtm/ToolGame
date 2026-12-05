@@ -10,6 +10,11 @@ Every spell key (attack, buff, heal, cure, support) asks ``ok(ctx, page, key, ty
 State: ctx.state["mana"] (this hunt), ctx.state["mana_wait"] (keys waiting, for the UI).
 The chat line "마법 사용: 불가(MP 부족)" (data/chat/no_mp.png) fails the presses still waiting for settle() at once
 (``chat_no_mp``, reason chat_no_mp).
+rc13.11.1 (wizard m7AJBUJV/20261205_035730: winged_helm learned 318 of MP max ~318 = never pressed, and it blocked
+every heal / buff behind it): the typed "MP cần" beats the learned cost; a drop over DROP_MAX_SHARE of max MP (or
+over max - 5) is no sample; a saved cost >= max MP is dropped (event spell_mp_reset). ``can_pay`` = the same test as
+``ok`` without booking a press, so a caller can skip a spell the MP does not pay for and take the next one.
+A failed press is kept in state["mana"]["failed"] (slot -> time) for ``failed()`` (support: retry the booked buff).
 """
 import statistics
 import time
@@ -18,6 +23,7 @@ MARGIN = 2
 WAIT_LOG_SEC = 30.0
 SETTLE_SEC = 0.6
 SAMPLES = 3
+DROP_MAX_SHARE = 0.6
 
 
 def _slot(page, key):
@@ -36,7 +42,7 @@ def _mp(ctx):
 
 
 def _state(ctx):
-    return ctx.state.setdefault("mana", {"need": {}, "pending": [], "said": {}, "samples": {}})
+    return ctx.state.setdefault("mana", {"need": {}, "pending": [], "said": {}, "samples": {}, "failed": {}})
 
 
 def _event(ctx, kind, **data):
@@ -47,8 +53,30 @@ def _event(ctx, kind, **data):
 
 
 def cost(ctx, page, key, typed=0):
-    learned = (getattr(ctx.account, "spell_mp", None) or {}).get(_slot(page, key))
-    return int(learned or typed or 0)
+    if typed:
+        return int(typed)  # rc13.11.1: the user's number wins - a wrong learned cost could not be fixed from the UI
+    return int((getattr(ctx.account, "spell_mp", None) or {}).get(_slot(page, key)) or 0)
+
+
+def _sane(ctx, slot, mp_max):
+    """rc13.11.1: a saved cost the full MP bar cannot pay was learned wrong - forget it."""
+    spell_mp = getattr(ctx.account, "spell_mp", None)
+    if spell_mp and mp_max and spell_mp.get(slot, 0) >= mp_max:
+        _event(ctx, "spell_mp_reset", key=slot, cost=spell_mp.pop(slot), mp_max=mp_max)
+
+
+def _need(ctx, st, page, key, typed, mp):
+    slot = _slot(page, key)
+    _sane(ctx, slot, mp[1])
+    need = cost(ctx, page, key, typed)
+    return max(need + MARGIN if need else 0, st["need"].get(slot, 0))
+
+
+def failed(ctx):
+    """rc13.11.1: {slot: time} of the presses that failed since the last call (cleared)."""
+    st = _state(ctx)
+    out, st["failed"] = st["failed"], {}
+    return out
 
 
 def settle(ctx, now=None):
@@ -66,6 +94,9 @@ def settle(ctx, now=None):
         return
     for slot, before, _t in due:
         drop = before - mp[0]
+        if drop > 0 and mp[1] and (drop > DROP_MAX_SHARE * mp[1] or drop > mp[1] - 5):
+            _event(ctx, "spell_mp_bad_sample", key=slot, drop=drop, mp_max=mp[1])  # rc13.11.1: a HUD misread
+            continue
         if drop > 0:
             samples = st["samples"].setdefault(slot, [])
             samples[:] = (samples + [drop])[-SAMPLES:]
@@ -74,14 +105,16 @@ def settle(ctx, now=None):
                 spell_mp[slot] = int(statistics.median(samples))
             st["need"].pop(slot, None)
         else:
-            _fail(ctx, st, slot, mp[0], "mp_not_dropped")
+            _fail(ctx, st, slot, mp, "mp_not_dropped", now)
 
 
-def _fail(ctx, st, slot, mp, reason):
+def _fail(ctx, st, slot, mp, reason, now=None):
     page, key = slot.split(":", 1)
     known = cost(ctx, page, key)
-    st["need"][slot] = known + MARGIN if known else mp + 1
-    _event(ctx, "spell_fail", key=slot, reason=reason, mp=mp, need=st["need"][slot])
+    # rc13.11.1: never more than the full bar (a key that did nothing at full MP must stay pressable)
+    st["need"][slot] = known + MARGIN if known else min(mp[0] + 1, mp[1] or mp[0] + 1)
+    st["failed"][slot] = time.time() if now is None else now
+    _event(ctx, "spell_fail", key=slot, reason=reason, mp=mp[0], need=st["need"][slot])
 
 
 def chat_no_mp(ctx, now=None):
@@ -92,9 +125,26 @@ def chat_no_mp(ctx, now=None):
     if mp is None:
         return
     for slot, _before, _t in pending:
-        _fail(ctx, st, slot, mp[0], "chat_no_mp")
+        _fail(ctx, st, slot, mp, "chat_no_mp", now)
     if not pending:
         _event(ctx, "spell_fail", key=None, reason="chat_no_mp", mp=mp[0], need=None)
+
+
+def can_pay(ctx, page, key, typed=0):
+    """rc13.11.1: True = the MP pays for this spell now (or no HUD numbers). Books nothing, logs nothing; keeps the
+    UI's waiting list (state["mana_wait"]) up to date."""
+    mp = _mp(ctx)
+    if mp is None:
+        return True
+    need = _need(ctx, _state(ctx), page, key, typed, mp)
+    waiting = ctx.state.setdefault("mana_wait", [])
+    slot = _slot(page, key)
+    pay = not need or mp[0] >= need
+    if not pay and slot not in waiting:
+        waiting.append(slot)
+    elif pay and slot in waiting:
+        waiting.remove(slot)
+    return pay
 
 
 def ok(ctx, page, key, typed=0, now=None):
@@ -106,8 +156,7 @@ def ok(ctx, page, key, typed=0, now=None):
     mp = _mp(ctx)
     if mp is None:
         return True  # no HUD numbers: nothing to judge by
-    need = cost(ctx, page, key, typed)
-    need = max(need + MARGIN if need else 0, st["need"].get(slot, 0))
+    need = _need(ctx, st, page, key, typed, mp)
     waiting = ctx.state.setdefault("mana_wait", [])
     if need and mp[0] < need:
         if slot not in waiting:

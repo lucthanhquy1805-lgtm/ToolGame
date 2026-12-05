@@ -801,6 +801,13 @@ class AccountSettings:
         self.ensure_skill_maps()
         return self.buff_skills[key]
 
+    def support_keys(self):
+        """rc13.11.1: the (page, key) slots the Support table presses (a wizard with support on) - the old Buff tab
+        leaves them alone (035730: both pressed F1-F6 / F1-F10, timers and MP samples mixed)."""
+        if self.character_class != "wizard" or not self.support.enabled:
+            return set()
+        return {(s.page, s.key) for s in self.support.spells if s.enabled and s.key}
+
     def utility(self, key):
         self.ensure_skill_maps()
         return self.utility_skills[key]

@@ -415,6 +415,9 @@ class CombatFeature(Feature):
         turn = self._slot_turn % len(skills)
         for key in skills[turn:] + skills[:turn]:
             reason, ok = self._slot_ready(key, dist, now, mp)
+            slot = self.account.attack(key)
+            if ok and not mana.can_pay(self.ctx, slot.page, key, slot.mp_need):
+                reason, ok = "wait_mp", False  # rc13.11.1: this slot waits for mana alone, the next one goes
             if ok:
                 why = self._spell_why(mp, in_reach)
                 if why is None:

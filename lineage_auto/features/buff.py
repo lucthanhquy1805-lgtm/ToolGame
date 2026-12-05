@@ -62,10 +62,10 @@ class BuffFeature(Feature):
 
     def enabled_keys(self):
         """F-keys with maintain_buff skills allowed in the current product phase."""
-        keys = []
+        keys, owned = [], self.account.support_keys()
         for key in HOTKEYS:
             setting = self.account.buff(key)
-            if not setting.enabled or not setting.skill_id:
+            if not setting.enabled or not setting.skill_id or (setting.page, key) in owned:
                 continue
             # rc13.10 (user 03/12: the wizard's own skills never went out): every buff slot the user enabled runs on
             # its schedule - the allow-list (skills/policy) only decides what the setup modal offers
@@ -233,7 +233,13 @@ class BuffFeature(Feature):
         due = self._due(now)
         if not due or self._healing():
             return False
-        return self._try_cast(due[0], fight=True)
+        # rc13.11.1: a slot the MP does not pay for waits alone - the next due one goes
+        for key in due:
+            b = self.account.buff(key)
+            if mana.can_pay(self.ctx, b.page, key, b.mp_need):
+                return self._try_cast(key, fight=True)
+            self._skip(key, "wait_mp")
+        return False
 
     def on_stop(self):
         pass
