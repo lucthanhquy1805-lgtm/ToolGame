@@ -382,8 +382,10 @@ The dev machine has no game; the bot will run on a separate game PC.
   lifted when input_lost starts). One ladder step per `LOST_RETRY_SEC` 5 s; between steps the slots not dead yet press,
   one going out = input_recover `other_ok`. Step c = `_close_chat`: `vision/chat_input.ChatInput` (input line
   x 250-700 y 932-958; the CLOSED line is learned on proven casts every `CHAT_LEARN_SEC`, no real open-box frame exists)
-  closed / unsure = no Enter, empty = Enter, text = `InputController.hotkey("ctrl", "a")` + backspace + Enter
-  (event chat_cleared), still open = `state["support_chat_stuck"]` red line, no repeat; `CHAT_EVERY_SEC` 60.
+  closed / unsure = no Enter, empty = Enter, still open = `state["support_chat_stuck"]` red line, no repeat;
+  `CHAT_EVERY_SEC` 60. rc13.11.7: a typed line is never touched (no ctrl+a / backspace / Enter): event chat_has_text,
+  `state["support_chat_text"]` red line, the ladder goes on to d / e; Enter only when a re-read `CHAT_SETTLE` later
+  still says empty (`test_reread_before_enter`).
   build.ps1 stops when the build name is already in dist (any date) - raise `lineage_auto.BUILD` for every rebuild.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`

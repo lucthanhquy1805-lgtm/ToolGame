@@ -69,8 +69,8 @@ rc13.11.6: input_lost only for dead presses in a row on 2+ slots, or INPUT_LOST_
 run; a slot never ok this run that is dead = its own no_effect (waits min(every, 60 s), yellow line after 3, no ladder).
 At most one step per LOST_RETRY_SEC; between steps the slots not dead yet still press, one going out = input_recover
 other_ok. Step c reads the chat input line (vision/chat_input, the closed line learned on proven casts): closed / unsure
-= no Enter, empty = Enter, text = ctrl+a, backspace, Enter (event chat_cleared); still open after = red line, no
-repeat; at most once per CHAT_EVERY_SEC. ESC is never sent (the bot's stop key).
+= no Enter, empty (read twice) = Enter, text = nothing pressed (rc13.11.7: red line, event chat_has_text, on to d / e);
+still open after = red line, no repeat; at most once per CHAT_EVERY_SEC. ESC is never sent (the bot's stop key).
 A member whose press did not land (the picker came, nothing happened) is retried by itself after OWED_BACKOFF (5, 10,
 20, 40, 60, 60 ... s, never given up), the name clicked at NAME_DX (middle / left / right); after 3 the member is
 owed "far" when fewer members stand on screen than are in range. A target_fail never pauses the spell (only that member
@@ -196,7 +196,7 @@ class SupportFeature(Feature):
         self._dead_paused = set()  # rc13.11.6: slots waiting as their own no_effect
         self._chat = chat_input.ChatInput()
         self._chat_t = self._chat_learn_t = -1e9
-        self.ctx.state["support_chat_stuck"] = False
+        self.ctx.state["support_chat_stuck"] = self.ctx.state["support_chat_text"] = False
         self._flip = set()  # rc13.11.5: slots pressed in the other order (step e)
         self._tries = {}  # rc13.11.5: (name_key, slot) -> fails in a row of that member
         self._snap_n = 0
@@ -859,7 +859,7 @@ class SupportFeature(Feature):
         if self.clock() - self._chat_learn_t >= CHAT_LEARN_SEC and self._rect is not None:
             self._chat_learn_t = self.clock()  # a key reached the game: the chat input is closed on this frame
             self._chat.learn(self._grab(self._rect))
-        self.ctx.state["support_chat_stuck"] = False
+        self.ctx.state["support_chat_stuck"] = self.ctx.state["support_chat_text"] = False
         lost, self._lost = self._lost, None
         if lost is None:
             return
@@ -898,21 +898,27 @@ class SupportFeature(Feature):
         self._event("input_step", step=step, **data)
 
     def _close_chat(self, rect):
-        """rc13.11.6 step c: Enter only on an OPEN chat input (Enter on a closed one opens it), never a typed line sent
-        (ctrl+a, backspace first), at most once per CHAT_EVERY_SEC, checked closed after (else a red line, no repeat).
-        ESC is never sent: the bot's own stop key."""
+        """rc13.11.6 step c: Enter only on an OPEN chat input (Enter on a closed one opens it), at most once per
+        CHAT_EVERY_SEC, checked closed after (else a red line, no repeat). rc13.11.7: a line typed in it is never
+        touched (no ctrl+a / backspace / Enter: a wrong key could send it) - red line + chat_has_text, the ladder goes
+        on to d / e; Enter only when two reads CHAT_SETTLE apart both say open and empty. ESC is never sent."""
         now = self.clock()
         if now - self._chat_t < CHAT_EVERY_SEC:
             return {"chat": "wait"}
         state = self._chat.read(self._grab(rect))
-        if state not in ("empty", "text"):
-            return {"chat": state or "unsure"}  # closed / no learned line: no Enter
-        self._chat_t = now
+        if state == "empty":
+            self.ctx.sleep(CHAT_SETTLE)
+            state = self._chat.read(self._grab(rect))  # the re-read decides: Enter only on a box still empty
+            if state == "empty":
+                state = "empty_twice"
+        self.ctx.state["support_chat_text"] = state == "text"
         if state == "text":
-            if not self.input.hotkey("ctrl", "a"):
-                return {"chat": "text_no_hotkey"}
-            self.input.press("backspace")
-            self._event("chat_cleared")
+            self._event("chat_has_text")
+            self.log("chat input has typed text - the bot does not press Enter")
+            return {"chat": "text"}
+        if state != "empty_twice":
+            return {"chat": state or "unsure"}  # closed / no learned line / changed between reads: no Enter
+        self._chat_t = now
         self.input.press(CHAT_KEY)
         self.ctx.sleep(CHAT_SETTLE)
         after = self._chat.read(self._grab(rect))
@@ -920,7 +926,7 @@ class SupportFeature(Feature):
             self.ctx.state["support_chat_stuck"] = True
             self._event("chat_stuck", chat=after)
             self.log(f"chat input still {after} after Enter - no more Enter")
-        return {"chat": state, "after": after}
+        return {"chat": "empty", "after": after}
 
     def _snap(self, why):
         """A picture for the record, outside the frame cap / interval (MAX_SNAPS a hunt); recording off =
