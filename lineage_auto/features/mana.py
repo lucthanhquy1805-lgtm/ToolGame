@@ -19,6 +19,9 @@ rc13.11.3 (m7AJBUJV/20261205_221638: a haste buff pressed 26 times at MP 319/319
 "wait_mp" at a full bar): no MP drop while the MP paid for it (MP >= cost + MARGIN, or a full bar with no known cost) is
 ``no_effect`` (a speed buff while a speed potion runs...), not mana - no need, no wait; ``reason(ctx, slot)`` says
 which. A full bar never waits for mana.
+rc13.11.4 (m7AJBUJV/20261205_233032: winged_sword at 279/319, haste at 280/319 read as "no mana", need 280 blocked the
+row): with no known cost, MP >= NO_EFFECT_MP_SHARE of the bar is enough for no_effect too; only the chat "MP 부족" or
+a lower MP with no known cost is mana. ``forget(ctx, slot)``: a press the caller cancelled is never settled.
 """
 import statistics
 import time
@@ -28,6 +31,7 @@ WAIT_LOG_SEC = 30.0
 SETTLE_SEC = 0.6
 SAMPLES = 3
 DROP_MAX_SHARE = 0.6
+NO_EFFECT_MP_SHARE = 0.5  # rc13.11.4
 
 
 def _slot(page, key):
@@ -82,6 +86,12 @@ def reason(ctx, slot):
     return _state(ctx).setdefault("why", {}).get(slot)
 
 
+def forget(ctx, slot):
+    """rc13.11.4: drop the unsettled presses of ``slot`` (the caller cancelled it: needs_target)."""
+    st = _state(ctx)
+    st["pending"] = [p for p in st["pending"] if p[0] != slot]
+
+
 def failed(ctx, slots):
     """rc13.11.1: {slot: time} of the presses of ``slots`` that failed since the last call (those are cleared;
     rc13.11.2: the others stay for their own feature - support and the old Buff tab press different slots)."""
@@ -117,7 +127,7 @@ def settle(ctx, now=None):
         else:
             page, key = slot.split(":", 1)
             c = cost(ctx, page, key, st.setdefault("typed", {}).get(slot, 0))
-            if (c and before >= c + MARGIN) or (not c and mp[1] and before >= mp[1]):
+            if (c and before >= c + MARGIN) or (not c and mp[1] and before >= NO_EFFECT_MP_SHARE * mp[1]):
                 _no_effect(ctx, st, slot, before, now)
             else:
                 _fail(ctx, st, slot, mp, "mp_not_dropped", now)

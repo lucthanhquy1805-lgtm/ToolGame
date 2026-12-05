@@ -249,7 +249,7 @@ class AccountSession:
             for sp in acc.support.spells:
                 if sp.enabled and sp.key:
                     members = [m.name or m.sig[:8] for m in acc.support.members if m.sig != "self"
-                               and (not m.buffs or m.entry(sp)) and sp.target != "self"]
+                               and (not m.buffs or m.entry(sp)) and not sp.is_self]
                     rows.append(dict(key=sp.key, page=sp.page, every_s=sp.repeat_sec or sp.duration or None,
                                      target=sp.target, role=f"support_{sp.role}", skill=sp.label,
                                      hp_below=sp.hp_below, mp_stop_pct=sp.mp_stop_pct, members=members,

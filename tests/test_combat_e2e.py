@@ -941,8 +941,10 @@ def sc_h2():
         check(ts[0] <= 15, f"h2: {key} -> row {row} first at {ts[0]} s")
         for a, b in zip(ts, ts[1:]):
             if b < 420 or a >= 520:
-                late += [] if abs(b - a - every) <= 2 else [(key, row, a, b)]
-    check(not late, f"h2: every buff on its clock +-2 s ({late})")
+                # rc13.11.4: a party row's clock runs from its round's start, the first press may queue behind
+                # another round (shield waited ~2 s for pinwheel's 3 presses)
+                late += [] if abs(b - a - every) <= 3 else [(key, row, a, b)]
+    check(not late, f"h2: every buff on its clock +-3 s ({late})")
     buff_in_low = [(t, k) for t, k, _r in r.game.casts if k != "F5" and 421 <= t < 520]
     heal_in_low = [t for t, k, _r in r.game.casts if k == "F5" and 420 <= t < 520]
     check(not buff_in_low and heal_in_low, f"h2: MP low 420-520 s: no buff ({buff_in_low}), heals {heal_in_low}")

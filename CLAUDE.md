@@ -353,6 +353,14 @@ The dev machine has no game; the bot will run on a separate game PC.
   waits. Config v3 (`_support_v3`: old picture name -> name, no picture), v1 rows with no time = OFF + red line;
   `ConfigStore` keeps `<config>.support.json` and restores it when the main file's table is older (written by an older
   build). Tab: "Lần cuối" (`state["support_last"]`), "Đồng đội trong tầm n/m" (`state["support_party"]`).
+- rc13.11.4: `python tests/test_rc13_11_4.py` (wizard m7AJBUJV/20261205_233747 + 233032) — a party / both buff row with
+  a time = ONE clock (`support._rounds[slot]`): due -> a round over every eligible member in range (own lists filter,
+  "both" adds us), back to back (heals first only under danger_pct), the clock from the round's start; grey / MP-stopped
+  members are owed (one press when possible, `buff_owed_cast`, cleared by the next round); a failed member is retried
+  alone (RETRY_SEC / min(every, 60)); events `buff_round`, summary `buff_rounds`, tab "Lần cuối" = round text
+  (`state["support_round"]`). Kind `self_click` (key + click row 1); a "self" press that shows the target cursor =
+  right click, `spell_fail needs_target`, yellow line, no press loop. `mana.NO_EFFECT_MP_SHARE` 0.5: no known cost
+  and MP >= 50 % with no drop = no_effect.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

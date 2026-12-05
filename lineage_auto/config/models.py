@@ -486,10 +486,10 @@ class LootSettings:
 LOOT_MODES = ("auto", "walk_f4", "walk_click")
 
 
-SUPPORT_TARGETS = ("self", "party", "both")
+SUPPORT_TARGETS = ("self", "party", "both", "self_click")  # rc13.11.4: self_click = key + click our own name
 SUPPORT_ROLES = ("heal", "buff")
 SUPPORT_ORDERS = ("key_click", "click_key")  # rc13.1: the key arms the spell, then a click on the name (customer)
-SUPPORT_KINDS = ("heal", "self", "party", "both")  # rc13.11.3: the "Loại" box = (role, target)
+SUPPORT_KINDS = ("heal", "self", "self_click", "party", "both")  # rc13.11.3: the "Loại" box = (role, target)
 SUPPORT_VERSION = 3
 # Giai đoạn B/C: the rows of a brand-new config only (rc13.11.3: no names, no pictures - the user names them).
 DEFAULT_SUPPORT_SPELLS = (
@@ -556,6 +556,11 @@ class SupportSpell:
     @property
     def kind(self):
         return "heal" if self.role == "heal" else self.target
+
+    @property
+    def is_self(self):
+        """rc13.11.4: a row for us only ("self" key only / "self_click" key + our name)."""
+        return self.target in ("self", "self_click")
 
     def refs(self):
         """What a member's buff entry may hold for this row: the slot (rc13.11.3), or the old name (tests / v2)."""

@@ -46,6 +46,16 @@ ready) going dark, the target's HP rising (heal) or the MP drop (mana.settle). A
 "capture icon" -> CAPTURE_DIR). A press that cost no MP while the MP paid for it = mana reason "no_effect": due again
 min(every, NO_EFFECT_RETRY_SEC), never paused; NO_EFFECT_WARN of them in a row = state["support_no_effect"] (yellow
 line). state["support_last"] {slot: ok / no_effect / wait_mp / far}, state["support_party"] (members in range, all).
+rc13.11.4 (m7AJBUJV/20261205_233747: "chay nhanh" party F1:F6 kept one clock per member, a grey member drifted off the
+group's cycle, one fail retried only that member; 233032: winged_sword pressed for row 3 only): a party / both buff row
+with a time has ONE clock (``_rounds[slot]``). Due -> a ROUND: every eligible member in range (a member's own list still
+filters; "both" adds us), pressed back to back (buffs go before heals once a round started, unless danger). The clock
+runs from the round's start. A grey member (or one MP stopped the round for) is "owed": pressed once when it can be,
+the clock does not move; a new round clears the debts. A failed member (target_fail / mana fail / no_effect) is retried
+by itself after RETRY_SEC / min(every, 60 s). A member's own "every" does not apply to a round row. Events buff_round
+{key, page, skill, targets, done, owed, reason} (once a round), buff_owed_cast; state["support_round"] for the tab.
+Kind "self_click" = the key + a click on our own name (row 1); a "self" (key only) press that brings up the target
+cursor is cancelled (right click on the party panel): spell_fail needs_target, state["support_needs_target"] (yellow).
 """
 import os
 import time
@@ -142,6 +152,9 @@ class SupportFeature(Feature):
         self.ctx.state["support_no_effect"] = []
         self.ctx.state["support_last"] = {}
         self.ctx.state["support_party"] = None
+        self._rounds = {}  # rc13.11.4: slot -> the row's round (see the module docstring)
+        self.ctx.state["support_round"] = {}
+        self.ctx.state["support_needs_target"] = []
 
     # ---------------------------------------------------------------- helpers
     def icon(self, name):
@@ -306,7 +319,7 @@ class SupportFeature(Feature):
         for r in rows:
             if r["grey"] or self._fail_until.get(r["name_key"], 0) > now:
                 continue
-            if r["row"] == 0 and spell.target in ("self", "both"):
+            if r["row"] == 0 and spell.target in ("self", "self_click", "both"):
                 out.append(r)
             elif r["row"] and spell.target in ("party", "both") and (
                     spell in self.buff_list(r, [spell]) or not self.every(spell, r["name_key"])):
@@ -347,10 +360,14 @@ class SupportFeature(Feature):
                     self._skip(now, spell.key, "mp_low", spell=spell.label, mp=round(mp))
                 continue
             soonest, mine_h, mine_b = None, [], []
-            if spell.target != "self" and not self._targets(spell, rows, now) and any(
+            if not spell.is_self and not self._targets(spell, rows, now) and any(
                     r["row"] and r["grey"] for r in rows):
                 self._last(spell, "far")  # rc13.11.3: every member it could reach is grey (out of range)
-            for r in self._targets(spell, rows, now):
+            rd = None
+            if self._round_row(spell):
+                rd, mine_b = self._round_due(spell, rows, now, i)
+                soonest = (rd["t"] + rd["every"], "all")
+            for r in [] if rd is not None else self._targets(spell, rows, now):
                 limit, every = self.hp_limit(spell, r), self.every(spell, r["name_key"])
                 if not every:  # by HP: only under the limit
                     if r["hp"] < limit:
@@ -369,6 +386,10 @@ class SupportFeature(Feature):
                 # rc13.11.1: only this skill waits for mana - no turn taken, its wait does not count (BUFF_WAIT_SEC)
                 for b in mine_b:
                     self._due_t.pop(b[4], None)
+                if rd is not None:  # rc13.11.4: the round stops here, the rest is owed (pressed once MP allows)
+                    for b in mine_b:
+                        rd["owed"].setdefault(b[2]["name_key"], "mp")
+                    self._round_log(spell, rd, "mp")
                 self._skip(now, spell.key, "wait_mp", spell=spell.label)
                 self._last(spell, "wait_mp")
                 status.append(label + ("mp", None, None))
@@ -376,7 +397,9 @@ class SupportFeature(Feature):
             heals += mine_h
             for b in mine_b:
                 self._due_t.setdefault(b[4], now)
-                buffs.append(b[:4] + (now - self._due_t[b[4]],))
+                # rc13.11.4: a round that started goes on back to back (heals only first under danger_pct)
+                wait = BUFF_WAIT_SEC if rd is not None and rd["done"] else now - self._due_t[b[4]]
+                buffs.append(b[:4] + (wait,))
             status.append(label + ("next", soonest[1], max(0, round(soonest[0] - now))) if soonest
                           else label + ("idle", None, None))
         self.ctx.state["support_status"] = status
@@ -389,6 +412,85 @@ class SupportFeature(Feature):
                                      or max(x[4] for x in buffs) >= BUFF_WAIT_SEC):
             return b + h
         return h + b
+
+    # ---------------------------------------------------------------- rounds (rc13.11.4)
+    @staticmethod
+    def _round_row(spell):
+        return spell.role == "buff" and spell.target in ("party", "both") and bool(spell.repeat_sec or spell.duration)
+
+    def _round_due(self, spell, rows, now, i):
+        """-> (round, [(i, row, r, spell, key)] due now). Starts a new round when the row's clock is up."""
+        every = spell.repeat_sec or spell.duration
+        rd = self._rounds.get(spell.slot)
+        if rd is None or now >= rd["t"] + every:
+            if rd is not None:
+                self._round_log(spell, rd, "cycle_end")
+            late = rd is not None and now - (rd["t"] + every) < every
+            rd = self._rounds[spell.slot] = {"t": rd["t"] + every if late else now, "every": every, "rows": {},
+                                             "done": {}, "retry": {}, "owed": {}, "logged": False}
+        rd["every"] = every
+        due = []
+        for r in rows:
+            nk = r["name_key"]
+            if not ((r["row"] == 0 and spell.target == "both") or (r["row"] and spell in self.buff_list(r, [spell]))):
+                continue
+            limit = self.hp_limit(spell, r)
+            if limit < 100 and r["hp"] >= limit:
+                continue
+            rd["rows"][nk] = r["row"] + 1
+            if nk in rd["done"]:
+                continue
+            if r["grey"]:
+                rd["owed"].setdefault(nk, "grey")
+                continue
+            if self._fail_until.get(nk, 0) > now or rd["retry"].get(nk, 0) > now or self._recent(nk, spell, now):
+                continue
+            due.append((i, r["row"], r, spell, (nk, spell.slot)))
+        if not due and rd["rows"]:
+            self._round_log(spell, rd, "fail" if "fail" in rd["owed"].values() else
+                            "grey" if rd["owed"] else "ok")
+        self._round_state(spell, rd, now)
+        return rd, due
+
+    def _round_log(self, spell, rd, reason):
+        if rd["logged"] or not rd["rows"]:
+            return
+        rd["logged"] = True
+        rows = rd["rows"]
+        self._event("buff_round", key=spell.key, page=spell.page, skill=spell.label, targets=sorted(rows.values()),
+                    done=sorted(rows[k] for k in rd["done"] if k in rows),
+                    owed=sorted(rows[k] for k in rd["owed"] if k in rows and k not in rd["done"]), reason=reason)
+
+    def _round_state(self, spell, rd, now):
+        wall = time.time() - now
+        rows = rd["rows"]
+        self.ctx.state.setdefault("support_round", {})[spell.slot] = {
+            "t": wall + rd["t"], "next": wall + rd["t"] + rd["every"], "ok": len(rd["done"]), "n": len(rows),
+            "owed": [(f"row{rows[k]}" if rows[k] > 1 else "self", why) for k, why in rd["owed"].items()
+                     if k in rows and k not in rd["done"]]}
+
+    def _round_pressed(self, spell, name_key, now):
+        rd = self._rounds.get(spell.slot) if self._round_row(spell) else None
+        if rd is None:
+            return
+        rd["done"][name_key] = now
+        rd["retry"].pop(name_key, None)
+        why = rd["owed"].pop(name_key, None)
+        if why is not None:
+            self._event("buff_owed_cast", key=spell.key, page=spell.page, skill=spell.label,
+                        row=rd["rows"].get(name_key), owed=why)
+        self._round_state(spell, rd, now)
+
+    def _round_failed(self, spell, name_key, now, retry):
+        """A member of a round failed: retried alone after ``retry`` s, the row's clock stays. -> True if a round row."""
+        rd = self._rounds.get(spell.slot) if self._round_row(spell) else None
+        if rd is None:
+            return False
+        rd["done"].pop(name_key, None)
+        rd["retry"][name_key] = now + retry
+        rd["owed"][name_key] = "fail"
+        self._round_state(spell, rd, now)
+        return True
 
     def _skip_rest(self, todo, done, now):
         """rc13.11.1: every due skill this tick did not press says why (``done`` = the one pressed)."""
@@ -459,6 +561,7 @@ class SupportFeature(Feature):
 
     def _fail(self, row, spell, now, **data):
         self._fail_until[row["name_key"]] = now + FAIL_SKIP_SEC
+        self._round_failed(spell, row["name_key"], now, RETRY_SEC)
         self._count_fail(spell, now)
         self._event("target_fail", row=row["row"], spell=spell.label, order=spell.order, **data)
         self._event("support_cast", ok=False, **getattr(self, "_cast_ctx", {}))
@@ -497,7 +600,9 @@ class SupportFeature(Feature):
             else:
                 retry = RETRY_SEC
                 self._count_fail(spell, now)
-            if every:
+            if self._round_failed(spell, key[0], now, retry):
+                pass  # rc13.11.4: only that member again, the row's clock stays
+            elif every:
                 self.timers[key] = now - every + retry
             self._event("buff_retry", skill=spell.label, key=slot, member=key[0][:8], in_s=retry,
                         reason=mana.reason(self.ctx, slot))
@@ -533,7 +638,10 @@ class SupportFeature(Feature):
         if spell.role == "buff" and spell.target == "self":
             # rc13.5: a self buff (shield...) goes out on the key alone - no name click, no cursor, no right click
             ref = self._ref(spell, self._wait_ready(rect, spell, self._open(rect, spell.page)))
+            cursor = self.read_cursor()
             self.input.press(spell.key)
+            if self._wait_cursor(cursor):
+                return self._needs_target(rect, row, spell, now)
             return self._booked(rect, row, spell, now, self._evidence(rect, spell, r, ref))
         if spell.order == "click_key":
             if not self._select(rect, r):
@@ -573,6 +681,23 @@ class SupportFeature(Feature):
         self.ctx.goto_page(self.settings.return_page)
         return True
 
+    def _needs_target(self, rect, row, spell, now):
+        """rc13.11.4: a "self (key only)" press brought up the target cursor: cancel it over the party panel, never
+        settled as mana, the row waits its own time (no press loop), yellow line on the tab."""
+        self.input.move(*self._name_point(rect, 0))
+        self.input.click_right()
+        mana.forget(self.ctx, spell.slot)
+        self.timers[(row["name_key"], spell.slot)] = now
+        self._event("spell_fail", key=spell.slot, reason="needs_target", skill=spell.label)
+        self._event("support_cast", ok=False, **getattr(self, "_cast_ctx", {}))
+        self._last(spell, "needs_target")
+        text = f"{spell.label} ({spell.slot})"
+        if text not in self.ctx.state.setdefault("support_needs_target", []):
+            self.ctx.state["support_needs_target"].append(text)
+        self.log(f"{spell.label}: the key asked for a target - set its type to self (click my name) or both")
+        self.ctx.goto_page(self.settings.return_page)
+        return True
+
     def _evidence(self, rect, spell, r, ref=None):
         """rc13.5: "icon" (the row's picture on our buff column, row 1 only) / "countdown" (the hotbar slot darker than
         its ready crop ``ref``) within EVIDENCE_SEC, or None (rc13.11.3: then the MP drop decides, mana.settle)."""
@@ -599,6 +724,7 @@ class SupportFeature(Feature):
         if fixed and prev is not None and 0 <= now - (prev + fixed) < fixed:
             now = prev + fixed  # rc13.5: booked at the time it was due - a late tick never adds up
         self.timers[(name_key, spell.slot)] = now
+        self._round_pressed(spell, name_key, now)
         self._due_t.pop((name_key, spell.slot), None)
         self._heal_run = 0
         self._event("support_cast", ok=bool(proof), **getattr(self, "_cast_ctx", {}))

@@ -32,6 +32,9 @@ if (-not $SkipE2E) {
     Write-Host "== support rows / no_effect / config copy (tests\test_rc13_11_3.py)"
     & $py -u tests\test_rc13_11_3.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_3 failed - no build" }
+    Write-Host "== buff rounds / self_click / needs_target (tests\test_rc13_11_4.py)"
+    & $py -u tests\test_rc13_11_4.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_4 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

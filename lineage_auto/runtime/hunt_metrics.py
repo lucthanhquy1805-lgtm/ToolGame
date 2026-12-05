@@ -100,6 +100,7 @@ def metrics(events, duration, kills=None, frames=None):
         "next_target_slow": {"n": sum(slow.values()), "why": slow},  # rc13.10.4: kill -> next > 3 s, why
         "death_signal_counts": signals,
         "support_casts": casts,
+        "buff_rounds": _rounds(events),  # rc13.11.4
         "support_heals": sum(1 for e in events if e.get("kind") == "heal"),
         "support_buffs": sum(1 for e in events if e.get("kind") == "buff_cast"),
         "skill_skip": skips,
@@ -132,6 +133,17 @@ def metrics(events, duration, kills=None, frames=None):
         "pull_success_pct": (round(100.0 * sum(1 for e in events if e.get("kind") == "pull_hit") / pulls, 1)
                              if pulls else None),
     }
+
+
+def _rounds(events):
+    """rc13.11.4: {skill: {n, avg_done_pct}} of the buff_round events."""
+    out = {}
+    for e in events:
+        if e.get("kind") == "buff_round" and e.get("targets"):
+            o = out.setdefault(str(e.get("skill")), {"n": 0, "pct": []})
+            o["n"] += 1
+            o["pct"].append(100.0 * len(e.get("done") or []) / len(e["targets"]))
+    return {k: {"n": v["n"], "avg_done_pct": round(sum(v["pct"]) / len(v["pct"]), 1)} for k, v in out.items()}
 
 
 def _pct(values, q):

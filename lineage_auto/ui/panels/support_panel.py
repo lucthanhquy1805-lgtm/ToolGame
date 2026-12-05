@@ -99,6 +99,8 @@ class SupportPanel(Panel):
         self.lbl_party = ttk.Label(self.sframe, justify="left")  # rc13.11.3
         self.lbl_party.pack(anchor="w")
         self.lbl_no_effect = ttk.Label(self.sframe, foreground="#b07800", wraplength=760, justify="left")
+        self.lbl_needs = ttk.Label(self.sframe, foreground="#b07800", wraplength=760, justify="left")  # rc13.11.4
+        self.lbl_needs.pack(anchor="w")
         self.lbl_no_effect.pack(anchor="w")
         self.lbl_status = ttk.Label(self.sframe, justify="left")
         self.lbl_status.pack(anchor="w")
@@ -140,7 +142,7 @@ class SupportPanel(Panel):
             # rc13.11.1: the MP cost learned in the hunt for this slot (the typed "MP need" wins) + forget it
             v["learned"] = ttk.Label(self.table, text=self._learned(spell), width=5, anchor="e")
             v["learned"].grid(row=i, column=9, padx=1)
-            v["last"] = ttk.Label(self.table, text="-", width=12)  # rc13.11.3: refreshed on the UI poll
+            v["last"] = ttk.Label(self.table, text="-")  # rc13.11.3: refreshed on the UI poll
             v["last"].grid(row=i, column=10, padx=1)
             for col, text, cmd in ((11, "⟲", lambda i=i: self.clear_learned(i - 1)),
                                    (12, "📷", lambda i=i: self.capture(i - 1)),
@@ -430,11 +432,27 @@ class SupportPanel(Panel):
         self.lbl_party.config(text=self.t("support_party_in", n=party[0], m=party[1]) if party else "")
         bad = state.get("support_no_effect") or []
         self.lbl_no_effect.config(text="\n".join(self.t("support_no_effect", row=r) for r in bad))
-        last = state.get("support_last") or {}
+        self.lbl_needs.config(text="\n".join(self.t("support_needs_target", row=r)
+                                             for r in state.get("support_needs_target") or []))
+        last, rounds = state.get("support_last") or {}, state.get("support_round") or {}
         for v in self.rows:
-            what = last.get(f"{v['page'].get()}:{v['key'].get()}")
-            if what and v["last"].cget("text") != self.t("support_capture_wait"):
+            slot = f"{v['page'].get()}:{v['key'].get()}"
+            what = last.get(slot)
+            if v["last"].cget("text") == self.t("support_capture_wait"):
+                continue
+            if slot in rounds and v["kind_box"].current() >= SUPPORT_KINDS.index("party"):
+                v["last"].config(text=self.round_text(rounds[slot]))
+            elif what:
                 v["last"].config(text=self.t(f"support_last_{what}"))
+
+    def round_text(self, rd):
+        """rc13.11.4: "round 23:47: 3/3 ok · next 24:12" (+ " · owed: row4 (grey)")."""
+        hm = lambda t: time.strftime("%H:%M", time.localtime(t))  # noqa: E731
+        text = self.t("support_round", at=hm(rd["t"]), ok=rd["ok"], n=rd["n"], next=hm(rd["next"]))
+        if rd["owed"]:
+            text += self.t("support_round_owed", who=", ".join(
+                f"{w} ({self.t('support_owed_' + why)})" for w, why in rd["owed"]))
+        return text
         absent = state.get("support_absent") or []  # rc13.11.1
         self.lbl_absent.config(text=self.t("support_absent", names=", ".join(absent)) if absent else "")
         owned = self.account.support_keys()
