@@ -29,8 +29,8 @@ if (-not $SkipE2E) {
     Write-Host "== ring / weapon rules (tests\test_rc13_11_2.py)"
     & $py -u tests\test_rc13_11_2.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_2 failed - no build" }
-    Write-Host "== support rows / no_effect / config copy (tests	est_rc13_11_3.py)"
-    & $py -u tests	est_rc13_11_3.py
+    Write-Host "== support rows / no_effect / config copy (tests\test_rc13_11_3.py)"
+    & $py -u tests\test_rc13_11_3.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_3 failed - no build" }
 }
 
