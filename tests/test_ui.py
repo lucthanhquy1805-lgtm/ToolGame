@@ -164,8 +164,14 @@ def main():
         assert tab.control.lbl_live.cget("text") == "HP 156/190 (82%)"
 
         # Running locks the same widgets as before (+ the moved ones).
+        tab.session.ctx.state["support_absent"] = ["m1"]
         for panel in tab.panels():
             panel.set_busy(True)
+        # rc13.11.5: set_busy's tail had fallen behind round_text's return (rc13.11.4): no absent line, no lock
+        assert "m1" in tab.support.lbl_absent.cget("text"), "support: absent member line"
+        boxes = [c for c in tab.support.table.winfo_children() if c.winfo_class() == "TCombobox"]
+        assert boxes and all(str(c.cget("state")) == "disabled" for c in boxes), "support: table locked while running"
+        tab.session.ctx.state["support_absent"] = []
         for widget in (tab.zone.combo_map, tab.grid.chk_grid, tab.grid.spin_grid_step, tab.record.spin_interval,
                        tab.record.chk_no_model, tab.scan.spins[0], tab.window.btn_refresh, tab.character.combo,
                        tab.status.radios["observe"], tab.cursor.buttons["attack_sword"]):

@@ -444,19 +444,6 @@ class SupportPanel(Panel):
                 v["last"].config(text=self.round_text(rounds[slot]))
             elif what:
                 v["last"].config(text=self.t(f"support_last_{what}"))
-
-    def owed_text(self, who, why, tries=0):
-        """rc13.11.5: "row2 (failed, try 3)"."""
-        why = self.t("support_owed_" + why)
-        return f"{who} ({self.t('support_owed_try', why=why, k=tries) if tries else why})"
-
-    def round_text(self, rd):
-        """rc13.11.4: "round 23:47: 3/3 ok · next 24:12" (+ " · owed: row4 (grey)")."""
-        hm = lambda t: time.strftime("%H:%M", time.localtime(t))  # noqa: E731
-        text = self.t("support_round", at=hm(rd["t"]), ok=rd["ok"], n=rd["n"], next=hm(rd["next"]))
-        if rd["owed"]:
-            text += self.t("support_round_owed", who=", ".join(self.owed_text(*o) for o in rd["owed"]))
-        return text
         absent = state.get("support_absent") or []  # rc13.11.1
         self.lbl_absent.config(text=self.t("support_absent", names=", ".join(absent)) if absent else "")
         owned = self.account.support_keys()
@@ -475,3 +462,16 @@ class SupportPanel(Panel):
                                                                 else "normal"))
             except tk.TclError:
                 pass
+
+    def owed_text(self, who, why, tries=0):
+        """rc13.11.5: "row2 (failed, try 3)"."""
+        why = self.t("support_owed_" + why)
+        return f"{who} ({self.t('support_owed_try', why=why, k=tries) if tries else why})"
+
+    def round_text(self, rd):
+        """rc13.11.4: "round 23:47: 3/3 ok · next 24:12" (+ " · owed: row4 (grey)")."""
+        hm = lambda t: time.strftime("%H:%M", time.localtime(t))  # noqa: E731
+        text = self.t("support_round", at=hm(rd["t"]), ok=rd["ok"], n=rd["n"], next=hm(rd["next"]))
+        if rd["owed"]:
+            text += self.t("support_round_owed", who=", ".join(self.owed_text(*o) for o in rd["owed"]))
+        return text
