@@ -39,6 +39,7 @@ FIELDS = (
     ("tank_guard_steps", "scan_tank_guard", 3, 40, 1, 1),  # rc13.10 knight only (TANK_FIELDS)
     ("tank_pull_steps", "scan_tank_pull_steps", 5, 50, 1, 1),
     ("tank_pull", "scan_tank_pull", 0, 1, 1, 1),
+    ("drag_fast", "scan_drag_fast", 0, 1, 1, 1),  # rc13.11.8 B5: 0 = the rc13.7 drag (370 ms)
     ("miss_ttl", "scan_miss_ttl", 0, 30, 1, 1),
     ("hover_settle", "scan_settle_ms", 0, 300, 10, 1000),
     ("hover_retry", "scan_retry_ms", 0, 300, 10, 1000),
@@ -58,7 +59,8 @@ FIELDS = (
 # Shown at once; the rest (timings, threshold) sits in the collapsed "Advanced" box (UI v7).
 # Giai đoạn A: the gather trip (pull_mode, lure_*, guard_steps) is Advanced and off.
 BASIC = ("search_range", "move_range", "attack_range", "misses_before_wander", "max_probe_points",
-         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px", "tank_guard_steps", "tank_pull_steps", "tank_pull")
+         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px", "tank_guard_steps", "tank_pull_steps", "tank_pull",
+         "drag_fast")
 TANK_FIELDS = ("tank_guard_steps", "tank_pull_steps", "tank_pull")  # rc13.10: shown for a knight only
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool

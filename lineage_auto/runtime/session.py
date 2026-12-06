@@ -21,7 +21,7 @@ from ..features.ring_probe import RingProbeFeature
 from ..features.loot import LootFeature
 from ..features.leader import ARRIVE_STEPS, FIGHT_SLACK
 from ..features.lure import LureFeature
-from ..features.support import IDLE_SLEEP as SUPPORT_IDLE, SupportFeature
+from ..features.support import SupportFeature
 from ..features.survival import HealthFeature
 from ..features.targeting import TargetingFeature, iso_dist, reach_toward
 from ..vision.geometry import play_max_radius
@@ -295,7 +295,9 @@ class AccountSession:
             # rc13.2: a learned reach lives for one hunt (153518 started at a saved 200 px of a 400 px reach)
             self.ctx.log(f"learned reach {self.account.scan.attack_range_px_learned} px dropped: back to the set reach")
             self.account.scan.attack_range_px_learned = 0
-        for key in ("reach_v", "reach_probe", "dir_ban"):  # rc13.10.4: the directional reach lives one hunt
+        # rc13.10.4: the directional reach lives one hunt; rc13.11.8 B4: "death" of the last hunt (kill_next 137707 ms),
+        # sector_cap (a walk lowered a bow sector this hunt), hit_switch memory
+        for key in ("reach_v", "reach_probe", "dir_ban", "death", "sector_cap", "hit_left", "hit_switch_t"):
             getattr(self.ctx, "state", {}).pop(key, None)  # (test doubles carry no state)
         if self.account.character_class == "wizard" and self.account.scan.move_range:
             # rc13.1: a support wizard never walks (041633 ran as prince with move_range 8: 15 melee fights)
@@ -1236,7 +1238,7 @@ class AccountSession:
                             mark("support")
                             self._stall_check(steps)
                             if not acted:
-                                self.ctx.sleep(SUPPORT_IDLE)
+                                self.ctx.sleep(self.support.idle_sleep())  # rc13.11.8
                             continue
                         if self._leader_return(rect):
                             mark("walk_home")

@@ -98,6 +98,10 @@ NEAR_FIRST_PX = 150
 NEAR_RESCANS = 3
 # Another monster under this share of the lock's distance, inside MELEE_DIST, is fought first (combat switches).
 SWITCH_SHARE = 0.5
+# rc13.11.8 B2 (user): 1. boxes within NEAR_GROUP_PX of us, 2. boxes coming at us (nearer by APPROACH_PX than their
+# match in the detection before, not farther than the one before that), 3. the rest - each nearest first.
+NEAR_GROUP_PX = 120
+APPROACH_PX = 6
 MELEE_DIST = 70
 # rc12.3: a party member's body this close to a monster = it is fighting it (an elf / wizard takes it last)
 TEAM_PX = 80
@@ -186,6 +190,44 @@ def default_v(h, scan):
     return h
 
 
+# rc13.11.8 B1 (mG1RN30H/20261206_034115 prince bow, reach 400 typed, no hand measure: boxes at 296-348 px = iso
+# 472-643 skipped 15 times; 93 old bow records killed at (376, -238) / (343, 235) / +-390-420 across, 445 px at most):
+# a bow WITHOUT a hand measure (scan.attack_range_dxy empty) uses a SCREEN-px reach, never iso: per 8 sectors the
+# largest of the ellipse BOW_H x BOW_V toward the point, the sector's kills in old records (SECTOR_DEFAULT, from
+# tests/eval_bow_reach.py) and what this account learned (scan.reach_sectors, combat._sector_learn), capped by the
+# ellipse SECTOR_MAX_H x SECTOR_MAX_V.
+SECTORS = ("E", "NE", "N", "NW", "W", "SW", "S", "SE")
+BOW_H, BOW_V = 440, 300
+SECTOR_MAX_H, SECTOR_MAX_V = 560, 380
+SECTOR_DEFAULT = (471, 445, 371, 491, 489, 451, 354, 492)  # tests/eval_bow_reach.py: max kill px a sector, 109 records
+
+
+def sector(d):
+    """0..7 (SECTORS) of the screen vector ``d`` = (dx, dy), y down."""
+    return round(math.degrees(math.atan2(-d[1], d[0])) / 45.0) % 8
+
+
+def ellipse_toward(d, h, v):
+    """Screen px from the centre to the ellipse of axes h / v along ``d``."""
+    n = math.hypot(*d)
+    return h if n == 0 else 1.0 / math.hypot(d[0] / n / h, d[1] / n / v)
+
+
+def sector_reach(d, scan, client_w=1280):
+    """rc13.11.8 B1: the screen-px bow reach toward ``d`` (dx, dy from the character) without a hand measure."""
+    f = client_w / 1280.0
+    d = (d[0] / f, d[1] / f)
+    s = sector(d)
+    learned = (getattr(scan, "reach_sectors", None) or {}).get(SECTORS[s], 0)
+    r = max(ellipse_toward(d, BOW_H, BOW_V), SECTOR_DEFAULT[s], learned)
+    return min(r, ellipse_toward(d, SECTOR_MAX_H, SECTOR_MAX_V)) * f
+
+
+def sector_mode(scan, bow):
+    """A bow with no hand measure (attack_range_dxy) -> the sector reach, not the iso circle / ellipse."""
+    return bow is True and len(getattr(scan, "attack_range_dxy", None) or []) != 2
+
+
 def set_reach_px(steps, client_w, scan, bow=True):
     """rc13.8: the reach as it is SET (no learned value): 1 step = the melee rule, more = the measured px (rc13.10:
     isometric, see iso_dist), else the weapon's default."""
@@ -219,6 +261,7 @@ IN_PLACE_SHOT_PX = 350
 # misses does not lose the lock (recall is ~80%). Matching is nearest box within TRACK_MATCH_PX.
 # shortcut: a remembered point does not move with the character, which is fine for the ~1.5 s it survives;
 # only following the lock uses the remembered points, never picking a new target or counting a crowd.
+HOVER_READS_MAX = 2  # rc13.11.8 B5: a hover reads the cursor at most this often (scan.hover_reads 4 cost 0.16 s a miss)
 TRACK_MATCH_PX = 48
 TRACK_MISSES = 3
 # Longest wait in a fight beat for the detector thread's next result.
@@ -328,6 +371,9 @@ class TargetingFeature(Feature):
         self._bans = []  # rc12.7: same shape, BAN_PX / BAN_SEC, honoured next to the character too
         self._name_bans = []  # rc13.10.2: name_gate refusals (NAME_BAN_SEC), not dropped by reset_misses
         self.detector = None  # runtime.detector.DetectorThread (PLAN 0.31), set by the session; None = detect inline
+        self.confirmed = None  # rc13.11.8 B5: (local, time.time(), attack cursor hash) of the last probe that proved one
+        self.last_phase = None  # rc13.11.8 B5: {detect_ms, probe_ms, frame_t, why} of the last pick (combat engage_phase)
+        self._frame_t = None
         self._seen_seq = 0
         self._near_hit = False
         self._tracks = []  # PLAN 0.43: [x, y, scans missed in a row]
@@ -604,6 +650,14 @@ class TargetingFeature(Feature):
             return False  # rc13.10.4: a shot this far that way walked us under DIR_BAN_SEC ago
         rect = rect or self.ctx.rect()
         bow = self.bow()
+        if sector_mode(self.scan, bow):
+            d, bound = TargetingFeature.sector_bound(self, local, char, rect.w)  # (test doubles copy this method)
+            if keep:
+                bound *= REACH_KEEP / REACH_PICK  # the bound is a kill already seen: no pick margin, a keep one
+            probe = self.probe_live()
+            if probe is not None and probe.get("sector") == sector((local[0] - char[0], local[1] - char[1])):
+                bound = max(bound, probe["d"] * (REACH_KEEP if keep else 1.0))
+            return d <= bound
         reach = hand_reach_px(steps, rect.w, self.scan, bow=bow)
         if reach > MELEE_DIST:  # the melee rule itself is never stretched
             if bow is not False:  # rc13.10.4: the reach toward the point (a sword stays a circle)
@@ -616,6 +670,14 @@ class TargetingFeature(Feature):
             if probe is not None and reach_dir(local, char) == probe["dir"]:
                 reach = max(reach, probe["d"] * (REACH_KEEP if keep else 1.0))  # the probe under way
         return iso_dist(local, char) <= reach  # rc13.10: isometric
+
+    def sector_bound(self, local, char, client_w=None):
+        """rc13.11.8 B1: (screen px to ``local``, the sector reach toward it) - a walk this hunt caps a sector
+        (ctx.state["sector_cap"], combat._sector_walk)."""
+        d = (local[0] - char[0], local[1] - char[1])
+        bound = sector_reach(d, self.scan, client_w or self.ctx.rect().w)
+        cap = (self.ctx.state.get("sector_cap") or {}).get(SECTORS[sector(d)])
+        return math.hypot(*d), min(bound, cap) if cap else bound
 
     def dir_banned(self, local, char):
         """rc13.10.4: combat._dir_ban - a walk at d toward this point's direction under DIR_BAN_SEC ago, d <= here."""
@@ -643,17 +705,22 @@ class TargetingFeature(Feature):
             return None
         h = hand_reach_px(self.attack_steps(), rect.w, self.scan, bow=True)
         v = self.reach_v(h)
+        sectors = sector_mode(self.scan, True)
         best = None
         for p in self.last_out_points:
             d, way = iso_dist(p, char), reach_dir(p, char)
-            if (d > PROBE_SHARE * reach_toward(p, char, h, v) or self.dir_banned(p, char) or self.is_banned(p)
+            lim = reach_toward(p, char, h, v)
+            if sectors:  # rc13.11.8 B1: screen px against the sector reach
+                d, lim = self.sector_bound(p, char, rect.w)
+            if (d > PROBE_SHARE * lim or self.dir_banned(p, char) or self.is_banned(p)
                     or self._recent_miss(p) or self.is_blocked(p) or self._not_monster(p, rect)):
                 continue
             if best is None or d < best[0]:
                 best = (d, p, way)
         if best is None:
             return None
-        st["reach_probe"] = {"p": best[1], "d": best[0], "dir": best[2], "t": now}
+        st["reach_probe"] = {"p": best[1], "d": best[0], "dir": best[2], "t": now,
+                             "sector": sector((best[1][0] - char[0], best[1][1] - char[1])) if sectors else None}
         return best[1]
 
     def bow(self):
@@ -851,6 +918,7 @@ class TargetingFeature(Feature):
         """rc12.2: hover the preselected points with ONE cursor read each (acquire reads up to hover_reads times
         and starts from a new detection); the attack cursor -> Target. One shot: the list is emptied."""
         points, self.next_points = [p for p in self.next_points if not self.is_banned(p)], []
+        t0 = time.perf_counter()
         for x, y in points:
             poll_escape(self.ctx)
             if not self.ctx.running:
@@ -861,6 +929,9 @@ class TargetingFeature(Feature):
             cursor = CursorProbe.current_hash()
             self._record_hover((x, y), cursor)
             if self.ctx.cursors.is_attack(cursor) and not self._not_target((x, y), rect):
+                self.confirmed = ((x, y), time.time(), cursor)  # rc13.11.8 B5
+                self.last_phase = {"detect_ms": 0, "probe_ms": round(1000 * (time.perf_counter() - t0)),
+                                   "frame_t": self._frame_t, "why": "next"}
                 return Target(x, y, screen_x, screen_y)
         return None
 
@@ -899,11 +970,13 @@ class TargetingFeature(Feature):
         if found is not None:
             new = found.seq != self._seen_seq
             self._seen_seq = found.seq
+            self._frame_t = found.t - (found.ms or 0.0) / 1000.0  # rc13.11.8 B5: when that picture was taken
             frame, figures, dies, detect_ms = found.frame, found.figures, found.dies, None
             hits = [p for p in found.hits if math.hypot(p[0] - char[0], p[1] - char[1]) <= radius]
             near = list(getattr(found, "near", ()) or ())
         else:
             new = True
+            self._frame_t = time.time()
             frame = self.ctx.grabber.grab_bgr(rect)
             map_key = self._hunt_map_key()
             t0 = time.perf_counter()
@@ -946,6 +1019,7 @@ class TargetingFeature(Feature):
         near = lambda p: math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_KEEP  # noqa: E731
         dist = lambda p: math.hypot(p[0] - char[0], p[1] - char[1])  # noqa: E731
         self._near_hit = any(near(p) for p in hits)
+        self.note_snap(hits)
         skipped_px, skipped_iso = [], []  # PLAN 1.11: how far the boxes the range dropped really were, to measure the reach later
         reasons = self.last_reasons = []  # rc13.5: (px from us, why) of every box not taken (event idle_reason)
         self.last_out_points = []  # rc13.7: the boxes dropped as out of range (session._reach_step)
@@ -1001,7 +1075,7 @@ class TargetingFeature(Feature):
             # PLAN 0.31: never ahead of a monster next to the character (rc13.5: within NEAR_FIRST_PX).
             unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX and not self.minimap.clear_to(char, p))
         if not self.tank():
-            unique.sort(key=lambda p: dist(p) > NEAR_FIRST_PX)
+            unique.sort(key=lambda p: self.pick_group(p, char))  # rc13.11.8 B2 (was: NEAR_FIRST_PX first)
         # rc12.4: no party-aware order any more (rc12.3 took a member's monster last; the whole party should hit ONE
         # target, and the bar reader can be wrong) - vision/party_bars only feeds fight_end "finisher" (combat).
         if skipped_px:
@@ -1090,8 +1164,9 @@ class TargetingFeature(Feature):
             entry = cat.by_name(name)
             if entry is None or not cat.is_monster(entry["class"]):
                 why = "name_not_monster"
-        elif self.ctx.state.get("safety_zone"):
-            why = "safety_zone"
+        elif self.ctx.state.get("safety_zone") or (len(getattr(self, "_zone_reads", [])) < SAFETY_READS
+                                                    and zone_label.read(frame) == "safety"):
+            why = "safety_zone"  # rc13.11.8: the hunt's first drags come before two zone reads - this frame decides
         if why is None:
             return None
         # shortcut: kept through reset_misses (every idle beat drops screen-point bans without the minimap: e2e i1
@@ -1267,7 +1342,7 @@ class TargetingFeature(Feature):
         scan = self.scan
         time.sleep(scan.hover_settle)
         cursor = None
-        for attempt in range(scan.hover_reads):
+        for attempt in range(min(scan.hover_reads, HOVER_READS_MAX)):
             if attempt:
                 time.sleep(scan.hover_retry)
             cursor = CursorProbe.current_hash()
@@ -1333,6 +1408,7 @@ class TargetingFeature(Feature):
                 hard = getattr(self.ctx, "hard_case", None)  # test doubles have no recorder stack
                 if hard is not None:
                     hard(rect, (local_x, local_y), kind="probe", src="probe")
+                self.confirmed = ((local_x, local_y), time.time(), cursor)
                 return Target(local_x, local_y, screen_x, screen_y)
             self._note_miss((local_x, local_y))
             self._ban_member((local_x, local_y), cursor)
@@ -1376,10 +1452,42 @@ class TargetingFeature(Feature):
 
     def pick_order(self, pts, char):
         """rc13.8: always nearest the character first. The rc13.6 "a standing bow takes the FARTHEST box in reach"
-        rule is gone - 20261203_024358 picked 356 px with boxes at 183 / 235 / 296 px, 40 times out of 49."""
+        rule is gone - 20261203_024358 picked 356 px with boxes at 183 / 235 / 296 px, 40 times out of 49.
+        rc13.11.8 B2: by group (pick_group), nearest first in each."""
         if char is None:
             return list(pts)
-        return sorted(pts, key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]))
+        return sorted(pts, key=lambda p: (self.pick_group(p, char), math.hypot(p[0] - char[0], p[1] - char[1])))
+
+    def pick_group(self, p, char):
+        """rc13.11.8 B2: 0 = next to us, 1 = coming at us, 2 = the rest."""
+        d = math.hypot(p[0] - char[0], p[1] - char[1])
+        if d <= NEAR_GROUP_PX:
+            return 0
+        return 1 if self.approaching(p, char) else 2
+
+    def note_snap(self, hits):
+        """rc13.11.8 B2: keep the last 3 distinct detections (approaching)."""
+        snaps = getattr(self, "_snaps", [])
+        key = tuple(tuple(map(int, h)) for h in hits)
+        if not snaps or snaps[-1] != key:
+            self._snaps = (snaps + [key])[-3:]
+
+    def approaching(self, p, char):
+        """rc13.11.8 B2: ``p`` is nearer to us than its match in the previous detection by APPROACH_PX (and its match
+        before that was not nearer still)."""
+        snaps = getattr(self, "_snaps", [])
+
+        def match(snap, q):
+            best = min(snap, key=lambda h: math.hypot(h[0] - q[0], h[1] - q[1]), default=None)
+            return best if best is not None and math.hypot(best[0] - q[0], best[1] - q[1]) <= TRACK_MATCH_PX else None
+        if len(snaps) < 2:
+            return False
+        d = lambda q: math.hypot(q[0] - char[0], q[1] - char[1])  # noqa: E731
+        m1 = match(snaps[-2], p)
+        if m1 is None or d(m1) - d(p) < APPROACH_PX:
+            return False
+        m2 = match(snaps[-3], m1) if len(snaps) >= 3 else None
+        return m2 is None or d(m2) >= d(m1) - 2
 
     def acquire(self, rect, char):
         """Motion scan, then hover until the attack cursor shows."""
@@ -1392,9 +1500,12 @@ class TargetingFeature(Feature):
             d = math.hypot(target.local[0] - char[0], target.local[1] - char[1])
             rank = next((i for i, p in enumerate(points) if tuple(p) == tuple(target.local)), -1)
             self.ctx.recorder.event("target_pick", rule="near" if rank == 0 else "far", rank=rank,
-                                    dist=round(d), boxes=len(points))
+                                    dist=round(d), boxes=len(points), group=self.pick_group(target.local, char))
         probe_ms = 1000 * (time.perf_counter() - t1)
         timing = f"detect {1000 * (t1 - t0):.0f}ms probe {probe_ms:.0f}ms"
+        if target:
+            self.last_phase = {"detect_ms": round(1000 * (t1 - t0)), "probe_ms": round(probe_ms),
+                               "frame_t": self._frame_t, "why": "acquire"}
         if self.ctx.recorder:
             self.ctx.recorder.timing("probe_ms", probe_ms)
         if target:

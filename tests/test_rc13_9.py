@@ -52,18 +52,24 @@ def test_switch_rule():
     lock = at(249)
     check(cb.switch_rule(CHAR, lock, [at(101)], 1.0, 0)[0] == "near_threat",
           "201446: a monster at 101 px, lock at 249 px -> near_threat at once")
-    check(cb.switch_rule(CHAR, at(190), [at(101)], 1.0, 0) is None, "a lock under 200 px is not left for a threat")
+    check(cb.switch_rule(CHAR, at(115), [at(101)], 1.0, 0) is None,
+          "rc13.11.8 B2: a lock within 120 px (near itself) is not left for a threat")
+    check(cb.switch_rule(CHAR, at(190), [at(101)], 1.0, 0)[0] == "near_threat",
+          "rc13.11.8 B2: a 190 px lock is left for a box within 120 px")
+    check(cb.switch_rule(CHAR, at(190), [at(101)], 1.0, 0, quiet=True) is None,
+          "rc13.11.8 B3: not within 6 s of the last switch")
     leader = at(-300)
     check(cb.switch_rule(CHAR, lock, [(leader[0] + 60, leader[1])], 1.0, 0, leader)[0] == "near_threat",
           "a monster on the leader (<= 120 px) counts too")
-    check(cb.switch_rule(CHAR, at(190), [at(110)], 5.9, 0) is None, "a 190 px lock: no stall before 6 s")
-    check(cb.switch_rule(CHAR, at(190), [at(110)], 6.0, 0)[0] == "stall", "a 190 px lock at 6 s, a box at 110 -> stall")
-    check(cb.switch_rule(CHAR, at(190), [at(120)], 6.0, 0) is None, "the other box must be <= 0.6 x the lock")
-    check(cb.switch_rule(CHAR, at(150), [at(85)], 9.9, 0) is None, "a near lock: no stall before 10 s")
-    check(cb.switch_rule(CHAR, at(150), [at(85)], 10.0, 0)[0] == "stall", "any lock at 10 s -> stall")
-    check(cb.switch_rule(CHAR, at(150), [at(70)], 1.0, 10)[0] == "hit", "HP -10 % in 2 s, a box at 70 px -> hit")
-    check(cb.switch_rule(CHAR, at(150), [at(70)], 1.0, 9) is None, "HP -9 %: no hit switch")
-    check(cb.switch_rule(CHAR, at(150), [at(90)], 1.0, 30) is None, "the hitter must be within 80 px")
+    # rc13.11.8 B2: a box within 120 px is near_threat for any lock past 120 px - the stall / hit cases keep out of it
+    check(cb.switch_rule(CHAR, at(300), [at(150)], 5.9, 0) is None, "a 300 px lock: no stall before 6 s")
+    check(cb.switch_rule(CHAR, at(300), [at(150)], 6.0, 0)[0] == "stall", "a 300 px lock at 6 s, a box at 150 -> stall")
+    check(cb.switch_rule(CHAR, at(300), [at(185)], 6.0, 0) is None, "the other box must be <= 0.6 x the lock")
+    check(cb.switch_rule(CHAR, at(115), [at(60)], 9.9, 0) is None, "a near lock: no stall before 10 s")
+    check(cb.switch_rule(CHAR, at(115), [at(60)], 10.0, 0)[0] == "stall", "any lock at 10 s -> stall")
+    check(cb.switch_rule(CHAR, at(115), [at(60)], 1.0, 10)[0] == "hit", "HP -10 % in 2 s, a box at 60 px -> hit")
+    check(cb.switch_rule(CHAR, at(115), [at(60)], 1.0, 9) is None, "HP -9 %: no hit switch")
+    check(cb.switch_rule(CHAR, at(115), [at(90)], 1.0, 30) is None, "the hitter must be within 80 px")
 
 
 class ThreatTg(PathTg):

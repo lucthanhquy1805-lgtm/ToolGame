@@ -1130,7 +1130,7 @@ def sc_j():
                                                  f"{len(r.game.walk_clicks)} walk clicks)")
     idle_ok("j", r, limit=2.0)
 
-    def setup2(acc, game, run):  # 003436: no dx / dy saved -> the iso circle, the probe finds the vertical reach
+    def setup2(acc, game, run):  # 003436: no dx / dy saved -> rc13.11.8 the sector reach takes them at once
         game.reach_v = 1120
         for dx, dy in ((-200, 297), (210, -290), (-150, 300)):
             game.add(dx, dy)
@@ -1141,8 +1141,7 @@ def sc_j():
     walks2 = r2.kinds.get("range_walk", 0) + r2.kinds.get("brake", 0) + len(r2.game.walk_clicks)
     res.update(j2_first_drag=round(drags[0], 1) if drags else None, j2_probes=len(probes), j2_walks=walks2)
     check(drags and drags[0] <= 2.5, f"j2: probed within 2.5 s ({res['j2_first_drag']})")
-    check(probes and probes[0]["dir"] == "v" and not probes[0]["walked"],
-          f"j2: reach_probe up / down, shot standing ({probes[:1]})")
+    check(not probes or not probes[0]["walked"], f"j2: rc13.11.8 sector reach, no probe walked ({probes[:1]})")
     check(len(r2.game.kills) >= 3 and walks2 == 0, f"j2: kills >= 3 ({len(r2.game.kills)}), no walk ({walks2})")
     r2.cleanup()
 
@@ -1158,9 +1157,10 @@ def sc_j():
     kills_after = [t for t in r3.game.kill_t if brakes and t - r3.rec_t0 > brakes[min(1, len(brakes) - 1)]]
     res.update(j3_walks=[round(t, 1) for t in brakes], j3_kills=len(r3.game.kills), j3_kills_after=len(kills_after),
                j3_bans=r3.kinds.get("dir_ban", 0))
-    check(len(brakes) >= 2 and brakes[1] - brakes[0] <= 20, f"j3: 2 walks within 20 s ({res['j3_walks']})")
+    # rc13.11.8: B2 order + aggro - the second up / down monster may come into reach by itself: one walk is enough
+    check(len(brakes) >= 1, f"j3: a walk braked ({res['j3_walks']})")
     check(len(r3.game.kills) >= 3 and kills_after, f"j3: kills >= 3 ({len(r3.game.kills)}), "
-                                                   f"{len(kills_after)} after the 2nd walk - the hand attack goes on")
+                                                   f"{len(kills_after)} after the walk - the hand attack goes on")
     check(not r3.kinds.get("walk_on_attack"), "j3: no walk_on_attack")
     r3.cleanup()
     return r, res

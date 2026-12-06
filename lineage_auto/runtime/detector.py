@@ -26,6 +26,10 @@ CPU_SHARE = 0.30
 # PLAN 0.34: the rate may never fall below this while the bot is LOOKING for a monster - a slow search is what
 # makes the bot stand around. A fight may go down to 1/s: it only has to follow a box next to the character.
 FPS_FLOOR = {"search": 2, "fight": 1}
+# rc13.11.8 B5: searching runs at SEARCH_FPS_FAST while the process CPU is under FAST_CPU_MAX % (not throttled);
+# kick() (a fight just ended) starts the next detect at once instead of waiting the rest of the period.
+SEARCH_FPS_FAST = 5
+FAST_CPU_MAX = 60
 # rc13.2: lock_keep (a reach prince, mG1RN30H 153638: the box "gone" between two detects at ~2/s) - the fight runs
 # at FIGHT_FPS_KEEP (the 320 export, ~35 ms on DML) and never falls under 2/s
 FIGHT_FPS_KEEP = 4
@@ -138,6 +142,7 @@ class DetectorThread:
         self.adaptive = self.fight_size != self.size  # rc13.8: a fight crops whenever it has a smaller export
         self.latest = None
         self._cond = threading.Condition()
+        self._kick = threading.Event()
         self._stop = False
         self._thread = None
         self._errors_t = 0.0
@@ -204,7 +209,16 @@ class DetectorThread:
         return False
 
     def period(self, mode):
-        return 1.0 / self.fps[mode]
+        fps = self.fps[mode]
+        cpu = self.ctx.state.get("cpu_pct")
+        if (mode == "search" and cpu is not None and cpu < FAST_CPU_MAX
+                and not str(self.fps_why.get("search", "")).startswith("process cpu")):
+            fps = max(fps, SEARCH_FPS_FAST)  # rc13.11.8 B5
+        return 1.0 / fps
+
+    def kick(self):
+        """rc13.11.8 B5: a fight ended - the next detect now."""
+        self._kick.set()
 
     def _slow_down(self, mode, avg_ms, achieved_fps):
         """PLAN 0.33/0.34: drop 1/s while this mode costs more than CPU_SHARE of a core, never below its floor."""
@@ -238,6 +252,7 @@ class DetectorThread:
 
     def stop(self):
         self._stop = True
+        self._kick.set()
         with self._cond:
             self._cond.notify_all()
         if self._thread is not None and self._thread is not threading.current_thread():
@@ -389,7 +404,8 @@ class DetectorThread:
                     log_t, cpu_t, thr_t = now, cpu_now, thr_now
                 rest = self.period(mode) - (time.perf_counter() - start)
                 if rest > 0:
-                    time.sleep(rest)
+                    self._kick.wait(rest)
+                self._kick.clear()
                 if mode == "fight" and ctx.recorder is not None:  # rc13.2: summary fight_fps = n / s fighting
                     ctx.recorder.count("fight_det_n")
                     ctx.recorder.count("fight_det_s", time.perf_counter() - start)

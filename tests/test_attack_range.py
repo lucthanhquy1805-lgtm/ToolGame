@@ -57,6 +57,13 @@ from lineage_auto.runtime import detector as det  # noqa: E402
 from lineage_auto.runtime.context import HotbarPages, WalkOffset  # noqa: E402
 from lineage_auto.vision import drift  # noqa: E402
 from lineage_auto.winapi.window import ClientRect  # noqa: E402
+from lineage_auto.features import targeting as _tgm  # noqa: E402
+
+# rc13.11.8: these tests (and every test importing this module) check the MEASURED reach (iso circle / ellipse) and
+# the rc13.7 drag; a bow without a hand measure now uses the sector reach (tests/test_rc13_11_8.py restores it) and
+# the fast drag is the default
+SECTOR_MODE = _tgm.sector_mode
+_tgm.sector_mode = lambda scan, bow: False
 
 CHAR = (640, 380)
 REC_WALK = os.path.join(ROOT, "records_game", "20261126_192615_observe")
@@ -130,6 +137,7 @@ class Cursors:
 class Ctx(HotbarPages, WalkOffset):
     def __init__(self, cls="wizard"):
         self.account = AccountSettings()
+        self.account.scan.drag_fast = False  # rc13.11.8: the rc13.7 drag (DRAG_STEPS) these tests count
         self.account.character_class = cls
         self.character = get_class(cls)
         self.running = True

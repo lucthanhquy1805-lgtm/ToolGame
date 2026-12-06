@@ -42,8 +42,8 @@ def member_skill_choices(spells):
 
 def spell_from_row(old, name, icon, page, key, kind, **rest):
     """rc13.11.3: one table row -> SupportSpell; "Loại" = role + target (a heal keeps its own target, else both)."""
-    role = "heal" if kind == "heal" else "buff"
-    target = (old.target if old.role == "heal" else "both") if kind == "heal" else kind
+    role = kind if kind in ("heal", "cure") else "buff"  # rc13.11.8: cure (Giải độc) is pressed like a heal
+    target = (old.target if old.role in ("heal", "cure") else "both") if role != "buff" else kind
     return SupportSpell.from_dict(dict(rest, role=role, name=name, icon=icon, page=page, key=key, target=target,
                                        order=old.order, duration=old.duration, learned=old.learned))
 

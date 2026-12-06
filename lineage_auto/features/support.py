@@ -77,6 +77,17 @@ owed "far" when fewer members stand on screen than are in range. A target_fail n
 rests FAIL_SKIP_SEC). One seat of a round = one member (a name read as another saved member took 2 seats: targets
 [1, 2, 2, 3, 4]). Pictures (max MAX_SNAPS a hunt, also with recording off): a spell's first fail, every input_lost,
 every buff_round.
+rc13.11.8 (m7AJBUJV/20261206_052929: a poisoned member's bar turned green, the row vanished from the reader for 30 s,
+no heal; heals came every ~1.9 s with a page switch back and forth after each and a fixed 0.8 s wait):
+- a row never vanishes for its colour (party_bars status "poison" / "h<hue>"), event member_status {row, status},
+  count poisoned_s; a row count that drops with no row turning grey = event + picture party_row_lost;
+- Loại "cure" (Giải độc): pressed on a member whose bar reads poison (key + name click), again every CURE_RETRY_SEC
+  until the bar is red again; without a cure row the heal runs by HP as before;
+- no return_page between presses: back only after RETURN_IDLE_SEC without a press; a heal is confirmed as soon as the
+  countdown / an HP rise shows (CONFIRM_POLL, at most CONFIRM_SEC); no MIN_GAP_SEC when the slot's countdown is read
+  (_wait_ready waits it); a member whose HP fell FALLING_READS reads in a row is healed under its limit +
+  FALLING_BONUS; idle_sleep() URGENT_SLEEP while a member is under its limit. Event heal {latency_ms (first heal of an
+  under-limit stretch, from the first read under it), ...}; counts hp_under_limit_s_row<n>.
 """
 import os
 import time
@@ -99,8 +110,14 @@ SELECT_RETRIES = 2  # clicks on a name after the first one before the turn is gi
 SELECT_WAIT = 0.15  # s from a click on a name to the yellow frame
 FAIL_SKIP_SEC = 5.0  # a member that could not be selected is left alone this long
 COOLDOWN_MAX = 6.0  # longest wait for the shared countdown before a key
-COOLDOWN_POLL = 0.2
-CONFIRM_SEC = 0.8  # key -> read the HP / countdown again
+COOLDOWN_POLL = 0.05  # rc13.11.8: 0.2 -> 0.05, the next heal right when the countdown ends
+CONFIRM_SEC = 0.8  # key -> read the HP / countdown again (rc13.11.8: at most; polled every CONFIRM_POLL)
+CONFIRM_POLL = 0.1
+RETURN_IDLE_SEC = 2.0  # rc13.11.8: back to return_page only after this long without a press
+CURE_RETRY_SEC = 3.0  # rc13.11.8: a cure row on a member still poisoned
+FALLING_READS = 2  # rc13.11.8: HP fell this many reads in a row ...
+FALLING_BONUS = 10  # ... = healed under its limit + this
+URGENT_SLEEP = 0.05  # rc13.11.8: the tick sleep while a member is under its limit (party read <= 0.2 s)
 DEFAULT_BUFF_SEC = 120.0  # shortcut: a party buff never measured on us; cast it on us once (target both) to learn
 RECAST_GUARD = 3.0  # our buff icon needs a moment to appear: no second cast before this
 GONE_READS = 2  # icon missing this many ticks in a row = the buff ran out
@@ -204,6 +221,11 @@ class SupportFeature(Feature):
         self._press_t = -1e9
         self._rect = None
         self.ctx.state["support_input_lost"] = None
+        self._hp_hist = {}  # rc13.11.8: row -> [last hp, falls in a row]
+        self._status = {}  # rc13.11.8: row -> last bar status
+        self._row_n = None
+        self._under = {}  # rc13.11.8: row -> its heal limit, this tick
+        self._under_t = {}  # rc13.11.8: row -> [monotonic of the first read under the limit, healed since]
 
     # ---------------------------------------------------------------- helpers
     def icon(self, name):
@@ -243,8 +265,8 @@ class SupportFeature(Feature):
 
     def every(self, spell, name_key):
         """The seconds between two presses of ``spell`` on this member (its own, else the skill's), 0 = by HP."""
-        if spell.role == "heal":
-            return 0.0  # rc13.11.3: the "Loại" box: a heal goes by HP only
+        if spell.role in ("heal", "cure"):
+            return 0.0  # rc13.11.3: the "Loại" box: a heal goes by HP only (rc13.11.8: a cure by the bar's colour)
         m = self.member(name_key)
         return (m.every(spell) if m is not None else 0.0) or spell.repeat_sec or spell.duration
 
@@ -255,8 +277,15 @@ class SupportFeature(Feature):
         if own and own[2]:
             return own[2]
         if m is not None and m.heal_pct and not self.every(spell, row["name_key"]):
-            return m.heal_pct  # the per-member "heal at %" of a by-HP skill
-        return spell.hp_below
+            limit = m.heal_pct  # the per-member "heal at %" of a by-HP skill
+        else:
+            limit = spell.hp_below
+        if spell.role == "heal" and self.falling(row):
+            limit = min(100, limit + FALLING_BONUS)  # rc13.11.8: losing HP read after read
+        return limit
+
+    def falling(self, row):
+        return self._hp_hist.get(row["row"], (0, 0))[1] >= FALLING_READS
 
     def _spells(self, role=None, now=None):
         now = self.clock() if now is None else now
@@ -338,10 +367,33 @@ class SupportFeature(Feature):
         party = [r for r in rows if r["row"]]
         self.ctx.state["support_party"] = (sum(1 for r in party if not r["grey"]), len(party))
         grey = {r["name_key"] for r in rows if r["grey"]}
+        new_grey = False
         for r in rows:
             if r["grey"] and r["name_key"] not in self._grey:
                 self._event("member_grey", row=r["row"])
+                new_grey = True
         self._grey = grey
+        # rc13.11.8 A1: bar colour, HP falling read after read, a row lost without turning grey
+        dt = 0.0 if self._last_tick is None else min(2.0, max(0.0, now - self._last_tick))
+        rec = getattr(self.ctx, "recorder", None)
+        for r in rows:
+            st = r.get("status", "")
+            if st != self._status.get(r["row"], ""):
+                self._event("member_status", row=r["row"], status=st or "normal")
+            self._status[r["row"]] = st
+            if st == "poison" and rec is not None:
+                rec.count("poisoned_s", dt)
+            h = self._hp_hist.setdefault(r["row"], [r["hp"], 0])
+            h[1] = h[1] + 1 if r["hp"] < h[0] else 0 if r["hp"] > h[0] else h[1]
+            h[0] = r["hp"]
+        seen = {r["row"] for r in rows}
+        for k in [k for k in self._status if k not in seen]:
+            self._status.pop(k)
+            self._hp_hist.pop(k, None)
+        if self._row_n is not None and len(rows) < self._row_n and not new_grey:
+            self._event("party_row_lost", was=self._row_n, now=len(rows))
+            self._snap("party_row_lost")
+        self._row_n = len(rows)
 
     def _mp(self, rows):
         mp = self.ctx.state.get("mp_abs")
@@ -418,9 +470,15 @@ class SupportFeature(Feature):
                 soonest = (rd["t"] + rd["every"], "all")
             for r in [] if rd is not None else self._targets(spell, rows, now):
                 limit, every = self.hp_limit(spell, r), self.every(spell, r["name_key"])
+                if spell.role == "cure":  # rc13.11.8: a poisoned bar, again every CURE_RETRY_SEC until it is red
+                    last = self._pressed.get((r["name_key"], spell.slot))
+                    if r.get("status") == "poison" and (last is None or now - last >= CURE_RETRY_SEC):
+                        mine_h.append((r["hp"], i, r, spell))
+                    continue
                 if not every:  # by HP: only under the limit
                     if r["hp"] < limit:
                         mine_h.append((r["hp"], i, r, spell))
+                        self._under[r["row"]] = limit
                     continue
                 if limit < 100 and r["hp"] >= limit:  # a timed skill: 100 = whatever the HP
                     continue
@@ -452,7 +510,9 @@ class SupportFeature(Feature):
             status.append(label + ("next", soonest[1], max(0, round(soonest[0] - now))) if soonest
                           else label + ("idle", None, None))
         self.ctx.state["support_status"] = status
-        heals.sort(key=lambda h: (h[0], h[1]))
+        # rc13.11.8: above danger_pct a member not healed yet in its under-limit stretch goes first (latency)
+        healed = lambda h: h[0] >= self.settings.danger_pct and bool(self._under_t.get(h[2]["row"], (0, False))[1])  # noqa: E731
+        heals.sort(key=lambda h: (healed(h), h[0], h[1]))
         buffs.sort(key=lambda b: (b[0], b[1]))
         danger = any(h[0] < self.settings.danger_pct for h in heals) or self._lost is not None  # rc13.11.5
         h = [(x[2], x[3], "heal") for x in heals]
@@ -704,8 +764,8 @@ class SupportFeature(Feature):
                                                  else st for st in self.ctx.state.get("support_status") or []]
             return None  # rc13.10: not booked; rc13.11.1: None = tick() tries the next skill
         gap = MIN_GAP_SEC - (self.clock() - self._last_cast)
-        if gap > 0:
-            self.ctx.sleep(gap)  # rc13.11: one press per MIN_GAP_SEC
+        if gap > 0 and self._ref(spell) is None:
+            self.ctx.sleep(gap)  # rc13.11: one press per MIN_GAP_SEC (rc13.11.8: _wait_ready reads the countdown)
         self._pressed[(name_key, spell.slot)] = now
         self._last_cast = self.clock()
         mp0 = self._mp_abs()
@@ -746,12 +806,18 @@ class SupportFeature(Feature):
             if not proof and armed and self.read_cursor() != cursor:
                 self.input.click_right()  # the picker is still up: cancel it over the panel, the timer runs anyway
             return self._booked(rect, row, spell, now, proof)
-        self.ctx.sleep(CONFIRM_SEC)
-        after_frame = self._grab(rect)
-        rows = party_bars.read_panel(after_frame)
-        cooled = hotbar.slot_ready(after_frame, spell.key, ref) is False if ref is not None else None
-        after = next((x["hp"] for x in rows if x["row"] == r), None)
-        went = cooled or (after is not None and after > before)
+        t_key = self.clock()
+        while True:  # rc13.11.8: done as soon as the countdown / an HP rise (a cure: the red bar) shows
+            self.ctx.sleep(CONFIRM_POLL)
+            after_frame = self._grab(rect)
+            rows = party_bars.read_panel(after_frame)
+            cooled = hotbar.slot_ready(after_frame, spell.key, ref) is False if ref is not None else None
+            mine = next((x for x in rows if x["row"] == r), None)
+            after = mine["hp"] if mine is not None else None
+            went = cooled or (after is not None and after > before) or (
+                spell.role == "cure" and mine is not None and mine.get("status") != "poison")
+            if went or not self.ctx.running or self.clock() - t_key >= CONFIRM_SEC:
+                break
         if not went and self._dead(mp0, armed):
             return self._dead_press(rect, row, spell, now)
         self._alive(spell)
@@ -763,9 +829,17 @@ class SupportFeature(Feature):
         self._worked(spell)
         self._heal_run += 1
         self._event("support_cast", ok=True, **self._cast_ctx)
-        self._event("heal", who=r, hp_before=before, hp_after=after, countdown=cooled)
+        if spell.role == "cure":
+            self._event("cure", who=r, hp_before=before, hp_after=after, countdown=cooled)
+            self.log(f"cure row {r + 1}")
+            return True
+        under = self._under_t.get(r)  # rc13.11.8: latency of the first heal of an under-limit stretch only
+        first = under[0] if under is not None and not under[1] else None
+        if under is not None:
+            under[1] = True
+        self._event("heal", who=r, hp_before=before, hp_after=after, countdown=cooled,
+                    latency_ms=None if first is None else round(1000 * max(0.0, self._press_t - first)))
         self.log(f"heal row {r + 1}: {before}% -> {after}%")
-        self.ctx.goto_page(self.settings.return_page)
         return True
 
     # ---------------------------------------------------------------- input lost (rc13.11.5)
@@ -1026,8 +1100,22 @@ class SupportFeature(Feature):
         self._event("buff_cast", who=r, skill=spell.label, key=spell.key, every_s=round(every, 1),
                     next_in_s=round(every, 1), proof=proof)
         self.log(f"buff {spell.label} on row {r + 1} ({proof or 'unconfirmed'}), next in {every:.0f}s")
-        self.ctx.goto_page(self.settings.return_page)
         return True
+
+    def _under_time(self, rows, now):
+        """rc13.11.8: hp_under_limit_s per row; the first read under the limit (heal latency)."""
+        dt = 0.0 if self._last_tick is None else min(2.0, max(0.0, now - self._last_tick))
+        rec = getattr(self.ctx, "recorder", None)
+        for row in self._under:
+            self._under_t.setdefault(row, [now, False])
+            if rec is not None:
+                rec.count(f"hp_under_limit_s_row{row + 1}", dt)
+        for row in [k for k in self._under_t if k not in self._under]:
+            self._under_t.pop(row)
+
+    def idle_sleep(self):
+        """rc13.11.8: the session's sleep after a tick without a press."""
+        return URGENT_SLEEP if self._under else IDLE_SLEEP
 
     def tick(self, rect):
         """One support action. True when a spell went out (or was tried)."""
@@ -1049,13 +1137,18 @@ class SupportFeature(Feature):
         now = self.clock()
         self._mana_failed(now)
         self._watch(rows, now)
+        self._under = {}
         todo = self.plan(frame, rows, now)
+        self._under_time(rows, now)
         if lost is not None:  # rc13.11.6: between steps only a slot that did not die yet (its ok = other_ok)
             todo = [t for t in todo if t[1].slot not in lost["dead"]]
         done = next((i for i, (row, spell, _k) in enumerate(todo)
                      if self.cast(rect, row, spell, now=now) is not None), None)  # None = no MP: the next one
         if done is not None:
             self._skip_rest(todo, done, now)
+        elif self._last_cast > -1e9 and self.clock() - self._last_cast >= RETURN_IDLE_SEC:
+            self._last_cast = -1e9  # rc13.11.8: back to return_page once nothing was pressed for a while
+            self.ctx.goto_page(self.settings.return_page)
         dt = 0.0 if self._last_tick is None else min(2.0, now - self._last_tick)
         self._last_tick = now
         if any(k == "heal" for _r, _s, k in todo) and (done is None or todo[done][2] != "heal"):

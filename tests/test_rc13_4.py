@@ -156,8 +156,9 @@ def test_hurt_keep():
     if True:
         ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, near), hp=90, drop=12)
         check(end["outcome"] == "switch", "hit (-12 %), the other at 30 px (<= 80): switch")
-        ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, near), hp=90, drop=5)
-        check(end["outcome"] == "cap", "-5 % is no hit: the lock is killed first")
+        p110 = (CHAR[0] + 110, CHAR[1])  # rc13.11.8 B2: a lock past 120 px is left for a box within 120 (near_threat)
+        ctx, cf, _tg, end = fight(p110, cap=1.5, tg=lambda c: NearTg(c, p110, near), hp=90, drop=5)
+        check(end["outcome"] == "cap", "-5 % is no hit: the lock (110 px, near itself) is killed first")
         mid = (CHAR[0] + 150, CHAR[1])
         ctx, cf, _tg, end = fight(p, cap=1.5, tg=lambda c: NearTg(c, p, mid), hp=20, drop=30)
         check(end["outcome"] == "cap", "hit, the other at 150 px (> 80): the lock is killed first")

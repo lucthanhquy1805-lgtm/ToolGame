@@ -121,8 +121,8 @@ def test_ground_check_points():
 def test_switch_window():
     """A monster that hits us takes the lock's place only in the first half of the expected kill."""
     # rc13.9: replaced by combat.switch_rule (near_threat / stall / hit), tests/test_rc13_9.py
-    check(cb.switch_rule(CHAR, (CHAR[0] + 150, CHAR[1]), [(CHAR[0] + 70, CHAR[1])], 1.0, 0) is None,
-          "no switch without a rule (the lock is killed first)")
+    check(cb.switch_rule(CHAR, (CHAR[0] + 110, CHAR[1]), [(CHAR[0] + 70, CHAR[1])], 1.0, 0) is None,
+          "no switch without a rule (the lock is killed first; rc13.11.8: a lock within 120 px)")
 
 
 # ---------------------------------------------------------------- 3. follow the leader

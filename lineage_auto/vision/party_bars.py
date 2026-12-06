@@ -99,10 +99,40 @@ ICON_BOX = (32, 70, 6, 40)  # x0, x1, dy0, dy1 from the row top
 GOLD_MIN = 30  # gold px of a coloured class icon (grey rows read 0-2, coloured 200+)
 BAR_START = 3  # px: a living member's bar is red from its left end
 FRAME_SHARE = 0.75  # share of the frame's top and bottom line that is yellow
+# rc13.11.8 A1 (m7AJBUJV/20261206_052929: a poisoned member's bar turns GREEN - the row vanished for 30 s, no heal):
+# the bar's filled part is read whatever its colour. The empty track reads V 26-45 (mage_video), a fill V > 90. A
+# non-red fill counts only as a solid block (all 4 rows over its first FILL_RUN px) followed by a dark track - a
+# dialog's yellow text over the panel (mage_video m_0170, H 34) is neither. status "poison" = green, else "h<hue>".
+FILL_S, FILL_V = 100, 80
+FILL_RUN = 3
+TRACK_DARK_V, TRACK_DARK_SHARE = 60, 0.9
+POISON_HUE = (36, 95)
 
 
 def _red(px):
     return ((px[..., 0] <= 8) | (px[..., 0] >= 170)) & (px[..., 1] > 120) & (px[..., 2] > 90)
+
+
+def _fill(px):
+    return (px[..., 1] > FILL_S) & (px[..., 2] > FILL_V)
+
+
+def _status_fill(strip):
+    """rc13.11.8 A1: (filled columns, status) of a bar that is not red, or None when it is no bar."""
+    fill = _fill(strip)
+    solid = fill.all(0)
+    run = int(solid.argmin()) if not solid.all() else solid.size
+    if run < FILL_RUN:
+        return None
+    hue = int(np.median(strip[..., 0][fill]))
+    filled = fill.any(0)
+    end = int(len(filled) - filled[::-1].argmax()) if filled.any() else 0
+    tail = strip[:, end:, 2]
+    if tail.size and (tail.max(0) <= TRACK_DARK_V).mean() < TRACK_DARK_SHARE:
+        return None  # bright bits past the fill: text over the panel, not a bar
+    if filled[:end].mean() < TRACK_DARK_SHARE:
+        return None  # holes in the "fill": glyphs
+    return end, "poison" if POISON_HUE[0] <= hue <= POISON_HUE[1] else f"h{hue}"
 
 
 def _yellow(px):
@@ -165,10 +195,11 @@ def row_click(i, f=1.0):
 
 
 def read_panel(frame):
-    """[dict(row, hp, mp, grey, selected, name_key)] of the party panel, top (us) first; [] without a panel.
+    """[dict(row, hp, mp, status, grey, selected, name_key)] of the party panel, top (us) first; [] without a panel.
 
     hp / mp are 0-100 (mp only for row 0), name_key a small picture hash of the name (grey or white alike), sig the
-    name picture (rc13.1, sig_similarity; "self" on row 0, None when grey / unreadable)."""
+    name picture (rc13.1, sig_similarity; "self" on row 0, None when grey / unreadable). status "" = a red bar,
+    "poison" = green, "h<hue>" = another colour (rc13.11.8)."""
     if frame is None:
         return []
     h, w = frame.shape[:2]
@@ -183,8 +214,12 @@ def read_panel(frame):
             break
         strip = hsv[by:by + 4, x0:x0 + n]
         red = _red(strip).any(0)
+        hp, status = int(red.sum()), ""
         if not red[:BAR_START].any():
-            continue  # no red at the bar's start = nobody alive on this row (night ground is as dark as a track)
+            other = _status_fill(strip)  # rc13.11.8 A1: a green (poison) / other coloured bar keeps its row
+            if other is None:
+                continue  # no fill at the bar's start = nobody alive on this row (night ground is as dark as a track)
+            hp, status = other
         name = hsv[top + round(4 * f):by - 2, x0:x0 + n]
         ix0, ix1, iy0, iy1 = (round(v * f) for v in ICON_BOX)
         icon = hsv[top + iy0:top + iy1, ix0:ix1]
@@ -199,7 +234,7 @@ def read_panel(frame):
         selected = band(top) >= FRAME_SHARE and band(top + round(ROW_H * f)) >= FRAME_SHARE
         mask = None if i == 0 or gold < GOLD_MIN else _name_mask(hsv, by, f)  # grey: the scene, not a name
         key = cv2.resize((name[..., 2] > 90).astype(np.uint8) * 255, (24, 6), interpolation=cv2.INTER_AREA)
-        rows.append({"row": i, "hp": round(100.0 * red.sum() / n), "mp": mp,
+        rows.append({"row": i, "hp": round(100.0 * hp / n), "mp": mp, "status": status,
                      "grey": gold < GOLD_MIN, "selected": bool(selected),
                      "name_key": "".join("1" if v > 96 else "0" for v in key.flatten()),
                      "sig": "self" if i == 0 else (_sig_str(mask) if mask is not None else None)})

@@ -85,7 +85,22 @@ def metrics(events, duration, kills=None, frames=None):
     for e in events:
         if e.get("kind") == "buff_cast":
             buffs[str(e.get("skill"))] = buffs.get(str(e.get("skill")), 0) + 1
+    # rc13.11.8: heal latency (first heal of an under-limit stretch) / gap (the next ones), engage / switch timings
+    heals = [e for e in events if e.get("kind") == "heal"]
+    lat = [e["latency_ms"] for e in heals if e.get("latency_ms") is not None]
+    gap = [b["t"] - a["t"] for a, b in zip(heals, heals[1:]) if b.get("latency_ms") is None and "latency_ms" in b]
+    phases = [e for e in events if e.get("kind") == "engage_phase"]
+    eng = [e["engage_ms"] for e in phases if e.get("engage_ms") is not None]
+    sw_ms = [e["switch_ms"] for e in phases if e.get("switch_ms") is not None]
+    switches = sum(1 for e in events if e.get("kind") in ("near_threat_switch", "stall_switch", "hit_switch"))
     return {
+        "heal_latency_ms": {"p50": _pct(lat, 50), "p90": _pct(lat, 90), "n": len(lat)},
+        "heal_gap_s": {"p50": _pct([round(g, 2) for g in gap], 50), "n": len(gap)},
+        "engage_ms": {"p50": _pct(eng, 50), "p90": _pct(eng, 90), "n": len(eng)},
+        "switch_ms": {"p50": _pct(sw_ms, 50), "n": len(sw_ms)},
+        "engage_phase_ms": {k: _pct([e[k] for e in phases if e.get(k) is not None], 50)
+                            for k in ("detect_ms", "probe_ms", "drag_ms")},
+        "switch_per_kill": round(switches / kills, 2) if kills else None,
         "kills_per_15min": round(900.0 * kills / duration, 1),
         "fight_time_pct": round(100.0 * fight_s / duration, 1),
         "idle_with_boxes_s": round(sum(b - a for a, b, _o in gs if has_box(a, b)), 1),

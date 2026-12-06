@@ -46,6 +46,9 @@ if (-not $SkipE2E) {
     Write-Host "== chat step c / one dead spell is no input_lost (tests\test_rc13_11_6.py)"
     & $py -u tests\test_rc13_11_6.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_6 failed - no build" }
+    Write-Host "== poison bar / heals / sector reach / target order / switches / fast drag (tests	est_rc13_11_8.py)"
+    & $py -u tests	est_rc13_11_8.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_8 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

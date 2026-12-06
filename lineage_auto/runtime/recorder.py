@@ -368,6 +368,10 @@ class Recorder:
             "hurt_no_target_s": round(self.counts.get("hurt_no_target_s", 0), 1),
             "ring_hit_no_click": self.counts.get("ring_hit_no_click", 0),
             "group_threat_kills": self.counts.get("group_threat_kills", 0),  # rc13.10 knight
+            # rc13.11.8 A1 / A2: a member's bar green (poison), each row's seconds under its heal limit
+            "poisoned_s": round(self.counts.get("poisoned_s", 0), 1),
+            "hp_under_limit_s": {k[len("hp_under_limit_s_"):]: round(v, 1) for k, v in self.counts.items()
+                                 if k.startswith("hp_under_limit_s_")},
         }
 
     def _jsonl(self, name):

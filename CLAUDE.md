@@ -387,6 +387,29 @@ The dev machine has no game; the bot will run on a separate game PC.
   `state["support_chat_text"]` red line, the ladder goes on to d / e; Enter only when a re-read `CHAT_SETTLE` later
   still says empty (`test_reread_before_enter`).
   build.ps1 stops when the build name is already in dist (any date) - raise `lineage_auto.BUILD` for every rebuild.
+- rc13.11.8: `python tests/test_rc13_11_8.py` (wizard m7AJBUJV/20261206_052929: a poisoned member's GREEN bar dropped the
+  row 30 s; bow prince mG1RN30H/20261206_034115: 15 skips at 296-348 px, 6 hit_switch ping-pong) — A1 `party_bars.read_panel`
+  reads a bar's fill whatever its colour (solid block + dark track; yellow dialog text is no row), row `status`
+  "" / "poison" (H 36-95) / "h<hue>", event member_status, count poisoned_s, `party_row_lost` event + picture; Loại
+  "cure" (`SupportSpell.role` cure, Giải độc): key + name click on a poisoned row every `support.CURE_RETRY_SEC` 3 s.
+  A2: no return_page between presses (`RETURN_IDLE_SEC` 2 s idle), heal confirm polled (`CONFIRM_POLL` 0.1 <= 0.8 s),
+  `COOLDOWN_POLL` 0.05, no MIN_GAP when the countdown is read, HP falling 2 reads = limit + 10, `idle_sleep()` 0.05
+  while a member is under its limit, an unhealed member first above danger; heal event `latency_ms`, summary
+  heal_latency_ms / heal_gap_s / hp_under_limit_s / poisoned_s. B1: a bow WITHOUT `attack_range_dxy` = sector reach
+  in SCREEN px (`targeting.sector_reach`: max of ellipse 440 x 300, `SECTOR_DEFAULT` = max kill px per 8 sectors from
+  `python tests/eval_bow_reach.py`, learned `scan.reach_sectors`; cap ellipse 560 x 380), no pick margin, keep x
+  1.17; `combat._sector_learn` (standing kill / probe, event reach_sector) / `_sector_walk` (`state["sector_cap"]`
+  0.9 x d this hunt). The old tests run with `test_attack_range` patching `targeting.sector_mode` off (measured reach)
+  and `scan.drag_fast` False. B2: `targeting.pick_order` / candidates by `pick_group` (0 within `NEAR_GROUP_PX` 120,
+  1 `approaching` over the last 3 detections, 2 the rest), nearest first in each; switch_rule near_threat for any
+  lock past 120 px. B3: hit only for a box `HIT_CLOSER_SHARE` 40 % nearer when the lock is within 150 px (or held >
+  melee cap), hit / near_threat at most one per `HIT_SWITCH_GAP_SEC` 6 s (near_threat while hurt: always), never
+  back to a lock left within `HIT_BACK_SEC` 8 s (melee closer switch too); summary switch_per_kill. B4: session.start
+  drops `state["death"]`. B5: `scan.drag_fast` (Hunt tab, default on: 3 moves / 40 ms), a lock the probe / quick_next
+  proved under `combat.CONFIRM_FRESH_SEC` 1 s is dragged at once (no cursor / name re-read; ranged engage before the
+  detect wait), `targeting.HOVER_READS_MAX` 2, detector search `SEARCH_FPS_FAST` 5/s under `FAST_CPU_MAX` 60 % and
+  `kick()` after a fight; event engage_phase {detect_ms, probe_ms, drag_ms, engage_ms, switch_ms, via}, summary
+  engage_ms / switch_ms / engage_phase_ms.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

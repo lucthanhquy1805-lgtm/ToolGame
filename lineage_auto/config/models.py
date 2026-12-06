@@ -333,6 +333,9 @@ class ScanSettings:
     attack_range: int = 0
     attack_range_px: int = 0  # PLAN 1.11: measured by the Hunt tab button, px (rc13.10: isometric, targeting.iso_dist)
     attack_range_dxy: list = field(default_factory=list)  # rc13.10: [dx, dy] screen px of the "measure by hand" click
+    # rc13.11.8 B1: a bow without a hand measure - the farthest standing kill per screen sector (targeting.SECTORS), px
+    reach_sectors: dict = field(default_factory=dict)
+    drag_fast: bool = True  # rc13.11.8 B5: the short attack drag (combat.DRAG_FAST); off = the rc13.7 drag
     # 3.0-L v2: 0.9 x the nearest range_walk distance (px) of this character; caps the hand reach. 0 = none yet
     attack_range_px_learned: int = 0
     learn_reach: bool = False  # Giai đoạn A: the learned reach is off (code kept); off = attack_range_px_learned unused
@@ -428,6 +431,9 @@ class ScanSettings:
             # measured). Only shown / recorded - the limit the bot uses is attack_range in steps.
             attack_range_px=max(0, int(data.get("attack_range_px", 0))),
             attack_range_dxy=[int(v) for v in (data.get("attack_range_dxy") or [])][:2],
+            reach_sectors={str(k): min(800, max(0, int(v))) for k, v in (data.get("reach_sectors") or {}).items()
+                           if str(k) in ("E", "NE", "N", "NW", "W", "SW", "S", "SE")},
+            drag_fast=bool(data.get("drag_fast", True)),
             # rc12.3: learning off = no learned reach kept (SKCU724 hunted on a stale 200 px)
             attack_range_px_learned=(max(0, int(data.get("attack_range_px_learned", 0)))
                                      if data.get("learn_reach", False) else 0),
@@ -487,9 +493,9 @@ LOOT_MODES = ("auto", "walk_f4", "walk_click")
 
 
 SUPPORT_TARGETS = ("self", "party", "both", "self_click")  # rc13.11.4: self_click = key + click our own name
-SUPPORT_ROLES = ("heal", "buff")
+SUPPORT_ROLES = ("heal", "buff", "cure")  # rc13.11.8: cure = a poisoned (green) bar
 SUPPORT_ORDERS = ("key_click", "click_key")  # rc13.1: the key arms the spell, then a click on the name (customer)
-SUPPORT_KINDS = ("heal", "self", "self_click", "party", "both")  # rc13.11.3: the "Loại" box = (role, target)
+SUPPORT_KINDS = ("heal", "cure", "self", "self_click", "party", "both")  # rc13.11.3: the "Loại" box = (role, target)
 SUPPORT_VERSION = 3
 # Giai đoạn B/C: the rows of a brand-new config only (rc13.11.3: no names, no pictures - the user names them).
 DEFAULT_SUPPORT_SPELLS = (
@@ -555,7 +561,7 @@ class SupportSpell:
 
     @property
     def kind(self):
-        return "heal" if self.role == "heal" else self.target
+        return self.role if self.role in ("heal", "cure") else self.target
 
     @property
     def is_self(self):
