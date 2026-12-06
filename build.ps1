@@ -52,8 +52,8 @@ if (-not $SkipE2E) {
     Write-Host "== near scan / recast drag / out of reach / wounded / far_stall / gaps (tests\test_rc13_11_9.py)"
     & $py -u tests\test_rc13_11_9.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_9 failed - no build" }
-    Write-Host "== foot box / queue + plan / self_idle 0.6 s / approach / cursor watch (tests	est_rc13_11_10.py)"
-    & $py -u tests	est_rc13_11_10.py
+    Write-Host "== foot box / queue + plan / self_idle 0.6 s / approach / cursor watch (tests\test_rc13_11_10.py)"
+    & $py -u tests\test_rc13_11_10.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_10 failed - no build" }
 }
 
