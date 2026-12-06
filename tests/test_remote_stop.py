@@ -75,11 +75,24 @@ def main():
     hk._listen_interception_escape = lambda *a: None  # no driver on the dev PC
     # PLAN 0.30: CursorWatch (pure): the bot's own moves never count, a drift with no bot move does.
     cw = hk.CursorWatch()
-    assert cw.update(0.0, (100, 100), None) is None                # anchored
-    assert cw.update(0.1, (100, 120), None) is None                # 20 px: below the drift
-    assert cw.update(0.2, (500, 300), 0.19) is None                # the bot moved: re-anchor after CURSOR_QUIET
-    assert cw.update(0.25, (520, 300), 0.19) is None and cw.update(0.4, (520, 300), 0.19) is None
-    assert cw.update(0.5, (600, 360), 0.19) is not None            # moved 140 px, the bot did not
+    assert cw.update(0.0, (100, 100), None) is None                # first still read
+    assert cw.update(0.06, (100, 100), None) is None and cw.anchor == (100, 100)  # 2 reads 50 ms apart = anchor
+    assert cw.update(0.1, (100, 120), None) is None                # 20 px: below the nudge
+    assert cw.update(0.2, (500, 300), 0.19) is None                # the bot moved: no anchor for CURSOR_QUIET
+    assert cw.update(0.5, (520, 300), 0.19) is None and cw.anchor is None   # 0.31 s after the move: still none
+    assert cw.update(0.6, (520, 300), 0.19) is None and cw.update(0.66, (520, 300), 0.19) is None
+    assert cw.anchor == (520, 300)
+    assert cw.update(0.7, (720, 300), 0.19) is not None            # a person dragged 200 px
+    # rc13.11.10: one 45 px drift after a drag (driver / the drag's tail) does not stop, it is logged
+    cw = hk.CursorWatch()
+    for t in (1.0, 1.06):
+        cw.update(t, (1240, 850), 0.5)
+    assert cw.anchor == (1240, 850)
+    assert cw.update(1.2, (1270, 865), 0.5) is None and cw.ignored == [(45, (1240, 850))]
+    assert cw.update(3.0, (1270, 865), 0.5) is None                # it stays there
+    # two 50 px drifts within 1 s = a person
+    assert cw.update(4.0, (1320, 865), 0.5) is None
+    assert cw.update(4.5, (1370, 865), 0.5) is not None
     print("cursor watch logic OK")
     reasons, state = [], {"closing": False}
     move_t = {"t": time.monotonic()}
@@ -101,12 +114,12 @@ def main():
         assert wait_for(lambda: len(reasons) > n), reasons
         print(f"SendInput ESC -> {reasons[n:]}")
         # Not injected at all (SetCursorPos; like a driver-level remote tool or a person at the PC): CursorWatch.
-        time.sleep(0.6)
+        time.sleep(1.5)  # ESC hotkey + polled ESC each pause 0.3 s, then the watch re-arms and anchors
         n = len(reasons)
         ctypes.windll.user32.GetCursorPos(ctypes.byref(pt2 := wintypes.POINT()))
-        ctypes.windll.user32.SetCursorPos(pt2.x + 60, pt2.y + 40)
+        ctypes.windll.user32.SetCursorPos(pt2.x + 120, pt2.y + 80)
         assert wait_for(lambda: len(reasons) > n), reasons
-        print(f"SetCursorPos +100 px (no injected flag) -> {reasons[n:]}")
+        print(f"SetCursorPos +200 px (no injected flag) -> {reasons[n:]}")
     finally:
         ctypes.windll.user32.SetCursorPos(pt.x, pt.y)
         state["closing"] = True

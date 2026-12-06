@@ -196,7 +196,8 @@ REANCHOR_PX = 120
 # our own sprite still for SELF_IDLE_SEC while the fight is alive = drag again (attack_refresh) - the lock if it still
 # shows the attack cursor, else the nearest box that does. A crowd (>= CLUSTER_N boxes within CLUSTER_PX of us or of
 # the crown) follows a walked lock only within CLUSTER_REANCHOR_PX and drags again every CLUSTER_CAP_SEC without a kill.
-SELF_IDLE_SEC = 1.2
+SELF_IDLE_SEC = 0.6  # rc13.11.10 item 3 (180121 t 15.35: refresh_gap 1321 ms): 0.6 s + SELF_STILL_READS still reads
+SELF_STILL_READS = 2
 CLUSTER_N = 3
 CLUSTER_PX = 150
 CLUSTER_REANCHOR_PX = 40
@@ -219,7 +220,17 @@ SWITCH_HURT_SHARE = 0.5
 # rc13.9 (201446: 14.3 s on a 249 px lock that fought a party member while a monster stood at 101 px; HP did not
 # fall, so the hurt rule never fired): a ranged hand fight leaves its lock ONLY by switch_rule - checked every
 # SWITCH_CHECK_SEC, the other box hover-confirmed first, a lock left by near_threat / stall is skipped SWITCH_BAN_SEC.
-SWITCH_CHECK_SEC = 1.0
+SWITCH_CHECK_SEC = 0.5  # rc13.11.10: was 1 s - a monster coming at us is taken at once
+# rc13.11.10 item 4 (user: "the archer shoots a far one while another walks in closer and is not taken"): a box that came
+# nearer over the last detections (targeting.approaching) and stands APPROACH_CLOSER_SHARE nearer than the lock =
+# switch "approach" at once; a lock left that way is not taken back within APPROACH_BACK_SEC unless it is the nearest.
+APPROACH_CLOSER_SHARE = 0.3
+APPROACH_BACK_SEC = 3.0
+# rc13.11.10 item 6: while the game shoots the dragged lock, the next candidates are hover-confirmed in the background
+# (one read each, every PLAN_HOVER_SEC, the first PLAN_N of targeting.pick_order) -> targeting.plan; the fight's end
+# drags the first one still on a box at once (targeting.quick_next, events plan_ready / queue_hit / queue_miss).
+PLAN_HOVER_SEC = 0.3
+PLAN_N = 2
 NEAR_THREAT_PX = 120  # 1. a box this close to us or to the leader's crown ...
 NEAR_THREAT_LOCK_PX = 200  # ... while the lock is farther than this
 STALL_FAR_PX = 180  # 2. a lock this far not dead after STALL_FAR_SEC, any lock after STALL_ANY_SEC ...
@@ -265,11 +276,15 @@ FAR_STALL_SECTOR_N = 2
 FAR_STALL_SECTOR_CUT = 0.95
 
 
-def switch_rule(char, lock, others, held, hp_drop, leader=None, quiet=False, left=(), melee_max=None):
+def switch_rule(char, lock, others, held, hp_drop, leader=None, quiet=False, left=(), melee_max=None, coming=(),
+                recent=()):
     """rc13.9: why a ranged hand fight leaves its lock -> (why, point) or None. ``others`` = the boxes that are not
     the lock; ``held`` = s since the fight started; ``hp_drop`` = HP % lost in the last 2 s. rc13.11.8 B2 / B3:
     ``quiet`` = a hit / near_threat switch went out under HIT_SWITCH_GAP_SEC ago, ``left`` = locks left for "hit" under
-    HIT_BACK_SEC ago; a lock is "near" (B2 group 1) within NEAR_THREAT_PX, a box there takes a farther lock's place."""
+    HIT_BACK_SEC ago; a lock is "near" (B2 group 1) within NEAR_THREAT_PX, a box there takes a farther lock's place.
+    rc13.11.10: a box within NEAR_THREAT_PX of US takes it even when quiet (the crown's threats keep the quiet);
+    ``coming`` = boxes walking at us -> "approach" for one APPROACH_CLOSER_SHARE nearer than the lock; ``recent`` = locks
+    left for approach under APPROACH_BACK_SEC ago (not taken back unless the nearest box)."""
     def d(a, b):
         return math.hypot(a[0] - b[0], a[1] - b[1])
     lock_d = d(lock, char)
@@ -281,12 +296,18 @@ def switch_rule(char, lock, others, held, hp_drop, leader=None, quiet=False, lef
         if hit is not None and (lock_d > HIT_LOCK_NEAR_PX or d(hit, char) <= (1 - HIT_CLOSER_SHARE) * lock_d
                                 or (melee_max is not None and held > melee_max)):
             return "hit", hit
-    if lock_d > NEAR_THREAT_PX and (hurt or not quiet):
+    if lock_d > NEAR_THREAT_PX:
+        loud = hurt or not quiet
         threat = next((p for p in near if (d(p, char) <= NEAR_THREAT_PX
-                       or (leader is not None and d(p, leader) <= NEAR_THREAT_PX))
+                       or (loud and leader is not None and d(p, leader) <= NEAR_THREAT_PX))
                        and not any(d(p, q) <= HIT_BACK_PX for q in left)), None)
         if threat is not None:
             return "near_threat", threat
+    app = next((p for p in sorted(coming, key=lambda p: d(p, char))
+                if lock_d > NEAR_THREAT_PX and d(p, char) <= (1 - APPROACH_CLOSER_SHARE) * lock_d
+                and not (near and p != near[0] and any(d(p, q) <= HIT_BACK_PX for q in recent))), None)
+    if app is not None:
+        return "approach", app
     if held >= STALL_ANY_SEC or (lock_d > STALL_FAR_PX and held >= STALL_FAR_SEC):
         closer = next((p for p in near if d(p, char) <= STALL_SHARE * lock_d), None)
         if closer is not None:
@@ -718,7 +739,13 @@ class CombatFeature(Feature):
         elif cursor is None:  # rc13.11.9 B4: a bow reads it again - a press on the ground walks (5 brakes in 155800)  # rc13.11.2: given = read on this very point a moment ago (ring), no second read
             time.sleep(HOLD_MOVE_SETTLE)
             cursor = CursorProbe.current_hash()
-        if not self.ctx.cursors.is_attack(cursor):  # a press on the ground is a walk (rc12.5)
+        forced = getattr(self.targeting, "force_drag", None)
+        force = (not self.ctx.cursors.is_attack(cursor) and isinstance(forced, tuple) and time.time() - forced[1] <= 1.0
+                 and math.hypot(screen_x - rect.x - forced[0][0], screen_y - rect.y - forced[0][1]) <= CONFIRM_FRESH_PX)
+        if force:  # rc13.11.10 item 1: a box under our feet while HP falls - dragged without the attack cursor
+            self.targeting.force_drag = None
+            self._event("force_drag", target=list(forced[0]))
+        if not force and not self.ctx.cursors.is_attack(cursor):  # a press on the ground is a walk (rc12.5)
             self._skipped["sword_gone"] = self._skipped.get("sword_gone", 0) + 1
             return False
         gate = getattr(self.targeting, "name_gate", None)
@@ -917,6 +944,8 @@ class CombatFeature(Feature):
         sa = self._self()
         change = sa.read(self._grab(rect), char, now, since_drag=now - self._hold_t)
         rec = getattr(self.ctx, "recorder", None)
+        if change is not None:
+            self._still_n = 0 if sa.last_active == now else getattr(self, "_still_n", 0) + 1
         if rec and change is not None:
             rec.count("self_reads")
             rec.count("self_active_reads", 1 if sa.last_active == now else 0)
@@ -925,7 +954,8 @@ class CombatFeature(Feature):
             if rec:
                 rec.count("cluster_fights")
         idle = sa.idle_s(now)
-        why = ("self_idle" if idle >= SELF_IDLE_SEC and sa.calibrated() else
+        why = ("self_idle" if idle >= SELF_IDLE_SEC and sa.calibrated()
+               and getattr(self, "_still_n", SELF_STILL_READS) >= SELF_STILL_READS else
                "cluster_cap" if self._cluster and now - self._refresh_t >= CLUSTER_CAP_SEC else None)
         if why is None or now - self._refresh_t < SELF_IDLE_SEC:
             return anchor
@@ -1214,6 +1244,8 @@ class CombatFeature(Feature):
             char = self.ctx.state.get("char")
             if self.targeting is not None and anchor is not None and char is not None:
                 self.targeting.preselect_next(anchor, char)
+        if self.targeting is not None and outcome not in ("stopped", "char_dead", "town"):
+            self.targeting.queue_after = (tuple(anchor) if anchor is not None else None, time.time())  # rc13.11.10
         self.ctx.state["fight_until"] = 0.0  # PLAN 0.40: the fight is over now (health may step back at once)
         self.ctx.state["fight_end_t"] = time.monotonic()  # rc13.3: exploration's quiet time before a walk home
         # PLAN 0.35: no return to the home page here - 145650 spent 101 of its 202 page switches on a return
@@ -1408,6 +1440,7 @@ class CombatFeature(Feature):
         self._cluster, self._refresh_t = False, started  # rc13.10
         # rc13.11.9: near scan / ring times, recast key, out-of-reach reads, far-stall clock, the open no-attack gap
         self._near_scan_t = self._near_ring_t = started
+        self._plan_t, self._still_n = 0.0, 0  # rc13.11.10
         self._recast, self._oor, self._stall_t, self._stall_ref, self._gap = None, 0, None, None, None
         # rc13.4: keep the lock until it dies (wizard unchanged); rc13.6: the weapon picked on the Main tab
         kind = getattr(self.account, "weapon_kind", None)
@@ -1537,6 +1570,7 @@ class CombatFeature(Feature):
                     self._probe_result(walked=False)  # rc13.10.4: shooting from where we stand
                 if not ring:
                     anchor = self._keep_attacking(rect, char, anchor, now)  # rc13.10 self_active / crowd
+                    self._plan_tick(rect, char, anchor, now)  # rc13.11.10 item 6
             elif in_reach and now - last_try >= HOVER_RETRY_SEC:
                 # rc13.7: hover the newest box's spots for the attack cursor, then ONE drag into the chat
                 last_try = now
@@ -1648,10 +1682,14 @@ class CombatFeature(Feature):
         left = [p for p, t in st.get("hit_left", ()) if now - t < HIT_BACK_SEC]
         # rc13.11.9 B5: HP under survival.LOW_HURT_PCT and falling - the monster hitting us first, no switch pause
         low = (st.get("hp") or 100) < LOW_HURT_PCT and self._hurt()
+        coming_fn = getattr(tg, "approaching", None)
+        coming = [p for p in others if callable(coming_fn) and coming_fn(p, char)]
+        recent = [p for p, t in st.get("approach_left", ()) if now - t < APPROACH_BACK_SEC]
         rule = switch_rule(char, anchor, others, held, drop() if callable(drop) else 0,
                            getattr(lead, "point", None),
                            quiet=not low and now - st.get("hit_switch_t", 0.0) < HIT_SWITCH_GAP_SEC,
-                           left=left, melee_max=0.0 if low else getattr(self.account, "melee_cap", lambda: None)())
+                           left=left, melee_max=0.0 if low else getattr(self.account, "melee_cap", lambda: None)(),
+                           coming=coming, recent=recent)
         if rule is None or not self._confirm_switch(rect, rule[1]):
             return None
         return self._leave_for(target, anchor, char, rule[1], rule[0], held)
@@ -1665,6 +1703,9 @@ class CombatFeature(Feature):
             self._switch_note(anchor)
         elif why == "near_threat":
             st["hit_switch_t"] = now
+        elif why == "approach":  # rc13.11.10: no block - it is wounded and taken back later
+            st["approach_left"] = [(p, t) for p, t in st.get("approach_left", ())
+                                   if now - t < APPROACH_BACK_SEC] + [(tuple(anchor), now)]
         else:
             tg.block(anchor, ttl=SWITCH_BAN_SEC)
         self._wound(anchor)
@@ -1672,6 +1713,33 @@ class CombatFeature(Feature):
         self._event(f"{why}_switch", held_s=round(held, 1), from_dist=round(self._dist), to_dist=round(to_d))
         tg.next_points = [tuple(point)]
         return self._finish(target, "switch", anchor, f"{why}: {point} at {to_d:.0f}px, lock {self._dist:.0f}px")
+
+    def _plan_tick(self, rect, char, anchor, now):
+        """rc13.11.10 item 6: the lock is dragged (button up, the game shoots) - hover the first PLAN_N candidates not
+        tried under targeting.PLAN_FRESH_SEC, one read, one every PLAN_HOVER_SEC; the attack cursor -> targeting.plan."""
+        tg = self.targeting
+        if not isinstance(tg, TargetingFeature) or char is None or now - self._plan_t < PLAN_HOVER_SEC:
+            return
+        self._plan_t = now
+        tried = [e for e in tg.plan if now - e[1] <= _tg.PLAN_FRESH_SEC]
+        tg.plan = tried
+        cands = [p for p in tg.pick_order(getattr(tg, "last_monsters", None) or (), char)
+                 if math.hypot(p[0] - anchor[0], p[1] - anchor[1]) > LOCK_FOLLOW_RADIUS and not in_self(p, char)
+                 and not tg.is_banned(p) and not tg.is_blocked(p) and not tg.out_of_range(p, char)][:PLAN_N]
+        p = next((p for p in cands if not any(math.hypot(p[0] - e[0][0], p[1] - e[0][1]) <= _tg.PLAN_MATCH_PX
+                                              for e in tried)), None)
+        if p is None:
+            return
+        p = (int(p[0]), int(p[1]))
+        self.input.move(*rect.to_screen(*p))
+        time.sleep(self.account.scan.hover_settle)
+        cursor = CursorProbe.current_hash()
+        ok = self.ctx.cursors.is_attack(cursor) and not tg._not_target(p, rect)
+        self.input.move(*self._chat_drop(rect))
+        tg.plan.append((p, time.time(), cursor if ok else None))
+        rec = getattr(self.ctx, "recorder", None)
+        if rec:
+            rec.count("plan_hover")
 
     def _wound(self, anchor):
         """rc13.11.9 A4: a lock dragged in this fight and left alive."""

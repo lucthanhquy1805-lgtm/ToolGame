@@ -56,8 +56,8 @@ def test_switch_rule():
           "rc13.11.8 B2: a lock within 120 px (near itself) is not left for a threat")
     check(cb.switch_rule(CHAR, at(190), [at(101)], 1.0, 0)[0] == "near_threat",
           "rc13.11.8 B2: a 190 px lock is left for a box within 120 px")
-    check(cb.switch_rule(CHAR, at(190), [at(101)], 1.0, 0, quiet=True) is None,
-          "rc13.11.8 B3: not within 6 s of the last switch")
+    check(cb.switch_rule(CHAR, at(190), [at(101)], 1.0, 0, quiet=True)[0] == "near_threat",
+          "rc13.11.10: a box within 120 px of us is taken even within 6 s of the last switch")
     leader = at(-300)
     check(cb.switch_rule(CHAR, lock, [(leader[0] + 60, leader[1])], 1.0, 0, leader)[0] == "near_threat",
           "a monster on the leader (<= 120 px) counts too")
@@ -264,7 +264,7 @@ def test_replays():
     if m:
         print(f"   055832 summary: fights_over_8s {m['fights_over_8s']} max_fight_s {m['max_fight_s']} "
               f"switch_reasons {m['switch_reasons']}")
-        check({"near_threat", "stall", "hit", "leader"} == set(m["switch_reasons"]), "summary switch_reasons")
+        check({"near_threat", "stall", "hit", "approach", "leader"} == set(m["switch_reasons"]), "summary switch_reasons")
 
 
 TESTS = [test_kept_from_rc13_8, test_switch_rule, test_near_threat_fight, test_bow_reach, test_leader,

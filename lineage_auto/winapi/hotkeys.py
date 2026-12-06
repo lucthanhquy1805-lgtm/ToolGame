@@ -40,29 +40,54 @@ REMOTE_MOVE_PX = 30  # injected mouse travel before it counts (a single 1 px nud
 # stop the bot. 1) the first SEEN_LOG_SEC of every hunt every hook event is logged (source, flags, extra info) to
 # learn what TeamViewer sends; 2) CursorWatch: the cursor moved while the bot did not move it = someone else.
 SEEN_LOG_SEC = 10.0
-CURSOR_QUIET = 0.15  # s after the bot's last move before the cursor position is trusted as "where the bot left it"
-CURSOR_DRIFT = 40  # px away from that position, with no bot move since = moved by a person (remote or local)
+CURSOR_QUIET = 0.4  # rc13.11.10: s after the bot's last move (drag end too) before the position can anchor
+CURSOR_STILL_SEC = 0.05  # the anchor needs 2 reads this far apart at the same spot (the drag's tail has stopped)
+CURSOR_STILL_PX = 2
+CURSOR_DRIFT = 120  # px from the anchor = moved by a person (remote or local)
+CURSOR_NUDGE = 40  # rc13.11.10 (G1RN30H 06/12: 46 stops at 41-79 px near the chat drop): one nudge is ignored,
+CURSOR_NUDGE_SEC = 1.0  # a second one within this = a person
 
 
 class CursorWatch:
-    """Pure logic: feed (now, cursor position, time of the bot's last move); returns a stop reason or None."""
+    """Pure logic: feed (now, cursor position, time of the bot's last move); returns a stop reason or None.
+    ``ignored`` collects (d, anchor) of the nudges under CURSOR_DRIFT that did not stop (logged by the caller)."""
 
-    def __init__(self, quiet=CURSOR_QUIET, drift=CURSOR_DRIFT):
-        self.quiet, self.drift = quiet, drift
+    def __init__(self, quiet=CURSOR_QUIET, drift=CURSOR_DRIFT, nudge=CURSOR_NUDGE):
+        self.quiet, self.drift, self.nudge = quiet, drift, nudge
         self.anchor = None
         self.anchor_move_t = None
+        self._cand = None  # (pos, t) of the first still read
+        self._nudges = []
+        self.ignored = []
 
     def update(self, now, pos, move_t):
         if pos is None:
             return None
         if self.anchor is None or move_t != self.anchor_move_t:
-            if move_t is None or now - move_t >= self.quiet:  # the bot's move has landed
-                self.anchor, self.anchor_move_t = pos, move_t
+            self.anchor = None
+            if move_t is not None and now - move_t < self.quiet:  # the bot's move has not landed yet
+                self._cand = None
+                return None
+            if self._cand is None or _manhattan(pos, self._cand[0]) > CURSOR_STILL_PX:
+                self._cand = (pos, now)
+            elif now - self._cand[1] >= CURSOR_STILL_SEC:
+                self.anchor, self.anchor_move_t, self._cand, self._nudges = pos, move_t, None, []
             return None
-        d = abs(pos[0] - self.anchor[0]) + abs(pos[1] - self.anchor[1])
-        if d > self.drift:
+        d = _manhattan(pos, self.anchor)
+        if d >= self.drift:
             return f"mouse moved {d}px while the bot did not move it ({self.anchor} -> {tuple(pos)})"
+        if d >= self.nudge:
+            self._nudges = [t for t in self._nudges if now - t <= CURSOR_NUDGE_SEC] + [now]
+            if len(self._nudges) >= 2:
+                return (f"mouse moved {d}px twice in {CURSOR_NUDGE_SEC:.0f}s while the bot did not move it "
+                        f"({self.anchor} -> {tuple(pos)})")
+            self.ignored.append((d, self.anchor))
+            self.anchor = tuple(pos)  # the next nudge is measured from here
         return None
+
+
+def _manhattan(a, b):
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
 def cursor_pos():
@@ -386,6 +411,9 @@ def start_escape_threads(on_escape, closing, stop_vk=None, on_stop=None, active=
                         watch.flush_seen()
                     if watching and bot_move_t and not watch.fired:
                         watch.fired = cursor_watch.update(now, cursor_pos(), bot_move_t())
+                        while cursor_watch.ignored:
+                            d, anchor = cursor_watch.ignored.pop(0)
+                            print(f"[HOTKEY] cursor_drift_ignored d={d} anchor={anchor}")
                     if watching and watch.fired:
                         watch.flush_seen()
                         reason, watch.fired = watch.fired, None

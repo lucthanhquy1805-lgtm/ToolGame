@@ -77,6 +77,8 @@ def test_wounded_order():
 class ProbeTg:
     probe = TargetingFeature.probe
     _near_spots = TargetingFeature._near_spots
+    _foot_spots = TargetingFeature._foot_spots
+    _at_feet = TargetingFeature._at_feet
     _hash_after_hover = TargetingFeature._hash_after_hover
 
     def __init__(self, ctx):

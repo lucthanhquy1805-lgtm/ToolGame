@@ -394,8 +394,8 @@ class Recorder:
     def snapshot(self):
         """rc13.10.1 (052106: a stuck run killed by hand left no summary.json): the counters so far, every
         SUMMARY_SEC from session._recording_tick; close() overwrites it with the full summary."""
-        try:
-            self._write_json("summary.json", dict(self.summary(), partial=True))
+        try:  # rc13.11.10 (180121 closed without close()): the metrics too, not only the counters
+            self._write_json("summary.json", dict(self._full_summary(), partial=True))
         except Exception:
             pass
 
@@ -407,13 +407,17 @@ class Recorder:
                 self._write_json("meta.json", meta)
             except Exception:
                 pass
+        summary = self._full_summary()
+        self._write_json("summary.json", summary)
+        return summary
+
+    def _full_summary(self):
         summary = self.summary()
         try:  # rc13.5: fight time %, waits, buffs ... (runtime/hunt_metrics) from what this recording wrote
             summary.update(hunt_metrics.metrics(self._jsonl("events.jsonl"), summary["duration_sec"],
                                                 kills=summary["kills_total"], frames=self._jsonl("frames.jsonl")))
         except Exception as exc:
             summary["metrics_error"] = repr(exc)
-        self._write_json("summary.json", summary)
         return summary
 
     def _append(self, name, row):

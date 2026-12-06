@@ -428,6 +428,25 @@ The dev machine has no game; the bot will run on a separate game PC.
   `refresh_gap_ms`, fight_end `mob` (summary kill_s_by_mob). B4 a bow reads the cursor before every press (no fresh
   skip). B5 HP < `survival.LOW_HURT_PCT` 50 and falling: an HP potion whatever its % + switch_rule without the pause
   (`melee_max` 0); event danger_trace {trace [s, hp, nearest px, boxes] 30 s}. B6 `detector.FAST_CPU_MAX` 50.
+- rc13.11.10: `python tests/test_rc13_11_10.py` (build.ps1 runs it; bow prince mG1RN30H/20261206_174840 rc13.11.8 / 180121
+  rc13.11.9, json only) — A box within `targeting.NEAR_FOOT_PX` 70 that reads no attack cursor on its centre is hovered on
+  `_foot_spots` (the side AWAY from us: outer edge, sides, then up its body, <= `FOOT_SPOTS_N` 6, never on our sprite); still
+  none while `state["hp_falling"]` = `force_drag` on the outer edge (`combat._drag_to_chat` drags without the attack cursor,
+  event force_drag / foot_force); foot spots are never cached as misses nor saved as negative hard cases. Next target:
+  `combat._plan_tick` hovers the next `PLAN_N` 2 candidates (pick_order) one read each every `PLAN_HOVER_SEC` 0.3 while the
+  dragged lock is shot -> `targeting.plan`; `_finish` sets `targeting.queue_after`; `quick_next` then takes a point proven
+  under `PLAN_FRESH_SEC` 1 s (plan or the switch hover) with no hover, else hovers the newest detection's boxes when it is
+  under `QUEUE_FRAME_SEC` 0.3 s old (<= `QUEUE_HOVERS` 2); events plan_ready {n, top_dist, confirmed_age_ms} /
+  queue_hit {via plan / hover} / queue_miss, summary queue_hit_pct / queue_via_plan / switch_ms_p90. `SELF_IDLE_SEC` 0.6
+  + `SELF_STILL_READS` 2 still reads = attack_refresh (summary refresh_gap_p90_ms). `switch_rule(coming=, recent=)`:
+  a box `approaching` (track_current now feeds note_snap) `APPROACH_CLOSER_SHARE` 30 % nearer than a lock past 120 px =
+  "approach" (event approach_switch, the old lock wounded, not taken back `APPROACH_BACK_SEC` 3 s unless the nearest box);
+  a box within NEAR_THREAT_PX of US is near_threat even when quiet (the crown's threats keep the quiet);
+  `SWITCH_CHECK_SEC` 0.5. `Recorder.snapshot` writes the hunt metrics too (180121's partial summary had none).
+  CursorWatch (`winapi/hotkeys`): anchor only `CURSOR_QUIET` 0.4 s after the bot's last move AND 2 reads
+  `CURSOR_STILL_SEC` 0.05 apart at one spot; stop at >= `CURSOR_DRIFT` 120 px or 2 drifts >= `CURSOR_NUDGE` 40 px within
+  1 s; one nudge re-anchors + `[HOTKEY] cursor_drift_ignored d= anchor=` (G1RN30H 06/12: 46 stops at 41-79 px by the chat
+  drop). `python tests/test_remote_stop.py` (Windows).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

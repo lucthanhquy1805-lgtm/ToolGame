@@ -106,6 +106,18 @@ APPROACH_PX = 6
 # boxes next to us, before the others) while a box stands within WOUNDED_PX of where it was, for WOUNDED_SEC
 NEAR_SPOTS = ((0, -18), (0, -34), (-14, -10), (14, -10))  # combat.HOVER_SPOTS less the centre
 WOUNDED_SEC = 20.0
+# rc13.11.10 item 1 (180121 t 8.98 / 111.8: a box 33-50 px from us, under / on our sprite, read ground on its centre; the bot
+# took a 346-377 px box and near_threat came 1.5-2 s later): a box within NEAR_FOOT_PX is hovered on the side AWAY from
+# us (outer edge, its sides, top) - at most FOOT_SPOTS_N reads; still no attack cursor while HP falls = dragged on the
+# outer edge anyway (force_drag); spots this close are never cached as misses nor saved as negative hard cases.
+NEAR_FOOT_PX = 70
+FOOT_SPOTS_N = 6
+# rc13.11.10 items 2 / 6: a candidate the fight confirmed (combat._plan_tick) is good this long; a plan point follows its
+# box within PLAN_MATCH_PX; with no queue the boxes of a detection under QUEUE_FRAME_SEC old are hovered at once
+PLAN_FRESH_SEC = 1.0
+PLAN_MATCH_PX = 40
+QUEUE_FRAME_SEC = 0.3
+QUEUE_HOVERS = 2
 WOUNDED_PX = 80
 MELEE_DIST = 70
 # rc12.3: a party member's body this close to a monster = it is fighting it (an elf / wizard takes it last)
@@ -388,6 +400,9 @@ class TargetingFeature(Feature):
         self._chat_fail_t = -CHAT_FAIL_LOG
         self._chat_fail_pngs = 0
         self.next_points = []  # rc12.2: picked during the last fight (combat), hovered first when it ends
+        self.plan = []  # rc13.11.10: (point, time, attack hash or None) hovered while the last fight ran
+        self.queue_after = None  # rc13.11.10: (the ended lock or None, time) - quick_next logs queue_hit / queue_miss
+        self.force_drag = None  # rc13.11.10: (point, time, cursor) a foot box dragged without the attack cursor
 
     @property
     def scan(self):
@@ -921,25 +936,71 @@ class TargetingFeature(Feature):
 
     def quick_next(self, rect):
         """rc12.2: hover the preselected points with ONE cursor read each (acquire reads up to hover_reads times
-        and starts from a new detection); the attack cursor -> Target. One shot: the list is emptied."""
+        and starts from a new detection); the attack cursor -> Target. One shot: the list is emptied.
+        rc13.11.10 items 2 / 6, right after a fight (``queue_after``): a point the fight confirmed under PLAN_FRESH_SEC
+        (targeting.plan / the switch's own hover) is taken with no hover; with no queue the newest detection's boxes (under
+        QUEUE_FRAME_SEC old) are hovered instead of waiting for a new one. Events plan_ready, queue_hit / queue_miss."""
         points, self.next_points = [p for p in self.next_points if not self.is_banned(p)], []
+        after, self.queue_after = self.queue_after, None
         t0, start_t = time.perf_counter(), time.time()
+        char = self.ctx.state.get("char")
+        proven = []
+        if after is not None:
+            proven = [(p, t, c) for p, t, c in self.plan if c is not None and start_t - t <= PLAN_FRESH_SEC]
+            if isinstance(self.confirmed, tuple) and start_t - self.confirmed[1] <= PLAN_FRESH_SEC:
+                proven.append(self.confirmed)  # the switch / near scan hover of the fight that just ended
+            dead = after[0]
+            boxes = [(int(p[0]), int(p[1])) for p in (self.last_monsters or ())
+                     if dead is None or math.hypot(p[0] - dead[0], p[1] - dead[1]) > LOCK_FOLLOW_RADIUS]
+            if char is not None and not points and self._frame_t and start_t - self._frame_t <= QUEUE_FRAME_SEC:
+                points = [p for p in self.pick_order(boxes, char) if not in_self(p, char)
+                          and not self.out_of_range(p, char) and not self.is_blocked(p) and not self.is_banned(p)]
+            for p, t, c in sorted(proven, key=lambda e: -e[1]):  # a proven box not in the list goes last
+                box = min(boxes, key=lambda q: math.hypot(q[0] - p[0], q[1] - p[1]), default=None)
+                if (box is not None and math.hypot(box[0] - p[0], box[1] - p[1]) <= PLAN_MATCH_PX
+                        and not any(math.hypot(box[0] - q[0], box[1] - q[1]) <= PLAN_MATCH_PX for q in points)
+                        and not self.is_banned(box)):
+                    points.append(box)
+            top = min(proven, key=lambda e: math.hypot(e[0][0] - char[0], e[0][1] - char[1])) if proven and char else None
+            if self.ctx.recorder:
+                self.ctx.recorder.event("plan_ready", n=len(proven), boxes=len(points),
+                                        top_dist=round(math.hypot(top[0][0] - char[0], top[0][1] - char[1]))
+                                        if top else None,
+                                        confirmed_age_ms=round(1000 * (start_t - top[1])) if top else None)
+        self.plan = []
+        target, hovers, via = None, 0, "hover"
         for x, y in points:
             poll_escape(self.ctx)
             if not self.ctx.running:
                 return None
             screen_x, screen_y = rect.to_screen(x, y)
+            known = next((e for e in proven if math.hypot(e[0][0] - x, e[0][1] - y) <= PLAN_MATCH_PX), None)
+            if known is not None:
+                self.confirmed, via = ((x, y), known[1], known[2]), "plan"  # combat drags it at once (_fresh)
+                target = Target(x, y, screen_x, screen_y)
+                break
+            if hovers >= QUEUE_HOVERS:
+                continue
+            hovers += 1
             self.input.move(screen_x, screen_y)
             time.sleep(self.scan.hover_settle)
             cursor = CursorProbe.current_hash()
             self._record_hover((x, y), cursor)
             if self.ctx.cursors.is_attack(cursor) and not self._not_target((x, y), rect):
                 self.confirmed = ((x, y), time.time(), cursor)  # rc13.11.8 B5
-                self.last_phase = {"detect_ms": 0, "probe_ms": round(1000 * (time.perf_counter() - t0)),
-                                   "frame_t": self._frame_t, "why": "next", "start_t": start_t, "end_t": time.time()}
-                self.take_wounded((x, y), self.ctx.state.get("char"))  # rc13.11.9 A4
-                return Target(x, y, screen_x, screen_y)
-        return None
+                target = Target(x, y, screen_x, screen_y)
+                break
+        if after is not None and self.ctx.recorder:
+            hit = target is not None
+            self.ctx.recorder.count("queue_hit" if hit else "queue_miss")
+            self.ctx.recorder.event("queue_hit" if hit else "queue_miss", via=via if hit else None,
+                                    boxes=len(points), ms=round(1000 * (time.perf_counter() - t0)))
+        if target is not None:
+            self.last_phase = {"detect_ms": 0, "probe_ms": round(1000 * (time.perf_counter() - t0)),
+                               "frame_t": self._frame_t, "why": "plan" if via == "plan" else "next",
+                               "start_t": start_t, "end_t": time.time()}
+            self.take_wounded(target.local, char)  # rc13.11.9 A4
+        return target
 
     def mark_corpse(self, local_xy, ttl=None):
         """No-op: corpse despawns with the name ~1.5s. A 48px skip hid live mobs."""
@@ -1278,6 +1339,7 @@ class TargetingFeature(Feature):
             self.ctx.recorder.frame(frame, hits, char=char, detect_ms=detect_ms, extra=self._rec_extra())
 
         self.last_monsters = list(hits)
+        self.note_snap(hits)  # rc13.11.10 item 4: approaching() during a fight too
         self.last_figures = list(figures)
         self.last_dies = list(dies)
         def pick(points):
@@ -1387,7 +1449,8 @@ class TargetingFeature(Feature):
                 # case for the next model (orc_v5). Never while a fight runs: the grab + write costs time.
                 rec.count(f"not_monster_{kind}")
                 hard = getattr(self.ctx, "hard_case", None)
-                if hard is not None and self.ctx.state.get("fight_until", 0.0) <= time.monotonic():
+                if (hard is not None and self.ctx.state.get("fight_until", 0.0) <= time.monotonic()
+                        and not self._at_feet(local_xy)):
                     hard(self.ctx.rect(), local_xy, kind="negative", src=f"hover_{kind}", negative=True)
             seen = getattr(self.ctx, "seen", None)
             if seen is not None and cursor and CursorProbe.last_print == cursor:
@@ -1411,6 +1474,14 @@ class TargetingFeature(Feature):
                 if spot is not None:
                     (local_x, local_y), cursor = spot
                     screen_x, screen_y = rect.to_screen(local_x, local_y)
+                elif self._at_feet((local_x, local_y)) and self.ctx.state.get("hp_falling"):
+                    edge = self._foot_spots((local_x, local_y), self.ctx.state["char"])[:1]
+                    if edge:  # rc13.11.10 item 1: hit while it stands on us - drag its outer edge anyway
+                        self.force_drag = (edge[0], time.time(), cursor)
+                        self.confirmed = (edge[0], time.time(), cursor)  # combat's first-drag path (_fresh)
+                        if self.ctx.recorder:
+                            self.ctx.recorder.event("foot_force", point=list(edge[0]))
+                        return Target(*edge[0], *rect.to_screen(*edge[0]))
             if self.ctx.cursors.is_attack(cursor) and self._not_target((local_x, local_y), rect):
                 continue  # rc13.2: the attack cursor on a member / a summoned pet
             if self.ctx.cursors.is_attack(cursor):
@@ -1421,9 +1492,26 @@ class TargetingFeature(Feature):
                     hard(rect, (local_x, local_y), kind="probe", src="probe")
                 self.confirmed = ((local_x, local_y), time.time(), cursor)
                 return Target(local_x, local_y, screen_x, screen_y)
-            self._note_miss((local_x, local_y))
+            if not self._at_feet((local_x, local_y)):  # rc13.11.10: a spot at our feet is tried again next scan
+                self._note_miss((local_x, local_y))
             self._ban_member((local_x, local_y), cursor)
         return None
+
+    def _at_feet(self, p):
+        char = (getattr(self.ctx, "state", None) or {}).get("char")
+        return char is not None and math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_FOOT_PX
+
+    def _foot_spots(self, p, char):
+        """rc13.11.10 item 1: the side of the box away from the character - the outer edge, its two sides, then up its
+        body (rc13.11.9 NEAR_SPOTS) - not on our sprite; at most FOOT_SPOTS_N points."""
+        dx, dy = p[0] - char[0], p[1] - char[1]
+        n = math.hypot(dx, dy) or 1.0
+        ux, uy = dx / n, dy / n
+        vx, vy = -uy, ux
+        pts = [(ux * 18, uy * 18), (ux * 32, uy * 32), (ux * 14 + vx * 16, uy * 14 + vy * 16),
+               (ux * 14 - vx * 16, uy * 14 - vy * 16), (0, -18), (0, -34)]
+        out = [(int(p[0] + a), int(p[1] + b)) for a, b in pts]
+        return [q for q in out if not in_self(q, char)][:FOOT_SPOTS_N]
 
     def _near_spots(self, p):
         """rc13.11.9 A1 (155800 t 2.6 / 9.4 / 10.7: an orc 54-64 px away read ground on its box centre 3 times, then
@@ -1433,8 +1521,9 @@ class TargetingFeature(Feature):
         if char is None or math.hypot(p[0] - char[0], p[1] - char[1]) > NEAR_GROUP_PX:
             return None
         rect = self.ctx.rect()
-        for dx, dy in NEAR_SPOTS:
-            q = (int(p[0] + dx), int(p[1] + dy))
+        foot = math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_FOOT_PX
+        spots = self._foot_spots(p, char) if foot else [(int(p[0] + dx), int(p[1] + dy)) for dx, dy in NEAR_SPOTS]
+        for q in spots:
             if in_self(q, char):
                 continue
             self.input.move(*rect.to_screen(*q))

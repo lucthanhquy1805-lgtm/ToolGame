@@ -92,7 +92,8 @@ def metrics(events, duration, kills=None, frames=None):
     phases = [e for e in events if e.get("kind") == "engage_phase"]
     eng = [e["engage_ms"] for e in phases if e.get("engage_ms") is not None]
     sw_ms = [e["switch_ms"] for e in phases if e.get("switch_ms") is not None]
-    switches = sum(1 for e in events if e.get("kind") in ("near_threat_switch", "stall_switch", "hit_switch"))
+    switches = sum(1 for e in events if e.get("kind") in ("near_threat_switch", "stall_switch", "hit_switch",
+                                                                  "approach_switch"))
     recast = [e["ms"] for e in events if e.get("kind") == "recast_drag" and e.get("ms") is not None]
     return {
         "heal_latency_ms": {"p50": _pct(lat, 50), "p90": _pct(lat, 90), "n": len(lat)},
@@ -110,6 +111,15 @@ def metrics(events, duration, kills=None, frames=None):
         "near_scan_hits": sum(1 for e in events if e.get("kind") == "near_scan" and e.get("found")),
         "refresh_gap_ms": _pct([e["refresh_gap_ms"] for e in events if e.get("kind") == "attack_refresh"
                                 and e.get("refresh_gap_ms") is not None], 50),
+        # rc13.11.10: refresh delay p90, the next target from the fight's queue / plan, "approach" switches
+        "refresh_gap_p90_ms": _pct([e["refresh_gap_ms"] for e in events if e.get("kind") == "attack_refresh"
+                                    and e.get("refresh_gap_ms") is not None], 90),
+        "queue_hit_pct": (round(100.0 * qh / (qh + qm), 1)
+                          if (qh := sum(1 for e in events if e.get("kind") == "queue_hit"))
+                          + (qm := sum(1 for e in events if e.get("kind") == "queue_miss")) else None),
+        "queue_via_plan": sum(1 for e in events if e.get("kind") == "queue_hit" and e.get("via") == "plan"),
+        "switch_ms_p90": _pct(sw_ms, 90),
+        "foot_force": sum(1 for e in events if e.get("kind") == "force_drag"),
         "kill_s_by_mob": _by_mob(ends),
         "switch_per_kill": round(switches / kills, 2) if kills else None,
         "kills_per_15min": round(900.0 * kills / duration, 1),
@@ -150,6 +160,7 @@ def metrics(events, duration, kills=None, frames=None):
             "near_threat": sum(1 for e in events if e.get("kind") == "near_threat_switch"),
             "stall": sum(1 for e in events if e.get("kind") == "stall_switch"),
             "hit": sum(1 for e in events if e.get("kind") == "hit_switch"),
+            "approach": sum(1 for e in events if e.get("kind") == "approach_switch"),
             "leader": sum(1 for e in events if e.get("kind") == "leader_follow" and e.get("during_fight"))},
         # rc13.10: crowd fights (fight_end cluster), drags again, MP waits (events are 1 / key / 30 s)
         "cluster_fights": sum(1 for e in ends if e.get("cluster")),
