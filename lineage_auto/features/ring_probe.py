@@ -47,7 +47,7 @@ PHANTOM_R = 24
 PHANTOM_OUTCOMES = ("cap", "range_walk", "brake")  # rc12.5: brake = the click walked
 NO_KILL_OUTCOMES = PHANTOM_OUTCOMES + ("ring_gone", "lost")
 NEAR_POINTS = ((-20, 0), (20, 0), (0, -20), (0, 20))  # rc12.2, hit with no box next to us
-COOLDOWN_HURT = 1.0  # rc13.11.2
+COOLDOWN_HURT = 0.7  # rc13.11.2; rc13.11.9 A1c: 1.0 -> 0.7
 FEET_POINTS = tuple((dx, dy) for dy in (10, 40, 70) for dx in (-40, -5, 30, 60))  # rc13.11.2
 SWEEP_MAX_SEC = 1.0  # rc13.11.2: an hp_falling sweep reads this long, the next one goes on where it stopped
 HURT_RADII = (35, 70, 130)  # rc13.11.2: busy CPU = the first two

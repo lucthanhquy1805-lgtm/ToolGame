@@ -69,7 +69,7 @@ def test_ring_now():
         ok = cf._drag_to_chat(*target.screen, why="ring_now", cursor=pre)
         check(ok and reads.n == n and any(e[0] == "hold" for e in ctx.input.log),
               "dragged at once on that read - no cursor read / hover again first")
-        check(ring.ready(urgent=False) is False and rp.COOLDOWN_HURT == 1.0, "hit + no box: 1 s between rings")
+        check(ring.ready(urgent=False) is False and rp.COOLDOWN_HURT == 0.7, "hit + no box: 0.7 s between rings (rc13.11.9)")
         ring._last = 1000.0 - 1.0
         check(ring.ready(urgent=True), "urgent ring ready after 1 s")
         ring.after_fight(spot, "ring_gone")

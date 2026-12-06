@@ -229,8 +229,11 @@ def test_cast_after_drop():
         cb.CombatFeature._buff_in_fight = orig
     after = ctx.recorder.kinds("cast_after_drop")
     print(f"   {after}, drags {len(ctx.recorder.kinds('drag_chat'))}")
+    # rc13.11.9 A2: a key in the fight stops the game's attack - the lock is dragged again at once (recast_drag)
+    drags = ctx.recorder.kinds("drag_chat")
     check(len(after) == 1 and after[0]["key"] == "F7" and after[0]["ok"] is True
-          and len(ctx.recorder.kinds("drag_chat")) == 1, "a buff key after the drop: no new drag, cast_after_drop ok")
+          and len(drags) == 2 and drags[-1]["why"] == "recast" and len(ctx.recorder.kinds("recast_drag")) == 1,
+          "a buff key after the drop: dragged again (recast), cast_after_drop ok")
 
 
 # ---------------------------------------------------------------- 4. wizard / reach_step / summary / recording

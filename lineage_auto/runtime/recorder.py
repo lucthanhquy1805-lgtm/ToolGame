@@ -366,6 +366,10 @@ class Recorder:
             "support_due_not_cast_s": round(self.counts.get("support_due_not_cast_s", 0), 1),  # rc13.11.1
             # rc13.11.2: hit with no fight (seconds), ring hits that never clicked
             "hurt_no_target_s": round(self.counts.get("hurt_no_target_s", 0), 1),
+            # rc13.11.9 A1 / A4: a box within 120 px while the lock stood farther; locks left alive and not taken back
+            "near_missed_s": round(self.counts.get("near_missed_s", 0), 1),
+            "abandoned_unkilled": self.counts.get("abandoned_unkilled", 0),
+            "resume_wounded": self.counts.get("resume_wounded", 0),
             "ring_hit_no_click": self.counts.get("ring_hit_no_click", 0),
             "group_threat_kills": self.counts.get("group_threat_kills", 0),  # rc13.10 knight
             # rc13.11.8 A1 / A2: a member's bar green (poison), each row's seconds under its heal limit

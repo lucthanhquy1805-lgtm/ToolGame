@@ -146,6 +146,7 @@ class FakeGame:
         self.casts = []  # (t, key, row): what went out on whom (row 0 = us)
         self.key_t = {}
         self.tick_fn = None  # rc13.11: scenario hook, called every 50 ms step with the game
+        self.key_stops = False  # rc13.11.9 A2: a hotbar key stops the auto attack (155800: F5 in a fight)
         self.monsters = []
         self.leader = leader  # world (x, y) of the leader's feet, None = solo
         self.crowns = crowns  # [(x, y), (x, y)]: the crown read jumps between two places (one per read)
@@ -336,6 +337,8 @@ class FakeGame:
             self.page = key
             return
         self.key_t[key] = self.t
+        if self.key_stops:
+            self.target = None
         if key in self.self_keys:
             self._cast(key, 0)
         elif self.party:
@@ -1166,7 +1169,113 @@ def sc_j():
     return r, res
 
 
-SCENARIOS = {"a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "i": sc_i, "k": sc_k, "l": sc_l,
+def _at(r, kind):
+    return [e for e in r.events if e["kind"] == kind]
+
+
+def sc_m():
+    """rc13.11.9 (155800, bow prince standing): a monster next to us beats the far lock (box: <= 0.6 s, ring only: <= 1.6
+    s), the far one is taken back wounded; a key stops the game's attack -> dragged again <= 200 ms; a lock that walks
+    out of the reach is dropped with no walk; a 450 px lock that never comes = far_stall at ~4 s, no 25 s cap."""
+    res = {}
+    # m1: far lock (300 px), at t 6 an orc walks in at 60 px with a box
+    def setup1(acc, game, run):
+        far = game.add(300, 0, hp_sec=14.0)
+        game.far = far
+
+        def appear(g):
+            far.x, far.y = 300.0, 0.0  # it stays where it was shot (one that comes at us is "near" anyway)
+            if g.t >= 6.0 and not getattr(g, "near_added", False):
+                g.near_added = g.t
+                g.add(g.P[0] - 30, g.P[1] + 52, hp_sec=3.0)
+        game.tick_fn = appear
+    r = Run("prince", "bow", move_range=0, reach=360, setup=setup1, seconds=40.0)
+    res.update(r.general("m1"))
+    g = r.game
+    t0 = g.near_added - r.rec_t0
+    sw = [e for e in _at(r, "near_threat_switch") if e["t"] >= t0]
+    res["near_switch_s"] = round(sw[0]["t"] - t0, 2) if sw else None
+    check(sw and sw[0]["t"] - t0 <= 0.6, f"m1: near_threat within 0.6 s of the near orc ({res['near_switch_s']})")
+    check(g.far.id in g.kills and _at(r, "resume_wounded"),
+          f"m1: the far orc taken back (resume_wounded {len(_at(r, 'resume_wounded'))}) and killed ({g.kills})")
+    gaps = (r.summary or {}).get("no_attack_gaps")
+    res["no_attack_gaps"] = gaps
+    check(isinstance(gaps, dict) and "pct_of_fight" in gaps, f"m1: summary no_attack_gaps ({gaps})")
+    ph = _at(r, "engage_phase")
+    bad = [e for e in ph if e.get("engage_ms") is not None and None not in (e.get("wait_ms"), e.get("settle_ms"))
+           and abs(e["wait_ms"] + e["pick_ms"] + e["hover_ms"] + e["settle_ms"] + e["drag_ms"] - e["engage_ms"]) > 20]
+    check(ph and not bad, f"m1: engage_phase wait + pick + hover + settle + drag = engage_ms +-20 ({bad[:2]})")
+    r.cleanup()
+    # m2: the same with the near orc hidden (no box: only the ring finds it)
+    def setup2(acc, game, run):
+        game.far = game.add(300, 0, hp_sec=14.0)
+
+        def appear(g):
+            if g.t >= 6.0 and not getattr(g, "near_added", False):
+                g.near_added = g.t
+                m = g.add(g.P[0] + 50, g.P[1], hp_sec=3.0)
+                m.hidden = True
+        game.tick_fn = appear
+    r = Run("prince", "bow", move_range=0, reach=360, setup=setup2, seconds=20.0)
+    t0 = r.game.near_added - r.rec_t0
+    sw = [e for e in _at(r, "near_threat_switch") if e["t"] >= t0]
+    res["ring_switch_s"] = round(sw[0]["t"] - t0, 2) if sw else None
+    check(sw and sw[0]["t"] - t0 <= 1.6, f"m2: ring-only near orc -> near_threat within 1.6 s ({res['ring_switch_s']})")
+    r.cleanup()
+    # m3: every hotbar key stops the attack; HP 40 % falling -> the HP potion goes out in the fight
+    def setup3(acc, game, run):
+        from lineage_auto.config.models import PotionSetting
+        game.add(250, 0, hp_sec=20.0)
+        game.key_stops = True
+        acc.health.potions = [PotionSetting(enabled=True, stat="hp", key="F8", pct=30, cooldown=3.0)]
+
+        def hurt(g):
+            if 5.0 <= g.t <= 12.0:
+                g.hp = max(35.0, g.hp - 8.0 * g._dt)
+        game.tick_fn = hurt
+    r = Run("prince", "bow", move_range=0, reach=360, setup=setup3, seconds=20.0)
+    rd = _at(r, "recast_drag")
+    res["recast_ms"] = [e["ms"] for e in rd]
+    check(rd and max(e["ms"] for e in rd) <= 200, f"m3: a key in the fight -> dragged again <= 200 ms ({res['recast_ms']})")
+    check(any(k == "F8" for _t, k in r.game.keys), "m3: HP < 50 % and falling: the HP potion (set at 30 %) went out")
+    r.cleanup()
+    # m4: the lock walks off out of the reach; a second orc stands in reach
+    def setup4(acc, game, run):
+        a = game.add(200, 0, hp_sec=30.0)
+        game.add(-150, 20, hp_sec=3.0)
+        game.add(-220, -40, hp_sec=3.0)
+
+        def walk_off(g):
+            if g.t >= 5.0 and a.dead_t is None and a.x < 700 and (g.target is a or a.x > 200):
+                a.x += 150 * g._dt  # walks off to 700 px (past every pick / probe bound) and stays there
+        game.tick_fn = walk_off
+    # the game's reach (600) past the bot's keep bound (sector E 471 x 1.17 = 551): the drop must come first
+    r = Run("prince", "bow", move_range=0, reach=600, setup=setup4, seconds=20.0)
+    drop = _at(r, "out_of_reach_drop")
+    res["m4_ends"] = [(e["t"], e["outcome"], e["dist"]) for e in _at(r, "fight_end")][:6]
+    nxt = [e for e in _at(r, "drag_chat") if drop and e["t"] > drop[0]["t"]]
+    res["drop_to_next_ms"] = round(1000 * (nxt[0]["t"] - drop[0]["t"])) if drop and nxt else None
+    check(drop, f"m4: out_of_reach_drop ({len(drop)})")
+    res["m4_walked_px"] = round(math.hypot(*r.game.P))
+    check(res["m4_walked_px"] <= 40, f"m4: the character did not walk after it ({res['m4_walked_px']} px, "
+                                     f"clicks {r.game.walk_clicks[:3]})")
+    check(res["drop_to_next_ms"] is not None and res["drop_to_next_ms"] <= 300,
+          f"m4: the next orc dragged <= 300 ms after the drop ({res['drop_to_next_ms']})")
+    r.cleanup()
+    # m5: a 450 px lock that never dies or comes -> far_stall ~4 s, not the 25 s cap
+    def setup5(acc, game, run):
+        game.add(450, 0, hp_sec=999.0)
+    r = Run("prince", "bow", move_range=0, reach=520, setup=setup5, seconds=15.0)
+    st = _at(r, "far_stall")
+    ends = [e for e in _at(r, "fight_end")]
+    res["far_stall_s"] = st[0]["seconds"] if st else None
+    check(st and 3.5 <= st[0]["seconds"] <= 5.0 and not any(e["outcome"] == "cap" for e in ends),
+          f"m5: far_stall after ~4 s, no cap ({res['far_stall_s']}, {[e['outcome'] for e in ends][:4]})")
+    r.cleanup()
+    return r, res
+
+
+SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "i": sc_i, "k": sc_k, "l": sc_l,
              "j": sc_j}
 
 

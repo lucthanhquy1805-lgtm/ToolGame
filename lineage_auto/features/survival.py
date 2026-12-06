@@ -1,4 +1,5 @@
 """Keep the character alive: heal skill, potion, death detection."""
+import math
 import time
 
 from ..runtime.stats import bump
@@ -39,6 +40,11 @@ DANGER_MOBS = 3  # PLAN 0.50: no longer danger - only combat._spell_why's "crowd
 DANGER_HOLD = 3.0  # the emergency stays on this long after the last burst
 DANGER_HEAL_PCT = 90  # healing at (nearly) full HP only burns the MP this ground is short of
 DANGER_RETURN_PCT = 80  # danger + nothing left to heal with = return scroll now, before HP < 50 %
+# rc13.11.9 B5 (mG1RN30H/20261206_155800: HP 90 -> 56 % over 20 s, then -25 % in one read -> town): HP under LOW_HURT_PCT
+# while it falls drinks an enabled HP potion whatever its own % (cooldown kept); danger writes the HP of the last
+# TRACE_SEC (event danger_trace) to see what hit us
+LOW_HURT_PCT = 50
+TRACE_SEC = 30.0
 # rc13.9 (201446: MP 6/139 the whole hunt): MP under MP_OUT_PCT for MP_OUT_SEC = red UI line "Hết MP", event mp_low
 MP_OUT_PCT = 10
 MP_OUT_SEC = 30.0
@@ -142,6 +148,10 @@ class HealthFeature(Feature):
         now = time.time()
         if hp:
             self._hp_log = [e for e in self._hp_log if now - e[0] <= DANGER_WINDOW] + [(now, hp)]
+            near = [round(math.hypot(p[0] - c[0], p[1] - c[1])) for c in [self.ctx.state.get("char")] if c
+                    for p in self.ctx.state.get("mobs_seen") or ()]
+            self._trace = [e for e in getattr(self, "_trace", []) if now - e[0] <= TRACE_SEC] + [
+                (now, hp, min(near, default=None), len(near))]
             drop = max(e[1] for e in self._hp_log) - hp
             mobs = len(self.ctx.state.get("mobs_near") or ())
             # PLAN 0.50 (m6TSP63T/r195240: danger at HP 100, drop 0, 3 mobs -> 11 retreats, 0 fights): a crowd
@@ -153,6 +163,9 @@ class HealthFeature(Feature):
                     rec = getattr(self.ctx, "recorder", None)
                     if rec is not None:
                         rec.event("danger", hp=hp, drop=drop, mobs=mobs)
+                        # rc13.11.9 B5: [s before, hp %, nearest box px, boxes] every read of the last TRACE_SEC
+                        rec.event("danger_trace", heal_left=not self._no_heal_left(),
+                                  trace=[[round(t - now, 1), h, d, n] for t, h, d, n in self._trace])
                 self._danger_until = now + DANGER_HOLD
         self.danger = now < self._danger_until
         # PLAN 0.47: the detector runs its near crop at once while we are being hit
@@ -191,8 +204,10 @@ class HealthFeature(Feature):
                 self._show_empty()
                 self.log(f"potion {potion.page}+{potion.key} is back")
             value = hp if potion.stat == "hp" else self.last_mp
+            # rc13.11.9 B5: under LOW_HURT_PCT and falling, an HP potion is due whatever its own %
+            pct = max(potion.pct, LOW_HURT_PCT) if potion.stat == "hp" and self.hp_falling() else potion.pct
             # hp 0 is death (check_death), mp None = unreadable
-            if value is None or (potion.stat == "hp" and not value) or value >= potion.pct:
+            if value is None or (potion.stat == "hp" and not value) or value >= pct:
                 continue
             if self._out_of_potions(i, potion, rect, now):
                 continue

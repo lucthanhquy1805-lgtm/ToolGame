@@ -134,7 +134,9 @@ def test_stand_still():
     cf = cb.CombatFeature(ctx, targeting=tg)
     cf.engage(types.SimpleNamespace(local=tg.point, screen=ctx.rect().to_screen(*tg.point)), ctx.rect(), CHAR)
     end = ctx.recorder.kinds("fight_end")[-1]
-    check(end["outcome"] == "lost" and "left the attack range" in end["detail"],
+    # rc13.11.9 A3: a bow lock out of the reach on 2 detections = out_of_reach_drop (outcome lost, our feet clicked)
+    check(end["outcome"] == "lost" and "out of the reach" in end["detail"]
+          and ctx.recorder.kinds("out_of_reach_drop"),
           f"left the reach: {end['outcome']} / {end['detail']}")
     clicks = [x for x in ctx.input.log if x[0] == "click"]
     check(all(x[1] - ctx.rect().x < CHAR[0] + 150 for x in clicks), "no click on it out there")

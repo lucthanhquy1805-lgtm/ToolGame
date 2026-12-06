@@ -114,7 +114,8 @@ def test_near_threat_fight():
     check(end["outcome"] == "switch" and end["seconds"] <= cb.SWITCH_CHECK_SEC + 0.6,
           f"the 249 px lock is left within ~1 s ({end['seconds']} s)")
     check(sw and sw[-1]["from_dist"] == 249 and sw[-1]["to_dist"] == 101, "event near_threat_switch {from, to}")
-    check(tg.next_points == [at(101)] and at(249) in tg.blocked, "next = the threat, the old lock skipped 5 s")
+    # rc13.11.9 A4: the old lock is no longer blocked - it is remembered as wounded and taken back later
+    check(tg.next_points == [at(101)] and at(249) not in tg.blocked, "next = the threat, the old lock not blocked")
     ctx, tg, end = threat_fight(False, cap=2.5)
     check(end["outcome"] != "switch", "a box that hovers as no monster (a party member) is no threat")
 

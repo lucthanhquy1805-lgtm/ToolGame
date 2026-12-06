@@ -231,7 +231,8 @@ def counted(r,c): calls.append('scan'); return orig_acquire(r,c)
 tf.acquire=counted
 t=time.time(); sess._run(); dt=time.time()-t
 assert calls==['scan','scan','wander'], calls
-moves=tctx.input.moves; assert len(moves)==4 and len(set(moves))==4, moves   # PLAN 0.31: 2 nearest per scan, then 2 not yet missed
+moves=[m for m in tctx.input.moves if m[1]==380]  # rc13.11.9: a box <= 120 px is also hovered up its body (y != 380)
+assert len(moves)==4 and len(set(moves))==4, moves   # PLAN 0.31: 2 nearest per scan, then 2 not yet missed
 assert tf.miss_streak==0 and not tf._misses                    # reset before wander
 print(f'scan: 2 unconfirmed scans -> wander OK ({dt/2:.2f}s per failed scan)')
 assert dt/2<1.5, dt
@@ -252,7 +253,7 @@ rroot=tempfile.mkdtemp()
 fake_hits[:]=[(645,382),(700,380),(720,380)]
 tg.CursorProbe.current_hash=staticmethod(lambda: 'ground')
 tctx.running=True; tctx.input.moves.clear(); calls.clear(); sess._run()
-assert calls==['scan']*5+['wander'] and set(tctx.input.moves)=={(700,380),(720,380)}, (calls,tctx.input.moves)
+assert calls==['scan']*5+['wander'] and {m for m in tctx.input.moves if m[1]==380}=={(700,380),(720,380)}, (calls,tctx.input.moves)
 print('scan: near boxes rescanned, never skipped, self box dropped OK')
 fake_hits[:]=[(760+30*i,380) for i in range(10)]
 tctx.running=True; tctx.input.moves.clear(); calls.clear()

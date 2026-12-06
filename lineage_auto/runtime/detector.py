@@ -29,7 +29,7 @@ FPS_FLOOR = {"search": 2, "fight": 1}
 # rc13.11.8 B5: searching runs at SEARCH_FPS_FAST while the process CPU is under FAST_CPU_MAX % (not throttled);
 # kick() (a fight just ended) starts the next detect at once instead of waiting the rest of the period.
 SEARCH_FPS_FAST = 5
-FAST_CPU_MAX = 60
+FAST_CPU_MAX = 50  # rc13.11.9 B6 (155800: CPU 70 % avg): fast search only under 50 %
 # rc13.2: lock_keep (a reach prince, mG1RN30H 153638: the box "gone" between two detects at ~2/s) - the fight runs
 # at FIGHT_FPS_KEEP (the 320 export, ~35 ms on DML) and never falls under 2/s
 FIGHT_FPS_KEEP = 4

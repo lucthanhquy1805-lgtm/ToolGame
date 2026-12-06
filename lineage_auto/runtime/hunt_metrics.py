@@ -93,13 +93,24 @@ def metrics(events, duration, kills=None, frames=None):
     eng = [e["engage_ms"] for e in phases if e.get("engage_ms") is not None]
     sw_ms = [e["switch_ms"] for e in phases if e.get("switch_ms") is not None]
     switches = sum(1 for e in events if e.get("kind") in ("near_threat_switch", "stall_switch", "hit_switch"))
+    recast = [e["ms"] for e in events if e.get("kind") == "recast_drag" and e.get("ms") is not None]
     return {
         "heal_latency_ms": {"p50": _pct(lat, 50), "p90": _pct(lat, 90), "n": len(lat)},
         "heal_gap_s": {"p50": _pct([round(g, 2) for g in gap], 50), "n": len(gap)},
         "engage_ms": {"p50": _pct(eng, 50), "p90": _pct(eng, 90), "n": len(eng)},
         "switch_ms": {"p50": _pct(sw_ms, 50), "n": len(sw_ms)},
         "engage_phase_ms": {k: _pct([e[k] for e in phases if e.get(k) is not None], 50)
-                            for k in ("detect_ms", "probe_ms", "drag_ms")},
+                            for k in ("detect_ms", "probe_ms", "drag_ms", "wait_ms", "pick_ms", "hover_ms",
+                                      "settle_ms")},
+        # rc13.11.9: key -> drag again (A2), no-attack gaps in fights (A5), drops / stalls / refresh delays / kill time
+        "recast_drag_ms": {"p50": _pct(recast, 50), "p90": _pct(recast, 90), "n": len(recast)},
+        "no_attack_gaps": _gaps(events, fight_s),
+        "out_of_reach_drop": sum(1 for e in events if e.get("kind") == "out_of_reach_drop"),
+        "far_stall": sum(1 for e in events if e.get("kind") == "far_stall"),
+        "near_scan_hits": sum(1 for e in events if e.get("kind") == "near_scan" and e.get("found")),
+        "refresh_gap_ms": _pct([e["refresh_gap_ms"] for e in events if e.get("kind") == "attack_refresh"
+                                and e.get("refresh_gap_ms") is not None], 50),
+        "kill_s_by_mob": _by_mob(ends),
         "switch_per_kill": round(switches / kills, 2) if kills else None,
         "kills_per_15min": round(900.0 * kills / duration, 1),
         "fight_time_pct": round(100.0 * fight_s / duration, 1),
@@ -150,6 +161,27 @@ def metrics(events, duration, kills=None, frames=None):
         "pull_success_pct": (round(100.0 * sum(1 for e in events if e.get("kind") == "pull_hit") / pulls, 1)
                              if pulls else None),
     }
+
+
+def _gaps(events, fight_s):
+    """rc13.11.9 A5: {n, total_s, pct_of_fight, why: {reason: s}} of the no_attack_gap events."""
+    gs = [e for e in events if e.get("kind") == "no_attack_gap"]
+    why = {}
+    for e in gs:
+        why[str(e.get("why"))] = round(why.get(str(e.get("why")), 0.0) + (e.get("s") or 0.0), 1)
+    total = sum(e.get("s") or 0.0 for e in gs)
+    return {"n": len(gs), "total_s": round(total, 1),
+            "pct_of_fight": round(100.0 * total / fight_s, 1) if fight_s else None,
+            "why": dict(sorted(why.items(), key=lambda kv: -kv[1]))}
+
+
+def _by_mob(ends):
+    """rc13.11.9 B3: {monster: {n, p50_s}} of the fights a kill line ended (fight_end mob)."""
+    out = {}
+    for e in ends:
+        if e.get("mob"):
+            out.setdefault(e["mob"], []).append(e.get("seconds") or 0.0)
+    return {k: {"n": len(v), "p50_s": _pct(v, 50)} for k, v in out.items()}
 
 
 def _rounds(events):

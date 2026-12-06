@@ -410,6 +410,24 @@ The dev machine has no game; the bot will run on a separate game PC.
   detect wait), `targeting.HOVER_READS_MAX` 2, detector search `SEARCH_FPS_FAST` 5/s under `FAST_CPU_MAX` 60 % and
   `kick()` after a fight; event engage_phase {detect_ms, probe_ms, drag_ms, engage_ms, switch_ms, via}, summary
   engage_ms / switch_ms / engage_phase_ms.
+- rc13.11.9: `python tests/test_rc13_11_9.py` + `tests/test_combat_e2e.py m` (bow prince mG1RN30H/20261206_155800: 47 kills /
+  574 s, near_first 44 %, 14 near_threat after 1.1-13.3 s on a far lock, F5 -> next drag 1.3-9.3 s) — A1 a box within
+  `targeting.NEAR_GROUP_PX` that reads no attack cursor on its centre is hovered on `NEAR_SPOTS` (up its body) in
+  `probe`; a bow lock past `combat.NEAR_THREAT_PX` runs `_near_scan` every `NEAR_SCAN_SEC` 0.5 (newest boxes + one
+  `_crop_detect` around us, hovered on HOVER_SPOTS) and a ring of `NEAR_RING_N` 8 at `NEAR_RING_RADII` 50/90 every
+  `NEAR_RING_SEC` 1.5 -> near_threat at once (event near_scan, summary near_missed_s); ring_probe `COOLDOWN_HURT` 0.7.
+  A2 any key in a fight (`_sync_hold` -> `_recast`) = the lock dragged again before the beat's sleep (event recast_drag
+  {key, ms}). A3 a bow lock out of the keep reach on `OUT_REACH_READS` 2 detections (or out_of_range keep) =
+  `_out_of_reach`: our feet clicked, event out_of_reach_drop, preselect_next. A4 a lock left alive by a switch / drop =
+  `targeting.wound` (`state["wounded"]`, `WOUNDED_SEC` 20, `WOUNDED_PX` 80), pick_group 0.5 (after near, before
+  coming), event resume_wounded, count abandoned_unkilled; near_threat no longer blocks the old lock. A5 event
+  no_attack_gap {s, why cast / out_of_range / pick / probe} (`GAP_SEC` 0.8, self_active calibrated), summary
+  no_attack_gaps. B1 engage_phase wait_ms + pick_ms + hover_ms + settle_ms + drag_ms = engage_ms (last_phase
+  start_t / end_t). B2 `_far_stall`: bow lock >= `FAR_STALL_PX` 250 without coming `FAR_STALL_APPROACH_PX` nearer for
+  `FAR_STALL_SEC` 4 = outcome far_stall, ban 10 s, 2 in one sector = sector_cap x 0.95. B3 attack_refresh
+  `refresh_gap_ms`, fight_end `mob` (summary kill_s_by_mob). B4 a bow reads the cursor before every press (no fresh
+  skip). B5 HP < `survival.LOW_HURT_PCT` 50 and falling: an HP potion whatever its % + switch_rule without the pause
+  (`melee_max` 0); event danger_trace {trace [s, hp, nearest px, boxes] 30 s}. B6 `detector.FAST_CPU_MAX` 50.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

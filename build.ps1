@@ -49,6 +49,9 @@ if (-not $SkipE2E) {
     Write-Host "== poison bar / heals / sector reach / target order / switches / fast drag (tests\test_rc13_11_8.py)"
     & $py -u tests\test_rc13_11_8.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_8 failed - no build" }
+    Write-Host "== near scan / recast drag / out of reach / wounded / far_stall / gaps (tests\test_rc13_11_9.py)"
+    & $py -u tests\test_rc13_11_9.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_9 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

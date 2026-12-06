@@ -102,6 +102,11 @@ SWITCH_SHARE = 0.5
 # match in the detection before, not farther than the one before that), 3. the rest - each nearest first.
 NEAR_GROUP_PX = 120
 APPROACH_PX = 6
+# rc13.11.9 A4 (155800: 14 near_threat switches left a lock shot 1.1-13.3 s): a lock left alive is taken again (after the
+# boxes next to us, before the others) while a box stands within WOUNDED_PX of where it was, for WOUNDED_SEC
+NEAR_SPOTS = ((0, -18), (0, -34), (-14, -10), (14, -10))  # combat.HOVER_SPOTS less the centre
+WOUNDED_SEC = 20.0
+WOUNDED_PX = 80
 MELEE_DIST = 70
 # rc12.3: a party member's body this close to a monster = it is fighting it (an elf / wizard takes it last)
 TEAM_PX = 80
@@ -918,7 +923,7 @@ class TargetingFeature(Feature):
         """rc12.2: hover the preselected points with ONE cursor read each (acquire reads up to hover_reads times
         and starts from a new detection); the attack cursor -> Target. One shot: the list is emptied."""
         points, self.next_points = [p for p in self.next_points if not self.is_banned(p)], []
-        t0 = time.perf_counter()
+        t0, start_t = time.perf_counter(), time.time()
         for x, y in points:
             poll_escape(self.ctx)
             if not self.ctx.running:
@@ -931,7 +936,8 @@ class TargetingFeature(Feature):
             if self.ctx.cursors.is_attack(cursor) and not self._not_target((x, y), rect):
                 self.confirmed = ((x, y), time.time(), cursor)  # rc13.11.8 B5
                 self.last_phase = {"detect_ms": 0, "probe_ms": round(1000 * (time.perf_counter() - t0)),
-                                   "frame_t": self._frame_t, "why": "next"}
+                                   "frame_t": self._frame_t, "why": "next", "start_t": start_t, "end_t": time.time()}
+                self.take_wounded((x, y), self.ctx.state.get("char"))  # rc13.11.9 A4
                 return Target(x, y, screen_x, screen_y)
         return None
 
@@ -1400,6 +1406,11 @@ class TargetingFeature(Feature):
             self.input.move(screen_x, screen_y)
             cursor = self._hash_after_hover()
             self._record_hover((local_x, local_y), cursor)
+            if not self.ctx.cursors.is_attack(cursor) and not getattr(self.ctx.cursors, "is_corpse", lambda c: False)(cursor):
+                spot = self._near_spots((local_x, local_y))  # rc13.11.9 A1: a box next to us, up its body
+                if spot is not None:
+                    (local_x, local_y), cursor = spot
+                    screen_x, screen_y = rect.to_screen(local_x, local_y)
             if self.ctx.cursors.is_attack(cursor) and self._not_target((local_x, local_y), rect):
                 continue  # rc13.2: the attack cursor on a member / a summoned pet
             if self.ctx.cursors.is_attack(cursor):
@@ -1412,6 +1423,25 @@ class TargetingFeature(Feature):
                 return Target(local_x, local_y, screen_x, screen_y)
             self._note_miss((local_x, local_y))
             self._ban_member((local_x, local_y), cursor)
+        return None
+
+    def _near_spots(self, p):
+        """rc13.11.9 A1 (155800 t 2.6 / 9.4 / 10.7: an orc 54-64 px away read ground on its box centre 3 times, then
+        attack): a box within NEAR_GROUP_PX of us is hovered on the other HOVER_SPOTS too (not on our own body).
+        -> (point, attack cursor hash) or None."""
+        char = (getattr(self.ctx, "state", None) or {}).get("char")
+        if char is None or math.hypot(p[0] - char[0], p[1] - char[1]) > NEAR_GROUP_PX:
+            return None
+        rect = self.ctx.rect()
+        for dx, dy in NEAR_SPOTS:
+            q = (int(p[0] + dx), int(p[1] + dy))
+            if in_self(q, char):
+                continue
+            self.input.move(*rect.to_screen(*q))
+            cursor = self._hash_after_hover()
+            if self.ctx.cursors.is_attack(cursor):
+                self._record_hover(q, cursor)
+                return q, cursor
         return None
 
     def probe_living(self, points, rect):
@@ -1459,11 +1489,50 @@ class TargetingFeature(Feature):
         return sorted(pts, key=lambda p: (self.pick_group(p, char), math.hypot(p[0] - char[0], p[1] - char[1])))
 
     def pick_group(self, p, char):
-        """rc13.11.8 B2: 0 = next to us, 1 = coming at us, 2 = the rest."""
+        """rc13.11.8 B2: 0 = next to us, 1 = coming at us, 2 = the rest. rc13.11.9 A4: 0.5 = a lock we left wounded."""
         d = math.hypot(p[0] - char[0], p[1] - char[1])
         if d <= NEAR_GROUP_PX:
             return 0
+        wounded = getattr(self, "wounded_at", None)  # (test doubles copy pick_group alone)
+        if callable(wounded) and wounded(p) is not None:
+            return 0.5
         return 1 if self.approaching(p, char) else 2
+
+    def wound(self, p, shot_s):
+        """rc13.11.9 A4: a lock left alive after we shot it (switch / out_of_reach_drop) - taken again before far boxes
+        while seen within WOUNDED_PX of where it was, for WOUNDED_SEC."""
+        self.ctx.state["wounded"] = [w for w in self._wounded() if math.hypot(w[0][0] - p[0], w[0][1] - p[1])
+                                     > WOUNDED_PX] + [((int(p[0]), int(p[1])), time.time(), round(shot_s, 1))]
+
+    def _wounded(self):
+        """The live entries; the expired ones count as abandoned_unkilled."""
+        now, live = time.time(), []
+        for w in self.ctx.state.get("wounded") or ():
+            if now - w[1] < WOUNDED_SEC:
+                live.append(w)
+            elif self.ctx.recorder:
+                self.ctx.recorder.count("abandoned_unkilled")
+        self.ctx.state["wounded"] = live
+        return live
+
+    def wounded_at(self, p):
+        live = self._wounded()
+        best = min(range(len(live)), key=lambda i: math.hypot(live[i][0][0] - p[0], live[i][0][1] - p[1]),
+                   default=None)
+        return best if best is not None and math.hypot(live[best][0][0] - p[0],
+                                                       live[best][0][1] - p[1]) <= WOUNDED_PX else None
+
+    def take_wounded(self, p, char=None):
+        """The pick ``p`` is a wounded lock: event resume_wounded, the entry goes."""
+        i = self.wounded_at(p)
+        if i is None:
+            return
+        live = self.ctx.state["wounded"]
+        w = live.pop(i)
+        if self.ctx.recorder:
+            self.ctx.recorder.count("resume_wounded")
+            self.ctx.recorder.event("resume_wounded", point=list(p), age_s=round(time.time() - w[1], 1), shot_s=w[2],
+                                    dist=round(math.hypot(p[0] - char[0], p[1] - char[1])) if char else None)
 
     def note_snap(self, hits):
         """rc13.11.8 B2: keep the last 3 distinct detections (approaching)."""
@@ -1491,7 +1560,7 @@ class TargetingFeature(Feature):
 
     def acquire(self, rect, char):
         """Motion scan, then hover until the attack cursor shows."""
-        t0 = time.perf_counter()
+        t0, start_t = time.perf_counter(), time.time()
         points, _ = self.candidates(rect, char)
         t1 = time.perf_counter()
         target = self.probe(points, rect)
@@ -1505,7 +1574,8 @@ class TargetingFeature(Feature):
         timing = f"detect {1000 * (t1 - t0):.0f}ms probe {probe_ms:.0f}ms"
         if target:
             self.last_phase = {"detect_ms": round(1000 * (t1 - t0)), "probe_ms": round(probe_ms),
-                               "frame_t": self._frame_t, "why": "acquire"}
+                               "frame_t": self._frame_t, "why": "acquire", "start_t": start_t, "end_t": time.time()}
+            self.take_wounded(target.local, char)  # rc13.11.9 A4
         if self.ctx.recorder:
             self.ctx.recorder.timing("probe_ms", probe_ms)
         if target:

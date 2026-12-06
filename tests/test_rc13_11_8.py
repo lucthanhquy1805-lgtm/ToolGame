@@ -271,15 +271,16 @@ def test_fast_drag():
         log = ctx.input.log
         i = [x[0] for x in log].index("hold")
         moves = [x for x in log[i:] if x[0] == "move"]
-        check(not reads and len(moves) == cb.DRAG_FAST_STEPS and ms <= 150,
-              f"proven 0 s ago: no cursor read, {len(moves)} moves, {ms:.0f} ms (<= 150)")
+        # rc13.11.9 B4: a bow reads the cursor once more before the press (a press on the ground walks)
+        check(len(reads) == 1 and len(moves) == cb.DRAG_FAST_STEPS and ms <= 150,
+              f"proven 0 s ago: one cursor read (bow), no name read, {len(moves)} moves, {ms:.0f} ms (<= 150)")
         check(tg.confirmed is None, "the proof is used once")
         ev = ctx.recorder.kinds("drag_chat")[-1]
         check(ev["fast"] is True and ev["fresh"] is True, f"drag_chat fast / fresh ({ev})")
         cf._end_attack("test")
         tg.confirmed = ((CHAR[0] + 200, CHAR[1]), time.time() - 1.5, "sword")
         cf._drag_to_chat(*ctx.rect().to_screen(CHAR[0] + 200, CHAR[1]))
-        check(len(reads) == 1, "proven 1.5 s ago: the cursor is read again")
+        check(len(reads) == 2, "proven 1.5 s ago: the cursor is read again")
     finally:
         cb.CursorProbe.current_hash = real
 
