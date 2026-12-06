@@ -234,13 +234,14 @@ class AccountSession:
     def _skills_loaded(self):
         """rc13.10 (user 03/12: the wizard's own skills never went out): one skills_loaded line per installed skill -
         what the hunt will press, to hold against the UI. A slot this class never presses says why (class_gate)."""
-        acc, rows, owned = self.account, [], self.account.support_keys()
+        acc, rows = self.account, []
         for key in HOTKEYS:
             b = acc.buff(key)
-            if b.enabled and b.skill_id:
-                mine = (b.page, key) not in owned  # rc13.11.1: a slot of the Support table is pressed there only
-                rows.append(dict(key=key, page=b.page, every_s=round(b.period(), 1), target="self", role="buff",
-                                 skill=b.skill_id, active=mine, **({} if mine else {"reason": "support_owns_key"})))
+            if b.active:
+                # rc13.11.12: a wizard with support on presses the Buff tab rows in the Support queue
+                rows.append(dict(key=key, page=b.page, every_s=round(b.period(), 1), target=b.kind, role="buff",
+                                 skill=b.skill_id or b.name, when=b.when, mp_stop_pct=b.mp_stop_pct, active=True,
+                                 **({"queue": "support"} if acc.buffs_in_support() else {})))
             a = acc.attack(key)
             if a.enabled and a.skill_id:
                 rows.append(dict(key=key, page=a.page, every_s=a.cooldown or None, target="monster", role="attack",

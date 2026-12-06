@@ -1,17 +1,22 @@
-"""Visual Attack/Buff/Utility skill assignment modal."""
+"""Visual Attack/Buff/Utility skill assignment modal.
+
+rc13.11.12: the Buff tab is a table of the user's own rows (like the Support tab): on, free name (the class skills are
+only suggestions - picking one keeps its icon for the proof), page, key, kind, every (s), when, stop under MP %, MP
+cost, MP learned (⟲ forgets it), last press, ✕. One row per F-key (``AccountSettings.buff_skills`` is keyed by it)."""
 
 from __future__ import annotations
 
+import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from ..characters.base import HOTKEYS
-from ..config.models import CAST_ORDERS, HOTBAR_PAGES, AttackSkillSetting, BuffSkillSetting, hotbar_page
+from ..config.models import (BUFF_KINDS, BUFF_MP_STOP_HAND, BUFF_WHEN, CAST_ORDERS, HOTBAR_PAGES, AttackSkillSetting,
+                             BuffSkillSetting, hotbar_page)
 from ..skills.catalog import get_catalog
 from ..skills.policy import HEAL_SKILL_ID, is_modal_assignable
 from .skill_icons import load_photo_icon
-from .skill_summary import (BUFF_MAX_SEC, BUFF_MIN_SEC, BUFF_STEP_SEC, buff_duration_sec, buff_seconds,
-                            validate_skill_draft)
+from .skill_summary import BUFF_MAX_SEC, BUFF_MIN_SEC, BUFF_STEP_SEC, validate_skill_draft
 
 
 class SkillSetupModal:
@@ -39,7 +44,7 @@ class SkillSetupModal:
         self.window.title(
             f"{self.tab.t('sec_skill_setup')} - {self._class_display_name()}"
         )
-        self.window.geometry("700x560")
+        self.window.geometry("1000x560")
         self.window.minsize(560, 400)
         self.window.transient(self.parent.winfo_toplevel())
         self.window.protocol("WM_DELETE_WINDOW", self._cancel)
@@ -99,6 +104,11 @@ class SkillSetupModal:
     def _build_scrollable_page(self, page, role):
         if role == "attack":
             self._build_attack_header(page)
+        if role == "buff":
+            ttk.Button(page, text=self.tab.t("support_add"), command=lambda: self._add_buff_row()).pack(
+                anchor="w", padx=6, pady=(4, 0))
+            ttk.Label(page, text=self.tab.t("buff_table_hint"), foreground="gray", padding=(6, 0),
+                      wraplength=860).pack(fill="x")
         canvas = tk.Canvas(page, highlightthickness=0)
         scrollbar = ttk.Scrollbar(page, orient="vertical", command=canvas.yview)
         rows = ttk.Frame(canvas)
@@ -116,8 +126,125 @@ class SkillSetupModal:
             lambda event: canvas.itemconfigure(window_id, width=event.width),
         )
 
+        if role == "buff":
+            self._buff_frame = rows
+            self._buff_head()
+            for key in HOTKEYS:
+                b = self.account.buff(key)
+                if b.skill_id or b.name:
+                    self._add_buff_row(key, b)
+            return
         for skill in self._skills_for_role(role):
             self._build_skill_row(rows, role, skill)
+
+    # ---------------------------------------------------------------- rc13.11.12 buff table
+    BUFF_COLS = ("on", "name", "page", "key", "kind", "every", "when", "mpstop", "mpneed", "learned", "last")
+
+    def _suggest(self):
+        """{shown name: skill id} of the class's buff skills - suggestions for the name box only."""
+        if not hasattr(self, "_suggestions"):
+            self._suggestions = {(s.get("name_vi") or s["id"]): str(s["id"]) for s in self._skills_for_role("buff")}
+        return self._suggestions
+
+    def _buff_head(self):
+        for c, name in enumerate(self.BUFF_COLS):
+            key = "buff_col_when" if name == "when" else f"support_col_{name}"
+            ttk.Label(self._buff_frame, text=self.tab.t(key), foreground="#333").grid(row=0, column=c, padx=1)
+
+    def _add_buff_row(self, key="", b=None):
+        new = b is None
+        if new:
+            stop = 0 if self.account.character_class == "wizard" else BUFF_MP_STOP_HAND
+            b = BuffSkillSetting(enabled=True, repeat_sec=600.0, mp_stop_pct=stop)
+        rows = self._rows["buff"]
+        i = len(rows) + 1
+        kinds = [self.tab.t(f"support_kind_{k}") for k in BUFF_KINDS]
+        whens = [self.tab.t(f"buff_when_{w}") for w in BUFF_WHEN]
+        v = {"enabled": tk.BooleanVar(master=self.window, value=b.enabled),
+             "name": tk.StringVar(master=self.window, value=b.label(self.catalog)),
+             "skill_id": b.skill_id, "duration": b.duration_sec,
+             "f_page": tk.StringVar(master=self.window, value=b.page),
+             "f_key": tk.StringVar(master=self.window, value=key),
+             "kind": tk.StringVar(master=self.window, value=kinds[BUFF_KINDS.index(b.kind)]),
+             "every": tk.IntVar(master=self.window, value=int(b.period())),
+             "when": tk.StringVar(master=self.window, value=whens[BUFF_WHEN.index(b.when)]),
+             "mpstop": tk.IntVar(master=self.window, value=b.mp_stop_pct),
+             "mp_need": tk.IntVar(master=self.window, value=b.mp_need), "widgets": [], "kinds": kinds,
+             "whens": whens}
+        f = self._buff_frame
+        w = [ttk.Checkbutton(f, variable=v["enabled"]),
+             ttk.Combobox(f, textvariable=v["name"], values=list(self._suggest()), width=18),
+             ttk.Combobox(f, textvariable=v["f_page"], values=list(HOTBAR_PAGES), state="readonly", width=3),
+             ttk.Combobox(f, textvariable=v["f_key"], values=("", *HOTKEYS), state="readonly", width=4),
+             ttk.Combobox(f, textvariable=v["kind"], values=kinds, state="readonly", width=17),
+             ttk.Spinbox(f, from_=BUFF_MIN_SEC, to=BUFF_MAX_SEC, increment=BUFF_STEP_SEC, textvariable=v["every"],
+                         width=6),
+             ttk.Combobox(f, textvariable=v["when"], values=whens, state="readonly", width=12),
+             ttk.Spinbox(f, from_=0, to=95, increment=5, textvariable=v["mpstop"], width=4),
+             ttk.Spinbox(f, from_=0, to=999, increment=1, textvariable=v["mp_need"], width=4)]
+        v["learned"] = ttk.Label(f, text=self._buff_learned(v), width=5, anchor="e")
+        last = ((self._session_state().get("buff_last") or {}).get(key) if key else None)
+        w += [v["learned"], ttk.Label(f, text=time.strftime("%H:%M:%S", time.localtime(last)) if last else "-")]
+        w += [ttk.Button(f, text="⟲", width=2, command=lambda: self._forget_learned(v)),
+              ttk.Button(f, text="✕", width=2, command=lambda: self._delete_buff_row(v))]
+        for c, widget in enumerate(w):
+            widget.grid(row=i, column=c, padx=1, pady=1)
+        v["widgets"] = w
+        rows.append(v)
+        return v
+
+    def _session_state(self):
+        session = getattr(self.tab, "session", None)
+        return getattr(getattr(session, "ctx", None), "state", None) or {}
+
+    def _buff_learned(self, v):
+        return str((self.account.spell_mp or {}).get(f"{v['f_page'].get()}:{v['f_key'].get()}", "-"))
+
+    def _forget_learned(self, v):
+        """The MP cost learned for this slot is forgotten (the Support tab's ⟲)."""
+        slot = f"{v['f_page'].get()}:{v['f_key'].get()}"
+        self.account.spell_mp.pop(slot, None)
+        mana = self._session_state().get("mana") or {}
+        for part in ("need", "samples"):
+            (mana.get(part) or {}).pop(slot, None)
+        v["learned"].config(text="-")
+
+    def _delete_buff_row(self, v):
+        for widget in v["widgets"]:
+            widget.destroy()
+        self._rows["buff"].remove(v)
+
+    def _buff_drafts(self):
+        """rc13.11.12: the table's rows -> ({row #: BuffSkillSetting with f_key}, name of an enabled row without a key,
+        F-keys used by two rows)."""
+        drafts, missing, used, twice = {}, None, set(), set()
+        for n, v in enumerate(self._rows["buff"]):
+            name = v["name"].get().strip()
+            sid = self._suggest().get(name, "")
+            if not sid and v["skill_id"] and name == BuffSkillSetting(skill_id=v["skill_id"]).label(self.catalog):
+                sid = v["skill_id"]  # an old row whose skill is not in the suggestions of this class
+            if not name and not sid:
+                continue
+            f_key = v["f_key"].get()
+            setting = BuffSkillSetting(enabled=bool(v["enabled"].get()), skill_id=sid,
+                                       name="" if sid and name == BuffSkillSetting(skill_id=sid).label(self.catalog)
+                                       else name, page=hotbar_page(v["f_page"].get()), duration_sec=v["duration"])
+            for field, var, lo, hi in (("repeat_sec", "every", BUFF_MIN_SEC, BUFF_MAX_SEC), ("mp_stop_pct", "mpstop", 0, 95),
+                                       ("mp_need", "mp_need", 0, 999)):
+                try:
+                    setattr(setting, field, type(getattr(setting, field))(max(lo, min(hi, float(v[var].get())))))
+                except (tk.TclError, TypeError, ValueError):
+                    pass  # half-typed box: keep the default
+            setting.kind = BUFF_KINDS[v["kinds"].index(v["kind"].get())] if v["kind"].get() in v["kinds"] else "self"
+            setting.when = BUFF_WHEN[v["whens"].index(v["when"].get())] if v["when"].get() in v["whens"] else "always"
+            if setting.enabled and f_key not in HOTKEYS:
+                missing = missing or name or sid
+            if f_key in used:
+                twice.add(f_key)
+            used.add(f_key)
+            setting.f_key = f_key
+            drafts[n] = setting
+        return drafts, missing, twice - {""}
 
     def _skills_for_role(self, role):
         skills = list(self.catalog.skills_for(self.account.character_class, role))
@@ -137,7 +264,6 @@ class SkillSetupModal:
         current_key, current = self._current_assignment(role, skill_id)
         if not assignable:
             current_key, current = "", None
-        default_duration = self.catalog.default_duration_min(skill_id) or 20.0
 
         row = ttk.Frame(parent, padding=(6, 5))
         row.pack(fill="x")
@@ -188,33 +314,6 @@ class SkillSetupModal:
             "enabled": enabled,
             "assignable": True,
         }
-        if role == "buff":
-            duration = tk.IntVar(
-                master=self.window,
-                value=buff_seconds(current.duration_sec if current is not None else default_duration * 60),
-            )
-            ttk.Spinbox(
-                row,
-                from_=BUFF_MIN_SEC,
-                to=BUFF_MAX_SEC,
-                increment=BUFF_STEP_SEC,
-                textvariable=duration,
-                width=7,
-            ).pack(side="left", padx=(4, 1))
-            ttk.Label(row, text=self.tab.t("unit_sec")).pack(side="left")
-            row_state["duration"] = duration
-            # rc13.5: press again exactly this often (0 = by the duration)
-            repeat = tk.IntVar(master=self.window, value=int(current.repeat_sec) if current is not None else 0)
-            ttk.Label(row, text=self.tab.t("buff_repeat"), foreground="gray").pack(side="left", padx=(6, 1))
-            ttk.Spinbox(row, from_=0, to=BUFF_MAX_SEC, increment=BUFF_STEP_SEC, textvariable=repeat,
-                        width=6).pack(side="left")
-            row_state["repeat"] = repeat
-            # rc13.10: the MP this buff costs (empty / 0 = learned in the hunt)
-            need = tk.IntVar(master=self.window, value=int(current.mp_need) if current is not None else 0)
-            ttk.Label(row, text=self.tab.t("skill_mp_need"), foreground="gray").pack(side="left", padx=(6, 1))
-            ttk.Spinbox(row, from_=0, to=999, increment=1, textvariable=need, width=4).pack(side="left")
-            row_state["mp_need"] = need
-
         if role == "attack":
             # PLAN 1.6: this slot's own gates. 0 = no limit; cooldown 0 = the class default beat.
             extra = ttk.Frame(parent, padding=(48, 0, 6, 4))
@@ -249,7 +348,8 @@ class SkillSetupModal:
     def _build_drafts(self):
         drafts = {"attack": {}, "buff": {}, "utility": {}}
         missing_key_name = None
-        for role in ("attack", "buff", "utility"):
+        drafts["buff"], missing_key_name, self._buff_twice = self._buff_drafts()
+        for role in ("attack", "utility"):
             for row in self._rows[role]:
                 if not row.get("assignable", True):
                     continue
@@ -257,36 +357,15 @@ class SkillSetupModal:
                 enabled = bool(row["enabled"].get())
                 f_key = row["f_key"].get()
                 if enabled and f_key not in HOTKEYS:
-                    missing_key_name = row["skill"].get("name_vi") or skill_id
-                if role == "buff":
-                    try:
-                        duration = buff_duration_sec(row["duration"].get())
-                    except (tk.TclError, TypeError, ValueError):
-                        duration = 1200.0
-                    try:
-                        repeat = max(0.0, min(BUFF_MAX_SEC, float(row["repeat"].get())))
-                    except (tk.TclError, TypeError, ValueError, KeyError):
-                        repeat = 0.0
-                    setting = BuffSkillSetting(
-                        enabled=enabled,
-                        skill_id=skill_id,
-                        duration_sec=duration,
-                        page=hotbar_page(row["f_page"].get()),
-                        repeat_sec=repeat,
-                    )
-                    try:
-                        setting.mp_need = max(0, int(row["mp_need"].get()))
-                    except (tk.TclError, TypeError, ValueError, KeyError):
-                        pass
-                else:
-                    setting = AttackSkillSetting(enabled=enabled, skill_id=skill_id,
-                                                 page=hotbar_page(row["f_page"].get()))
-                    for field, cast in (("min_mp", int), ("range_px", int), ("cooldown", float), ("mp_need", int)):
-                        if field in row:
-                            try:
-                                setattr(setting, field, max(cast(0), cast(row[field].get())))
-                            except (tk.TclError, TypeError, ValueError):
-                                pass  # half-typed box: keep the default
+                    missing_key_name = missing_key_name or row["skill"].get("name_vi") or skill_id
+                setting = AttackSkillSetting(enabled=enabled, skill_id=skill_id,
+                                             page=hotbar_page(row["f_page"].get()))
+                for field, cast in (("min_mp", int), ("range_px", int), ("cooldown", float), ("mp_need", int)):
+                    if field in row:
+                        try:
+                            setattr(setting, field, max(cast(0), cast(row[field].get())))
+                        except (tk.TclError, TypeError, ValueError):
+                            pass  # half-typed box: keep the default
                 setting.f_key = f_key
                 drafts[role][skill_id] = setting
         return drafts["attack"], drafts["buff"], drafts["utility"], missing_key_name
@@ -313,6 +392,12 @@ class SkillSetupModal:
             )
             return
 
+        if self._buff_twice:
+            # shortcut: buff_skills is keyed by F-key - one buff row per F-key (any page); a list would lift it
+            messagebox.showwarning(self.tab.t("warn_title"),
+                                   self.tab.t("warn_buff_same_fkey", keys=", ".join(sorted(self._buff_twice))),
+                                   parent=self.window)
+            return
         reserved = self._hp_reserved_keys()
         hp_overlap = {
             (setting.page, setting.f_key)
@@ -338,7 +423,6 @@ class SkillSetupModal:
         # (another class's list, a catalog entry that moved) would be wiped without anybody seeing it. Keep those
         # as they are; a row the user did edit overwrites them below.
         for role, getter, target in (("attack", self.account.attack, attack_map),
-                                     ("buff", self.account.buff, buff_map),
                                      ("utility", self.account.utility, utility_map)):
             shown = {str(row["skill"]["id"]) for row in self._rows[role]}
             for key in HOTKEYS:
@@ -351,15 +435,11 @@ class SkillSetupModal:
                     enabled=True, skill_id=setting.skill_id, page=setting.page, min_mp=setting.min_mp,
                     range_px=setting.range_px, cooldown=setting.cooldown, mp_need=setting.mp_need)
         for setting in buff_draft.values():
-            if setting.enabled and setting.f_key in HOTKEYS:
+            if setting.f_key in HOTKEYS:  # rc13.11.12: every row of the table, an off one too (it stays listed)
                 buff_map[setting.f_key] = BuffSkillSetting(
-                    enabled=True,
-                    skill_id=setting.skill_id,
-                    duration_sec=setting.duration_sec,
-                    page=setting.page,
-                    repeat_sec=setting.repeat_sec,
-                    mp_need=setting.mp_need,
-                )
+                    enabled=setting.enabled, skill_id=setting.skill_id, duration_sec=setting.duration_sec,
+                    page=setting.page, repeat_sec=setting.repeat_sec, mp_need=setting.mp_need, name=setting.name,
+                    kind=setting.kind, when=setting.when, mp_stop_pct=setting.mp_stop_pct)
         for setting in utility_draft.values():
             if setting.enabled and setting.f_key in HOTKEYS:
                 utility_map[setting.f_key] = AttackSkillSetting(enabled=True, skill_id=setting.skill_id,

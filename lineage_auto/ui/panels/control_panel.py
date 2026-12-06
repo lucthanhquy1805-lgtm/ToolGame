@@ -115,6 +115,8 @@ class ControlPanel(Panel):
                 warnings.append(self.t("warn_measure_hand"))  # rc13.11.2: no hand measure = the iso circle only
             if st.get("mana_wait"):  # rc13.10: spells held back until the MP pays for them (features/mana.py)
                 red.append(self.t("warn_mana_wait", keys=", ".join(st["mana_wait"])))
+            if st.get("buff_needs_target"):  # rc13.11.12: a key-only Buff tab row that brought up the target picker
+                warnings.append(self.t("support_needs_target", row=", ".join(st["buff_needs_target"])))
             if st.get("support_paused"):
                 red.append(self.t("warn_support_paused", spells=", ".join(st["support_paused"])))
             if st.get("support_chat_text"):  # rc13.11.7: a typed line in the chat input - never Enter on it

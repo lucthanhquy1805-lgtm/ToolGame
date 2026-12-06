@@ -88,6 +88,8 @@ class RecordPanel(Panel):
         # (they are collected whether or not the user records).
         self.btn_hard = ttk.Button(bottom, text="", command=self._export_hard)
         self.btn_hard.pack(side="left", padx=6)
+        self.btn_hard_clean = ttk.Button(bottom, text="", command=self._export_clean_hard)  # rc13.11.12
+        self.btn_hard_clean.pack(side="left", padx=6)
         self.lbl_info = ttk.Label(self.files_frame, text="", foreground="gray", wraplength=380)
         self.lbl_info.pack(anchor="w", pady=(4, 0))
         self.lbl_last = ttk.Label(self.files_frame, text="", foreground="gray", wraplength=380, justify="left")
@@ -170,6 +172,28 @@ class RecordPanel(Panel):
         except (AttributeError, OSError):
             pass
 
+    def _export_clean_hard(self):
+        """rc13.11.12: zip the hard cases, then delete what was exported - after a yes."""
+        info = hard_cases.stats()
+        if not info["n"]:
+            messagebox.showinfo(self.t("warn_title"), self.t("hard_none"))
+            return
+        if not messagebox.askyesno(self.t("warn_title"), self.t("hard_clean_confirm", n=info["n"], mb=info["mb"])):
+            return
+        try:
+            archive, _info, gone = hard_cases.export_and_clean()
+        except OSError as exc:
+            messagebox.showwarning(self.t("warn_title"), str(exc))
+            return
+        if archive is None:
+            return
+        self.lbl_info.config(text=os.path.basename(archive))
+        messagebox.showinfo(self.t("warn_title"), self.t("hard_cleaned", path=archive, n=gone))
+        try:
+            os.startfile(os.path.dirname(archive))
+        except (AttributeError, OSError):
+            pass
+
     def apply_language(self):
         self.frame.config(text=f" {self.t('sec_record')} ")
         self.stop_frame.config(text=f" {self.t('sec_stop')} ")
@@ -180,6 +204,7 @@ class RecordPanel(Panel):
         self.lbl_max_gb.config(text=self.t("rec_max_gb"))
         self.btn_zip.config(text=self.t("rec_zip"))
         self.btn_hard.config(text=self.t("hard_export"))
+        self.btn_hard_clean.config(text=self.t("hard_clean"))
         self.chk_no_model.config(text=self.t("rec_no_model"))
         self.lbl_auto_stop.config(text=self.t("rec_auto_stop"))
         self.lbl_stop_key.config(text=self.t("rec_stop_key"))
@@ -197,7 +222,7 @@ class RecordPanel(Panel):
             state="normal" if observing or not running else "disabled",
         )
         state = "disabled" if running else "normal"
-        for widget in (self.chk_hunt, self.spin_interval, self.spin_max, self.btn_zip,
+        for widget in (self.chk_hunt, self.spin_interval, self.spin_max, self.btn_zip, self.btn_hard_clean,
                        self.chk_no_model, self.spin_auto_stop, self.spin_max_gb):
             widget.config(state=state)
         self.combo_stop_key.config(state="disabled" if running else "readonly")

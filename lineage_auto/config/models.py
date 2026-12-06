@@ -99,9 +99,15 @@ class BuffSkillSetting:
     page: str = HOTBAR_PAGES[0]
     repeat_sec: float = 0.0
     mp_need: int = 0  # rc13.10: typed MP cost, 0 = learned
+    # rc13.11.12: a user row - free name (skill_id only when picked from the class list: icon proof), "Loại", "Khi nào",
+    # "Dừng khi MP dưới %"
+    name: str = ""
+    kind: str = "self"  # BUFF_KINDS
+    when: str = "always"  # BUFF_WHEN
+    mp_stop_pct: int = 0
 
     @classmethod
-    def from_dict(cls, data):
+    def from_dict(cls, data, mp_stop_default=0):
         data = data or {}
         sec = (float(data["duration_sec"]) if "duration_sec" in data
                else 60.0 * float(data.get("duration_min", 20.0)))
@@ -112,11 +118,26 @@ class BuffSkillSetting:
             page=hotbar_page(data.get("page")),
             repeat_sec=min(BUFF_SEC_MAX, max(0.0, float(data.get("repeat_sec", 0) or 0))),
             mp_need=min(9999, max(0, int(data.get("mp_need", 0) or 0))),
+            name=str(data.get("name", "")),
+            kind=data.get("kind") if data.get("kind") in BUFF_KINDS else "self",
+            when=data.get("when") if data.get("when") in BUFF_WHEN else "always",
+            # rc13.11.12: a config without the box gets the class default (30 % for a hand class: MP 8/123 prince)
+            mp_stop_pct=min(95, max(0, int(data.get("mp_stop_pct", mp_stop_default) or 0))),
         )
 
     def period(self):
         """Seconds from one press to the next."""
         return self.repeat_sec or self.duration_sec
+
+    @property
+    def active(self):
+        """rc13.11.12: an enabled row with a name or a class skill (no catalog skill needed any more)."""
+        return self.enabled and bool(self.skill_id or self.name)
+
+    def label(self, catalog=None):
+        if self.name or not self.skill_id or catalog is None:
+            return self.name or self.skill_id
+        return (catalog.get(self.skill_id) or {}).get("name_vi") or self.skill_id
 
 
 def _empty_attack_map():
@@ -232,6 +253,9 @@ ATTACK_RANGE_MAX = 25
 MOVE_RANGES = (0, 1, 3, 5, 8, 10, 15, 20, 30)  # Giai đoạn A: walking range in steps; 0 = never walk
 SEARCH_RANGE_MAX = 30
 BUFF_SEC_MIN, BUFF_SEC_MAX = 6.0, 86400.0  # rc13.5: buff duration / repeat in seconds
+BUFF_KINDS = ("self", "self_click")  # rc13.11.12: the Buff tab's "Loại": key only / key + a click on our own name
+BUFF_WHEN = ("always", "fight", "idle")  # rc13.11.12: "Khi nào"
+BUFF_MP_STOP_HAND = 30  # rc13.11.12: default "Dừng khi MP dưới %" of a non-wizard buff row
 GUARD_PX_MIN, GUARD_PX_MAX = 100, 600  # rc13.5: guard zone around the leader, screen px
 PULL_REV = 1  # rc13.5: configs before it had pull_mode on with home_mode leader (021116 / 005134) -> off once
 MOVE_RANGE_MELEE = 8  # a knight / prince guards the leader this close when nothing says otherwise
@@ -864,9 +888,13 @@ class AccountSettings:
     def support_keys(self):
         """rc13.11.1: the (page, key) slots the Support table presses (a wizard with support on) - the old Buff tab
         leaves them alone (035730: both pressed F1-F6 / F1-F10, timers and MP samples mixed)."""
-        if self.character_class != "wizard" or not self.support.enabled:
+        if not self.buffs_in_support():
             return set()
         return {(s.page, s.key) for s in self.support.spells if s.enabled and s.key}
+
+    def buffs_in_support(self):
+        """rc13.11.12: a wizard with support on runs the Buff tab rows in the Support queue (one scheduler)."""
+        return self.character_class == "wizard" and self.support.enabled
 
     def utility(self, key):
         self.ensure_skill_maps()
@@ -954,8 +982,9 @@ class AccountSettings:
                 for k, v in (data.get("attack_skills") or {}).items()
                 if k in HOTKEYS
             }
+            stop = 0 if str(data.get("character_class", "")) == "wizard" else BUFF_MP_STOP_HAND
             buff_skills = {
-                k: BuffSkillSetting.from_dict(v)
+                k: BuffSkillSetting.from_dict(v, stop)
                 for k, v in (data.get("buff_skills") or {}).items()
                 if k in HOTKEYS
             }

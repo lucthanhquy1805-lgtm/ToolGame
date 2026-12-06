@@ -331,6 +331,7 @@ def _wizard_skills():
     wctx.account.buff_skills["F9"] = BuffSkillSetting(enabled=True, skill_id="999", duration_sec=120)
     b = bf.BuffFeature(wctx, clock=lambda: 0.0, icon_present=lambda sid: True, cast_wait=0, cast_gap=0,
                        sleep=lambda s: None)
+    wctx.account.support.enabled = False  # rc13.11.12: with support on the Support queue presses it (test_rc13_11_12)
     check(b.enabled_keys() == ["F9"], "a buff slot outside the allow-list (id 999) is pressed on its schedule")
     src = open(os.path.join(ROOT, "lineage_auto", "runtime", "session.py"), encoding="utf-8").read()
     check("skills_loaded" in src and 'reason="class_gate"' not in src and "class_gate" in src,

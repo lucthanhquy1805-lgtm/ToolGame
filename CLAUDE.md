@@ -464,6 +464,18 @@ The dev machine has no game; the bot will run on a separate game PC.
   `targeting.approaching` matches within `APPROACH_MATCH_PX` 60 over 2 detections. B3: no bow `_reach_probe` in sector
   mode (211703 t 170: a 506 px probe walked). B4: attack_refresh at `SELF_IDLE_EARLY_SEC` 0.45 s with 2 still reads, or
   0.6 s with one.
+- rc13.11.12: `python tests/test_rc13_11_12.py` (build.ps1 runs it; user screenshot: prince Buff tab = a fixed catalog
+  list, 3 skills "Đang phát triển", MP 8/123, hard cases 2000/2000) — the Buff tab of `ui/skill_setup_modal` is the user's
+  rows (`BuffSkillSetting` name / kind self|self_click / when always|fight|idle / mp_stop_pct, `active` = enabled + name or
+  skill_id; the class skills are name suggestions, picking one keeps skill_id = icon proof, else MP drop). Still ONE row per
+  F-key (`buff_skills` keyed by it; shortcut, warn_buff_same_fkey). Old configs keep page / key / time; a non-wizard row
+  without the box gets `BUFF_MP_STOP_HAND` 30 %. `BuffFeature`: due rows longest overdue first, `when` per tick / tick_fight,
+  `mp_stop` skip, `queued {waited_s}` skip, buff_cast `due_wait_s`, self_click = key + our party row, a key-only press that
+  shows the picker = right click + spell_fail needs_target (`state["buff_needs_target"]`). Wizard with support on
+  (`AccountSettings.buffs_in_support`): BuffFeature presses nothing, `SupportFeature.table()` adds the Buff tab rows (same
+  slot = one row, shorter time, `state["skill_dup_slots"]` yellow line), own buffs by overdue then round rows, skill_skip
+  queued. Summary `skill_due_wait_s {slot: p50, max, n}`. Data tab "Xuất & dọn" = `hard_cases.export_and_clean` (zip,
+  testzip, delete exactly what was zipped; disabled while hunting).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

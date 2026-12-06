@@ -72,8 +72,8 @@ def format_skill_summary(account, catalog, t=None):
 
     for key in HOTKEYS:
         buff = account.buff(key)
-        if buff.enabled and buff.skill_id and is_auto_enabled(buff.skill_id):
-            name = _skill_name(catalog, buff.skill_id)
+        if buff.active:  # rc13.11.12: a user row (free name) runs too
+            name = buff.name or _skill_name(catalog, buff.skill_id)
             duration = _format_duration(buff)
             buff_parts.append(f"{_slot(buff, key)} {name} ({duration})")
 

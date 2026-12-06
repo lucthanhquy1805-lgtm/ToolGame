@@ -107,7 +107,7 @@ def main():
         modal = SkillSetupModal(tab.frame, tab)
         modal.show()
         root.update()
-        rows = {str(r["skill"]["id"]): r for r in modal._rows["buff"] if r.get("assignable")}
+        rows = {r["skill_id"]: r for r in modal._rows["buff"]}  # rc13.11.12: the buff tab = the user's rows
         row = rows["397"]  # move this buff onto page F2 + F5, where the attack spell sits
         row["f_page"].set("F2")
         row["f_key"].set("F5")

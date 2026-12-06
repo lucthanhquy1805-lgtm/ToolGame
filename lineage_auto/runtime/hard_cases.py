@@ -228,3 +228,24 @@ def export_zip(root=None, out_path=None):
                 zf.write(entry.path, entry.name)
         zf.writestr("stats.json", json.dumps(info, ensure_ascii=False, indent=1))
     return out_path, info
+
+
+def export_and_clean(root=None, out_path=None):
+    """rc13.11.12 (Data tab "Export & clean": 2000/2000 pictures, 1023/1024 MB): export_zip, then delete exactly the
+    files that went into the zip (read back from it first). Returns (zip path, stats, pictures deleted)."""
+    import zipfile
+    archive, info = export_zip(root, out_path)
+    if archive is None:
+        return None, info, 0
+    with zipfile.ZipFile(archive) as zf:
+        if zf.testzip() is not None:
+            raise OSError(f"{archive}: zip check failed, nothing deleted")
+        names = [n for n in zf.namelist() if n != "stats.json"]
+    gone = 0
+    for name in names:
+        try:
+            os.remove(os.path.join(info["dir"], name))
+            gone += name.endswith(".jpg")
+        except OSError:
+            pass
+    return archive, info, gone

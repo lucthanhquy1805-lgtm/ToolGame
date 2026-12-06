@@ -137,6 +137,7 @@ def metrics(events, duration, kills=None, frames=None):
         "death_signal_counts": signals,
         "support_casts": casts,
         "buff_rounds": _rounds(events),  # rc13.11.4
+        "skill_due_wait_s": _due_wait(events),  # rc13.11.12
         "input_lost": _input_lost(events, duration),  # rc13.11.5
         **_owed(events),
         "support_heals": sum(1 for e in events if e.get("kind") == "heal"),
@@ -193,6 +194,15 @@ def _by_mob(ends):
         if e.get("mob"):
             out.setdefault(e["mob"], []).append(e.get("seconds") or 0.0)
     return {k: {"n": len(v), "p50_s": _pct(v, 50)} for k, v in out.items()}
+
+
+def _due_wait(events):
+    """rc13.11.12: {"page:key": {p50, max, n}} - due -> pressed seconds of every buff row (target max <= 3 s)."""
+    by = {}
+    for e in events:
+        if e.get("kind") == "buff_cast" and e.get("due_wait_s") is not None:
+            by.setdefault(f"{e.get('page') or ''}:{e.get('key')}".lstrip(":"), []).append(e["due_wait_s"])
+    return {k: {"p50": _pct(v, 50), "max": max(v), "n": len(v)} for k, v in sorted(by.items())}
 
 
 def _rounds(events):

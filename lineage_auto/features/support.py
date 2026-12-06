@@ -88,14 +88,21 @@ no heal; heals came every ~1.9 s with a page switch back and forth after each an
   (_wait_ready waits it); a member whose HP fell FALLING_READS reads in a row is healed under its limit +
   FALLING_BONUS; idle_sleep() URGENT_SLEEP while a member is under its limit. Event heal {latency_ms (first heal of an
   under-limit stretch, from the first read under it), ...}; counts hp_under_limit_s_row<n>.
+rc13.11.12: ONE queue for the wizard - the Buff tab rows join the table (``table()``: a "self" / "self_click" buff row
+each, pressed only here; the same (page, key) in both tables = one row with the shorter time, state["skill_dup_slots"]
+yellow line). Due buffs go longest overdue first, party round rows after our own; a due buff left behind a press says
+skill_skip "queued" {waited_s}; buff_cast carries due_wait_s (summary skill_due_wait_s).
 """
+import dataclasses
 import os
 import time
 
 import cv2
 
 from .. import app_paths
-from ..config.models import SupportMember
+from ..characters.base import HOTKEYS
+from ..config.models import SupportMember, SupportSpell
+from ..skills.catalog import get_catalog
 from ..vision import buff_column, chat_input, hotbar, party_bars
 from ..winapi.cursor import CursorProbe
 from . import mana
@@ -287,9 +294,37 @@ class SupportFeature(Feature):
     def falling(self, row):
         return self._hp_hist.get(row["row"], (0, 0))[1] >= FALLING_READS
 
+    def table(self):
+        """rc13.11.12: the Support rows + the Buff tab rows (module docstring), one row per (page, key)."""
+        rows, by_slot, dup = [], {}, []
+        for sp in self.settings.spells:
+            if sp.enabled and sp.key and sp.slot in by_slot:
+                continue  # the first row of a slot wins inside one table (the tab warns)
+            rows.append(sp)
+            if sp.enabled and sp.key:
+                by_slot[sp.slot] = len(rows) - 1
+        for key in HOTKEYS if self.account.buffs_in_support() else ():
+            b = self.account.buff(key)
+            if not b.active:
+                continue
+            mine = SupportSpell(role="buff", name=b.label(get_catalog()), page=b.page, key=key, target=b.kind,
+                                repeat_sec=b.period(), mp_need=b.mp_need, mp_stop_pct=b.mp_stop_pct)
+            i = by_slot.get(mine.slot)
+            if i is None:
+                rows.append(mine)
+                by_slot[mine.slot] = len(rows) - 1
+                continue
+            dup.append(mine.slot)  # merged: one press, the shorter time
+            old = rows[i]
+            every = min(x for x in (old.repeat_sec or old.duration, mine.repeat_sec) if x) if old.role == "buff" else 0
+            if every:
+                rows[i] = dataclasses.replace(old, repeat_sec=every)
+        self.ctx.state["skill_dup_slots"] = dup
+        return rows
+
     def _spells(self, role=None, now=None):
         now = self.clock() if now is None else now
-        return [s for s in self.settings.spells if s.enabled and (role is None or s.role == role)
+        return [s for s in self.table() if s.enabled and (role is None or s.role == role)
                 and self._paused.get(s.slot, 0) <= now]
 
     def _fixed(self, spell, name_key):
@@ -447,7 +482,7 @@ class SupportFeature(Feature):
         mp = self._mp(rows)
         heals, buffs, status = [], [], []
         self._absent(rows, now)
-        for i, spell in enumerate(s for s in self.settings.spells if s.enabled or s.key):
+        for i, spell in enumerate(s for s in self.table() if s.enabled or s.key):
             label = (spell.page, spell.key, spell.label)
             if not spell.key:
                 status.append(label + ("no_key", None, None))
@@ -513,7 +548,9 @@ class SupportFeature(Feature):
         # rc13.11.8: above danger_pct a member not healed yet in its under-limit stretch goes first (latency)
         healed = lambda h: h[0] >= self.settings.danger_pct and bool(self._under_t.get(h[2]["row"], (0, False))[1])  # noqa: E731
         heals.sort(key=lambda h: (healed(h), h[0], h[1]))
-        buffs.sort(key=lambda b: (b[0], b[1]))
+        # rc13.11.12: our own buffs (both tables alike) longest overdue first, then the party round rows
+        buffs.sort(key=lambda b: (self._round_row(b[3]), -(now - self._due_t.get((b[2]["name_key"], b[3].slot), now)),
+                                  b[0], b[1]))
         danger = any(h[0] < self.settings.danger_pct for h in heals) or self._lost is not None  # rc13.11.5
         h = [(x[2], x[3], "heal") for x in heals]
         b = [(x[2], x[3], "buff") for x in buffs]
@@ -628,6 +665,12 @@ class SupportFeature(Feature):
         for row, spell, kind in todo[done + 1:]:
             if kind != by[2]:
                 reason = "heal_first" if by[2] == "heal" else "buff_first"
+            elif kind == "buff":
+                # rc13.11.12: a due buff behind another press goes on the next one - never dropped
+                due = self._due_t.get((row["name_key"], spell.slot), now)
+                self._skip(now, spell.key, "queued", spell=spell.label, member=self._who(row), by=by[1].key,
+                           waited_s=round(max(0.0, now - due), 1))
+                continue
             else:
                 reason = "blocked_by"
             self._skip(now, spell.key, reason, spell=spell.label, member=self._who(row), by=by[1].key)
@@ -1073,7 +1116,8 @@ class SupportFeature(Feature):
             now = prev + fixed  # rc13.5: booked at the time it was due - a late tick never adds up
         self.timers[(name_key, spell.slot)] = now
         self._round_pressed(spell, name_key, now)
-        self._due_t.pop((name_key, spell.slot), None)
+        due_t = self._due_t.pop((name_key, spell.slot), None)
+        waited = 0.0 if due_t is None else max(0.0, self.clock() - due_t)
         self._heal_run = 0
         self._alive(spell)
         if proof:
@@ -1097,8 +1141,8 @@ class SupportFeature(Feature):
         else:
             self._event("buff_unconfirmed", spell=spell.label, who=r)
         every = self._fixed(spell, name_key) or self.duration(spell) - self.settings.refresh_sec
-        self._event("buff_cast", who=r, skill=spell.label, key=spell.key, every_s=round(every, 1),
-                    next_in_s=round(every, 1), proof=proof)
+        self._event("buff_cast", who=r, skill=spell.label, key=spell.key, page=spell.page, every_s=round(every, 1),
+                    next_in_s=round(every, 1), proof=proof, due_wait_s=round(waited, 1))
         self.log(f"buff {spell.label} on row {r + 1} ({proof or 'unconfirmed'}), next in {every:.0f}s")
         return True
 

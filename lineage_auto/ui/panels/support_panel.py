@@ -70,7 +70,7 @@ class SupportPanel(Panel):
         ttk.Spinbox(top, from_=0, to=95, increment=5, textvariable=self.danger, width=4,
                     command=self.tab.request_save).pack(side="left", padx=4)
         self.lbl_migrated = ttk.Label(self.frame, foreground="#1a7f1a")
-        self.lbl_owned = ttk.Label(self.frame, foreground="#c00000", wraplength=760, justify="left")  # rc13.11.1
+        self.lbl_owned = ttk.Label(self.frame, foreground="#b8860b", wraplength=760, justify="left")  # rc13.11.1
         self.lbl_owned.pack(anchor="w")
         self.table = ttk.Frame(self.frame)
         self.table.pack(fill="x", pady=(6, 0))
@@ -447,8 +447,8 @@ class SupportPanel(Panel):
         absent = state.get("support_absent") or []  # rc13.11.1
         self.lbl_absent.config(text=self.t("support_absent", names=", ".join(absent)) if absent else "")
         owned = self.account.support_keys()
-        dup = [f"{self.account.buff(k).page}-{k}" for k in HOTKEYS if self.account.buff(k).enabled
-               and self.account.buff(k).skill_id and (self.account.buff(k).page, k) in owned]
+        dup = [f"{self.account.buff(k).page}-{k}" for k in HOTKEYS if self.account.buff(k).active
+               and (self.account.buff(k).page, k) in owned]
         self.lbl_owned.config(text=self.t("support_owns_key", slots=", ".join(dup)) if dup else "")
         if running == getattr(self, "_busy", None):
             return

@@ -184,7 +184,11 @@ def test_support_owns_key():
     a.support.enabled = True
     a.support.spells = [_spell("ray_sword", "F6", "self", 1500, page="F1")]
     feat = bf.BuffFeature(ctx, clock=lambda: 0.0, icon_present=lambda sid: True, cast_wait=0, cast_gap=0)
-    check(feat.enabled_keys() == ["F11"], "old Buff tab F1-F6 = a Support row: not pressed there, F1-F11 still is")
+    # rc13.11.12: one queue - the Buff tab presses nothing, its rows join the Support table (F1-F6 merged, shorter time)
+    from lineage_auto.features.support import SupportFeature
+    table = {s.slot: s.repeat_sec for s in SupportFeature(ctx).table()}
+    check(feat.enabled_keys() == [] and table == {"F1:F6": 1500, "F1:F11": 1800}
+          and ctx.state["skill_dup_slots"] == ["F1:F6"], f"Buff tab rows in the Support queue, F1-F6 merged {table}")
 
 
 def test_noise_members():
