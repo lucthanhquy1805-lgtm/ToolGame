@@ -7,7 +7,7 @@ from tkinter import ttk
 
 from ... import hunt_maps
 from ...config.models import (ATTACK_RANGE_MAX, CHAT_X, CHAT_Y, GUARD_PX_MAX, GUARD_PX_MIN, INPUT_SIZES,
-                              MAX_PROBE_POINTS, MOVE_RANGES, PROVIDERS, SEARCH_RANGE_MAX)
+                              MAX_PROBE_POINTS, MOVE_RANGES, SEARCH_RANGE_MAX)
 from ...features import range_probe
 from ...features.targeting import REMEASURE_PX, SWORD_MAX_PX, hand_reach_px, set_reach_px
 from ...vision import drift
@@ -144,13 +144,6 @@ class ScanPanel(Panel):
         self.combo_model = ttk.Combobox(self.advanced, textvariable=self.model, state="readonly", width=8)
         self.combo_model.grid(row=rows["adv"], column=1, sticky="w", pady=1)
         self.combo_model.bind("<<ComboboxSelected>>", self._on_model)
-        # PLAN 0.48: where YOLOX runs (auto = DirectML when it loads, else CPU)
-        self.labels["scan_provider"] = ttk.Label(self.advanced, text="")
-        self.labels["scan_provider"].grid(row=rows["adv"] + 1, column=0, sticky="w", padx=(0, 6))
-        self.combo_provider = ttk.Combobox(self.advanced, state="readonly", width=12)
-        self.combo_provider["values"] = [self.t(f"provider_{p}") for p in PROVIDERS]
-        self.combo_provider.grid(row=rows["adv"] + 1, column=1, sticky="w", pady=1)
-        self.combo_provider.bind("<<ComboboxSelected>>", lambda _e: self.tab.request_save())
         # PLAN 1.2 / 1.12: measure one step against the minimap (Advanced: a wrong value skews range / go_home)
         self._odo = self._measure = self._scale = None
         step = ttk.Frame(self.advanced)
@@ -175,7 +168,6 @@ class ScanPanel(Panel):
         self.account.scan.conf_map = ""
         if self.account.character.style.name != "MELEE":
             self.account.scan.move_range = 0  # Giai đoạn A: an elf / wizard stands
-        self.account.scan.detect_provider = fresh.detect_provider
         self.load()
         self.tab.request_save()
 
@@ -423,7 +415,6 @@ class ScanPanel(Panel):
         if self._range_stop is None:  # PLAN 1.11: the reach in use, in steps AND px
             self.range_label()
         self.load_model()
-        self.combo_provider.current(PROVIDERS.index(scan.detect_provider))
         knight = self.account.character_class == "knight"
         for w in getattr(self, "_tank_widgets", ()):
             w.grid() if knight else w.grid_remove()
@@ -451,8 +442,6 @@ class ScanPanel(Panel):
             if name == "lock_keep" and scan.lock_keep < 0 and value == int(self.account.lock_keep_on()):
                 continue  # rc13.2: untouched class default stays -1
             setattr(scan, name, value)
-        if self.combo_provider.current() >= 0:
-            scan.detect_provider = PROVIDERS[self.combo_provider.current()]
         try:
             scan.chat_drop_x = min(CHAT_X[1], max(CHAT_X[0], int(self.var_drop[0].get())))
             scan.chat_drop_y = min(CHAT_Y[1], max(CHAT_Y[0], int(self.var_drop[1].get())))
@@ -473,12 +462,7 @@ class ScanPanel(Panel):
         for _name, key, *_ in FIELDS:
             self.labels[key].config(text=self.t(key))
         self.labels["scan_model"].config(text=self.t("scan_model"))
-        self.labels["scan_provider"].config(text=self.t("scan_provider"))
         self.btn_reset.config(text=self.t("scan_reset"))
-        index = self.combo_provider.current()
-        self.combo_provider["values"] = [self.t(f"provider_{p}") for p in PROVIDERS]
-        if index >= 0:
-            self.combo_provider.current(index)
         self.btn_step.config(text=self.t("step_done" if self._measure is not None else "step_measure"))
         self.btn_step_default.config(text=self.t("step_default", px=f"{minimap.STEP_MM:.1f}"))
         if self._measure is None:
@@ -499,7 +483,6 @@ class ScanPanel(Panel):
         self.btn_range.config(state="disabled" if running else "normal")
         self.btn_manual.config(state="disabled" if running else "normal")
         self.btn_drop.config(state="disabled" if running else "normal")
-        self.combo_provider.config(state="disabled" if running else "readonly")
         if running:
             self.combo_model.config(state="disabled")
         else:

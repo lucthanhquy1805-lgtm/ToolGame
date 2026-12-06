@@ -35,6 +35,7 @@ from ..vision.yolox_mobs import detect_centers, ensure_session, session_device
 from ..winapi.cursor import CursorProbe, save_png
 from ..winapi.hotkeys import poll_escape
 from .context import BotContext
+from . import detect_proc
 from .detector import DetectorThread
 from .recorder import SUMMARY_SEC, Recorder, prune_records
 
@@ -322,8 +323,7 @@ class AccountSession:
 
         try:
             # PLAN 0.33: onnxruntime threads before the FIRST session is built; a cached session keeps its own.
-            yolox_mobs.THREADS = self.account.scan.detect_threads
-            yolox_mobs.PROVIDER = self.account.scan.detect_provider  # PLAN 0.48
+            self._use_provider()
             yolox_sess = ensure_session(self.account.hunt_map, self.account.scan.input_size)
         except FileNotFoundError as exc:
             self.ctx.log(str(exc))
@@ -400,6 +400,27 @@ class AccountSession:
         self.ctx.log(f"started as {self.ctx.character.name_en} / {hunt.name_en} [{self.yolox_device}]")
         return True
 
+    def _use_provider(self):
+        """PLAN 0.33 / 0.48: onnxruntime threads + provider before the FIRST session is built; rc13.11.11 A1:
+        DirectML (auto / gpu) runs in a child process (runtime/detect_proc), CPU stays here."""
+        scan = self.account.scan
+        yolox_mobs.THREADS = scan.detect_threads
+        yolox_mobs.PROVIDER = scan.detect_provider
+        self.ctx.state.pop("detector_cpu", None)
+        remote = detect_proc.install(scan.detect_provider, scan.detect_threads, on_crash=self._detector_crash,
+                                     log=self.ctx.log)
+        if remote is not None:
+            self.ctx.log(f"detector process pid {remote.pid} ({scan.detect_provider})")
+
+    def _detector_crash(self, exit_code, n, cpu):
+        """rc13.11.11 A1: the detector child died (driver crash) - the hunt goes on, the child restarts."""
+        rec = self.ctx.recorder
+        if rec is not None:
+            rec.event("detector_crash", exit_code=exit_code, n=n, cpu_fallback=cpu)
+            rec.count("detector_crash")
+        if cpu:
+            self.ctx.state["detector_cpu"] = True  # orange line warn_detector_cpu (control_panel)
+
     def start_observe(self):
         """Mode 1 of PLAN 0.6: grab + detect + record only. Never touches mouse/keyboard."""
         if self.running:
@@ -409,8 +430,7 @@ class AccountSession:
             return False
         try:
             if not self.account.record.no_model:
-                yolox_mobs.THREADS = self.account.scan.detect_threads
-                yolox_mobs.PROVIDER = self.account.scan.detect_provider  # PLAN 0.48
+                self._use_provider()
                 ensure_session(self.account.hunt_map)
             self.ctx.recorder = Recorder(self.account, "observe", rect=self.ctx.rect())
         except Exception as exc:

@@ -15,6 +15,8 @@ Build:
     ``onnxruntime`` (CPU). CUDA / DirectML are not used.
 """
 
+import multiprocessing
+
 from lineage_auto import logging_setup
 from lineage_auto.winapi.console import hide_console, set_below_normal_priority
 
@@ -22,6 +24,9 @@ from lineage_auto.winapi.console import hide_console, set_below_normal_priority
 def main():
     hide_console()
     logging_setup.install()
+    from lineage_auto.runtime import crash_guard
+
+    crash_guard.install()  # rc13.11.11: previous_crash, faulthandler, gpu_info
     set_below_normal_priority()
 
     from lineage_auto.ui.main_window import run
@@ -30,4 +35,5 @@ def main():
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()  # rc13.11.11: the DirectML detector runs in a child process (detect_proc)
     main()

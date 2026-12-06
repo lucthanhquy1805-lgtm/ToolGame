@@ -6,6 +6,7 @@ from tkinter import ttk
 
 from ... import hunt_maps, monsters
 from ...characters.base import CombatStyle
+from ...runtime import crash_guard
 from ...runtime.hard_cases import MAX_MB, MAX_N
 from ...runtime.session import SessionState
 from .base import Panel
@@ -123,6 +124,13 @@ class ControlPanel(Panel):
             if st.get("support_input_lost"):  # rc13.11.5: wall time the game stopped taking spell keys
                 red.append(self.t("warn_input_lost", at=time.strftime("%H:%M", time.localtime(st["support_input_lost"]))))
             scan = self.account.scan
+            if st.get("detector_cpu"):  # rc13.11.11 A1: 2 detector crashes in 10 min
+                warnings.append(self.t("warn_detector_cpu"))
+            if scan.detect_provider != "cpu":  # rc13.11.11 A2 / A3 (runtime/crash_guard)
+                if crash_guard.STATE["previous_crash"] and not running:
+                    warnings.append(self.t("warn_previous_crash"))
+                if crash_guard.STATE["old_driver"]:
+                    warnings.append(self.t("warn_gpu_driver", year=crash_guard.STATE["old_driver"]["date"][:4]))
             if scan.pull_mode and scan.home_mode == "leader":  # rc13.5: off by default, on only by hand
                 warnings.append(self.t("warn_pull_leader"))
             if scan.input_size < 416 and hunt_maps.base_key(self.account.hunt_map) in ("blessed_orc", "fallen_blessed"):

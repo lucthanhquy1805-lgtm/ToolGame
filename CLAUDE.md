@@ -447,6 +447,23 @@ The dev machine has no game; the bot will run on a separate game PC.
   `CURSOR_STILL_SEC` 0.05 apart at one spot; stop at >= `CURSOR_DRIFT` 120 px or 2 drifts >= `CURSOR_NUDGE` 40 px within
   1 s; one nudge re-anchors + `[HOTKEY] cursor_drift_ignored d= anchor=` (G1RN30H 06/12: 46 stops at 41-79 px by the chat
   drop). `python tests/test_remote_stop.py` (Windows).
+- rc13.11.11: `python tests/test_rc13_11_11.py` (build.ps1 runs it; G1RN30H 06/12: main.exe died twice inside the NVIDIA
+  driver nvwgf2umx_cfg.dll 387.92 / 2017 while DirectML ran; bow prince mG1RN30H/20261206_211703_hunt with frames) — A:
+  `runtime/detect_proc` (provider auto / gpu + a DirectML onnxruntime = YOLOX in a CHILD process, `yolox_mobs.REMOTE`:
+  ensure_session returns a proxy, detect / detect_near go over a pipe; a dead / hung child (`CALL_TIMEOUT` 5 s) =
+  `DetectorDown` for that call, event detector_crash {exit_code, n, cpu_fallback}, restart on a thread (~1 s);
+  `CPU_AFTER` 2 crashes in `CRASH_WINDOW` 600 s = the child on the CPU for the rest of the hunt, `DetectorThread._to_cpu`,
+  orange `warn_detector_cpu`); `runtime/crash_guard` (`running.flag` next to the config, removed by `clean_exit` in
+  `ui.main_window.run` -> a start with the flag = log previous_crash + orange `warn_previous_crash`; faulthandler ->
+  `crash_<stamp>.txt`; `gpu_info` from WMI via PowerShell, NVIDIA driver dated before 2021 = orange `warn_gpu_driver`);
+  main.py `multiprocessing.freeze_support()`; the "Detect on" box moved to the Data tab (record_panel). B1: the attack
+  cursor shows on players - `targeting.on_player` (within `PLAYER_PX` 45 of a player's HP bar + head: the leader's crown / a
+  member's bar down `PLAYER_HEAD_PX` 55 - the legs stay targets, `party_bars.members` read for every class into `_players`; a player whose feet are within
+  `PLAYER_ON_US_PX` 60 of ours is ignored) in `_not_monster`, `_not_target`, foot / near spots, the near ring / boxes,
+  ring_probe sweeps, ring_follow, the ranged lock follow and every `combat._drag_to_chat` (event player_skip). B2:
+  `targeting.approaching` matches within `APPROACH_MATCH_PX` 60 over 2 detections. B3: no bow `_reach_probe` in sector
+  mode (211703 t 170: a 506 px probe walked). B4: attack_refresh at `SELF_IDLE_EARLY_SEC` 0.45 s with 2 still reads, or
+  0.6 s with one.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

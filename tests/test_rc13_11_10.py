@@ -194,13 +194,13 @@ def test_self_idle_two_reads():
     ev = ctx.recorder.kinds("attack_refresh")
     check(at_t is not None and abs(at_t - 0.63) < 0.01 and ev[0]["refresh_gap_ms"] <= 800,
           f"still >= 0.6 s (3 still reads) -> drag again at {at_t} s, refresh_gap {ev and ev[0]['refresh_gap_ms']} ms")
-    cf._still_n = 1
+    cf._still_n = 0  # rc13.11.11 B4: one still read + 0.6 s is enough now; none is not
     sa.last_active = t0 + 10.0 - 1.0
     cf._refresh_t = t0
     drags.clear()
     sa.prev = None  # the first read of a new drag has no change: not a still read
     cf._keep_attacking(ctx.rect(), CHAR, lock, t0 + 10.0)
-    check(not drags, "one still read is not enough")
+    check(not drags, "no still read yet is not enough")
 
 
 # ---------------------------------------------------------------- 4. approach

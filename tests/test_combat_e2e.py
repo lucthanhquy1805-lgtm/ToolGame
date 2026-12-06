@@ -537,6 +537,7 @@ def install_vision(game, real_vision=False):
     setp(sess_mod, "fit_client", lambda *a, **k: None)
     setp(sess_mod, "session_device", lambda *a, **k: "fake")
     setp(sess_mod, "DetectorThread", _no_detector)
+    setp(sess_mod.detect_proc, "install", lambda *a, **k: None)  # rc13.11.11: no detector child process here
     setp(sess_mod, "threading", types.SimpleNamespace(Thread=_NoThread, Lock=__import__("threading").Lock))
     if not real_vision:
         setp(yolox_mobs, "detect", fake_detect)

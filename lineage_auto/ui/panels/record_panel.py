@@ -5,7 +5,7 @@ import os
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from ...config.models import MIN_FRAMES, STOP_KEYS
+from ...config.models import MIN_FRAMES, PROVIDERS, STOP_KEYS
 from ...runtime import hard_cases, recorder
 from ...runtime.session import SessionState
 from .base import Panel
@@ -67,6 +67,15 @@ class RecordPanel(Panel):
         self.combo_stop_key.pack(side="left", padx=4)
         self.combo_stop_key.bind("<<ComboboxSelected>>", lambda _e: save())
 
+        # rc13.11.11 A2 (was Hunt tab advanced): where YOLOX runs - auto / GPU (DirectML) / CPU
+        row_prov = ttk.Frame(self.stop_frame)
+        row_prov.pack(fill="x", pady=(4, 0))
+        self.lbl_provider = ttk.Label(row_prov, text="")
+        self.lbl_provider.pack(side="left")
+        self.combo_provider = ttk.Combobox(row_prov, state="readonly", width=18)
+        self.combo_provider.pack(side="left", padx=4)
+        self.combo_provider.bind("<<ComboboxSelected>>", lambda _e: save())
+
         self.files_frame = ttk.LabelFrame(self.parent, text=" Files ", padding=6)
         self.files_frame.pack(fill="x", padx=8, pady=3)
         bottom = ttk.Frame(self.files_frame)
@@ -94,6 +103,8 @@ class RecordPanel(Panel):
         self.auto_stop.set(rec.auto_stop_min)
         self.max_gb.set(int(round(rec.max_gb)))
         self.stop_key.set(rec.stop_key)
+        self.combo_provider["values"] = [self.t(f"provider_{p}") for p in PROVIDERS]
+        self.combo_provider.current(PROVIDERS.index(self.account.scan.detect_provider))
 
     def store(self):
         rec = self.account.record
@@ -101,6 +112,8 @@ class RecordPanel(Panel):
         rec.no_model = bool(self.no_model.get())
         if self.stop_key.get() in STOP_KEYS:
             rec.stop_key = self.stop_key.get()
+        if self.combo_provider.current() >= 0:
+            self.account.scan.detect_provider = PROVIDERS[self.combo_provider.current()]
         try:
             rec.interval_sec = float(max(1, min(60, int(self.interval.get()))))
             frames = int(self.max_frames.get())
@@ -170,6 +183,11 @@ class RecordPanel(Panel):
         self.chk_no_model.config(text=self.t("rec_no_model"))
         self.lbl_auto_stop.config(text=self.t("rec_auto_stop"))
         self.lbl_stop_key.config(text=self.t("rec_stop_key"))
+        self.lbl_provider.config(text=self.t("scan_provider"))
+        index = self.combo_provider.current()
+        self.combo_provider["values"] = [self.t(f"provider_{p}") for p in PROVIDERS]
+        if index >= 0:
+            self.combo_provider.current(index)
         self.set_busy(self.tab.session.running)
 
     def set_busy(self, running):
@@ -183,4 +201,5 @@ class RecordPanel(Panel):
                        self.chk_no_model, self.spin_auto_stop, self.spin_max_gb):
             widget.config(state=state)
         self.combo_stop_key.config(state="disabled" if running else "readonly")
+        self.combo_provider.config(state="disabled" if running else "readonly")
         self.show_last()

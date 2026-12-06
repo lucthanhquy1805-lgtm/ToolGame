@@ -102,6 +102,9 @@ SWITCH_SHARE = 0.5
 # match in the detection before, not farther than the one before that), 3. the rest - each nearest first.
 NEAR_GROUP_PX = 120
 APPROACH_PX = 6
+# rc13.11.11 B2 (211703: 1 approach switch in 319 s): a box is matched to the previous detection within APPROACH_MATCH_PX
+# (a walking orc moves 40-60 px between two fight detections), and two detections are enough (no third-frame check).
+APPROACH_MATCH_PX = 60
 # rc13.11.9 A4 (155800: 14 near_threat switches left a lock shot 1.1-13.3 s): a lock left alive is taken again (after the
 # boxes next to us, before the others) while a box stands within WOUNDED_PX of where it was, for WOUNDED_SEC
 NEAR_SPOTS = ((0, -18), (0, -34), (-14, -10), (14, -10))  # combat.HOVER_SPOTS less the centre
@@ -145,6 +148,14 @@ HUD_LEFT_PX = 130
 CROWN_PX = 40
 MEMBER_FOLLOW_PX = 80  # a banned member is the nearest member of the next frame within this
 HOME_FIGHT_PX = 160  # rc12.4: session._home_fight - boxes this close are fought on a stuck walk home
+# rc13.11.11 B1 (mG1RN30H/20261206_211703: 7 near_threat switches to (690, 380), 50 px right of us = the leader's HP bar
+# under its crown - Lineage shows the ATTACK cursor on players; 1.5-2.6 s lost each): no hover / drag within PLAYER_PX
+# of a player's HP bar + head (the crown / the bar down PLAYER_HEAD_PX) - only the top: the monsters hitting a player
+# stand by its legs (e2e d: 4 orcs 30-36 px from the leader's feet). A player standing on us (its feet within
+# PLAYER_ON_US_PX of ours, 211703 f_00007: a member 38 px under us) is left out, or the monsters at our feet would be.
+PLAYER_PX = 45
+PLAYER_HEAD_PX = 55
+PLAYER_ON_US_PX = 60
 
 
 # rc13.7 (mSKCU724/225134: 26 fights picked at 239 px and dropped at 241-252 px "out of range" in 0.2-0.4 s,
@@ -354,6 +365,15 @@ class Target:
 
     def distance_to(self, point):
         return math.hypot(self.local_x - point[0], self.local_y - point[1])
+
+
+def seg_dist(p, a, b):
+    """Distance from p to the segment a-b."""
+    ax, ay, bx, by = a[0], a[1], b[0], b[1]
+    vx, vy = bx - ax, by - ay
+    n = vx * vx + vy * vy
+    t = 0.0 if n == 0 else max(0.0, min(1.0, ((p[0] - ax) * vx + (p[1] - ay) * vy) / n))
+    return math.hypot(p[0] - ax - t * vx, p[1] - ay - t * vy)
 
 
 class TargetingFeature(Feature):
@@ -720,18 +740,18 @@ class TargetingFeature(Feature):
         if (self.attack_steps() <= 1 or self.bow() is not True or self.tank() or st.get("fight_until", 0.0) > now
                 or st.get("out_of_arrows")):
             return None
+        sectors = sector_mode(self.scan, True)
+        if sectors:  # rc13.11.11 B3 (211703 t 170: probe at 506 px > 440 = a walk): the sectors learn from standing kills
+            return None
         busy = max(getattr(self, "_kept_t", 0.0), st.get("fight_end_t", 0.0))
         if now - busy < PROBE_IDLE_SEC:
             return None
         h = hand_reach_px(self.attack_steps(), rect.w, self.scan, bow=True)
         v = self.reach_v(h)
-        sectors = sector_mode(self.scan, True)
         best = None
         for p in self.last_out_points:
             d, way = iso_dist(p, char), reach_dir(p, char)
             lim = reach_toward(p, char, h, v)
-            if sectors:  # rc13.11.8 B1: screen px against the sector reach
-                d, lim = self.sector_bound(p, char, rect.w)
             if (d > PROBE_SHARE * lim or self.dir_banned(p, char) or self.is_banned(p)
                     or self._recent_miss(p) or self.is_blocked(p) or self._not_monster(p, rect)):
                 continue
@@ -740,7 +760,7 @@ class TargetingFeature(Feature):
         if best is None:
             return None
         st["reach_probe"] = {"p": best[1], "d": best[0], "dir": best[2], "t": now,
-                             "sector": sector((best[1][0] - char[0], best[1][1] - char[1])) if sectors else None}
+                             "sector": None}
         return best[1]
 
     def bow(self):
@@ -1185,6 +1205,21 @@ class TargetingFeature(Feature):
         crown = getattr(getattr(self, "leader", None), "point", None)
         if crown is not None and math.hypot(local_xy[0] - crown[0], local_xy[1] - crown[1]) <= CROWN_PX:
             return "crown"
+        return self.on_player(local_xy)
+
+    def on_player(self, p):
+        """rc13.11.11 B1: "leader" / "member" when p is within PLAYER_PX of a player's column on screen, else None."""
+        char = (getattr(self.ctx, "state", None) or {}).get("char")
+        cols = []
+        crown = getattr(getattr(self, "leader", None), "point", None)
+        if crown is not None:
+            cols.append(("leader", tuple(crown), self.leader_body() or tuple(crown)))
+        cols += [("member", top, feet) for top, feet in getattr(self, "_players", ())]
+        for who, top, feet in cols:
+            if char is not None and math.hypot(feet[0] - char[0], feet[1] - char[1]) <= PLAYER_ON_US_PX:
+                continue
+            if seg_dist(p, top, (top[0], top[1] + PLAYER_HEAD_PX)) <= PLAYER_PX:
+                return who
         return None
 
     def _strict(self):
@@ -1249,6 +1284,13 @@ class TargetingFeature(Feature):
         """rc13.2 (152244 f180: a member's blue name "길이" under the lock, f80-82: "슬라임"): the name the hover
         shows says it is no monster - a party member (blue name: that member is banned, else the spot) or a catalog
         entry flagged no_attack / npc (the spot is banned). -> why or None. One grab after the hover."""
+        why = self.on_player(local_xy)  # rc13.11.11 B1: no grab, no ban (players walk)
+        if why:
+            rec = self.ctx.recorder
+            if rec:
+                rec.event("target_reject", why=f"player_{why}", point=[int(local_xy[0]), int(local_xy[1])])
+                rec.count("player_skip")
+            return why
         try:
             frame = self.ctx.grabber.grab_bgr(rect)
         except Exception:
@@ -1287,12 +1329,16 @@ class TargetingFeature(Feature):
     def _read_team(self, frame, char):
         """rc13.2: party members' anchors of this frame (melee only); banned members follow them."""
         self._team = []
+        try:
+            team = party_bars.members(frame, char)
+        except Exception:
+            self._players = []
+            return
+        f = (frame.shape[1] if frame is not None else party_bars.BASE_W) / party_bars.BASE_W  # rc13.11.11 B1: every class
+        self._players = [((x, y - party_bars.BODY_DY * f), (x, y)) for x, y in team]
         if self.ranged():
             return
-        try:
-            self._team = party_bars.members(frame, char)
-        except Exception:
-            return
+        self._team = team
         now, team = time.time(), self._team
         bans = [(p, u) for p, u in getattr(self, "_member_bans", []) if u > now]
         self._member_bans = [(min(team, key=lambda m: math.hypot(m[0] - p[0], m[1] - p[1]))
@@ -1345,7 +1391,8 @@ class TargetingFeature(Feature):
         def pick(points):
             if follow_px is None:
                 return pick_chase_center(last_xy, points, char_xy=char, chase_radius=radius)
-            return pick_nearest(last_xy, points, follow_px)
+            # rc13.11.11 B3 (211703 t 240: the lock slid onto the leader's column, then a 3-step walk)
+            return pick_nearest(last_xy, [p for p in points if not self.on_player(p)], follow_px)
 
         picked = pick(hits)
         # PLAN 0.43: a scan without the box keeps the lock on the remembered point (self.tracked), but
@@ -1511,7 +1558,7 @@ class TargetingFeature(Feature):
         pts = [(ux * 18, uy * 18), (ux * 32, uy * 32), (ux * 14 + vx * 16, uy * 14 + vy * 16),
                (ux * 14 - vx * 16, uy * 14 - vy * 16), (0, -18), (0, -34)]
         out = [(int(p[0] + a), int(p[1] + b)) for a, b in pts]
-        return [q for q in out if not in_self(q, char)][:FOOT_SPOTS_N]
+        return [q for q in out if not in_self(q, char) and not self.on_player(q)][:FOOT_SPOTS_N]
 
     def _near_spots(self, p):
         """rc13.11.9 A1 (155800 t 2.6 / 9.4 / 10.7: an orc 54-64 px away read ground on its box centre 3 times, then
@@ -1524,7 +1571,7 @@ class TargetingFeature(Feature):
         foot = math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_FOOT_PX
         spots = self._foot_spots(p, char) if foot else [(int(p[0] + dx), int(p[1] + dy)) for dx, dy in NEAR_SPOTS]
         for q in spots:
-            if in_self(q, char):
+            if in_self(q, char) or self.on_player(q):
                 continue
             self.input.move(*rect.to_screen(*q))
             cursor = self._hash_after_hover()
@@ -1637,15 +1684,12 @@ class TargetingFeature(Feature):
 
         def match(snap, q):
             best = min(snap, key=lambda h: math.hypot(h[0] - q[0], h[1] - q[1]), default=None)
-            return best if best is not None and math.hypot(best[0] - q[0], best[1] - q[1]) <= TRACK_MATCH_PX else None
+            return best if best is not None and math.hypot(best[0] - q[0], best[1] - q[1]) <= APPROACH_MATCH_PX else None
         if len(snaps) < 2:
             return False
         d = lambda q: math.hypot(q[0] - char[0], q[1] - char[1])  # noqa: E731
         m1 = match(snaps[-2], p)
-        if m1 is None or d(m1) - d(p) < APPROACH_PX:
-            return False
-        m2 = match(snaps[-3], m1) if len(snaps) >= 3 else None
-        return m2 is None or d(m2) >= d(m1) - 2
+        return m1 is not None and d(m1) - d(p) >= APPROACH_PX
 
     def acquire(self, rect, char):
         """Motion scan, then hover until the attack cursor shows."""

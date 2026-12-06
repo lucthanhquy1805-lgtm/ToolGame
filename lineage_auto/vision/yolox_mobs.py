@@ -151,6 +151,9 @@ _DML_PROVIDER = "DmlExecutionProvider"
 FALLBACKS = []  # (path, error) of every DirectML load that fell back to the CPU, for the log
 LAST_DEVICE = None  # provider of the newest session built (meta.json)
 PROBES = {}  # model path -> (DirectML ms, CPU ms) of the "auto" race at load
+# rc13.11.11 A1: runtime/detect_proc.DetectorProcess when DirectML runs in a child process (a driver crash kills only
+# that child); ensure_session / detect forward to it.
+REMOTE = None
 
 
 def _race_ms(sess, runs=2):
@@ -218,6 +221,8 @@ def ensure_session(map_key, size=INPUT_SIZE, threads=None):
     path = model_path(key, size) or model_path(key)
     if path is None:
         raise FileNotFoundError(f"YOLOX model not found: {hunt_maps.onnx_path(key)}")
+    if REMOTE is not None:
+        return REMOTE.session(key, size, threads)
     cache_key = (path, int(threads) if threads else 0, PROVIDER)
     sess = _SESSIONS.get(cache_key)
     if sess is None:
@@ -284,6 +289,9 @@ def detect(frame_bgr, cx, cy, radius, infer=None, map_key=None, conf=None, size=
     if frame_bgr is None or frame_bgr.size == 0:
         return [], [], []
     hunt = hunt_maps.get(map_key)
+    if infer is None and REMOTE is not None:
+        return REMOTE.detect(frame_bgr, cx=cx, cy=cy, radius=radius, map_key=map_key, conf=conf, size=size, roi=roi,
+                             threads=threads, blank=blank)
     if infer is None:
         sess = ensure_session(hunt.key, size, threads)
         size = session_size(sess)

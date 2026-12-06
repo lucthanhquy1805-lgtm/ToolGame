@@ -351,6 +351,9 @@ def run():
     # Worker threads (session loops, hooks) must not keep the process alive after the window closed,
     # or the installer cannot overwrite main.exe (PLAN 0.12).
     time.sleep(0.3)
+    from ..runtime import crash_guard
+
+    crash_guard.clean_exit()  # rc13.11.11: os._exit skips atexit
     try:
         sys.stdout.flush()
         sys.stderr.flush()

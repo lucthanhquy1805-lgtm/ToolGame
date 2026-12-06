@@ -113,6 +113,7 @@ class DetectorThread:
         sess = yolox_mobs.ensure_session(self.map_key, max(scan.input_size, SEARCH_MIN_SIZE), self.threads["search"])
         self.device = yolox_mobs.session_device(sess)
         self.gpu = self.device == "DmlExecutionProvider"
+        self._cpu_fight = (self.fps["fight"], self.floor["fight"], self.fps_why["fight"])  # rc13.11.11: _to_cpu
         if self.gpu and self.fps["fight"] < FIGHT_FPS_GPU:
             self.fps["fight"], self.fps_why["fight"] = FIGHT_FPS_GPU, "gpu"
             self.floor["fight"] = FIGHT_FPS_GPU  # ms on DML is GPU time: the CPU share rule must not undo it
@@ -216,6 +217,15 @@ class DetectorThread:
             fps = max(fps, SEARCH_FPS_FAST)  # rc13.11.8 B5
         return 1.0 / fps
 
+    def _to_cpu(self):
+        """rc13.11.11 A1: the detector process fell back to the CPU after driver crashes - drop the GPU fight rate."""
+        remote = yolox_mobs.REMOTE
+        if not self.gpu or remote is None or not remote.cpu_fallback:
+            return
+        self.gpu, self.device = False, "CPUExecutionProvider"
+        self.fps["fight"], self.floor["fight"], self.fps_why["fight"] = self._cpu_fight
+        self.ctx.log(f"[detect] GPU crashed {len(remote.crashes)}x - CPU for the rest of this hunt: {self.describe()}")
+
     def kick(self):
         """rc13.11.8 B5: a fight ended - the next detect now."""
         self._kick.set()
@@ -291,6 +301,7 @@ class DetectorThread:
         try:
             while not self._stop and ctx.running:
                 start = time.perf_counter()
+                self._to_cpu()
                 try:
                     rect = ctx.rect()
                     char = ctx.char_pos(rect)

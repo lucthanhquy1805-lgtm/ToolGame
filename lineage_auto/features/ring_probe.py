@@ -130,12 +130,15 @@ class RingProbeFeature(Feature):
         self.input.release_left()
         found = cursor = None
         banned = getattr(self.targeting, "is_banned", None)
+        on_player = getattr(self.targeting, "on_player", None)
         for x, y in points:
             poll_escape(self.ctx)
             if not self.ctx.running:
                 break
             if (x, y) not in close and callable(banned) and banned((x, y)):
                 continue  # rc13.10.2: a refused name (pet / chest) / a wall spot is not swept again
+            if callable(on_player) and on_player((x, y)):
+                continue  # rc13.11.11 B1: the attack cursor on the leader / a member
             self.input.move(*rect.to_screen(x, y))
             time.sleep(settle)
             cursor = CursorProbe.current_hash()

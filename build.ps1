@@ -55,6 +55,9 @@ if (-not $SkipE2E) {
     Write-Host "== foot box / queue + plan / self_idle 0.6 s / approach / cursor watch (tests\test_rc13_11_10.py)"
     & $py -u tests\test_rc13_11_10.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_10 failed - no build" }
+    Write-Host "== detector process / previous crash / gpu_info / leader is no target (tests	est_rc13_11_11.py)"
+    & $py -u tests	est_rc13_11_11.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_11 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

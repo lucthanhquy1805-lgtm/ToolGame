@@ -198,6 +198,9 @@ REANCHOR_PX = 120
 # the crown) follows a walked lock only within CLUSTER_REANCHOR_PX and drags again every CLUSTER_CAP_SEC without a kill.
 SELF_IDLE_SEC = 0.6  # rc13.11.10 item 3 (180121 t 15.35: refresh_gap 1321 ms): 0.6 s + SELF_STILL_READS still reads
 SELF_STILL_READS = 2
+# rc13.11.11 B4 (211703 t 118.55: refresh_gap 1216 ms - beats 0.3 s apart, the 2nd still read came late): 2 still reads
+# from SELF_IDLE_EARLY_SEC, or SELF_IDLE_SEC still whatever the read count
+SELF_IDLE_EARLY_SEC = 0.45
 CLUSTER_N = 3
 CLUSTER_PX = 150
 CLUSTER_REANCHOR_PX = 40
@@ -687,6 +690,11 @@ class CombatFeature(Feature):
         scan = self.account.scan
         return rect.to_screen(scan.chat_drop_x * rect.w / 1280.0, scan.chat_drop_y * rect.h / 960.0)
 
+    def _on_player(self, p):
+        """rc13.11.11 B1: targeting.on_player (test doubles without it: never)."""
+        f = getattr(self.targeting, "on_player", None)
+        return f(p) if callable(f) else None
+
     def _ring_pre(self, target, ring):
         """rc13.11.2: the attack cursor the ring sweep read on this very target (ring_probe state["ring_now"])."""
         pre = self.ctx.state.pop("ring_now", None)
@@ -703,6 +711,8 @@ class CombatFeature(Feature):
             for i in range(8):
                 a = 2 * math.pi * i / 8
                 p = (int(anchor[0] + r * math.cos(a)), int(anchor[1] + r * math.sin(a)))
+                if self._on_player(p):
+                    continue
                 self.input.move(*rect.to_screen(*p))
                 time.sleep(settle)
                 cursor = CursorProbe.current_hash()
@@ -732,6 +742,11 @@ class CombatFeature(Feature):
             return False
         t0 = time.time()
         rect = self.ctx.rect()
+        who = self._on_player((screen_x - rect.x, screen_y - rect.y))
+        if who:  # rc13.11.11 B1: the attack cursor shows on players too - never drag one
+            self._skipped["player"] = self._skipped.get("player", 0) + 1
+            self._event("player_skip", who=who, point=[int(screen_x - rect.x), int(screen_y - rect.y)], why=why)
+            return False
         fresh = self._fresh((screen_x - rect.x, screen_y - rect.y)) if cursor is None else None
         self.input.move(screen_x, screen_y)
         if fresh and not self._bow():
@@ -954,10 +969,11 @@ class CombatFeature(Feature):
             if rec:
                 rec.count("cluster_fights")
         idle = sa.idle_s(now)
-        why = ("self_idle" if idle >= SELF_IDLE_SEC and sa.calibrated()
-               and getattr(self, "_still_n", SELF_STILL_READS) >= SELF_STILL_READS else
+        still = getattr(self, "_still_n", SELF_STILL_READS)
+        why = ("self_idle" if sa.calibrated() and ((still >= 1 and idle >= SELF_IDLE_SEC)
+                                                   or (still >= SELF_STILL_READS and idle >= SELF_IDLE_EARLY_SEC)) else
                "cluster_cap" if self._cluster and now - self._refresh_t >= CLUSTER_CAP_SEC else None)
-        if why is None or now - self._refresh_t < SELF_IDLE_SEC:
+        if why is None or now - self._refresh_t < SELF_IDLE_EARLY_SEC:
             return anchor
         return self._attack_refresh(rect, char, anchor, idle, why)
 
@@ -1791,7 +1807,7 @@ class CombatFeature(Feature):
         for p in pts:
             p = (int(p[0]), int(p[1]))
             if (math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_THREAT_PX and not in_self(p, char)
-                    and not tg.is_banned(p) and not any(math.hypot(p[0] - f[0], p[1] - f[1]) < 20 for f in fail)
+                    and not tg.is_banned(p) and not self._on_player(p) and not any(math.hypot(p[0] - f[0], p[1] - f[1]) < 20 for f in fail)
                     and not any(math.hypot(p[0] - q[0], p[1] - q[1]) < 20 for q in out)):
                 out.append(p)
         return sorted(out, key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]))
@@ -1802,7 +1818,7 @@ class CombatFeature(Feature):
         for i in range(NEAR_RING_N):
             a, r = 2 * math.pi * i / NEAR_RING_N, NEAR_RING_RADII[i % len(NEAR_RING_RADII)]
             p = (int(char[0] + r * math.cos(a)), int(char[1] + r * math.sin(a)))
-            if in_self(p, char) or self.targeting.is_banned(p):
+            if in_self(p, char) or self.targeting.is_banned(p) or self._on_player(p):
                 continue
             self.input.move(*rect.to_screen(*p))
             time.sleep(settle)

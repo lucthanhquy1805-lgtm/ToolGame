@@ -8,6 +8,8 @@ dist/
 lineage_auto_config.json
 bot_config.json
 session_log.txt
+running.flag
+crash_*.txt
 
 # Recordings
 *.mp4
