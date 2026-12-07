@@ -28,6 +28,8 @@ mods=[]
 for m in pkgutil.walk_packages(lineage_auto.__path__,'lineage_auto.'):
     importlib.import_module(m.name); mods.append(m.name)
 print('imported',len(mods),'modules OK')
+# rc13.11.14: the packed exe needs freeze_support() before main(), else the detector's child process opens a second UI
+src=open('main.py',encoding='utf-8').read().split('__main__',1)[1]; assert 0<src.find('freeze_support()')<src.find('main()'), 'main.py: freeze_support() must come before main()'
 
 from lineage_auto.config import ConfigStore, AppSettings
 from lineage_auto.config.models import AccountSettings
@@ -253,7 +255,8 @@ rroot=tempfile.mkdtemp()
 fake_hits[:]=[(645,382),(700,380),(720,380)]
 tg.CursorProbe.current_hash=staticmethod(lambda: 'ground')
 tctx.running=True; tctx.input.moves.clear(); calls.clear(); sess._run()
-assert calls==['scan']*5+['wander'] and {m for m in tctx.input.moves if m[1]==380}=={(700,380),(720,380)}, (calls,tctx.input.moves)
+# rc13.11.10: such a box is also hovered on its foot / body spots, so more points than the two centres
+assert calls==['scan']*5+['wander'] and {(700,380),(720,380)}<=set(tctx.input.moves) and (645,382) not in tctx.input.moves, (calls,tctx.input.moves)
 print('scan: near boxes rescanned, never skipped, self box dropped OK')
 fake_hits[:]=[(760+30*i,380) for i in range(10)]
 tctx.running=True; tctx.input.moves.clear(); calls.clear()
@@ -262,7 +265,7 @@ tctx.recorder=recmod.Recorder(tctx.account,'hunt',rect=tctx.rect(),root=rroot)
 hunt_dir=tctx.recorder.path
 sess._run()
 assert tctx.recorder is None                                     # closed in _run's finally
-summ=json.load(open(os.path.join(hunt_dir,'summary.json')))
+summ=json.load(open(os.path.join(hunt_dir,'summary.json'),encoding='utf-8'))
 assert summ['counts']['hover_ground']==4 and summ['counts']['rescan']==1 and summ['counts']['wander']==1 and summ['hover_confirm_rate']==0, summ
 hov=[json.loads(l) for l in open(os.path.join(hunt_dir,'hovers.jsonl'))]
 assert len(hov)==4 and hov[0]['frame']=='f_00001.jpg' and hov[0]['kind']=='ground' and hov[-1]['scan']==2, hov[-1]
@@ -474,7 +477,7 @@ tg.CursorProbe.current_hash=staticmethod(lambda: 'attack' if tctx.input.moves an
 tctx.recorder=recmod.Recorder(tctx.account,'hunt',rect=tctx.rect(),root=rroot); gdir=tctx.recorder.path
 sess._run()
 assert calls==['scan','wander'] and len(tctx.input.moves)==len(pts), (calls,len(tctx.input.moves))
-gs=json.load(open(os.path.join(gdir,'summary.json')))['counts']
+gs=json.load(open(os.path.join(gdir,'summary.json'),encoding='utf-8'))['counts']
 gh=[json.loads(l) for l in open(os.path.join(gdir,'hovers.jsonl'))]
 assert gs['grid_sweeps']==1 and gs['grid_points']==len(pts) and gs['grid_attack']>0 and 'hover_attack' not in gs, gs
 assert all(h['src']=='grid' and h['frame'] for h in gh)
@@ -538,7 +541,7 @@ lab_dir=tempfile.mkdtemp(); cv2.imwrite(os.path.join(lab_dir,'f_00001.jpg'),smal
 ld=lt.load_labels(os.path.join(lab_dir,'labels.json'),lab_dir); lt.add_box(ld['images']['f_00001.jpg'],lt.click_box(500,300))
 ld['images']['f_00001.jpg']['todo']=False; lt.save_labels(os.path.join(lab_dir,'labels.json'),ld)
 exp=tempfile.mkdtemp(); c=ed.export(exp,[lab_dir],val_every=99)
-coco=json.load(open(os.path.join(exp,'annotations','instances_train2017.json')))
+coco=json.load(open(os.path.join(exp,'annotations','instances_train2017.json'),encoding='utf-8'))
 assert c=={'train':(1,1),'val':(0,0)} and coco['annotations'][0]['bbox']==[478,264,44,72] and coco['annotations'][0]['category_id']==1
 yt=open(os.path.join(exp,'labels','train2017',os.path.basename(lab_dir)+'_f_00001.txt')).read().split()
 assert yt[0]=='0' and abs(float(yt[1])-500/1187)<1e-3, yt
@@ -548,10 +551,10 @@ e3={'monster':[[100,100]],'boxes':[]}
 lt.add_box(e3,[80,60,120,130]); lt.add_box(e3,lt.click_box(300,300,lt.DIE),lt.DIE); lt.add_box(e3,lt.click_box(500,300,lt.FIGURE),lt.FIGURE)
 assert e3['monster']==[[100,95]] and [lt.box_class(b) for b in e3['boxes']]==[0,2,1] and e3['boxes'][1][:4]==[270,282,330,318]
 assert lt.remove_near(e3,300,300) and e3['monster']==[[100,95]] and lt.remove_near(e3,100,95) and e3['monster']==[]
-ld['images']['f_00002.jpg']['boxes']=[[10,10,50,50,2],[60,60,90,140,1],[5,5,9,9]]; ld['images']['f_00002.jpg']['todo']=False
+ld['images']['f_00002.jpg']['boxes']=[[410,310,450,350,2],[460,360,490,440,1],[405,305,409,309]]; ld['images']['f_00002.jpg']['todo']=False
 lt.save_labels(os.path.join(lab_dir,'labels.json'),ld)
 exp2=tempfile.mkdtemp(); ed.export(exp2,[lab_dir],val_every=99)
-cats=[a_['category_id'] for a_ in json.load(open(os.path.join(exp2,'annotations','instances_train2017.json')))['annotations']]
+cats=[a_['category_id'] for a_ in json.load(open(os.path.join(exp2,'annotations','instances_train2017.json'),encoding='utf-8'))['annotations']]
 assert sorted(cats)==[1,1,2,3], cats                                  # monster, old 4-number box = monster, figure, die
 print('label_tool 3 classes -> export category ids OK')
 # per-model colour order: shipped models stay RGB, a "bgr" model gets the frame as captured

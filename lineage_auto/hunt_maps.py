@@ -115,11 +115,24 @@ MAPS = (
         # (+30 village negatives): 96 % / 8 fp at 0.3 -> not taken (TRAINING 6.13).
         conf=0.3,
         channels=NEW_MODEL_CHANNELS,
+        variant="pirate_v0",
+    ),
+    HuntMap(
+        key="pirate_island_v3",
+        name_ko="해적섬",
+        name_en="Pirate Island",
+        onnx_rel=os.path.join("model", "yolox_tiny_pirate_v3.onnx"),
+        # rc13.11.14: + 331 video frames. 64 hold-out night frames at 640: 61 monsters found (v0 40) but 6 wrong boxes
+        # (v0 2: corpses, players) -> not the default by the user's rule, picked in Hunt > Advanced > Model
+        conf=0.3,
+        channels=NEW_MODEL_CHANNELS,
+        variant_of="pirate_island",
+        variant="pirate_v3",
     ),
 )
 # rc12.1: every orc model on both orc grounds (acceptance 3.1 at 오크의 땅: orc_v3 ~90 % vs orc_v1 83 %, fewer
 # wrong boxes). The model keeps its own file / conf / channels, the ground its names / mp_hungry; defaults unchanged.
-_ORC = {m.variant: m for m in MAPS if m.variant}
+_ORC = {m.variant: m for m in MAPS if m.variant.startswith("orc")}
 # rc13.6 (mSKCU724 202202..203026: orc_v1 on the purple orcs found 0-0.13 boxes a frame): a model that does not see
 # that ground is not offered; a config that saved it loads the ground's default (red line on the Main tab).
 BLOCKED = {"fallen_blessed_v1": "orc_v1"}
@@ -177,7 +190,7 @@ def pyinstaller_onnx_datas(model_dir="model"):
         if not m.trial:
             name = os.path.basename(m.onnx_rel)
             wanted.add(name)
-            if not m.variant_of:
+            if not m.variant_of or m.key == "pirate_island_v3":  # v3 is meant to be hunted with: night fights run at 416
                 wanted.update(f"{os.path.splitext(name)[0]}_{size}.onnx" for size in (416, 320))
     entries = []
     for name in sorted(os.listdir(model_dir)):

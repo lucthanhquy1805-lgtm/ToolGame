@@ -10,6 +10,8 @@ Writes lineage_auto/data/monsters/names/<key>/<template>.png = the whiteness of 
 --chat: cut the chat template instead (<class>_chat.png) from the n-th kill line counted from the bottom
 of the chat box (default 1 = newest): "아데나 (n) 획득: <name>" -> everything from the 4th word on.
 Look at the result (it must start with the name, not "획득:").
+<zone> --native <class> <crop.jpg> [...]: the names/<key>/<class>_1280.png of several crops of one name cut from 1280-wide
+frames (rc13.11.14, e.g. tests/data/lizard_names/high_*.jpg): pixel median of the aligned crops.
 --check: then read every attack-cursor frame of the record and print the names found
 (with --chat: print the kills found from frame to frame).
 """
@@ -26,7 +28,7 @@ sys.path.insert(0, ROOT)
 
 from lineage_auto import monsters  # noqa: E402
 from lineage_auto.vision.name_reader import (  # noqa: E402
-    CHAT_BASE_W, NEAR_BOX, KillWatcher, NameReader, chat_bands, name_box_near, template_file, whiteness, words)
+    CHAT_BASE_W, NEAR_BOX, KillWatcher, NameReader, chat_bands, native_white, name_box_near, template_file, whiteness, words)
 
 
 def frame_rows(folder):
@@ -55,6 +57,29 @@ def cut(frame, mouse):
     return (white[max(0, by0 - 1):by1 + 1, max(0, bx0 - 1):bx1 + 1] * 255).astype(np.uint8)
 
 
+def native(crops):
+    """uint8 name picture: pixel median of the same name aligned over ``crops`` (BGR, 1280-wide client)."""
+    maps = [native_white(c) for c in crops]
+    best = None
+    for first in maps:
+        ref = first[30:75, 50:215]
+        for _ in range(4):
+            cuts, scores = [], []
+            for m in maps:
+                _mn, s, _ml, (x, y) = cv2.minMaxLoc(np.nan_to_num(cv2.matchTemplate(m, ref, cv2.TM_CCOEFF_NORMED)))
+                cuts.append(m[y:y + ref.shape[0], x:x + ref.shape[1]])
+                scores.append(s)
+            ref = np.median(cuts, axis=0).astype(np.float32)
+        if best is None or np.mean(scores) > best[0]:
+            best = (np.mean(scores), ref)
+    ref = np.where(best[1] < 0.35, 0, best[1])
+    # the name = the ink joined over its word gaps; specks of ground apart from it go
+    _n, lab, stats, _c = cv2.connectedComponentsWithStats(cv2.dilate((ref > 0).astype(np.uint8), np.ones((3, 25), np.uint8)))
+    ref[lab != 1 + int(np.argmax(stats[1:, 4]))] = 0
+    ys, xs = np.where(ref > 0)
+    return (ref[max(0, ys.min() - 1):ys.max() + 2, max(0, xs.min() - 1):xs.max() + 2] * 255).astype(np.uint8)
+
+
 def cut_chat(frame, n=1):
     """Whiteness crop of the name in the n-th chat line from the bottom that has >= 4 words, or None."""
     kills = [core for _band, core in chat_bands(frame) if len(words(core)) >= 4]
@@ -67,6 +92,12 @@ def cut_chat(frame, n=1):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    if "--native" in sys.argv:  # <zone> --native <class> <crop.jpg> ...
+        zone, (cls, *files) = sys.argv[1], sys.argv[sys.argv.index("--native") + 1:]
+        out = os.path.join(monsters.for_real_map(zone).names_dir, f"{cls}_1280.png")
+        cv2.imwrite(out, native([cv2.imread(f) for f in files]))
+        print("wrote", out, len(files), "crops")
+        return
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("record")
     parser.add_argument("zone")

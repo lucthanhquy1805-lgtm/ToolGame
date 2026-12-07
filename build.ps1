@@ -28,6 +28,11 @@ if (-not $SkipE2E) {
     Write-Host "== e2e attack tests (tests\test_combat_e2e.py)"
     & $py -u tests\test_combat_e2e.py
     if ($LASTEXITCODE -ne 0) { throw "test_combat_e2e failed - no build" }
+    Write-Host "== smoke test + the UI opens (tests\smoke_test.py, tests\test_ui.py)"
+    & $py -u tests\smoke_test.py
+    if ($LASTEXITCODE -ne 0) { throw "smoke_test failed - no build" }
+    & $py -u tests\test_ui.py
+    if ($LASTEXITCODE -ne 0) { throw "test_ui failed - no build" }
     Write-Host "== spell / MP rules (tests\test_rc13_11_1.py)"
     & $py -u tests\test_rc13_11_1.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_1 failed - no build" }
@@ -64,6 +69,9 @@ if (-not $SkipE2E) {
     Write-Host "== heal row kept / poison heals / heal_idle / real green bars (tests\test_rc13_11_13.py)"
     & $py -u tests\test_rc13_11_13.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_13 failed - no build" }
+    Write-Host "== look-alike names (tests\test_rc13_11_14.py)"
+    & $py -u tests\test_rc13_11_14.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_14 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

@@ -149,8 +149,8 @@ def test_label_tool_and_export():
     # Selected class is orc (1), but the named cursor point inside the box decides: orc_spear.
     lt.add_box(e1, [470, 250, 530, 340], lt.model_class("orc"), "orc")
     lt.add_box(e1, lt.click_box(200, 200, lt.DIE), lt.DIE, "corpse")
-    lt.add_box(e2, [10, 10, 60, 90], lt.model_class("npc"), "npc")
-    lt.add_box(e2, [100, 100, 150, 180], lt.MONSTER, "orc_archer")
+    lt.add_box(e2, [410, 310, 460, 390], lt.model_class("npc"), "npc")
+    lt.add_box(e2, [600, 100, 650, 180], lt.MONSTER, "orc_archer")
     assert e1["boxes"][0][4:] == [0, "orc_spear"] and e1["monster"] == [[500, 295]]
     assert [lt.box_label(b) for b in e2["boxes"]] == ["npc", "orc_archer"]
     assert lt.label_list(lt.zone_catalog(data["images"]))[:2] == ["orc", "orc_axe"]
@@ -333,10 +333,10 @@ def test_single_class_export_and_split():
     cv2.imwrite(os.path.join(folder, "f_00002.jpg"), np.zeros((890, 1187, 3), np.uint8))
     images = {
         "f_00001.jpg": {"map": ORC, "todo": False, "split": "train",
-                        "boxes": [[1, 1, 40, 70, 0, "orc_spear"], [100, 1, 140, 80, 1, "player"],
-                                  [200, 1, 260, 40, 2, "corpse"]]},
+                        "boxes": [[401, 301, 440, 370, 0, "orc_spear"], [500, 301, 540, 380, 1, "player"],
+                                  [600, 301, 660, 340, 2, "corpse"]]},
         "f_00002.jpg": {"map": ORC, "todo": True, "split": "test", "boxes": [],
-                        "suggest": [[5, 5, 50, 80, 0, None, "glow", 0.9]]},
+                        "suggest": [[405, 305, 450, 380, 0, None, "glow", 0.9]]},
     }
     json.dump({"images": images}, open(os.path.join(folder, "labels.json"), "w", encoding="utf-8"))
     out = tempfile.mkdtemp()
@@ -395,8 +395,8 @@ def test_orc_model_packed():
     packed = [os.path.basename(src) for src, _dst in hunt_maps.pyinstaller_onnx_datas(os.path.join(ROOT, "model"))]
     assert "yolox_tiny_blessed_orc.onnx" in packed and "yolox_tiny_dragon_valley.onnx" in packed
     assert {"yolox_tiny_blessed_orc_416.onnx", "yolox_tiny_blessed_orc_320.onnx"} <= set(packed)  # PLAN 0.31 sizes
-    # rc13.10.2: + pirate_island (pirate_v0) with its 416 / 320 exports
-    assert "yolox_tiny_blessed_orc_v2.onnx" in packed and len(packed) == 14, packed  # nothing else from model/
+    # rc13.10.2: + pirate_island (pirate_v0) with its 416 / 320 exports, rc13.11.14: + pirate_v3 (3 files)
+    assert "yolox_tiny_blessed_orc_v2.onnx" in packed and len(packed) == 17, packed  # nothing else from model/
     assert {"yolox_tiny_pirate_island.onnx", "yolox_tiny_pirate_island_416.onnx"} <= set(packed), packed
     assert {"yolox_tiny_fallen_blessed.onnx", "yolox_tiny_fallen_blessed_416.onnx"} <= set(packed)  # orc_v3
     zone = monsters.for_real_map(ORC)

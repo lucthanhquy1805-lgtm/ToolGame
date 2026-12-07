@@ -36,7 +36,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from lineage_auto import monsters  # noqa: E402
-from lineage_auto.vision.yolox_mobs import CLASS_NAMES, _blank_play_hud  # noqa: E402
+from lineage_auto.vision.yolox_mobs import CLASS_NAMES, PAD_VALUE, _blank_play_hud  # noqa: E402
 
 MODEL_LABEL = {0: "monster", 1: "player", 2: "corpse"}  # box without a label (older label_tool)
 
@@ -120,7 +120,7 @@ def export(out_dir, folders, val_every=5, keep_hud=False, zone=None, mode="model
                     "categories": [{"id": i + 1, "name": n} for i, n in enumerate(names)]}
             for split in ("train", "val")}
     manifest = {}
-    ann_id, n = 0, 0
+    ann_id, n, hidden = 0, 0, 0
     for folder, name, lab, where in items:
         img = cv2.imread(os.path.join(folder, name))
         if img is None:
@@ -143,7 +143,13 @@ def export(out_dir, folders, val_every=5, keep_hud=False, zone=None, mode="model
         manifest[file_name] = {"map": where, "night": night, "record": prefix, "frame": name, "split": split}
         lines = []
         for box in lab.get("boxes", []):
-            x0, y0, x1, y1 = box[:4]
+            x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])
+            if x1 - x0 < 4 or y1 - y0 < 4:
+                continue
+            # rc13.11.14: a monster labelled through the see-through minimap / buttons is grey paint in the training picture
+            if (img[y0:y1, x0:x1] == PAD_VALUE).all(axis=2).mean() > 0.5:
+                hidden += 1
+                continue
             category = category_of(box, mode, catalog)
             if category is None:
                 continue
@@ -170,7 +176,8 @@ def export(out_dir, folders, val_every=5, keep_hud=False, zone=None, mode="model
                   ensure_ascii=False, indent=1)
     counts = {s: (len(d["images"]), len(d["annotations"])) for s, d in coco.items()}
     print(f"exported to {out_dir} ({mode}: {', '.join(names)}): train {counts['train'][0]} images / "
-          f"{counts['train'][1]} boxes, val {counts['val'][0]} images / {counts['val'][1]} boxes")
+          f"{counts['train'][1]} boxes, val {counts['val'][0]} images / {counts['val'][1]} boxes"
+          f" ({hidden} boxes on the painted-over HUD dropped)")
     return counts
 
 

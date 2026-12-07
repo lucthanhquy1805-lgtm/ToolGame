@@ -19,6 +19,13 @@ CHAT_SCALES = (0.94, 1.0, 1.06)  # chat templates come from the chat itself
 PAD_RIGHT = 12
 PAD_Y = 3
 MIN_SCORE = 0.55
+# rc13.11.14: <class>_1280.png = the name's own pixels in a 1280-wide client (the font is a bitmap, real names score
+# 0.84-0.98). 매드 / 하이 / 헤비 리자드맨 differ only in the first word, which the 1187-wide pictures lose.
+NATIVE_W = 1280
+NATIVE_MIN = 0.75
+NATIVE_MARGIN = 0.1  # two look-alike names closer than this = the zone's group ("pirate_mob"), no guess
+NATIVE_LONGER = 0.05  # 맘보토끼 fits 맘보토끼졸개 too: the longer name when it scores as well
+NATIVE_HEAD = 0.36  # share of the name that holds the first word
 WORD_GAP = 24  # px: wider than the space between two words of one name (~13-16)
 WIDTH_TOL = 0.12
 CHAT_WORD_GAP = 9  # chat: letters of a word <= 7 px apart, words 12-16
@@ -65,6 +72,11 @@ def whiteness(bgr, start=NAME_WHITE):
     return out
 
 
+def native_white(bgr):
+    """0..1 map of the white name strokes at the client's own pixels (rc13.11.14)."""
+    return np.clip((bgr.min(axis=2).astype(np.float32) - 120) / 80, 0.0, 1.0)
+
+
 def text_lines(white, min_w=30, max_w=420):
     """Bounding boxes (x0, y0, x1, y1) of text lines in a whiteness map, top to bottom."""
     binary = (white > 0.5).astype(np.uint8)
@@ -99,7 +111,13 @@ class NameReader:
         self.scales = CHAT_SCALES if kind == "chat" else SCALES
         self._templates = []  # (name, class, [(scale, padded template)])
         folder = catalog.names_dir if catalog is not None else None
+        self._native = []  # (name, class, template), kind "name" only
         for monster in (catalog.monsters if catalog is not None else ()):
+            if kind == "name":
+                path = os.path.join(folder, f"{monster['class']}_{NATIVE_W}.png")
+                img = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_GRAYSCALE) if os.path.isfile(path) else None
+                if img is not None:
+                    self._native.append((monster["name"], monster["class"], img.astype(np.float32) / 255.0))
             path = os.path.join(folder, template_file(monster, kind))
             if not os.path.isfile(path):
                 continue
@@ -115,7 +133,48 @@ class NameReader:
 
     @property
     def available(self):
-        return bool(self._templates)
+        return bool(self._templates or self._native)
+
+    def match_native(self, crop):
+        """(name, class, score, (x, y, w, h)) of a <class>_1280.png name in a crop of a 1280-wide frame, or None."""
+        white = native_white(crop)
+        integral = cv2.integral(white)
+        found = []  # (score, head score, name, class, x, y, w, h)
+        for name, cls, tpl in self._native:
+            th, tw = tpl.shape
+            if th > white.shape[0] or tw > white.shape[1]:
+                continue
+            res = np.nan_to_num(cv2.matchTemplate(white, tpl, cv2.TM_CCOEFF_NORMED), posinf=0.0, neginf=0.0)
+            ink = integral[th:, tw:] - integral[:-th, tw:] - integral[th:, :-tw] + integral[:-th, :-tw]
+            res[ink < 0.5 * float(tpl.sum())] = 0.0  # flat ground gives 0/0 scores (see match)
+            _mn, score, _ml, (x, y) = cv2.minMaxLoc(res)
+            found.append((float(score), name, cls, x, y, tw, th, tpl))
+        best = max(found, key=lambda f: f[0], default=None)
+        if best is None or best[0] < NATIVE_MIN:
+            return None
+        unsure = False
+        for f in found:
+            if f[1] == best[1]:
+                continue
+            if f[1].startswith(best[1]):  # 맘보토끼 -> 맘보토끼졸개
+                if best[0] - f[0] <= NATIVE_LONGER:
+                    best = f
+                elif best[0] - f[0] <= NATIVE_MARGIN:
+                    unsure = True
+            elif f[1].split()[-1] == best[1].split()[-1]:  # 매드 / 하이 / 헤비 리자드맨: the first words decide
+                a, b = self._head(white, best), self._head(white, f)
+                unsure = unsure or a - b < NATIVE_MARGIN
+        score, name, cls, x, y, w, h, _tpl = best
+        if unsure:
+            name = cls = self.catalog.group
+        return name, cls, score, (x, y, w, h)
+
+    @staticmethod
+    def _head(white, found, slack=3):
+        _score, _n, _c, x, y, w, h, tpl = found
+        head = tpl[:, :int(w * NATIVE_HEAD)]
+        win = white[max(0, y - slack):y + h + slack, max(0, x - slack):x + head.shape[1] + slack]
+        return float(np.nan_to_num(cv2.matchTemplate(win, head, cv2.TM_CCOEFF_NORMED)).max())
 
     def match(self, white):
         """(name, class, score, (x, y, w, h)) of the best template in a whiteness map, or None.
@@ -168,6 +227,12 @@ class NameReader:
         if x1 - x0 < 40 or y1 - y0 < 20:
             return None
         crop = frame_bgr[y0:y1, x0:x1]
+        if self._native and w == NATIVE_W:
+            hit = self.match_native(crop)
+            if hit is not None:
+                bx, by, bw, bh = hit[3]
+                return {"name": hit[0], "class": hit[1], "score": round(hit[2], 3),
+                        "box": [x0 + bx, y0 + by, x0 + bx + bw, y0 + by + bh]}
         if abs(f - 1) > 0.02:
             crop = cv2.resize(crop, None, fx=1 / f, fy=1 / f, interpolation=cv2.INTER_AREA)
         else:
@@ -176,6 +241,9 @@ class NameReader:
         hit = self.match(whiteness(crop, start))
         if hit is None:
             return None
+        last = hit[0].split()[-1]
+        if any(n == hit[0] for n, _c, _t in self._native) and sum(n.split()[-1] == last for n, _c, _t in self._native) > 1:
+            hit = (self.catalog.group, self.catalog.group, *hit[2:])  # 리자드맨, but its own pixels did not say which
         bx, by, bw, bh = (v * f for v in hit[3])
         return {"name": hit[0], "class": hit[1], "score": round(hit[2], 3),
                 "box": [round(x0 + bx), round(y0 + by + PAD_Y * f), round(x0 + bx + bw), round(y0 + by + bh - PAD_Y * f)]}

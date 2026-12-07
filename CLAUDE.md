@@ -485,6 +485,11 @@ The dev machine has no game; the bot will run on a separate game PC.
   heal_casts / member_grey_low_s, event heal_blocked_grey; hover_confirm_rate / hover_not_monster no longer count the
   fight's hover_probe. Catalog pirate_island: 14 monsters (멧돼지 used to read as the no_attack 돼지); pirate_v3 =
   TRAINING 6.13, waiting for the manual review.
+- rc13.11.14: `python tests/test_rc13_11_14.py` (build.ps1 runs it, plus smoke_test + test_ui after the e2e) — names at the client's own
+  1280 px: `names/<zone>/<class>_1280.png` (`NameReader.match_native`, built by `tests/build_name_templates.py <zone> --native
+  <class> <crops>`) read 매드 / 하이 / 헤비 리자드맨 by the first word, a longer name (맘보토끼졸개) over its start; too close =
+  the zone's group "pirate_mob". Model variant `pirate_island_v3` (TRAINING 6.13; v0 stays the default);
+  `export_dataset` drops boxes on the painted-over HUD.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

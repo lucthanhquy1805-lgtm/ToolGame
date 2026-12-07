@@ -63,7 +63,7 @@
    "note": "name cut from 061327 f_00145"
   },
   {
-   "name": "",
+   "name": "pirate_mob",
    "class": "pirate_mob",
    "note": "a monster whose species was not read (the reviewed 002114 / 012315 labels): the one model class"
   },
@@ -100,14 +100,14 @@
    "class": "high_lizardman",
    "name_en": "High Lizardman (Lv 42)",
    "name_vi": "Thằn lằn người cấp cao",
-   "note": "game dictionary 07/12; name picture cut from the 06/12 video LC_2026_12_06_200352 (the 3 리자드맨 read as each other)"
+   "note": "game dictionary 07/12; name picture <class>_1280.png from the 06/12 videos (tests/data/lizard_names)"
   },
   {
    "name": "헤비 리자드맨",
    "class": "heavy_lizardman",
    "name_en": "Heavy Lizardman (Lv 43)",
    "name_vi": "Thằn lằn người giáp nặng",
-   "note": "game dictionary 07/12; name picture cut from the 06/12 video LC_2026_12_06_200352 (the 3 리자드맨 read as each other)"
+   "note": "game dictionary 07/12; name picture <class>_1280.png from the 06/12 videos (tests/data/lizard_names)"
   },
   {
    "name": "맘보토끼",

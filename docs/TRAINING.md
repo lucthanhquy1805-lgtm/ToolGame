@@ -526,7 +526,7 @@ Tiêu chí (recall >= 95 %, FP ngoài làng <= 7 của v0): ở conf 0,3 (conf c
 Safety zone + tên 늑대 / 돼지 / 도일의 개 đã chặn. FP ngoài làng của cả hai: heo thật trong đám đông (thiếu nhãn) +
 1 cái máng, 0 trên người chơi. v1 (conf 0,3): 10 FP ngoài làng - 2 khung làng không đọc ra Safety zone.
 
-**pirate_v3 (07/12): CHỜ DUYỆT TAY, CHƯA TRAIN.** 2 video 06/12 (`LC_2026_12_06_200352` / `212040`) cắt 2 fps, giữ 1 ảnh / 4 s
+**pirate_v3 (07/12), dữ liệu (đã duyệt xong, kết quả ở dưới):** 2 video 06/12 (`LC_2026_12_06_200352` / `212040`) cắt 2 fps, giữ 1 ảnh / 4 s
 → 4 đợt ở `records_game/pirate_v3_work/` : `pick_v200352_b1` (71), `_b2` (72), `pick_v212040_b1` (94), `_b2` (94) = 331
 ảnh, 1786 khung gợi ý của pirate_v2 conf 0,2 (`pirate_v3_work/prelabel_v2.py`; v0 bỏ sót nhiều hơn), 13 ảnh đêm.
 Cuối video 2 là làng (người chơi, NPC): xoá hết khung ở đó. Duyệt (~1-1,25 giờ):
@@ -542,6 +542,20 @@ Holdout (64 khung đêm của new_1_ks + new_6_ct, 640, conf 0,3, ĐẾM BẰNG 
 nhãn): v0 ~38/64 quái, ~3 khung sai; v2 ~47/64, ~3 khung sai. Phần hơn gần như toàn 블루 테일. Cả hai đều trượt 블루 테일
 đứng giữa đồng đội: cần nhãn cho cảnh đó. hover_confirm_rate 0,027 / 0,085 của 2 bản này là lỗi đếm (tính cả
 hover_probe giữa trận), số thật 82 % (elf) - sửa ở rc13.11.13.
+
+**pirate_v3 đã train (07/12, rc13.11.14) - CHỌN ĐƯỢC, v0 vẫn mặc định.** 4 đợt đã duyệt: 445 train / 89 val, 3152 box (763 box nằm
+dưới HUD bị che đã bỏ: `export_dataset`), 100 epoch từ pirate_v2. Holdout = 64 khung đêm new_1_ks + new_6_ct
+(`pirate_v3_work/make_holdout.py`, nhãn mắt; chấm: `pirate_v3_work/score.py`), conf 0,3, bỏ nhãn dưới HUD:
+
+| 640 | đêm holdout | box sai | 블루 테일 | đêm 002114 | ngày (3 bản) | box sai còn lại |
+|---|---|---|---|---|---|---|
+| v0 | 40/64 (62 %) | 2 | 2/23 | 71/72 | 206/210 (98 %) | 11 |
+| v2 | 48/64 (75 %) | 3 | 10/23 | 70/72 | 201/210 (96 %) | 13 |
+| v3 | 61/64 (95 %) | 6 | 21/23 | 71/72 | 193/210 (92 %) | 9 |
+
+416, đêm holdout: v0 23/64 (4 sai), v2 35 (0), v3 45 (2). Luật "box sai không tăng" không đạt ở 640 (2 → 6: 3 xác 블루 테일,
+3 chỗ người chơi / bụi cây) nên v0 giữ mặc định. `compare_models` trên 3 bản observe không dùng được (meta của chúng
+ghi fallen_blessed nên nó chấm model orc).
 
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
