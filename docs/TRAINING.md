@@ -526,6 +526,23 @@ Tiêu chí (recall >= 95 %, FP ngoài làng <= 7 của v0): ở conf 0,3 (conf c
 Safety zone + tên 늑대 / 돼지 / 도일의 개 đã chặn. FP ngoài làng của cả hai: heo thật trong đám đông (thiếu nhãn) +
 1 cái máng, 0 trên người chơi. v1 (conf 0,3): 10 FP ngoài làng - 2 khung làng không đọc ra Safety zone.
 
+**pirate_v3 (07/12): CHỜ DUYỆT TAY, CHƯA TRAIN.** 2 video 06/12 (`LC_2026_12_06_200352` / `212040`) cắt 2 fps, giữ 1 ảnh / 4 s
+→ 4 đợt ở `records_game/pirate_v3_work/` : `pick_v200352_b1` (71), `_b2` (72), `pick_v212040_b1` (94), `_b2` (94) = 331
+ảnh, 1786 khung gợi ý của pirate_v2 conf 0,2 (`pirate_v3_work/prelabel_v2.py`; v0 bỏ sót nhiều hơn), 13 ảnh đêm.
+Cuối video 2 là làng (người chơi, NPC): xoá hết khung ở đó. Duyệt (~1-1,25 giờ):
+
+    python tests/label_tool.py records_game/pirate_v3_work/pick_v200352_b1 --review     (rồi _b2, pick_v212040_b1, _b2)
+
+Train từ pirate_v2 (new_1_ks / new_6_ct là holdout, không đưa vào):
+
+    .venv_train\Scripts\python.exe -c "import torch; c=torch.load('train/YOLOX_outputs/pirate_v2/best_ckpt.pth', weights_only=False); torch.save({'model': c['model']}, 'train/pirate_v2_init.pth')"
+    powershell -ExecutionPolicy Bypass -Command "& .\train\train_orc.ps1 -Epochs 60 -Name pirate_v3 -Out model\yolox_tiny_pirate_v3.onnx -Init '..\pirate_v2_init.pth' -Train @('records_game\20261202_002114_observe','records_game\20261202_012315_observe','records_game\20261204_061327_observe','records_game\20261204_224029_observe','records_game\pirate_v3_work\pick_v200352_b1','records_game\pirate_v3_work\pick_v200352_b2','records_game\pirate_v3_work\pick_v212040_b1','records_game\pirate_v3_work\pick_v212040_b2') -Test @()"
+
+Holdout (64 khung đêm của new_1_ks + new_6_ct, 640, conf 0,3, ĐẾM BẰNG MẮT trên ảnh đã vẽ khung - ước lượng, không có
+nhãn): v0 ~38/64 quái, ~3 khung sai; v2 ~47/64, ~3 khung sai. Phần hơn gần như toàn 블루 테일. Cả hai đều trượt 블루 테일
+đứng giữa đồng đội: cần nhãn cho cảnh đó. hover_confirm_rate 0,027 / 0,085 của 2 bản này là lỗi đếm (tính cả
+hover_probe giữa trận), số thật 82 % (elf) - sửa ở rc13.11.13.
+
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
     python train/hard_cases_prep.py          # zip của các máy ở records_game/hard_cases/<máy>_<ngày>.zip

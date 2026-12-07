@@ -61,6 +61,9 @@ if (-not $SkipE2E) {
     Write-Host "== buff rows / one queue with Support / export & clean (tests\test_rc13_11_12.py)"
     & $py -u tests\test_rc13_11_12.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_12 failed - no build" }
+    Write-Host "== heal row kept / poison heals / heal_idle / real green bars (tests\test_rc13_11_13.py)"
+    & $py -u tests\test_rc13_11_13.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_13 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

@@ -309,7 +309,8 @@ class Recorder:
             self._cursors_saved.add(cursor_hash)
 
     def summary(self):
-        hovers = sum(v for k, v in self.counts.items() if k.startswith("hover_"))
+        # rc13.11.13: without "hover_probe" (the is-it-dead reads of a fight: new_6_ct 475 of them made 45/55 read 0.085)
+        hovers = sum(v for k, v in self.counts.items() if k.startswith("hover_") and k != "hover_probe")
         attack = self.counts.get("hover_attack", 0)
         return {
             "mode": self.mode,
@@ -374,6 +375,11 @@ class Recorder:
             "group_threat_kills": self.counts.get("group_threat_kills", 0),  # rc13.10 knight
             # rc13.11.8 A1 / A2: a member's bar green (poison), each row's seconds under its heal limit
             "poisoned_s": round(self.counts.get("poisoned_s", 0), 1),
+            # rc13.11.13: a member in range under its heal limit with the MP to heal, no heal for HEAL_IDLE_SEC; a
+            # grey (out of range) member under it; heals that went out (buff_casts = the buffs per row)
+            "heal_idle_s": round(self.counts.get("heal_idle_s", 0), 1),
+            "member_grey_low_s": round(self.counts.get("member_grey_low_s", 0), 1),
+            "heal_casts": self.counts.get("heal", 0),
             "hp_under_limit_s": {k[len("hp_under_limit_s_"):]: round(v, 1) for k, v in self.counts.items()
                                  if k.startswith("hp_under_limit_s_")},
         }

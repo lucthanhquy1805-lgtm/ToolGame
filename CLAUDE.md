@@ -476,6 +476,15 @@ The dev machine has no game; the bot will run on a separate game PC.
   slot = one row, shorter time, `state["skill_dup_slots"]` yellow line), own buffs by overdue then round rows, skill_skip
   queued. Summary `skill_due_wait_s {slot: p50, max, n}`. Data tab "Xuất & dọn" = `hard_cases.export_and_clean` (zip,
   testzip, delete exactly what was zipped; disabled while hunting).
+- rc13.11.13: `python tests/test_rc13_11_13.py` + `tests/test_combat_e2e.py n` (build.ps1 runs both; wizard new_4_ps: the heal key
+  F1:F5 saved as a party buff every 1300 s) — a saved Support role is never changed (`_support_v3`), heal / cure rows have
+  no clock, `SupportSpell.conflict` (buff + every + HP < 100) = yellow row + Start line `warn_support_conflict` + event
+  config_warn; the tab locks "every" for a heal and "HP <" for a buff. A poisoned member is healed under its limit +
+  `support.POISON_BONUS` 15, before the buffs (`HEAL_RUN_MAX` still gives them a turn); a poisoned (green) name keeps its
+  picture (`party_bars._name_mask(poison=)`); the cure's CURE_RETRY_SEC runs from the key press. Summary heal_idle_s /
+  heal_casts / member_grey_low_s, event heal_blocked_grey; hover_confirm_rate / hover_not_monster no longer count the
+  fight's hover_probe. Catalog pirate_island: 14 monsters (멧돼지 used to read as the no_attack 돼지); pirate_v3 =
+  TRAINING 6.13, waiting for the manual review.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

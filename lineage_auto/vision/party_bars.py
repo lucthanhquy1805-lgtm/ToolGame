@@ -149,13 +149,16 @@ SIG_CMP = (42, 8)
 SIG_SAME = 0.8
 
 
-def _name_mask(hsv, by, f):
+def _name_mask(hsv, by, f, poison=False):
     x0, x1, dy0, dy1 = NAME_BOX
     b = hsv[by - round(dy0 * f):by - round(dy1 * f), round(x0 * f):round(x1 * f)]
     if f != 1.0:
         b = cv2.resize(b, (x1 - x0, dy0 - dy1), interpolation=cv2.INTER_NEAREST)
     hue, sat, val = b[..., 0].astype(int), b[..., 1], b[..., 2]
-    m = (val > SIG_V) & ((sat < 90) | ((np.abs(hue - 20) < 12) & (sat > 100)))
+    ink = (sat < 90) | ((np.abs(hue - 20) < 12) & (sat > 100))
+    if poison:  # rc13.11.13: a poisoned member's name is green too (only then: grass shows through the panel)
+        ink |= (hue >= POISON_HUE[0]) & (hue <= POISON_HUE[1])
+    m = (val > SIG_V) & ink
     return m if m.sum() >= SIG_MIN_PX else None
 
 
@@ -232,7 +235,7 @@ def read_panel(frame):
         fx0, fx1 = round(PANEL_X[0] * f), round(PANEL_X[1] * f)
         band = lambda y: _yellow(hsv[max(0, y - 1):y + 2, fx0:fx1]).any(0).mean()  # noqa: E731
         selected = band(top) >= FRAME_SHARE and band(top + round(ROW_H * f)) >= FRAME_SHARE
-        mask = None if i == 0 or gold < GOLD_MIN else _name_mask(hsv, by, f)  # grey: the scene, not a name
+        mask = None if i == 0 or gold < GOLD_MIN else _name_mask(hsv, by, f, status == "poison")  # grey: the scene, not a name
         key = cv2.resize((name[..., 2] > 90).astype(np.uint8) * 255, (24, 6), interpolation=cv2.INTER_AREA)
         rows.append({"row": i, "hp": round(100.0 * hp / n), "mp": mp, "status": status,
                      "grey": gold < GOLD_MIN, "selected": bool(selected),

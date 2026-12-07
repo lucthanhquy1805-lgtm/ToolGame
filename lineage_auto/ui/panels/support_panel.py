@@ -131,7 +131,7 @@ class SupportPanel(Panel):
                                             (4, "kind", self._kind_labels(), 15)):
                 box = ttk.Combobox(self.table, textvariable=v[key], values=values, width=width, state="readonly")
                 box.grid(row=i, column=col, padx=1)
-                box.bind("<<ComboboxSelected>>", lambda _e, i=i: (self._mark(i - 1), save()))
+                box.bind("<<ComboboxSelected>>", lambda _e, i=i, key=key: (self._picked(i - 1, key), save()))
                 v[key + "_box"] = box
             for col, key, top, step in ((5, "every", 7200, 10), (6, "hp", 100, 5), (7, "mpstop", 95, 5),
                                         (8, "mpneed", 999, 1)):
@@ -139,6 +139,7 @@ class SupportPanel(Panel):
                                    command=save)
                 spin.grid(row=i, column=col, padx=1)
                 spin.bind("<FocusOut>", save)
+                v[key + "_spin"] = spin
             # rc13.11.1: the MP cost learned in the hunt for this slot (the typed "MP need" wins) + forget it
             v["learned"] = ttk.Label(self.table, text=self._learned(spell), width=5, anchor="e")
             v["learned"].grid(row=i, column=9, padx=1)
@@ -168,21 +169,44 @@ class SupportPanel(Panel):
         v["learned"].config(text="-")
         self.tab.request_save()
 
+    def _kind(self, v):
+        kind = v["kind_box"].current()  # rc13.11.13: a text that is in no list keeps the row's type (was: party buff)
+        return SUPPORT_KINDS[kind] if kind >= 0 else v["spell"].kind
+
+    def _picked(self, i, key):
+        """rc13.11.13: picking a type clears what it does not use (a heal: no clock, a buff: no HP limit)."""
+        v = self.rows[i]
+        if key == "kind":
+            heal = self._kind(v) in ("heal", "cure")
+            v["every" if heal else "hp"].set(0 if heal else 100)
+            if heal and self._kind(v) == "heal" and _num(v["hp"], 100, 1, 100) >= 100:
+                v["hp"].set(70)
+            elif not heal and not _num(v["every"], 0, 0, 7200):
+                v["every"].set(120)
+        self._mark(i)
+
     def _mark(self, i):
-        """A row without a key is red ("no key") and cannot be on."""
+        """A row without a key is red ("no key") and cannot be on. rc13.11.13: the boxes the type does not use are
+        locked; an old timed buff with an HP limit is yellow until its type is picked again."""
         v = self.rows[i]
         missing = not v["key"].get()
-        v["warn"].config(text=self.t("support_no_key") if missing else "")
+        kind = self._kind(v)
+        buff = kind not in ("heal", "cure")
+        conflict = buff and _num(v["every"], 0, 0, 7200) > 0 and _num(v["hp"], 100, 0, 100) < 100
+        v["warn"].config(text=self.t("support_no_key") if missing else self.t("support_conflict") if conflict else "",
+                         background="#ffe066" if conflict and not missing else "",
+                         foreground="#c00000" if missing else "#5c4400")
+        v["every_spin"].config(state="normal" if buff else "disabled")
+        v["hp_spin"].config(state="normal" if kind == "heal" else "disabled")
         if missing:
             v["enabled"].set(False)
 
     def _spells(self):
         out = []
         for v in self.rows:
-            kind = v["kind_box"].current()
             out.append(spell_from_row(
                 v["spell"], v["name"].get().strip(), v["icon"], v["page"].get(), v["key"].get(),
-                SUPPORT_KINDS[kind] if kind >= 0 else "party", enabled=v["enabled"].get(),
+                self._kind(v), enabled=v["enabled"].get(),
                 repeat_sec=_num(v["every"], 0.0, 0.0, 7200.0, float), hp_below=_num(v["hp"], 100, 1, 100),
                 mp_stop_pct=_num(v["mpstop"], 0, 0, 95), mp_need=_num(v["mpneed"], 0, 0, 999)))
         return out
@@ -462,6 +486,9 @@ class SupportPanel(Panel):
                                                                 else "normal"))
             except tk.TclError:
                 pass
+        if not running:
+            for i in range(len(self.rows)):
+                self._mark(i)  # rc13.11.13: the locked boxes stay locked
 
     def owed_text(self, who, why, tries=0):
         """rc13.11.5: "row2 (failed, try 3)"."""

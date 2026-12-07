@@ -556,15 +556,18 @@ class SupportSpell:
         data = data or {}
         repeat = min(7200.0, max(0.0, float(data.get("repeat_sec", 0) or 0)))
         key = str(data.get("key", "")) if str(data.get("key", "")) in HOTKEYS else ""
+        # rc13.11.3: the saved role (the "Loại" box); none = the clock decides (rc13.11)
+        role = data.get("role") if data.get("role") in SUPPORT_ROLES else ("buff" if repeat else "heal")
+        if role != "buff":
+            repeat = 0.0  # rc13.11.13: a heal / cure has no clock
         return cls(
-            # rc13.11.3: the saved role (the "Loại" box); none = the clock decides (rc13.11)
-            role=data.get("role") if data.get("role") in SUPPORT_ROLES else ("buff" if repeat else "heal"),
+            role=role,
             icon=str(data.get("icon", "")),
             name=str(data.get("name", "")),
             page=hotbar_page(data.get("page"), "F2"),
             key=key,
             target=data.get("target") if data.get("target") in SUPPORT_TARGETS else "party",
-            duration=min(7200.0, max(0.0, float(data.get("duration", 0) or 0))),
+            duration=min(7200.0, max(0.0, float(data.get("duration", 0) or 0))) if role == "buff" else 0.0,
             learned=min(7200.0, max(0.0, float(data.get("learned", 0) or 0))),
             enabled=bool(data.get("enabled", True)) and bool(key),  # rc13.11: no key = never on
             order=data.get("order") if data.get("order") in SUPPORT_ORDERS else "key_click",
@@ -586,6 +589,12 @@ class SupportSpell:
     @property
     def kind(self):
         return self.role if self.role in ("heal", "cure") else self.target
+
+    @property
+    def conflict(self):
+        """rc13.11.13: a timed buff with an HP limit (new_4_ps: the heal F1:F5 saved as a party buff, 1300 s, HP < 70 =
+        one heal per member, then nothing for 21 min). Never changed by itself: the user picks the type again."""
+        return self.role == "buff" and bool(self.repeat_sec or self.duration) and self.hp_below < 100
 
     @property
     def is_self(self):
@@ -641,14 +650,15 @@ DEFAULT_SUPPORT_EVERY = 120.0  # rc13.11: a buff migrated without any time / a n
 
 def _support_v3(data):
     """rc13.11.3: v2 -> v3, keys / pages / times untouched: the old picture name becomes the free name (no picture -
-    proof never comes from a bundled icon by name), the role is the one the clock gave in v2, a member's entries point
+    proof never comes from a bundled icon by name), the role stays the saved one (rc13.11.13; none = the clock), a member's entries point
     at the row's slot."""
     spells, slot_of = [], {}
     for d in data.get("spells") or []:
         d = dict(d or {})
         d["name"] = d.get("name") or d.get("icon", "")
         d["icon"] = ""
-        d["role"] = "buff" if float(d.get("repeat_sec", 0) or 0) else "heal"
+        if d.get("role") not in SUPPORT_ROLES:
+            d["role"] = "buff" if float(d.get("repeat_sec", 0) or 0) else "heal"
         if d["name"] and d.get("key"):
             slot_of.setdefault(d["name"], f"{hotbar_page(d.get('page'), 'F2')}:{d['key']}")
         spells.append(d)
@@ -891,6 +901,10 @@ class AccountSettings:
         if not self.buffs_in_support():
             return set()
         return {(s.page, s.key) for s in self.support.spells if s.enabled and s.key}
+
+    def support_conflicts(self):
+        """rc13.11.13: the Support rows that look like a heal saved as a timed buff (SupportSpell.conflict)."""
+        return [s for s in self.support.spells if s.enabled and s.key and s.conflict] if self.buffs_in_support() else []
 
     def buffs_in_support(self):
         """rc13.11.12: a wizard with support on runs the Buff tab rows in the Support queue (one scheduler)."""

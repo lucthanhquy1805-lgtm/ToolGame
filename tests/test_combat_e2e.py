@@ -1002,6 +1002,30 @@ def sc_h3():
     return r, res
 
 
+def sc_n():
+    """rc13.11.13 (new_4_ps: F5 heal + F9 party buff 1300 s): 3 members losing HP all the time for 200 s - F5 again each
+    time one is under 70 %, F9 once for each, heal_idle_s under 5 %."""
+    def setup(acc, game, run):
+        _support_party(game, 3, (100, 95, 90), dmg=2.0)
+        acc.support.spells = [_spell("heal", "F5", "party", 0, hp=70), _spell("dex", "F9", "party", 1300, mp_stop=30)]
+        acc.support.members = []
+        game.heal_keys, game.mp_regen = {"F5"}, 5.0
+    r = Run("wizard", "", move_range=0, leader_steps=1.0, setup=setup, seconds=200.0)
+    res = r.general("n")
+    p = _presses(r.game)
+    heals = {row: len(ts) for (k, row), ts in p.items() if k == "F5"}
+    res.update(heals=heals, f9={row: ts for (k, row), ts in p.items() if k == "F9"},
+               low=round(min(m["hp"] for m in r.game.party)), heal_idle_s=r.summary.get("heal_idle_s"))
+    # 2 %/s x 200 s = 400 % lost each, 30 % a heal
+    check(set(heals) == {1, 2, 3} and min(heals.values()) >= 10, f"n: every member healed again and again ({heals})")
+    check(all(m["hp"] > 50 for m in r.game.party), f"n: nobody under 50 % at the end ({res['low']})")
+    check(sorted(res["f9"]) == [1, 2, 3] and all(len(ts) == 1 and ts[0] <= 15 for ts in res["f9"].values()),
+          f"n: F9 one round at the start, then its 1300 s ({res['f9']})")
+    check((r.summary.get("heal_idle_s") or 0) < 0.05 * 200 and r.summary.get("heal_casts", 0) >= 30,
+          f"n: heal_idle_s {r.summary.get('heal_idle_s')} < 5 %, heal_casts {r.summary.get('heal_casts')}")
+    return r, res
+
+
 def sc_l():
     """rc13.11.5 (m7AJBUJV/20261206_001308: no spell went out from 230 s): a chat box opens at 40 s and swallows every
     key - input_lost, the ladder's Enter (never ESC) brings the heals / buffs back, nothing paused, the hunt goes on."""
@@ -1276,7 +1300,7 @@ def sc_m():
     return r, res
 
 
-SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "i": sc_i, "k": sc_k, "l": sc_l,
+SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l,
              "j": sc_j}
 
 

@@ -92,6 +92,10 @@ rc13.11.12: ONE queue for the wizard - the Buff tab rows join the table (``table
 each, pressed only here; the same (page, key) in both tables = one row with the shorter time, state["skill_dup_slots"]
 yellow line). Due buffs go longest overdue first, party round rows after our own; a due buff left behind a press says
 skill_skip "queued" {waited_s}; buff_cast carries due_wait_s (summary skill_due_wait_s).
+rc13.11.13 (new_4_ps: the heal F1:F5 saved as a party buff every 1300 s = one heal per member, then 100 s of nothing
+with members at 54-63 %): a poisoned member is healed under its limit + POISON_BONUS and before the buffs (a buff
+still gets its turn after HEAL_RUN_MAX heals); counts heal_idle_s / member_grey_low_s (_heal_watch), event
+heal_blocked_grey {row, hp, s}. A buff row with a time AND an HP limit (SupportSpell.conflict) is only warned about.
 """
 import dataclasses
 import os
@@ -122,6 +126,9 @@ CONFIRM_SEC = 0.8  # key -> read the HP / countdown again (rc13.11.8: at most; p
 CONFIRM_POLL = 0.1
 RETURN_IDLE_SEC = 2.0  # rc13.11.8: back to return_page only after this long without a press
 CURE_RETRY_SEC = 3.0  # rc13.11.8: a cure row on a member still poisoned
+POISON_BONUS = 15  # rc13.11.13: a poisoned member is healed under its limit + this (the poison goes on)
+HEAL_IDLE_SEC = 2.0  # rc13.11.13: heal_idle_s = a member to heal, none healed for longer than this
+GREY_LOG_SEC = 10.0  # rc13.11.13: heal_blocked_grey again this often while the member stays grey and low
 FALLING_READS = 2  # rc13.11.8: HP fell this many reads in a row ...
 FALLING_BONUS = 10  # ... = healed under its limit + this
 URGENT_SLEEP = 0.05  # rc13.11.8: the tick sleep while a member is under its limit (party read <= 0.2 s)
@@ -233,6 +240,8 @@ class SupportFeature(Feature):
         self._row_n = None
         self._under = {}  # rc13.11.8: row -> its heal limit, this tick
         self._under_t = {}  # rc13.11.8: row -> [monotonic of the first read under the limit, healed since]
+        self._heal_t = self._low_t = None  # rc13.11.13: the last heal pressed / since when a member needs one
+        self._grey_low = {}  # rc13.11.13: row -> [monotonic it turned grey and low, last event, hp]
 
     # ---------------------------------------------------------------- helpers
     def icon(self, name):
@@ -287,9 +296,43 @@ class SupportFeature(Feature):
             limit = m.heal_pct  # the per-member "heal at %" of a by-HP skill
         else:
             limit = spell.hp_below
+        base = limit
         if spell.role == "heal" and self.falling(row):
             limit = min(100, limit + FALLING_BONUS)  # rc13.11.8: losing HP read after read
+        if spell.role == "heal" and row.get("status") == "poison":
+            limit = min(100, max(limit, base + POISON_BONUS))  # rc13.11.13
         return limit
+
+    def _heal_watch(self, rows, now):
+        """rc13.11.13: how long the party went unhealed. A conflict row counts as a heal: that is what it was meant for."""
+        dt = 0.0 if self._last_tick is None else min(2.0, max(0.0, now - self._last_tick))
+        rec = getattr(self.ctx, "recorder", None)
+        mp = self._mp(rows)
+        spells = [s for s in self.table() if s.enabled and s.key and (s.role == "heal" or s.conflict)]
+        need = False
+        low = {}
+        for r in rows:
+            mine = [s for s in spells if s.target == "both" or (s.target == "party") == bool(r["row"])]
+            mine = [s for s in mine if r["hp"] < self.hp_limit(s, r)]
+            if mine and r["grey"]:
+                low[r["row"]] = r["hp"]
+            elif mine and not need:
+                need = any((mp is None or mp >= s.mp_stop_pct)
+                           and mana.can_pay(self.ctx, s.page, s.key, s.mp_need) for s in mine)
+        self._low_t = (now if self._low_t is None else self._low_t) if need else None
+        if need and now - max(self._low_t, -1e9 if self._heal_t is None else self._heal_t) >= HEAL_IDLE_SEC and rec:
+            rec.count("heal_idle_s", dt)
+        if low and rec:
+            rec.count("member_grey_low_s", dt)
+        for row in set(low) | set(self._grey_low):
+            if row in low:
+                g = self._grey_low.setdefault(row, [now, now, low[row]])
+                g[2] = low[row]
+            else:
+                g = self._grey_low.pop(row)
+            if now - g[1] >= (GREY_LOG_SEC if row in low else HEAL_IDLE_SEC):
+                g[1] = now
+                self._event("heal_blocked_grey", row=row, hp=g[2], s=round(now - g[0], 1))
 
     def falling(self, row):
         return self._hp_hist.get(row["row"], (0, 0))[1] >= FALLING_READS
@@ -401,10 +444,10 @@ class SupportFeature(Feature):
             self._event("party_hp", hp=[r["hp"] for r in rows], grey=[r["row"] for r in rows if r["grey"]])
         party = [r for r in rows if r["row"]]
         self.ctx.state["support_party"] = (sum(1 for r in party if not r["grey"]), len(party))
-        grey = {r["name_key"] for r in rows if r["grey"]}
+        grey = {r["row"] for r in rows if r["grey"]}  # rc13.11.13: a grey row's name_key changes with the scene behind
         new_grey = False
         for r in rows:
-            if r["grey"] and r["name_key"] not in self._grey:
+            if r["grey"] and r["row"] not in self._grey:
                 self._event("member_grey", row=r["row"])
                 new_grey = True
         self._grey = grey
@@ -554,8 +597,9 @@ class SupportFeature(Feature):
         danger = any(h[0] < self.settings.danger_pct for h in heals) or self._lost is not None  # rc13.11.5
         h = [(x[2], x[3], "heal") for x in heals]
         b = [(x[2], x[3], "buff") for x in buffs]
+        poison = any(x[2].get("status") == "poison" for x in heals)  # rc13.11.13: before the buffs, but never for good
         if not danger and buffs and (not heals or self._heal_run >= HEAL_RUN_MAX
-                                     or max(x[4] for x in buffs) >= BUFF_WAIT_SEC):
+                                     or (not poison and max(x[4] for x in buffs) >= BUFF_WAIT_SEC)):
             return b + h
         return h + b
 
@@ -811,6 +855,8 @@ class SupportFeature(Feature):
             self.ctx.sleep(gap)  # rc13.11: one press per MIN_GAP_SEC (rc13.11.8: _wait_ready reads the countdown)
         self._pressed[(name_key, spell.slot)] = now
         self._last_cast = self.clock()
+        if spell.role == "heal" or spell.conflict:
+            self._heal_t = now
         mp0 = self._mp_abs()
         self._cast_ctx = {"key": spell.key, "skill": spell.label, "target": self._who(row), "hp_before": before,
                           "mp_before": None if self._mp([row]) is None else round(self._mp([row]))}
@@ -850,6 +896,8 @@ class SupportFeature(Feature):
                 self.input.click_right()  # the picker is still up: cancel it over the panel, the timer runs anyway
             return self._booked(rect, row, spell, now, proof)
         t_key = self.clock()
+        if spell.role == "cure":
+            self._pressed[(name_key, spell.slot)] = t_key  # rc13.11.13: CURE_RETRY_SEC from the key, not from before the countdown
         while True:  # rc13.11.8: done as soon as the countdown / an HP rise (a cure: the red bar) shows
             self.ctx.sleep(CONFIRM_POLL)
             after_frame = self._grab(rect)
@@ -1184,6 +1232,7 @@ class SupportFeature(Feature):
         self._under = {}
         todo = self.plan(frame, rows, now)
         self._under_time(rows, now)
+        self._heal_watch(rows, now)
         if lost is not None:  # rc13.11.6: between steps only a slot that did not die yet (its ok = other_ok)
             todo = [t for t in todo if t[1].slot not in lost["dead"]]
         done = next((i for i, (row, spell, _k) in enumerate(todo)

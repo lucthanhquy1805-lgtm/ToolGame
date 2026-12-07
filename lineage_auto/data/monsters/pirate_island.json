@@ -1,5 +1,5 @@
 {
- "_doc": "해적섬 (Pirate Island). Recordings 20261202_002114_observe (night) + 012315 (day) + 20261204_061327_observe (day, every species hovered; the meta says 타락한 축복의 땅 - analyze with --set-map pirate_island). Names cut with tests/build_name_templates.py from 061327. One label class (pirate_mob) for the model; species classes for names. Village animals (늑대 / 돼지 / 도일의 개) cut from 20261204_224029_observe.",
+ "_doc": "해적섬 (Pirate Island). Recordings 20261202_002114_observe (night) + 012315 (day) + 20261204_061327_observe (day, every species hovered; the meta says 타락한 축복의 땅 - analyze with --set-map pirate_island). Names cut with tests/build_name_templates.py from 061327. One label class (pirate_mob) for the model; species classes for names. Village animals (늑대 / 돼지 / 도일의 개) cut from 20261204_224029_observe. 07/12: the game's dictionary list of 해적섬 선착장 (14 monsters). The dungeon (not this ground): 라버본 44, 라버본 솔져 45, 라버본 헤드 46, 드레이크 63.",
  "key": "pirate_island",
  "real_map": "해적섬",
  "name_en": "Pirate Island",
@@ -66,6 +66,55 @@
    "name": "",
    "class": "pirate_mob",
    "note": "a monster whose species was not read (the reviewed 002114 / 012315 labels): the one model class"
+  },
+  {
+   "name": "열혈토끼",
+   "class": "hot_rabbit",
+   "name_en": "Hot-blooded Rabbit (Lv 5)",
+   "name_vi": "Thỏ nóng tính",
+   "note": "game dictionary 07/12; no name picture yet (never hovered in a recording)"
+  },
+  {
+   "name": "해적 라쿤",
+   "class": "pirate_raccoon",
+   "name_en": "Pirate Raccoon (Lv 5)",
+   "name_vi": "Gấu mèo hải tặc",
+   "note": "game dictionary 07/12; no name picture yet (never hovered in a recording)"
+  },
+  {
+   "name": "멧돼지",
+   "class": "wild_boar",
+   "name_en": "Wild Boar (Lv 6; not the village 돼지)",
+   "name_vi": "Heo rừng",
+   "note": "game dictionary 07/12; name picture cut from the 06/12 video LC_2026_12_06_200352"
+  },
+  {
+   "name": "맘보토끼졸개",
+   "class": "mambo_rabbit_minion",
+   "name_en": "Mambo Rabbit Minion (Lv 35)",
+   "name_vi": "Lính thỏ Mambo",
+   "note": "game dictionary 07/12; no name picture yet (never hovered in a recording)"
+  },
+  {
+   "name": "하이 리자드맨",
+   "class": "high_lizardman",
+   "name_en": "High Lizardman (Lv 42)",
+   "name_vi": "Thằn lằn người cấp cao",
+   "note": "game dictionary 07/12; name picture cut from the 06/12 video LC_2026_12_06_200352 (the 3 리자드맨 read as each other)"
+  },
+  {
+   "name": "헤비 리자드맨",
+   "class": "heavy_lizardman",
+   "name_en": "Heavy Lizardman (Lv 43)",
+   "name_vi": "Thằn lằn người giáp nặng",
+   "note": "game dictionary 07/12; name picture cut from the 06/12 video LC_2026_12_06_200352 (the 3 리자드맨 read as each other)"
+  },
+  {
+   "name": "맘보토끼",
+   "class": "mambo_rabbit",
+   "name_en": "Mambo Rabbit (Lv 50)",
+   "name_vi": "Thỏ Mambo",
+   "note": "game dictionary 07/12; no name picture yet (never hovered in a recording)"
   },
   {
    "name": "작은 상자",

@@ -262,6 +262,12 @@ class AccountSession:
             self.ctx.log(f"skill loaded: {r}")
             if rec is not None:
                 rec.event("skills_loaded", **r)
+        for sp in acc.support_conflicts():  # rc13.11.13 (orange line warn_support_conflict)
+            self.ctx.log(f"config_warn: {sp.slot} is a {sp.target} buff every {sp.repeat_sec or sp.duration:.0f} s with "
+                         f"HP < {sp.hp_below} % - if it is a heal, set its type to Heal")
+            if rec is not None:
+                rec.event("config_warn", what="buff_with_hp", key=sp.slot, every_s=sp.repeat_sec or sp.duration,
+                          hp_below=sp.hp_below)
 
     def attacks(self):
         """rc13.7: only the hitting classes (elf, prince, knight ...) run the fight code; the wizard (Main tab class)
