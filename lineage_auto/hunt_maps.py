@@ -106,6 +106,17 @@ MAPS = (
         key="pirate_island",
         name_ko="해적섬",
         name_en="Pirate Island",
+        onnx_rel=os.path.join("model", "yolox_tiny_pirate_v4.onnx"),
+        # rc13.11.16: pirate_v4 (v3 + 316 mostly night frames, TRAINING 6.13). 109 hold-out night frames at 640: 238/246
+        # (v3 228, v0 154), wrong boxes 16 (v3 14, v0 9); day 201/210 (v3 193, v0 206)
+        conf=0.3,
+        channels=NEW_MODEL_CHANNELS,
+        variant="pirate_v4",
+    ),
+    HuntMap(
+        key="pirate_island_v0",
+        name_ko="해적섬",
+        name_en="Pirate Island",
         onnx_rel=os.path.join("model", "yolox_tiny_pirate_island.onnx"),
         # rc13.10.2: pirate_v0 (136 reviewed frames, TRAINING 6.13) as the interim model - test 50 frames at 640,
         # conf 0.3, inside the area the bot sees: day 98 %, night 99 %, 9 fp (2 on players: the name gate +
@@ -115,6 +126,7 @@ MAPS = (
         # (+30 village negatives): 96 % / 8 fp at 0.3 -> not taken (TRAINING 6.13).
         conf=0.3,
         channels=NEW_MODEL_CHANNELS,
+        variant_of="pirate_island",
         variant="pirate_v0",
     ),
     HuntMap(
@@ -180,7 +192,7 @@ def pyinstaller_onnx_datas(model_dir="model"):
     """PyInstaller datas tuples for every .onnx in model_dir.
 
     Packs the weights of every non-trial map present at build time, plus the smaller input sizes
-    (<name>_<size>.onnx) of the default models only: a variant ships at 640 (PLAN 0.36). Anything else in
+    (<name>_<size>.onnx) of the default and pirate models: another variant ships at 640 (PLAN 0.36). Anything else in
     model_dir (old copies, experiments) stays out of the build.
     """
     if not os.path.isdir(model_dir):
@@ -190,7 +202,7 @@ def pyinstaller_onnx_datas(model_dir="model"):
         if not m.trial:
             name = os.path.basename(m.onnx_rel)
             wanted.add(name)
-            if not m.variant_of or m.key == "pirate_island_v3":  # v3 is meant to be hunted with: night fights run at 416
+            if m.variant_of in ("", "pirate_island"):  # the pirate variants are hunted with: night fights run at 416
                 wanted.update(f"{os.path.splitext(name)[0]}_{size}.onnx" for size in (416, 320))
     entries = []
     for name in sorted(os.listdir(model_dir)):

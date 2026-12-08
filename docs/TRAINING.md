@@ -557,7 +557,23 @@ dưới HUD bị che đã bỏ: `export_dataset`), 100 epoch từ pirate_v2. Hol
 3 chỗ người chơi / bụi cây) nên v0 giữ mặc định. `compare_models` trên 3 bản observe không dùng được (meta của chúng
 ghi fallen_blessed nên nó chấm model orc).
 
-**pirate_v4 (08/12): CHỜ DUYỆT NHÃN.** `records_game/pirate_v4_work/` (`cut.py`, `pick.py`, `prelabel_v3.py`), gợi ý = v3 conf 0,2. Video
+**pirate_v4 đã train (08/12, rc13.11.16) - MẶC ĐỊNH.** 709 train / 141 val (4 bản ghi + 4 đợt v3 + 316 khung v4, gồm 63 khung
+không có gợi ý), 100 epoch từ pirate_v3 (`train/pirate_v3_init.pth`), 35 phút, AP val 56,5. `pirate_v3_work/score.py`, conf 0,3 (đúng /
+box sai; "63 khung" đã được train, chỉ tham khảo):
+
+| cỡ | model | đêm cũ 64 khung | đêm mới 45 khung | đêm 002114 | ngày 210 | 63 khung bị sót |
+|---|---|---|---|---|---|---|
+| 640 | v0 | 40/64, 2 | 114/182, 7 | 71/72, 2 | 206, 7 (+2 làng) | 33/88 |
+| 640 | v3 | 61/64, 6 | 167/182, 8 | 71/72, 4 | 193, 5 | 59/88 |
+| 640 | v4 | 61/64, 2 | 177/182, 14 | 71/72, 3 | 201, 5 | 88/88 |
+| 416 | v0 | 23/64, 4 | 92/182, 4 | 67/72, 2 | 175, 3 | 18/88 |
+| 416 | v3 | 45/64, 2 | 142/182, 1 | 69/72, 3 | 181, 0 | 35/88 |
+| 416 | v4 | 55/64, 9 | 163/182, 6 | 68/72, 4 | 185, 2 | 77/88 |
+
+Chọn v4: ở 640 (máy game, GPU) đêm 228 -> 238/246, box sai 14 -> 16. Ở 416 box sai tăng 3 -> 15 (xem bằng mắt: 4 là một bụi cây
+lặp lại, 4 là một chỗ người chơi bị độc lặp lại) - máy chạy 416 thấy đánh hụt thì chọn lại pirate_v3.
+
+**pirate_v4 (08/12), dữ liệu (đã duyệt):** `records_game/pirate_v4_work/` (`cut.py`, `pick.py`, `prelabel_v3.py`), gợi ý = v3 conf 0,2. Video
 130838 không dùng: là 말하는 섬 / 기란 / 다엔, không phải 해적섬. Train 253 khung (244 đêm): `pick_v152238_b1` 147, `pick_v190911_b1` 58,
 `pick_v081400_b1` 48. Holdout đêm mới 45 khung (không train): `hold_v152238_b1` 28 (285-345 s, 560-600 s), `hold_v190911_b1` 17 (300-380 s).
 

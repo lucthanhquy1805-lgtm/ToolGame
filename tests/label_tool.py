@@ -1,7 +1,7 @@
 """Minimal labelling tool (PLAN 0.8b, 0.16), OpenCV window.
 
 Usage:  python tests/label_tool.py <folder with the frames> [--labels <labels.json>] [--all] [--map ZONE]
-        python tests/label_tool.py <folder> --review      (only frames picked by tests/prelabel.py)
+        python tests/label_tool.py <folder> --review      (frames picked by tests/prelabel.py, then the other todo ones)
         (default labels file: <folder>/labels.json, created if missing; by default only "todo" frames are shown)
 
 Classes come from the zone's monster catalog (lineage_auto/data/monsters/<zone>.json; zone = --map, else
@@ -198,6 +198,24 @@ def progress(images, pool):
     return len(done), sum(1 for n in done if images[n].get("split") == "train"), len(train)
 
 
+def review_names(images, show_all=False):
+    """Frames of a --review pass: the picked ones (train first), then the todo ones prelabel gave no split (it suggested
+    nothing there: often the monsters the model misses)."""
+    names = [n for n in images if show_all or images[n].get("todo", True)]
+    return sorted((n for n in names if images[n].get("split") or images[n].get("todo", True)),
+                  key=lambda n: (("train", "test").index(images[n]["split"]) if images[n].get("split") else 2, n))
+
+
+def assign_split(images, name):
+    """A finished frame without a split takes that of the nearest picked frame (a test stretch stays test)."""
+    if images[name].get("split"):
+        return
+    order = sorted(images)
+    at = order.index(name)
+    near = min((n for n in order if images[n].get("split")), key=lambda n: abs(order.index(n) - at), default=None)
+    images[name]["split"] = images[near]["split"] if near else "train"
+
+
 def corpse_hints(folder, around=2):
     """Frame names near a corpse cursor / corpse event of the recording (PLAN 0.30 / 2)."""
     path = os.path.join(folder, "frames.jsonl")
@@ -224,8 +242,7 @@ def run(folder, labels_path, show_all, zone=None, review=False, corpse=False, on
         names = [n for n in sorted(images, key=lambda n: (n not in hints, n))
                  if not images[n].get("todo", True) and (show_all or not images[n].get("corpse_done"))]
     elif review:
-        names = [n for n in sorted(images, key=lambda n: (images[n].get("split") != "train", n))
-                 if images[n].get("split") and (show_all or images[n].get("todo", True))]
+        names = review_names(images, show_all)
     else:
         names = [n for n in sorted(images) if show_all or images[n].get("todo", True)]
     if only is not None:  # a review batch (train/hard_cases_batches.py): its frames, in its order, same labels.json
@@ -240,7 +257,7 @@ def run(folder, labels_path, show_all, zone=None, review=False, corpse=False, on
     # pressed - the first class was the default and every drawn box of 061327 became wild_venom (red / black boars too)
     start_lab = labels.index(catalog.group) if catalog is not None and catalog.group in labels else 0
     # Progress over every frame of this pass (review: the picked ones), not only the ones still shown.
-    pool = [n for n in images if images[n].get("split")] if review else list(images)
+    pool = review_names(images, show_all=True) if review else list(images)
     if corpse:
         pool = [n for n in images if not images[n].get("todo", True)]
         print(f"corpse pass: {len(hints & set(pool))} reviewed frames near a corpse cursor come first")
@@ -368,6 +385,7 @@ def run(folder, labels_path, show_all, zone=None, review=False, corpse=False, on
             if review:
                 spent = min(time.monotonic() - state["since"], REVIEW_IDLE_CAP)
                 e["review_sec"] = round(e.get("review_sec", 0) + spent, 1)
+                assign_split(images, name)
             e["todo"] = False
             save_labels(labels_path, data)
             state["i"] = min(state["i"] + 1, len(names) - 1)
@@ -413,7 +431,7 @@ def main():
     parser.add_argument("--labels", default=None)
     parser.add_argument("--all", action="store_true", help="also show finished frames")
     parser.add_argument("--map", help="zone (real_map or catalog key) whose classes to use")
-    parser.add_argument("--review", action="store_true", help="frames picked by tests/prelabel.py, with suggestions")
+    parser.add_argument("--review", action="store_true", help="frames picked by tests/prelabel.py with suggestions, then the other todo ones")
     parser.add_argument("--corpse", action="store_true", help="reviewed frames again, to box lying orcs as corpse")
     parser.add_argument("--only", help="a text file of frame names (one per line): only these, in this order")
     args = parser.parse_args()

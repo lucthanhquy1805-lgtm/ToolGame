@@ -361,6 +361,21 @@ def test_single_class_export_and_split():
     assert class_layout(np.zeros((1, 9, 8))) == (1, 2)
 
 
+def test_review_shows_frames_without_split():
+    """rc13.11.16: prelabel gives no split to a frame it suggested nothing on; --review never showed those 63 frames."""
+    import label_tool as lt
+    images = {"f1": {"split": "train", "todo": True}, "f2": {"todo": True}, "f3": {"split": "train", "todo": False},
+              "f4": {"todo": False}, "f8": {"todo": True}, "f9": {"split": "test", "todo": True}}
+    assert lt.review_names(images) == ["f1", "f9", "f2", "f8"]
+    assert lt.review_names(images, show_all=True) == ["f1", "f3", "f9", "f2", "f8"]
+    for n in ("f2", "f8", "f9"):
+        lt.assign_split(images, n)
+    assert [images[n]["split"] for n in ("f2", "f8", "f9")] == ["train", "test", "test"]  # the nearest picked frame's
+    alone = {"a": {"todo": True}}
+    lt.assign_split(alone, "a")
+    assert alone["a"]["split"] == "train"
+
+
 def test_label_tool_corpse_hints():
     """PLAN 0.30 / 2: the corpse pass shows the frames around a corpse cursor first."""
     import label_tool as lt
@@ -395,8 +410,8 @@ def test_orc_model_packed():
     packed = [os.path.basename(src) for src, _dst in hunt_maps.pyinstaller_onnx_datas(os.path.join(ROOT, "model"))]
     assert "yolox_tiny_blessed_orc.onnx" in packed and "yolox_tiny_dragon_valley.onnx" in packed
     assert {"yolox_tiny_blessed_orc_416.onnx", "yolox_tiny_blessed_orc_320.onnx"} <= set(packed)  # PLAN 0.31 sizes
-    # rc13.10.2: + pirate_island (pirate_v0) with its 416 / 320 exports, rc13.11.14: + pirate_v3 (3 files)
-    assert "yolox_tiny_blessed_orc_v2.onnx" in packed and len(packed) == 17, packed  # nothing else from model/
+    # rc13.10.2: + pirate_island (pirate_v0) with its 416 / 320 exports, rc13.11.14: + pirate_v3 (3 files), rc13.11.16: + pirate_v4 (3 files)
+    assert "yolox_tiny_blessed_orc_v2.onnx" in packed and len(packed) == 20, packed  # nothing else from model/
     assert {"yolox_tiny_pirate_island.onnx", "yolox_tiny_pirate_island_416.onnx"} <= set(packed), packed
     assert {"yolox_tiny_fallen_blessed.onnx", "yolox_tiny_fallen_blessed_416.onnx"} <= set(packed)  # orc_v3
     zone = monsters.for_real_map(ORC)

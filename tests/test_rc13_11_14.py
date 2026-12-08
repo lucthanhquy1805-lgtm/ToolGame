@@ -102,9 +102,9 @@ def test_export_hud():
 
 def test_model_choice():
     from lineage_auto import hunt_maps
-    check([m.variant for m in hunt_maps.variants("pirate_island")] == ["pirate_v0", "pirate_v3"], "pirate_v3 is a choice, v0 the default")
+    check([m.variant for m in hunt_maps.variants("pirate_island")] == ["pirate_v4", "pirate_v0", "pirate_v3"], "v4 is the default (rc13.11.16), v0 / v3 are choices")
     packed = {os.path.basename(a) for a, _b in hunt_maps.pyinstaller_onnx_datas(os.path.join(ROOT, "model"))}
-    check({f"yolox_tiny_pirate_{k}{s}.onnx" for k in ("island", "v3") for s in ("", "_416", "_320")} <= packed, "both are packed at 640 / 416 / 320")
+    check({f"yolox_tiny_pirate_{k}{s}.onnx" for k in ("island", "v3", "v4") for s in ("", "_416", "_320")} <= packed, "all are packed at 640 / 416 / 320")
 
 
 if __name__ == "__main__":

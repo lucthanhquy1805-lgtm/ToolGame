@@ -488,7 +488,7 @@ The dev machine has no game; the bot will run on a separate game PC.
 - rc13.11.14: `python tests/test_rc13_11_14.py` (build.ps1 runs it, plus smoke_test + test_ui after the e2e) — names at the client's own
   1280 px: `names/<zone>/<class>_1280.png` (`NameReader.match_native`, built by `tests/build_name_templates.py <zone> --native
   <class> <crops>`) read 매드 / 하이 / 헤비 리자드맨 by the first word, a longer name (맘보토끼졸개) over its start; too close =
-  the zone's group "pirate_mob". Model variant `pirate_island_v3` (TRAINING 6.13; v0 stays the default);
+  the zone's group "pirate_mob". Model variant `pirate_island_v3` (TRAINING 6.13; v0 stayed the default until rc13.11.16);
   `export_dataset` drops boxes on the painted-over HUD.
 - rc13.11.15: `python tests/test_rc13_11_15.py` + `tests/test_combat_e2e.py o` (build.ps1 runs both; elf 20261207_101410_hunt / new_8_pc03,
   both on 해적섬) — CPU: not the pirate map (pirate 21 % / fallen_blessed 20 % on the same frames); 101410 and new_6_ct read
@@ -504,6 +504,8 @@ The dev machine has no game; the bot will run on a separate game PC.
   moves and rounds; a new round takes clocks up within `ROUND_SYNC_SEC` 10), `_seat_now` re-reads the row before the click,
   `SupportMember.only` = "buff only ticked" (heals reach all), member x buff table `state["support_members"]`; a wizard that
   does not lead follows the crown (`session._support_follow`); `looks_wizard` is gone. pirate_v4 data: docs/TRAINING.md 6.13.
+- rc13.11.16: pirate_v4 is the 해적섬 default (variants `pirate_island_v0` / `pirate_island_v3`; TRAINING 6.13); `label_tool --review`
+  also shows todo frames without a split (`review_names`, `assign_split`; `python tests/test_monsters.py`).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`
