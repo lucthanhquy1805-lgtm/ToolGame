@@ -506,6 +506,17 @@ The dev machine has no game; the bot will run on a separate game PC.
   does not lead follows the crown (`session._support_follow`); `looks_wizard` is gone. pirate_v4 data: docs/TRAINING.md 6.13.
 - rc13.11.16: pirate_v4 is the 해적섬 default (variants `pirate_island_v0` / `pirate_island_v3`; TRAINING 6.13); `label_tool --review`
   also shows todo frames without a split (`review_names`, `assign_split`; `python tests/test_monsters.py`).
+- rc13.11.17: `python tests/test_rc13_11_17.py` + `tests/test_combat_e2e.py p` (build.ps1 runs both + test_24h; wizard
+  mLQC72HT/rc131116_1208: 5 members ticked "buff only", F1:F12 never pressed) — names: `party_bars._name_mask` keeps the
+  letters only (name colour + black outline, `_letters`), `sig_similarity` = the WORST letter (`SIG_SAME` 0.7; real
+  frames: one member >= 0.87, two <= 0.41). Pictures saved by older builds hold the scene: `in_old_sig` ->
+  `support._old_pictures` / `_merge` replace and merge them on the first reads (8 entries -> 5 people; event
+  member_merge). `_only_watch` = buff_only_no_match + orange line, skill_skip not_in_only_list once a round,
+  `state["support_match"]` = the "Khớp với" column. Town (`survival._should_return` / `_go_town`): the scroll before
+  any heal, first low read while hurt, 2 reads in `LOW_KEEP_SEC`, or 2 falls that would pass the threshold in 2 s;
+  checked by `_arrived` (dark / Safety zone / map name / `vision/scene.changed` < 0.63), 3 presses (`TOWN_WAITS`), else
+  town_failed (red line) = heal on, scroll again after `TOWN_AGAIN_SEC`; `_check_scroll` at Start; summary town_press_n /
+  town_ok / town_fail. The frame cap stops only the pictures: events / summary run to the end of the hunt.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

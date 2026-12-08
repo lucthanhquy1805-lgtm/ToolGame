@@ -96,6 +96,12 @@ rc13.11.13 (new_4_ps: the heal F1:F5 saved as a party buff every 1300 s = one he
 with members at 54-63 %): a poisoned member is healed under its limit + POISON_BONUS and before the buffs (a buff
 still gets its turn after HEAL_RUN_MAX heals); counts heal_idle_s / member_grey_low_s (_heal_watch), event
 heal_blocked_grey {row, hp, s}. A buff row with a time AND an HP limit (SupportSpell.conflict) is only warned about.
+rc13.11.17 (mLQC72HT: 5 members ticked "buff only", F1:F12 never pressed, nothing logged): the name pictures saved by
+older builds held the scene too, so no row was ever one of the ticked members. identify() takes such a picture over
+(party_bars.in_old_sig: the clean name replaces it) and merges the members that are one person (member_merge). A buff
+kept from a member by the list = skill_skip not_in_only_list (once a round); ticked members and none of them read for
+ONLY_WARN_SEC = event buff_only_no_match every SKIP_LOG_SEC + state["support_only_no_match"] (orange line).
+state["support_match"] = per panel row the saved member it is taken for.
 """
 import dataclasses
 import os
@@ -168,7 +174,9 @@ NAME_DX = (0, -40, 40)  # px from row_click x 130: the name box is x 80-206
 FAR_TRIES = 3
 MAX_SNAPS = 200
 ROUND_SYNC_SEC = 10.0  # rc13.11.15: a new round also takes the members whose own clock is up this soon
-SEAT_SAME = 0.7  # rc13.11.15: two name pictures this alike on one seat = one member read twice (two members: <= 0.63)
+SEAT_SAME = 0.6  # rc13.11.15: two name pictures this alike on one seat = one member read twice (two members: <= 0.41)
+OLD_READS = 3  # rc13.11.17: a clean name read this often may take over an old saved picture
+ONLY_WARN_SEC = 5.0
 SNAP_DIR = "support_snaps"  # under records/ when the hunt is not recorded
 
 
@@ -205,6 +213,8 @@ class SupportFeature(Feature):
         self._party_t = -1e9
         self._seat = {}  # rc13.11.15: panel row -> the member last read there
         self.ctx.state["support_members"] = []
+        self._only_t = None  # rc13.11.17: since when no ticked member is read
+        self.ctx.state["support_match"], self.ctx.state["support_only_no_match"] = [], False
         self._new = []  # [sig, reads] of names not yet saved as members
         self._due_t = {}  # rc13.11: (name_key, icon) -> monotonic when that buff first stood due
         self._heal_run = 0
@@ -406,12 +416,22 @@ class SupportFeature(Feature):
                     self._new.append(new)
                 new[1] += 1
                 known = new[0]
+                if new[1] >= min(register, OLD_READS):
+                    old = self._old_pictures(sig, rows)
+                    if old:
+                        self._new.remove(new)
+                        r["name_key"] = self._merge(old, sig)
+                        continue
                 unnamed = sum(1 for m in members if m.sig != "self" and not m.name)
                 if (new[1] >= register and (register <= 1 or now - new[2] >= REGISTER_SEC)
                         and len(members) < MAX_MEMBERS and unnamed < MAX_UNNAMED and not self._thin(sig)):
                     self._new.remove(new)
                     members.append(SupportMember(sig=known))
                     self._event("member_new", row=r["row"])
+            else:
+                same = [m for m in members if m.sig != "self" and self._alike(sig, m.sig) >= party_bars.SIG_SAME]
+                if len(same) > 1:
+                    known = self._merge(same)
             r["name_key"] = known
         # rc13.11.15: a grey row's name is not read (its name_key is the scene behind): the member last seen on that seat,
         # unless it is on another row now
@@ -423,6 +443,32 @@ class SupportFeature(Feature):
                 was = self._seat.get(r["row"])
                 r["name_key"] = was if was is not None and was not in here else f"grey{r['row']}"
         return rows
+
+    def _old_pictures(self, sig, rows):
+        """rc13.11.17: the saved members whose picture (an older build: name + scene) shows this name."""
+        seen = [r["sig"] for r in rows if r.get("sig") and r["sig"] != "self"]
+        return [m for m in self.settings.members if m.sig != "self" and party_bars.in_old_sig(sig, m.sig)
+                and self._match(m.sig, seen) is None
+                and not any(party_bars.sig_width(o) > party_bars.sig_width(sig) and party_bars.in_old_sig(o, m.sig)
+                            for o in seen)]
+
+    def _merge(self, same, sig=None):
+        """rc13.11.17: these saved members are one person -> one entry (with the picture ``sig``), its sig. Two names
+        the user typed differently are never merged."""
+        keep = max(same, key=lambda m: (bool(m.name), bool(m.buffs)))  # the first of the best
+        rest = [m for m in same if m is not keep and m.name in ("", keep.name)]
+        for m in rest:
+            keep.only = keep.only or m.only
+            keep.heal_pct = keep.heal_pct or m.heal_pct
+            keep.buffs = keep.buffs or m.buffs
+        if sig:
+            keep.sig = sig
+        if rest:
+            gone = {id(m) for m in rest}
+            self.settings.members[:] = [m for m in self.settings.members if id(m) not in gone]
+            self._event("member_merge", member=keep.name or keep.sig[:8], n=len(rest))
+            self.log(f"{len(rest) + 1} saved members are one person - merged")
+        return keep.sig
 
     def _seat_now(self, frame, row):
         """rc13.11.15: the panel row this member is on NOW (rows move when somebody joins / leaves; the countdown wait
@@ -444,8 +490,8 @@ class SupportFeature(Feature):
         return img is None or int(img.sum()) // 255 < SIG_MEMBER_PX
 
     def clean_members(self):
-        """rc13.11.1 (Support tab "clean members"): drop every member without a typed name and its own buffs."""
-        keep = [m for m in self.settings.members if m.sig == "self" or m.name or m.buffs]
+        """rc13.11.1 (Support tab "clean members"): drop every member without a typed name, its own buffs and the "buff only" tick."""
+        keep = [m for m in self.settings.members if m.sig == "self" or m.name or m.buffs or m.only]
         n = len(self.settings.members) - len(keep)
         self.settings.members[:] = keep
         return n
@@ -454,10 +500,34 @@ class SupportFeature(Feature):
         return next((m for m in self.settings.members if m.sig == name_key), None)
 
 
+    def _not_only(self, row):
+        """rc13.11.15: some members are ticked "buff only" and this one is not."""
+        m = self.member(row["name_key"])
+        return bool(row["row"]) and any(x.only for x in self.settings.members) and (m is None or not m.only)
+
+    def _only_watch(self, rows, now):
+        """rc13.11.17: a "buff only" list nobody in the panel is on is never silent."""
+        party = [r for r in rows if r["row"] and not r["grey"]]
+        wanted = (any(m.only for m in self.settings.members) and party
+                  and any(s.enabled and s.key and self._round_row(s) for s in self.table()))
+        if not wanted or not all(self._not_only(r) for r in party):
+            self._only_t, self.ctx.state["support_only_no_match"] = None, False
+            return
+        if self._only_t is None:
+            self._only_t = now
+        if now - self._only_t < ONLY_WARN_SEC:
+            return
+        self.ctx.state["support_only_no_match"] = True
+        if now - self._skip_t.get("buff_only_no_match", -1e9) >= SKIP_LOG_SEC:
+            self._skip_t["buff_only_no_match"] = now
+            n = sum(m.only for m in self.settings.members)
+            self._event("buff_only_no_match", ticked=n, party=len(party))
+            self.log(f"buff_only_no_match: {n} members ticked, none of them among the {len(party)} in the panel")
+
     def buff_list(self, row, spells):
         """rc13.11: a member's own list (SupportMember.buffs, in its order) replaces the table's skills for it."""
         m = self.member(row["name_key"])
-        if row["row"] and any(x.only for x in self.settings.members) and (m is None or not m.only):
+        if self._not_only(row):
             return []  # rc13.11.15: another wizard buffs this one (heals / cures are no matter of this list)
         if m is None or not m.buffs:
             return list(spells)
@@ -635,8 +705,9 @@ class SupportFeature(Feature):
     def _member_table(self, rows, now):
         """rc13.11.15: state["support_members"] = [(name, [(skill, "left" | "none" | "far" | "other", seconds)])]: the Support
         tab's table - every party member x every timed party buff."""
-        out = []
+        out, match = [], []
         spells = [s for s in self.table() if s.enabled and s.key and self._round_row(s)]
+        saved = [m for m in self.settings.members if m.sig != "self"]
         for r in rows:
             if not r["row"]:
                 continue
@@ -648,6 +719,10 @@ class SupportFeature(Feature):
                          else "left" if left is not None and left > 0 else "none")
                 cells.append((s.label, state, round(left) if state == "left" else None))
             out.append((self._who(r), cells))
+            m = self.member(r["name_key"])  # rc13.11.17: "#k name" as on the tab's member list, "" = none
+            match.append("" if m is None else f"#{next(i for i, x in enumerate(saved, 1) if x is m)} {m.name}".strip()
+                         + (" ✓" if m.only else ""))
+        self.ctx.state["support_match"] = match
         self.ctx.state["support_members"] = out
 
     # ---------------------------------------------------------------- rounds (rc13.11.4)
@@ -667,13 +742,17 @@ class SupportFeature(Feature):
             keep = {k: t for k, t in rd["done"].items()
                     if now < t + self.every(spell, k) - min(ROUND_SYNC_SEC, every / 4)} if rd is not None else {}
             rd = self._rounds[spell.slot] = {"t": rd["t"] + every if late else now, "every": every, "rows": {},
-                                             "done": keep, "retry": {}, "owed": {}, "logged": False}
+                                             "done": keep, "retry": {}, "owed": {}, "logged": False, "not_only": set()}
         rd["every"] = every
         here = {r["name_key"] for r in rows if not r.get("grey")}
         due = []
         for r in rows:
             nk = r["name_key"]
             if not ((r["row"] == 0 and spell.target == "both") or (r["row"] and spell in self.buff_list(r, [spell]))):
+                if self._not_only(r) and not r["grey"] and nk not in rd["not_only"]:
+                    rd["not_only"].add(nk)
+                    self._event("skill_skip", key=spell.key, reason="not_in_only_list", spell=spell.label,
+                                member=self._who(r))
                 continue
             limit = self.hp_limit(spell, r)
             if limit < 100 and r["hp"] >= limit:
@@ -1288,6 +1367,7 @@ class SupportFeature(Feature):
         self._under = {}
         todo = self.plan(frame, rows, now)
         self._member_table(rows, now)
+        self._only_watch(rows, now)
         self._under_time(rows, now)
         self._heal_watch(rows, now)
         if lost is not None:  # rc13.11.6: between steps only a slot that did not die yet (its ok = other_ok)

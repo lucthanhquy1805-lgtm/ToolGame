@@ -110,11 +110,11 @@ acc=AccountSettings(); ctx=Ctx(acc,30)
 h=HealthFeature(ctx); h.tick(None); assert ctx.input.log==[('dbl','F5')]
 ctx.hp_reader.v=0
 assert not h.check_death(None) and not h.check_death(None) and h.check_death(None); print('health: heal + death confirm OK')
-# PLAN 1.3: off by default; on -> heal first, scroll after 2 low reads, pressed once, stop; 0 HP stays "dead"
+# PLAN 1.3: off by default; on -> scroll after 2 low reads, before any heal (rc13.11.17), pressed once, stop; 0 HP stays "dead"
 acc3=AccountSettings(); ctx3=Ctx(acc3,30); h3=HealthFeature(ctx3)
 assert not h3.check_death(None) and not h3.check_death(None) and 'F8' not in str(ctx3.input.log)
 acc3.health.return_town=True; ctx3.input.log.clear(); h3=HealthFeature(ctx3)
-assert not h3.check_death(None) and ctx3.input.log==[('dbl','F5')]
+assert not h3.check_death(None) and ctx3.input.log==[]  # rc13.11.17: no heal before the scroll
 assert h3.check_death(None) and h3.returned and not h3.dead and ctx3.input.log[-1]==('press','F8')
 assert h3.check_death(None) and ctx3.input.log.count(('press','F8'))==1
 h3.on_start(); ctx3.hp_reader.v=40; assert not h3.check_death(None) and not h3.check_death(None)

@@ -562,7 +562,8 @@ class AccountSession:
             self.ctx.log(f"records cleanup error: {exc}")
 
     def _recording_tick(self):
-        """PLAN 0.38: the frame cap ends the RECORDING, never the hunt; a long recording rotates into a new
+        """PLAN 0.38: the frame cap ends the PICTURES, never the hunt (rc13.11.17: nor events.jsonl / summary.json - the
+        town stop of m6TSF63T 16:32 came 20 min after the cap closed its recording); a long recording rotates into a new
         folder every recorder.ROTATE_SEC (the cap counts the frames of all of them)."""
         rec = self.ctx.recorder
         if rec is None:
@@ -572,10 +573,10 @@ class AccountSession:
             rec.snapshot()  # rc13.10.1: summary.json exists even when the run is killed
         if not hasattr(self, "_summary_t") or now - self._summary_t >= SUMMARY_SEC:
             self._summary_t = now
-        if rec.full:
-            self._close_recorder()
-            self.ctx.log("recording cap reached, hunting continues")
-        elif rec.due_rotation:
+        if rec.full and not getattr(rec, "cap_said", False):
+            rec.cap_said = True
+            self.ctx.log("recording cap reached: no more pictures, events and hunting continue")
+        if rec.due_rotation:
             mode, prior = rec.mode, rec.regular_frames
             self._close_recorder()
             try:

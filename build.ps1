@@ -75,6 +75,11 @@ if (-not $SkipE2E) {
     Write-Host "== cpu guard / members / archer stands / several wizards (tests\test_rc13_11_15.py)"
     & $py -u tests\test_rc13_11_15.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_15 failed - no build" }
+    Write-Host "== member names / buff only / return scroll / 24 h (tests\test_rc13_11_17.py, tests\test_24h.py)"
+    & $py -u tests\test_rc13_11_17.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_17 failed - no build" }
+    & $py -u tests\test_24h.py
+    if ($LASTEXITCODE -ne 0) { throw "test_24h failed - no build" }
 }
 
 Write-Host "== pyinstaller"

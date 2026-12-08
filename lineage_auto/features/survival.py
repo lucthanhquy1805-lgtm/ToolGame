@@ -4,8 +4,10 @@ import time
 
 from ..runtime.stats import bump
 from ..skills.policy import HEAL_SKILL_ID
-from ..vision import hotbar
+from ..vision import hotbar, scene, zone_label
+from ..vision.map_name import MapNameReader
 from . import mana
+from ..winapi.hotkeys import poll_escape
 from .base import Feature
 
 SKILL_COOLDOWN = 3.0
@@ -18,6 +20,18 @@ DEATH_CONFIRMATIONS = 3
 HUD_DEATH_CONFIRMATIONS = 2
 # Consecutive reads under return_pct before using the return scroll (PLAN 1.3).
 RETURN_CONFIRMATIONS = 2
+# rc13.11.17 (mG1RN30H 17:25: 36 % with a threshold of 40, the heals lifted HP over it, the scroll came 9 s later;
+# 23:22: F1+F8 pressed at 9 % one second after a heal spell, the character stayed in the field and the bot stopped):
+# - the scroll goes before any heal; HP falling / a monster next to us = at the first low read (read twice in that
+#   beat), else RETURN_CONFIRMATIONS low reads within LOW_KEEP_SEC (a read above in between does not reset);
+# - two falls >= TOWN_DROP_PCT together in DANGER_WINDOW that would pass the threshold if they go on = now;
+# - the press is checked (_arrived): TOWN_TRIES presses, else town_failed - the hunt goes on healing, and the scroll
+#   is tried again after TOWN_AGAIN_SEC.
+LOW_KEEP_SEC = 5.0
+TOWN_DROP_PCT = 10
+TOWN_WAITS = (2.0, 2.0, 3.0)  # s to wait for the town after each press
+TOWN_POLL = 0.25
+TOWN_AGAIN_SEC = 20.0
 # PLAN 0.3: the death window covers the HUD, so HP numbers vanish while HP was already low - but so do a
 # loading / teleport screen and any dialog drawn over the HUD (user 26/11). Missing numbers are therefore never
 # called a death: the hunt stops safely as "HUD lost" instead, and only "HP:0" is death. Loading screens are
@@ -70,7 +84,8 @@ class HealthFeature(Feature):
         self._empty_reads = {}  # slot index -> (consecutive empty reads, time of the last read)
         self._zero_reads = 0
         self.dead = False
-        self._low_reads = 0
+        self._low_t = []  # times of the reads under return_pct in the last LOW_KEEP_SEC
+        self._town_next = 0.0
         # True once the return scroll was used: the session stops (PLAN 1.3).
         self.returned = False
         # True when this tick pressed a heal/potion (combat re-arms afterwards).
@@ -106,7 +121,14 @@ class HealthFeature(Feature):
         self._mp_watch(self.last_mp)
         if hp == 0 and self.ctx.state.get("hp_source") == "hud":
             return hp  # PLAN 0.3: the HUD says exactly 0 - dead, never press anything (check_death stops)
-        if self._danger_now(hp):
+        danger = self._danger_now(hp)
+        if self._should_return(hp, rect):  # rc13.11.17: the scroll first, then the heals
+            self._go_town(hp, rect=rect)
+            if self.returned or not self.ctx.running:
+                return hp
+        elif hp and self._low_t and hp < self.settings.return_pct:
+            return hp  # the next beat confirms: a heal spell now would hold the scroll up (mG1RN30H 23:22)
+        if danger:
             self._emergency(rect, hp)
         elif self.active and hp < self.settings.threshold_pct:
             self._recover(hp)
@@ -177,8 +199,9 @@ class HealthFeature(Feature):
         high if nothing can heal."""
         if hp and hp < DANGER_HEAL_PCT:
             self._recover(hp)
-            if self._no_heal_left() and hp < DANGER_RETURN_PCT and self.settings.return_town:
-                self._go_town(hp, why="danger, nothing left to heal with")
+            if (self._no_heal_left() and hp < DANGER_RETURN_PCT and self.settings.return_town
+                    and time.time() >= self._town_next):
+                self._go_town(hp, why="danger, nothing left to heal with", rect=rect)
 
     def _no_heal_left(self):
         """No heal spell castable (MP) and no HP potion configured."""
@@ -291,7 +314,7 @@ class HealthFeature(Feature):
         A bar zero is only trusted when HP monitoring is on, otherwise a missing
         template would read as a permanent zero. The HUD text "HP:0/x" is
         exact, so it counts even with healing off and needs fewer reads.
-        Heal skill / potion run first (tick); the return scroll is the last resort.
+        The return scroll comes before the heals (tick, rc13.11.17).
         """
         mana.settle(self.ctx)  # rc13.10: did the spells of the last beat cost MP (learn) or not (no mana)?
         if self.returned:
@@ -301,8 +324,7 @@ class HealthFeature(Feature):
             self._stop_hud_lost(why, rect)
             return True
         hp = self.tick(rect)
-        if self._should_return(hp):
-            self._go_town(hp)
+        if self.returned:
             return True
         from_hud = self.ctx.state.get("hp_source") == "hud"
         if hp == 0 and (self.active or from_hud):
@@ -315,21 +337,116 @@ class HealthFeature(Feature):
         self._zero_reads = 0
         return False
 
-    def _should_return(self, hp):
+    def _should_return(self, hp, rect=None):
         s = self.settings
-        if not s.return_town or not hp or hp >= s.return_pct:
-            self._low_reads = 0
+        now = time.time()
+        self._low_t = [t for t in self._low_t if 0 <= now - t <= LOW_KEEP_SEC]
+        if not s.return_town or not hp or self.returned or now < self._town_next:
             return False
-        self._low_reads += 1
-        return self._low_reads >= RETURN_CONFIRMATIONS
+        if hp < s.return_pct:
+            self._low_t.append(now)
+            if len(self._low_t) >= RETURN_CONFIRMATIONS:
+                return True
+            hurt = self.danger or self.hp_falling() or bool(self.ctx.state.get("mobs_near"))
+            return hurt and 0 < self.ctx.read_hp(rect) < s.return_pct
+        reads = [h for _t, h in self._hp_log]
+        falls = sum(b < a for a, b in zip(reads, reads[1:]))
+        drop = self.hp_drop()
+        return falls >= 2 and drop >= TOWN_DROP_PCT and hp - drop < s.return_pct
 
-    def _go_town(self, hp, why=None):
-        self.input.release_left()
-        self.log(f"{why or f'{hp}% hp < {self.settings.return_pct}%'} -> return scroll "
-                 f"{self.settings.return_page}+{self.settings.return_key}, stopping")
-        self.ctx.press_slot(self.settings.return_page, self.settings.return_key)
-        bump(self.ctx, "town")
-        self.returned = True
+    def _go_town(self, hp, why=None, rect=None):
+        """Press the return scroll until the screen says we left (TOWN_WAITS); ``returned`` = the session stops."""
+        s = self.settings
+        slot = f"{s.return_page}+{s.return_key}"
+        self.input.release_left()  # no drag / attack click over the scroll
+        self.log(f"{why or f'{hp}% hp (town under {s.return_pct}%)'} -> return scroll {slot}")
+        before = self._town_look(rect)
+        rec = getattr(self.ctx, "recorder", None)
+        if rec is not None and before is not None:
+            rec.snap(before["frame"], "town")  # what it looked like, outside the frame cap
+        for n, wait in enumerate(TOWN_WAITS, start=1):
+            if n > 1:
+                self.ctx.state["hotbar_page"] = None  # the game may be on another page than we think
+            self.ctx.press_slot(s.return_page, s.return_key)
+            self._town_note("town_press_n", "town_press", n=n, hp=hp)
+            if before is None or self._town_wait(rect, before, wait):
+                # no picture to check with = the old rule: one press, stop
+                self.returned = True
+                self.ctx.state["town_failed"] = None
+                bump(self.ctx, "town")
+                self._town_note("town_ok", "town_ok", n=n, checked=before is not None)
+                self.log(f"return scroll {slot} worked (press {n}), stopping")
+                return
+            if not self.ctx.running:
+                return
+            if self.read(rect) == 0:
+                break  # dead: check_death decides
+        self._town_next, self._low_t = time.time() + TOWN_AGAIN_SEC, []
+        self.ctx.state["town_failed"] = slot
+        self._town_note("town_fail", "town_failed", slot=slot, hp=self.last_hp)
+        self.log(f"WARNING: town_failed - return scroll {slot} did nothing after {n} presses, healing on "
+                 f"(tried again in {TOWN_AGAIN_SEC:.0f} s)")
+
+    def _town_note(self, count, kind, **data):
+        rec = getattr(self.ctx, "recorder", None)
+        if rec is not None:
+            rec.count(count)
+            rec.event(kind, **data)
+
+    def _town_look(self, rect):
+        """{frame, safety, map} of the screen now, None when there is no picture."""
+        try:
+            frame = self.ctx.grabber.grab_bgr(rect)
+            if frame is None:
+                return None
+            self._map_reader = getattr(self, "_map_reader", None) or MapNameReader()
+            return {"frame": frame, "safety": zone_label.is_safety(frame), "map": self._map_reader.read(frame)[0]}
+        except Exception:
+            return None
+
+    def _arrived(self, before, now):
+        if float(now["frame"][::4, ::4].mean()) < LOADING_DARK <= float(before["frame"][::4, ::4].mean()):
+            return True  # the loading screen
+        if now["safety"] and not before["safety"]:
+            return True
+        if now["map"] and before["map"] and now["map"] != before["map"]:
+            return True
+        return scene.changed(before["frame"], now["frame"])
+
+    def _town_wait(self, rect, before, sec):
+        """The town within ``sec``, seen on 2 pictures in a row."""
+        end, hits = time.time() + sec, 0
+        while self.ctx.running and time.time() < end:
+            self.ctx.sleep(TOWN_POLL)
+            poll_escape(self.ctx)
+            hp = self.read(rect)
+            if hp == 0:
+                return False
+            self._extra_potions(hp, rect)  # potions do not hold up the scroll (a spell may), so drink meanwhile
+            now = self._town_look(rect)
+            hits = hits + 1 if now is not None and self._arrived(before, now) else 0
+            if hits >= 2:
+                return True
+        return False
+
+    def _check_scroll(self):
+        """At Start: an empty return scroll slot = state["town_slot_empty"] (orange line on the Heal tab)."""
+        s = self.settings
+        self.ctx.state["town_slot_empty"] = None
+        if not s.return_town:
+            return
+        try:
+            self.ctx.goto_page(s.return_page)
+            self.ctx.sleep(0.2)
+            frame = self.ctx.grabber.grab_bgr(self.ctx.rect())
+            empty = hotbar.open_page(frame) == s.return_page and hotbar.slot_empty(frame, s.return_key)
+            self.ctx.goto_page(self.account.home_page or "F1")
+        except Exception as exc:
+            self.log(f"return scroll slot not checked: {exc}")
+            return
+        if empty:
+            self.ctx.state["town_slot_empty"] = f"{s.return_page}+{s.return_key}"
+            self.log(f"WARNING: return scroll slot {s.return_page}+{s.return_key} is empty")
 
     def _hud_gone(self, rect):
         """PLAN 0.3 (user 26/11): the reason for a safe stop when the HUD HP numbers are gone, else None.
@@ -352,7 +469,6 @@ class HealthFeature(Feature):
     def _loading_screen(self, rect):
         """Why the HUD may be missing without anything being wrong (dark screen / another map), else ""."""
         from .. import monsters
-        from ..vision.map_name import MapNameReader
 
         try:
             frame = self.ctx.grabber.grab_bgr(rect)
@@ -405,7 +521,10 @@ class HealthFeature(Feature):
         self.hud_lost = False
         self.returned = False
         self._zero_reads = 0
-        self._low_reads = 0
+        self._low_t = []
+        self._town_next = 0.0
+        self.ctx.state["town_failed"] = None
+        self._check_scroll()
         self._hud_t, self._hud_low = 0.0, False
         self.danger = False
         self._danger_until = 0.0

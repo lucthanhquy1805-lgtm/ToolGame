@@ -117,6 +117,10 @@ class ControlPanel(Panel):
             for sp in self.account.support_conflicts():  # rc13.11.13
                 warnings.append(self.t("warn_support_conflict", slot=sp.slot, kind=self.t(f"support_kind_{sp.kind}"),
                                        every=round(sp.repeat_sec or sp.duration), hp=sp.hp_below))
+            if st.get("town_failed"):  # rc13.11.17
+                red.append(self.t("warn_town_failed", slot=st["town_failed"]))
+            if st.get("town_slot_empty"):
+                warnings.append(self.t("warn_town_slot_empty", slot=st["town_slot_empty"]))
             if st.get("mana_wait"):  # rc13.10: spells held back until the MP pays for them (features/mana.py)
                 red.append(self.t("warn_mana_wait", keys=", ".join(st["mana_wait"])))
             if st.get("buff_needs_target"):  # rc13.11.12: a key-only Buff tab row that brought up the target picker

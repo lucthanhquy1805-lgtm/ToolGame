@@ -1070,6 +1070,23 @@ def sc_o():
     return runs[1], res
 
 
+def sc_p():
+    """rc13.11.17: a wizard, 6 members, 3 ticked "buff only": F12 due -> exactly those 3, the other 3 say why."""
+    from lineage_auto.config.models import SupportMember
+
+    def setup(acc, game, run):
+        sigs = _support_party(game, 6, (100,) * 6)
+        acc.support.spells = [_spell("shield", "F12", "party", 1199, mp_stop=30)]
+        acc.support.members = [SupportMember(sig=s, only=i in (0, 2, 5)) for i, s in enumerate(sigs)]
+    r = Run("wizard", "", move_range=0, leader_steps=None, setup=setup, seconds=60.0)
+    res = r.general("p")
+    rows = sorted(row for (key, row) in _presses(r.game) if key == "F12")
+    skips = sorted(e["member"] for e in r.events if e["kind"] == "skill_skip" and e["reason"] == "not_in_only_list")
+    check(rows == [1, 3, 6], f"p: F12 on the 3 ticked members ({rows})")
+    check(skips == ["row3", "row5", "row6"], f"p: not_in_only_list for the other 3 ({skips})")
+    return r, res
+
+
 def sc_l():
     """rc13.11.5 (m7AJBUJV/20261206_001308: no spell went out from 230 s): a chat box opens at 40 s and swallows every
     key - input_lost, the ladder's Enter (never ESC) brings the heals / buffs back, nothing paused, the hunt goes on."""
@@ -1344,7 +1361,7 @@ def sc_m():
     return r, res
 
 
-SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o,
+SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p,
              "j": sc_j}
 
 

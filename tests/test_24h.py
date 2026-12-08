@@ -69,7 +69,11 @@ def test_cap_stops_recording_not_hunt():
     sess._deadline = None
     assert not sess._limit_reached()  # a hunt never stops on the cap
     sess._recording_tick()
-    assert sess.ctx.recorder is None and "recording cap reached, hunting continues" in logs
+    # rc13.11.17: only the pictures stop - events.jsonl / summary.json go on to the end of the hunt
+    assert sess.ctx.recorder is rec2 and rec2.frame(IMG, [], force=True) is None
+    assert any(m.startswith("recording cap reached") for m in logs), logs
+    rec2.event("town_press", n=1)
+    assert "town_press" in open(os.path.join(rec2.path, "events.jsonl"), encoding="utf-8").read()
     assert len([d for d in os.listdir(root) if d.endswith("_hunt")]) == 2
     # observe: the cap still ends the session (there is nothing else to do)
     obs = recmod.Recorder(account, "observe", root=root, clock=clock, prior_frames=20)

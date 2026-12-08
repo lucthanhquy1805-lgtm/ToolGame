@@ -5,6 +5,7 @@ magenta-red (H ~172-176, S 145-240) filled from the left by their HP. Our own ba
 it (mSKCU724/r191609 f_00003: a member's bar at y 271-274 over x 565-634, ours at 293-296 with blue at 297-300,
 the character anchor (640, 380) 86 px under ours). A member's body anchor = bar left + BAR_W / 2, bar top + BODY_DY.
 """
+import functools
 import os
 
 import cv2
@@ -139,27 +140,55 @@ def _yellow(px):
     return (np.abs(px[..., 0].astype(int) - 28) < 8) & (px[..., 1] > 120) & (px[..., 2] > 150)
 
 
-# rc13.1: the NAME as a picture, to keep a member's own buff list when the rows move. The old name_key (24x6 bits,
-# exact match) took 5 values for one member over 041633's 61 frames. The text sits in a fixed box over the HP bar
-# (white / orange, the scene shows through the panel); the box downsampled to SIG_CMP and correlated reads >= 0.92
-# for one member and <= 0.63 between members on 041633 + mage_video. A grey name (out of range) is not read.
+# rc13.1: the NAME as a picture, to keep a member's own buff list when the rows move. The text sits in a fixed box over
+# the HP bar (the scene shows through the panel). A grey name (out of range) is not read.
+# rc13.11.17 (mLQC72HT: the old mask - any bright px - stored grass, sand and a white scene with the name, so no member
+# was known again in the next place): only the letters are kept - the name's own colour (white / the leader's orange /
+# poison green, whichever has the most px next to the black outline), in parts no bigger than a letter, from the left
+# edge up to the first gap over NAME_GAP. Two names are compared letter by letter (CELL px) and the WORST letter counts:
+# "길이" / "길이다", "따랑해형" / "따랑해영아" share all the others. Real frames of 5 members (1221 pairs of one member over
+# sand, grass, night, poison, the yellow frame): >= 0.87; 5107 pairs of two members: <= 0.41.
 NAME_BOX = (80, 206, 28, 3)  # x0, x1, from bar-y - 28 to bar-y - 3
-SIG_V, SIG_MIN_PX = 170, 15
-SIG_CMP = (42, 8)
-SIG_SAME = 0.8
+NAME_ROWS = (1, 22)  # rows of the box that hold text
+NAME_GAP = 8
+LETTER = (22, 20, 3)  # biggest w, h and smallest area of one part of a letter
+OUTLINE_V = 70
+SIG_MIN_PX = 15
+CELL, CELL_MIN = 20, 12
+SIG_SAME = 0.7
 
 
-def _name_mask(hsv, by, f, poison=False):
+def _letters(mask):
+    """The parts of ``mask`` small enough for a letter, from the left up to the first gap."""
+    _n, lab, st, _c = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=4)
+    keep = (st[:, 2] <= LETTER[0]) & (st[:, 3] <= LETTER[1]) & (st[:, 4] >= LETTER[2])
+    keep[0] = False
+    out = keep[lab]
+    end = 0
+    for x in np.flatnonzero(out.sum(0) >= 2):
+        if x - end > NAME_GAP:
+            break
+        end = x
+    out[:, end + 1:] = False
+    return out
+
+
+def _name_mask(hsv, by, f):
     x0, x1, dy0, dy1 = NAME_BOX
     b = hsv[by - round(dy0 * f):by - round(dy1 * f), round(x0 * f):round(x1 * f)]
     if f != 1.0:
         b = cv2.resize(b, (x1 - x0, dy0 - dy1), interpolation=cv2.INTER_NEAREST)
-    hue, sat, val = b[..., 0].astype(int), b[..., 1], b[..., 2]
-    ink = (sat < 90) | ((np.abs(hue - 20) < 12) & (sat > 100))
-    if poison:  # rc13.11.13: a poisoned member's name is green too (only then: grass shows through the panel)
-        ink |= (hue >= POISON_HUE[0]) & (hue <= POISON_HUE[1])
-    m = (val > SIG_V) & ink
-    return m if m.sum() >= SIG_MIN_PX else None
+    hue, sat, val = (b[..., i].astype(int) for i in range(3))
+    outline = cv2.dilate((val < OUTLINE_V).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    best = None
+    for ink in ((val > 165) & (sat < 36), (val > 120) & (hue >= 17) & (hue <= 26) & (sat > 125),
+                (val > 150) & (hue >= 44) & (hue <= 68) & (sat > 45) & (sat < 150)):
+        ink[:NAME_ROWS[0]] = ink[NAME_ROWS[1]:] = False
+        m = _letters(ink)
+        score = int((m & outline).sum())
+        if best is None or score > best[0]:
+            best = (score, m)
+    return best[1] if best[1].sum() >= SIG_MIN_PX else None
 
 
 def _sig_str(mask):
@@ -176,16 +205,60 @@ def sig_image(sig):
         return None
 
 
+def _cells(*masks):
+    for x in range(0, NAME_BOX[1] - NAME_BOX[0], CELL):
+        yield [m[:, x:x + CELL] for m in masks]
+
+
+@functools.lru_cache(maxsize=4096)
 def sig_similarity(a, b):
-    """Correlation (-1..1) of two stored names; 0 when either is not a picture."""
+    """The worst letter's correlation (-1..1) of two names; 0 when either is not a picture or one has a letter more."""
     ia, ib = sig_image(a), sig_image(b)
     if ia is None or ib is None:
         return 0.0
-    va, vb = (cv2.resize(i.astype(np.uint8), SIG_CMP, interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
-              for i in (ia, ib))
-    va, vb = va - va.mean(), vb - vb.mean()
-    den = float(np.sqrt((va * va).sum() * (vb * vb).sum()))
-    return float((va * vb).sum() / den) if den else 0.0
+    fa, fb = (cv2.GaussianBlur(i.astype(np.float32), (3, 3), 0) for i in (ia, ib))
+    out = []
+    for p, q, va, vb in _cells(ia, ib, fa, fb):
+        na, nb = int((p > 0).sum()), int((q > 0).sum())
+        if max(na, nb) < CELL_MIN:
+            continue
+        if min(na, nb) < CELL_MIN / 2:
+            return 0.0
+        va, vb = va - va.mean(), vb - vb.mean()
+        den = float(np.sqrt((va * va).sum() * (vb * vb).sum()))
+        out.append(float((va * vb).sum() / den) if den else 0.0)
+    return min(out, default=0.0)
+
+
+# rc13.11.17: a name saved by an older build has the scene in it - sig_similarity cannot know it again. A clean name IS
+# in such a picture when its letters are bright there and the px around them dark (worst letter; mLQC72HT's 8 pictures:
+# the right name 0.78-0.98, another 0.23 at most - except a name that starts like it, "길이" in "길이다": the tail test).
+OLD_SAME = 0.6
+TAIL_H = 17  # a part this tall right after the name = the old picture's name goes on
+
+
+@functools.lru_cache(maxsize=4096)
+def in_old_sig(sig, old):
+    """True when the clean name ``sig`` is the one in ``old``, a picture saved by a build before rc13.11.17."""
+    ia, io = sig_image(sig), sig_image(old)
+    if ia is None or io is None or not ia.any():
+        return False
+    ia, io = ia > 0, io > 0
+    ring = (cv2.dilate(ia.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~ia
+    score = min((float(o[p].mean() - o[r].mean()) for p, r, o in _cells(ia, ring, io)
+                 if p.sum() >= CELL_MIN and r.any()), default=0.0)
+    end = sig_width(sig)
+    _n, _lab, st, _c = cv2.connectedComponentsWithStats(io[:, end + 2:end + 2 + LETTER[0]].astype(np.uint8),
+                                                        connectivity=4)
+    goes_on = any(TAIL_H <= h <= LETTER[1] and w <= LETTER[1] for _x, _y, w, h, _a in st[1:])
+    return score >= OLD_SAME and not goes_on
+
+
+def sig_width(sig):
+    """Columns of the name's picture up to its last letter."""
+    img = sig_image(sig)
+    cols = np.flatnonzero(img.any(0)) if img is not None else ()
+    return int(cols[-1]) + 1 if len(cols) else 0
 
 
 def row_top(i, f=1.0):
@@ -235,7 +308,7 @@ def read_panel(frame):
         fx0, fx1 = round(PANEL_X[0] * f), round(PANEL_X[1] * f)
         band = lambda y: _yellow(hsv[max(0, y - 1):y + 2, fx0:fx1]).any(0).mean()  # noqa: E731
         selected = band(top) >= FRAME_SHARE and band(top + round(ROW_H * f)) >= FRAME_SHARE
-        mask = None if i == 0 or gold < GOLD_MIN else _name_mask(hsv, by, f, status == "poison")  # grey: the scene, not a name
+        mask = None if i == 0 or gold < GOLD_MIN else _name_mask(hsv, by, f)  # grey: the scene, not a name
         key = cv2.resize((name[..., 2] > 90).astype(np.uint8) * 255, (24, 6), interpolation=cv2.INTER_AREA)
         rows.append({"row": i, "hp": round(100.0 * hp / n), "mp": mp, "status": status,
                      "grey": gold < GOLD_MIN, "selected": bool(selected),

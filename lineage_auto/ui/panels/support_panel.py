@@ -89,6 +89,8 @@ class SupportPanel(Panel):
         self.btn_clean.pack(side="left", padx=(8, 0))
         self.lbl_absent = ttk.Label(self.mframe, foreground="#c00000", wraplength=760, justify="left")
         self.lbl_absent.pack(anchor="w")
+        self.lbl_only = ttk.Label(self.mframe, foreground="#e65100", wraplength=760, justify="left")  # rc13.11.17
+        self.lbl_only.pack(anchor="w")
         self.lbl_mhint = ttk.Label(self.mframe, foreground="#555", wraplength=760, justify="left")
         self.lbl_mhint.pack(anchor="w", pady=(3, 0))
         self.mblocks = ttk.Frame(self.mframe)
@@ -106,12 +108,12 @@ class SupportPanel(Panel):
         self.lbl_status.pack(anchor="w")
         self.mtable = ttk.Treeview(self.sframe, show="headings", height=7)  # rc13.11.15: member x buff
 
-    def _draw_members(self, rows):
+    def _draw_members(self, rows, match=()):
         """rc13.11.15: state["support_members"] as a table: name, then one column per buff."""
         if not rows or not rows[0][1]:
             self.mtable.pack_forget()
             return
-        heads = [self.t("support_member_name")] + [c[0] for c in rows[0][1]]
+        heads = [self.t("support_member_name"), self.t("support_col_match")] + [c[0] for c in rows[0][1]]
         cols = [str(i) for i in range(len(heads))]
         if list(self.mtable["columns"]) != cols:
             self.mtable["columns"] = cols
@@ -119,8 +121,8 @@ class SupportPanel(Panel):
             self.mtable.heading(c, text=text)
             self.mtable.column(c, width=110, anchor="w")
         self.mtable.delete(*self.mtable.get_children())
-        for name, cells in rows:
-            self.mtable.insert("", "end", values=[name] + [
+        for i, (name, cells) in enumerate(rows):
+            self.mtable.insert("", "end", values=[name, (match[i] if i < len(match) else "") or "?"] + [
                 self.t(f"support_cell_{state}", sec=sec) for _label, state, sec in cells])
         self.mtable.pack(fill="x", pady=(4, 0))
 
@@ -301,6 +303,7 @@ class SupportPanel(Panel):
             box.pack(fill="x", pady=2)
             head = ttk.Frame(box)
             head.pack(fill="x")
+            ttk.Label(head, text=f"#{len(self.mvars) + 1}").pack(side="left", padx=(0, 4))  # the table's "taken for"
             pic = self._picture(m.sig)
             self._pics.append(pic)
             ttk.Label(head, image=pic or "", text="" if pic else "?").pack(side="left")
@@ -473,7 +476,12 @@ class SupportPanel(Panel):
     def set_busy(self, running):
         state = self.tab.session.ctx.state
         self.lbl_status.config(text="\n".join(self.status_lines(state.get("support_status"))))
-        self._draw_members(state.get("support_members"))
+        self._draw_members(state.get("support_members"), state.get("support_match") or ())
+        self.lbl_only.config(text=self.t("support_only_no_match") if running and state.get("support_only_no_match")
+                             else "")
+        if [id(v["m"]) for v in self.mvars] != [id(m) for m in self._members()]:
+            self._member_store()
+            self._member_draw()  # the hunt met a new member or merged two
         party = state.get("support_party")  # rc13.11.3
         self.lbl_party.config(text=self.t("support_party_in", n=party[0], m=party[1]) if party else "")
         bad = state.get("support_no_effect") or []
