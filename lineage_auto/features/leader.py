@@ -86,11 +86,15 @@ class LeaderHome:
         scan = self.ctx.account.scan
         # rc13.10 (mG1RN30H/20261204_004836: a sword prince with move_range 0 read the crown in 0 of 242 frames -
         # never asked): a sword fighter follows the leader whatever move_range says
-        return scan.home_mode == "leader" and (scan.move_range > 0 or self.sword()) and not self.self_leader
+        return scan.home_mode == "leader" and (scan.move_range > 0 or self.sword() or self.wizard()) and not self.self_leader
 
     def sword(self):
         kind = getattr(self.ctx.account, "weapon_kind", None)
         return callable(kind) and kind() == "sword"
+
+    def wizard(self):
+        """rc13.11.15: a support wizard (move_range 0) that does not lead stands with the leader like everybody else."""
+        return getattr(self.ctx.account, "character_class", None) == "wizard"
 
     def body(self, client_w=None):
         """rc13.10: the leader's feet on screen - ``point`` is the crown over its HP bar, bar_dy px higher."""
@@ -101,7 +105,7 @@ class LeaderHome:
 
     def leash(self):
         """Steps from the leader before the hunt stops to follow: move_range, a sword with 0 = MOVE_RANGE_MELEE."""
-        return self.ctx.account.scan.move_range or (MOVE_RANGE_MELEE if self.sword() else 0)
+        return self.ctx.account.scan.move_range or (MOVE_RANGE_MELEE if self.sword() or self.wizard() else 0)
 
     def active(self):
         return self.wanted() and self.seen

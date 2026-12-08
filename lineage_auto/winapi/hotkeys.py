@@ -335,8 +335,11 @@ def _listen_interception_escape(stop_event, on_escape, active=None):
                 if not filtering:
                     stop_event.wait(0.1)
                     continue
+                t0 = time.monotonic()
                 device = _g_context.await_input(timeout_milliseconds=50)
                 if device is None:
+                    if time.monotonic() - t0 < 0.02:  # rc13.11.15: the wait failed at once (a bad handle): no busy loop
+                        stop_event.wait(0.05)
                     continue
                 stroke = _g_context.devices[device].receive()
                 if stroke is None:

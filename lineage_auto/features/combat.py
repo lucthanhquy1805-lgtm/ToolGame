@@ -233,6 +233,7 @@ APPROACH_BACK_SEC = 3.0
 # (one read each, every PLAN_HOVER_SEC, the first PLAN_N of targeting.pick_order) -> targeting.plan; the fight's end
 # drags the first one still on a box at once (targeting.quick_next, events plan_ready / queue_hit / queue_miss).
 PLAN_HOVER_SEC = 0.3
+CPU_BUSY = 85.0  # rc13.11.15: over it (state["cpu_pct"]) the plan hovers every third time only
 PLAN_N = 2
 NEAR_THREAT_PX = 120  # 1. a box this close to us or to the leader's crown ...
 NEAR_THREAT_LOCK_PX = 200  # ... while the lock is farther than this
@@ -755,7 +756,7 @@ class CombatFeature(Feature):
             time.sleep(HOLD_MOVE_SETTLE)
             cursor = CursorProbe.current_hash()
         forced = getattr(self.targeting, "force_drag", None)
-        force = (not self.ctx.cursors.is_attack(cursor) and isinstance(forced, tuple) and time.time() - forced[1] <= 1.0
+        force = (not self._bow() and not self.ctx.cursors.is_attack(cursor) and isinstance(forced, tuple) and time.time() - forced[1] <= 1.0
                  and math.hypot(screen_x - rect.x - forced[0][0], screen_y - rect.y - forced[0][1]) <= CONFIRM_FRESH_PX)
         if force:  # rc13.11.10 item 1: a box under our feet while HP falls - dragged without the attack cursor
             self.targeting.force_drag = None
@@ -1734,7 +1735,8 @@ class CombatFeature(Feature):
         """rc13.11.10 item 6: the lock is dragged (button up, the game shoots) - hover the first PLAN_N candidates not
         tried under targeting.PLAN_FRESH_SEC, one read, one every PLAN_HOVER_SEC; the attack cursor -> targeting.plan."""
         tg = self.targeting
-        if not isinstance(tg, TargetingFeature) or char is None or now - self._plan_t < PLAN_HOVER_SEC:
+        if not isinstance(tg, TargetingFeature) or char is None or now - self._plan_t < (
+                3 * PLAN_HOVER_SEC if (self.ctx.state.get("cpu_pct") or 0) > CPU_BUSY else PLAN_HOVER_SEC):
             return
         self._plan_t = now
         tried = [e for e in tg.plan if now - e[1] <= _tg.PLAN_FRESH_SEC]

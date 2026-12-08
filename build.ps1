@@ -72,6 +72,9 @@ if (-not $SkipE2E) {
     Write-Host "== look-alike names (tests\test_rc13_11_14.py)"
     & $py -u tests\test_rc13_11_14.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_14 failed - no build" }
+    Write-Host "== cpu guard / members / archer stands / several wizards (tests\test_rc13_11_15.py)"
+    & $py -u tests\test_rc13_11_15.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_15 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

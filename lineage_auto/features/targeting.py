@@ -153,7 +153,15 @@ HOME_FIGHT_PX = 160  # rc12.4: session._home_fight - boxes this close are fought
 # of a player's HP bar + head (the crown / the bar down PLAYER_HEAD_PX) - only the top: the monsters hitting a player
 # stand by its legs (e2e d: 4 orcs 30-36 px from the leader's feet). A player standing on us (its feet within
 # PLAYER_ON_US_PX of ours, 211703 f_00007: a member 38 px under us) is left out, or the monsters at our feet would be.
-PLAYER_PX = 45
+# rc13.11.15 (101410 32x / pc03 36x target_reject player_member: the pictures show real boars 30-45 px beside a member):
+# the column of a member is MEMBER_COL_PX to each side of its bar's middle, of the leader PLAYER_PX; a hover that reads the
+# attack cursor and a monster's name is fought even inside it (_not_target, good for NAME_OK_SEC within NAME_OK_PX).
+PLAYER_PX = 30
+MEMBER_COL_PX = 22
+NAME_OK_SEC = 1.5
+WALK_STEPS = 0.5  # rc13.11.15 self_walk_s: steps between two minimap reads
+NAME_OK_PX = 40
+NAME_PROOF_LEN = 3
 PLAYER_HEAD_PX = 55
 PLAYER_ON_US_PX = 60
 
@@ -516,6 +524,7 @@ class TargetingFeature(Feature):
         too (021013: odometry stood still for whole walks home, scan after scan)."""
         self.minimap = minimap.read(frame)
         self.odo.update(self.minimap)
+        self._count_walk()
         self.ctx.state["minimap"] = self.minimap is not None  # PLAN 0.32: the UI warns while it is off
         if frame is not None:
             self.leader.update(frame, frame.shape[1], minimap_on=self.minimap is not None, char=char, odo=self.odo)
@@ -1205,10 +1214,14 @@ class TargetingFeature(Feature):
         crown = getattr(getattr(self, "leader", None), "point", None)
         if crown is not None and math.hypot(local_xy[0] - crown[0], local_xy[1] - crown[1]) <= CROWN_PX:
             return "crown"
-        return self.on_player(local_xy)
+        who = self.on_player(local_xy)
+        return who if who == "leader" else None  # rc13.11.15: a box on a member is hovered, the name decides
 
     def on_player(self, p):
-        """rc13.11.11 B1: "leader" / "member" when p is within PLAYER_PX of a player's column on screen, else None."""
+        """rc13.11.11 B1: "leader" / "member" when p is on a player's column on screen, else None."""
+        ok = getattr(self, "_name_ok", None)
+        if ok and time.time() - ok[1] <= NAME_OK_SEC and math.hypot(p[0] - ok[0][0], p[1] - ok[0][1]) <= NAME_OK_PX:
+            return None  # rc13.11.15: a monster's name was just read there
         char = (getattr(self.ctx, "state", None) or {}).get("char")
         cols = []
         crown = getattr(getattr(self, "leader", None), "point", None)
@@ -1218,7 +1231,8 @@ class TargetingFeature(Feature):
         for who, top, feet in cols:
             if char is not None and math.hypot(feet[0] - char[0], feet[1] - char[1]) <= PLAYER_ON_US_PX:
                 continue
-            if seg_dist(p, top, (top[0], top[1] + PLAYER_HEAD_PX)) <= PLAYER_PX:
+            if seg_dist(p, top, (top[0], top[1] + PLAYER_HEAD_PX)) <= (
+                    MEMBER_COL_PX if who == "member" else PLAYER_PX):
                 return who
         return None
 
@@ -1240,6 +1254,16 @@ class TargetingFeature(Feature):
             rec = self.ctx.recorder
             if rec:
                 rec.event("zone_label", safety=safe)
+
+    def _safe(self, frame):
+        """rc13.11.8: the hunt's first drags come before two zone reads - then this frame decides."""
+        return bool(self.ctx.state.get("safety_zone") or (len(getattr(self, "_zone_reads", [])) < SAFETY_READS
+                                                           and zone_label.read(frame) == "safety"))
+
+    def _wild(self, entry, frame):
+        """rc13.11.15: a village animal's name (늑대 / 돼지 / 도일의 개) out of the village is a misread boar (101410 t 384:
+        와일드 매직 read as 늑대): refused in a Safety zone only."""
+        return bool(entry.get("village")) and not self._safe(frame)
 
     def name_gate(self, local_xy, rect=None, frame=None):
         """rc13.10.2: in a strict_names zone the hovered name vetoes a drag (no allow-list: an unread name is fought
@@ -1264,11 +1288,10 @@ class TargetingFeature(Feature):
         elif plate:
             name = plate["name"]
             entry = cat.by_name(name)
-            if entry is None or not cat.is_monster(entry["class"]):
+            if entry is None or not (cat.is_monster(entry["class"]) or self._wild(entry, frame)):
                 why = "name_not_monster"
-        elif self.ctx.state.get("safety_zone") or (len(getattr(self, "_zone_reads", [])) < SAFETY_READS
-                                                    and zone_label.read(frame) == "safety"):
-            why = "safety_zone"  # rc13.11.8: the hunt's first drags come before two zone reads - this frame decides
+        elif self._safe(frame):
+            why = "safety_zone"
         if why is None:
             return None
         # shortcut: kept through reset_misses (every idle beat drops screen-point bans without the minimap: e2e i1
@@ -1284,17 +1307,29 @@ class TargetingFeature(Feature):
         """rc13.2 (152244 f180: a member's blue name "길이" under the lock, f80-82: "슬라임"): the name the hover
         shows says it is no monster - a party member (blue name: that member is banned, else the spot) or a catalog
         entry flagged no_attack / npc (the spot is banned). -> why or None. One grab after the hover."""
-        why = self.on_player(local_xy)  # rc13.11.11 B1: no grab, no ban (players walk)
-        if why:
-            rec = self.ctx.recorder
-            if rec:
-                rec.event("target_reject", why=f"player_{why}", point=[int(local_xy[0]), int(local_xy[1])])
-                rec.count("player_skip")
-            return why
+        on = self.on_player(local_xy)  # rc13.11.11 B1: no ban (players walk)
         try:
             frame = self.ctx.grabber.grab_bgr(rect)
         except Exception:
-            return None
+            return on
+        if on:
+            # rc13.11.15: the hover read the attack cursor - a monster's name under it = the monster on the member
+            reader = self.name_reader
+            plate = reader.read_near(frame, (int(local_xy[0]), int(local_xy[1]))) if (
+                reader is not None and reader.available) else None
+            entry = reader.catalog.by_name(plate["name"]) if plate else None
+            # a 1-2 syllable name is no proof: 곰 / 늑대 are read out of plain scenery (pc03 t 75: on a member's own body)
+            mob = entry is not None and reader.catalog.is_monster(entry["class"]) and len(
+                entry["name"].replace(" ", "")) >= NAME_PROOF_LEN
+            if not mob or party_bars.name_near(frame, *local_xy):
+                self._note_miss(local_xy)  # not hovered again at once, no ban
+                rec = self.ctx.recorder
+                if rec:
+                    rec.event("target_reject", why=f"player_{on}", point=[int(local_xy[0]), int(local_xy[1])])
+                    rec.count("player_skip")
+                    rec.count("near_reject_member_n")
+                return on
+            self._name_ok = (tuple(local_xy), time.time())
         why = None
         if self._strict() is not None:  # rc13.10.3: blue names too, under the 30 s name ban
             return self.name_gate(local_xy, rect, frame)
@@ -1305,7 +1340,7 @@ class TargetingFeature(Feature):
             plate = reader.read_near(frame, (int(local_xy[0]), int(local_xy[1]))) if (
                 reader is not None and reader.available) else None
             entry = reader.catalog.by_name(plate["name"]) if plate else None
-            if entry is not None and (entry.get("no_attack") or entry.get("npc")):
+            if entry is not None and (entry.get("no_attack") or entry.get("npc")) and not self._wild(entry, frame):
                 why = f"no_attack {entry['class']}"
         if why is None:
             return None
@@ -1521,7 +1556,8 @@ class TargetingFeature(Feature):
                 if spot is not None:
                     (local_x, local_y), cursor = spot
                     screen_x, screen_y = rect.to_screen(local_x, local_y)
-                elif self._at_feet((local_x, local_y)) and self.ctx.state.get("hp_falling"):
+                elif (self._at_feet((local_x, local_y)) and self.ctx.state.get("hp_falling")
+                      and not self.bow()):  # rc13.11.15: a bow never presses without the attack cursor (101410 t 126.6: it walked)
                     edge = self._foot_spots((local_x, local_y), self.ctx.state["char"])[:1]
                     if edge:  # rc13.11.10 item 1: hit while it stands on us - drag its outer edge anyway
                         self.force_drag = (edge[0], time.time(), cursor)
@@ -1543,6 +1579,16 @@ class TargetingFeature(Feature):
                 self._note_miss((local_x, local_y))
             self._ban_member((local_x, local_y), cursor)
         return None
+
+    def _count_walk(self):
+        """rc13.11.15 summary self_walk_s: how long a bow's character moved (minimap odometry) during the hunt."""
+        now, pos, was = time.time(), self.odo.pos, getattr(self, "_walk_at", None)
+        self._walk_at = (now, pos, self.odo.epoch)
+        if was is None or pos is None or was[1] is None or was[2] != self.odo.epoch or now - was[0] > 2.0:
+            return
+        steps = math.hypot(pos[0] - was[1][0], pos[1] - was[1][1]) / self.step_mm()
+        if steps >= WALK_STEPS and self.bow() and self.ctx.recorder:
+            self.ctx.recorder.count("self_walk_s", now - was[0])
 
     def _at_feet(self, p):
         char = (getattr(self.ctx, "state", None) or {}).get("char")

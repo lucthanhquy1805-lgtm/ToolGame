@@ -162,7 +162,7 @@ def _explorer(spot_frame, frames, pos):
     ctx.account.scan.move_range = 0
     ctx.frames = list(frames)
     tg = types.SimpleNamespace(odo=types.SimpleNamespace(pos=pos, epoch=0), minimap=None,
-                               steps_from_home=lambda: 17.0)  # the dead-reckoned offset 093335 logged
+                               steps_from_home=lambda: 17.0, reach_in_use=lambda r: 0)  # the dead-reckoned offset 093335 logged
     e = ex.ExplorationFeature(ctx, targeting=tg)
     e._start, e._epoch, e._spot_frame = (0.0, 0.0), 0, spot_frame
     ctx.sleep = lambda t: True

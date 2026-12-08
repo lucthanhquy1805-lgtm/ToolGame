@@ -5,6 +5,12 @@ Names load lazily (PEP 562, like winapi/__init__) so offline tools that only nee
 """
 import importlib
 
+import cv2
+
+# rc13.11.15: OpenCV's thread pool (one thread per core, spinning between calls) only burned CPU on our small crops:
+# read_near took 200 ms on 16 threads, 138 ms on 1.
+cv2.setNumThreads(1)
+
 _EXPORTS = {
     "DEFAULT_BUFF_VISION": ".buff_icons",
     "MissStreak": ".buff_icons",

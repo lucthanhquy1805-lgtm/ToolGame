@@ -557,6 +557,15 @@ dưới HUD bị che đã bỏ: `export_dataset`), 100 epoch từ pirate_v2. Hol
 3 chỗ người chơi / bụi cây) nên v0 giữ mặc định. `compare_models` trên 3 bản observe không dùng được (meta của chúng
 ghi fallen_blessed nên nó chấm model orc).
 
+**pirate_v4 (08/12): CHỜ DUYỆT NHÃN.** `records_game/pirate_v4_work/` (`cut.py`, `pick.py`, `prelabel_v3.py`), gợi ý = v3 conf 0,2. Video
+130838 không dùng: là 말하는 섬 / 기란 / 다엔, không phải 해적섬. Train 253 khung (244 đêm): `pick_v152238_b1` 147, `pick_v190911_b1` 58,
+`pick_v081400_b1` 48. Holdout đêm mới 45 khung (không train): `hold_v152238_b1` 28 (285-345 s, 560-600 s), `hold_v190911_b1` 17 (300-380 s).
+
+    python tests/label_tool.py records_game/pirate_v4_work/hold_v152238_b1 --review     (rồi hold_v190911_b1, pick_v152238_b1, pick_v190911_b1, pick_v081400_b1)
+
+v0 / v3 hiện tại (conf 0,3; 64 khung đêm cũ / 3 bản ngày): 640: v0 40/64 đêm, 206/210 ngày; v3 61/64, 193/210. 416: v0 23/64, 175/210;
+v3 45/64, 181/210. 640 trên GPU máy dev 3,6 ms.
+
 ## 7. Vòng tự học từ hard case (PLAN 3.1)
 
     python train/hard_cases_prep.py          # zip của các máy ở records_game/hard_cases/<máy>_<ngày>.zip

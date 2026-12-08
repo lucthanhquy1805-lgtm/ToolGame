@@ -59,7 +59,6 @@ def test_foot_box_outer_edge():
         check(t is not None and t.local == edge and tg.force_drag and tg.force_drag[0] == edge,
               f"HP falling, no attack cursor: the outer edge is the target ({t and t.local})")
         check(tg.confirmed and tg.confirmed[0] == edge, "marked fresh: engage drags it before its loop")
-        ctx.account.weapon = "bow"
         cf = cb.CombatFeature(ctx, targeting=tg)
         check(cf._fresh(edge) is not None, "combat sees it as fresh")
         ok = cf._drag_to_chat(*ctx.rect().to_screen(*edge))

@@ -368,6 +368,8 @@ class Recorder:
             # rc13.11.2: hit with no fight (seconds), ring hits that never clicked
             "hurt_no_target_s": round(self.counts.get("hurt_no_target_s", 0), 1),
             # rc13.11.9 A1 / A4: a box within 120 px while the lock stood farther; locks left alive and not taken back
+            "self_walk_s": round(self.counts.get("self_walk_s", 0), 1),  # rc13.11.15
+            "near_reject_member_n": self.counts.get("near_reject_member_n", 0),
             "near_missed_s": round(self.counts.get("near_missed_s", 0), 1),
             "abandoned_unkilled": self.counts.get("abandoned_unkilled", 0),
             "resume_wounded": self.counts.get("resume_wounded", 0),

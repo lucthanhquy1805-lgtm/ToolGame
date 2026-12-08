@@ -167,6 +167,8 @@ OWED_BACKOFF = (5.0, 10.0, 20.0, 40.0, 60.0)
 NAME_DX = (0, -40, 40)  # px from row_click x 130: the name box is x 80-206
 FAR_TRIES = 3
 MAX_SNAPS = 200
+ROUND_SYNC_SEC = 10.0  # rc13.11.15: a new round also takes the members whose own clock is up this soon
+SEAT_SAME = 0.7  # rc13.11.15: two name pictures this alike on one seat = one member read twice (two members: <= 0.63)
 SNAP_DIR = "support_snaps"  # under records/ when the hunt is not recorded
 
 
@@ -201,6 +203,8 @@ class SupportFeature(Feature):
         self._paused = {}  # icon -> monotonic until which the spell rests (FAIL_PAUSE_SEC)
         self.ctx.state["support_paused"] = []
         self._party_t = -1e9
+        self._seat = {}  # rc13.11.15: panel row -> the member last read there
+        self.ctx.state["support_members"] = []
         self._new = []  # [sig, reads] of names not yet saved as members
         self._due_t = {}  # rc13.11: (name_key, icon) -> monotonic when that buff first stood due
         self._heal_run = 0
@@ -409,7 +413,30 @@ class SupportFeature(Feature):
                     members.append(SupportMember(sig=known))
                     self._event("member_new", row=r["row"])
             r["name_key"] = known
+        # rc13.11.15: a grey row's name is not read (its name_key is the scene behind): the member last seen on that seat,
+        # unless it is on another row now
+        here = {r["name_key"] for r in rows if not r.get("grey")}
+        for r in rows:
+            if not r.get("grey"):
+                self._seat[r["row"]] = r["name_key"]
+            else:
+                was = self._seat.get(r["row"])
+                r["name_key"] = was if was is not None and was not in here else f"grey{r['row']}"
         return rows
+
+    def _seat_now(self, frame, row):
+        """rc13.11.15: the panel row this member is on NOW (rows move when somebody joins / leaves; the countdown wait
+        before a key can take seconds); its old row when the name is not read."""
+        if not row.get("sig") or row["sig"] == "self":
+            return row["row"]
+        rows = [x for x in party_bars.read_panel(frame) if x.get("sig") and x["sig"] != "self"]
+        best = max(rows, key=lambda x: self._alike(x["sig"], row["sig"]), default=None)
+        return best["row"] if best is not None and self._alike(best["sig"], row["sig"]) >= party_bars.SIG_SAME \
+            else row["row"]
+
+    @staticmethod
+    def _alike(a, b):
+        return 1.0 if a == b else party_bars.sig_similarity(a, b)
 
     @staticmethod
     def _thin(sig):
@@ -430,6 +457,8 @@ class SupportFeature(Feature):
     def buff_list(self, row, spells):
         """rc13.11: a member's own list (SupportMember.buffs, in its order) replaces the table's skills for it."""
         m = self.member(row["name_key"])
+        if row["row"] and any(x.only for x in self.settings.members) and (m is None or not m.only):
+            return []  # rc13.11.15: another wizard buffs this one (heals / cures are no matter of this list)
         if m is None or not m.buffs:
             return list(spells)
         out = []
@@ -603,6 +632,24 @@ class SupportFeature(Feature):
             return b + h
         return h + b
 
+    def _member_table(self, rows, now):
+        """rc13.11.15: state["support_members"] = [(name, [(skill, "left" | "none" | "far" | "other", seconds)])]: the Support
+        tab's table - every party member x every timed party buff."""
+        out = []
+        spells = [s for s in self.table() if s.enabled and s.key and self._round_row(s)]
+        for r in rows:
+            if not r["row"]:
+                continue
+            cells = []
+            for s in spells:
+                t = (self._rounds.get(s.slot) or {"done": {}})["done"].get(r["name_key"])
+                left = None if t is None else t + self.every(s, r["name_key"]) - now
+                state = ("other" if s not in self.buff_list(r, [s]) else "far" if r["grey"]
+                         else "left" if left is not None and left > 0 else "none")
+                cells.append((s.label, state, round(left) if state == "left" else None))
+            out.append((self._who(r), cells))
+        self.ctx.state["support_members"] = out
+
     # ---------------------------------------------------------------- rounds (rc13.11.4)
     @staticmethod
     def _round_row(spell):
@@ -616,9 +663,13 @@ class SupportFeature(Feature):
             if rd is not None:
                 self._round_log(spell, rd, "cycle_end")
             late = rd is not None and now - (rd["t"] + every) < every
+            # rc13.11.15: every member has its own clock - one pressed late in the old round is not pressed again now
+            keep = {k: t for k, t in rd["done"].items()
+                    if now < t + self.every(spell, k) - min(ROUND_SYNC_SEC, every / 4)} if rd is not None else {}
             rd = self._rounds[spell.slot] = {"t": rd["t"] + every if late else now, "every": every, "rows": {},
-                                             "done": {}, "retry": {}, "owed": {}, "logged": False}
+                                             "done": keep, "retry": {}, "owed": {}, "logged": False}
         rd["every"] = every
+        here = {r["name_key"] for r in rows if not r.get("grey")}
         due = []
         for r in rows:
             nk = r["name_key"]
@@ -628,14 +679,18 @@ class SupportFeature(Feature):
             if limit < 100 and r["hp"] >= limit:
                 continue
             for k2, seat in list(rd["rows"].items()):
-                if seat == r["row"] + 1 and k2 != nk:  # rc13.11.5: one seat = one member (its name read as another)
+                if seat == r["row"] + 1 and k2 != nk and k2 not in here:
                     del rd["rows"][k2]
+                    if not k2.startswith("grey") and self._alike(k2, nk) < SEAT_SAME:
+                        continue  # rc13.11.15: the rows moved - another member (what it got stays its own)
                     for part in ("done", "owed", "retry"):
                         if k2 in rd[part]:
                             rd[part].setdefault(nk, rd[part].pop(k2))
             rd["rows"][nk] = r["row"] + 1
             if nk in rd["done"]:
-                continue
+                if now < rd["done"][nk] + self.every(spell, nk):
+                    continue
+                del rd["done"][nk]  # rc13.11.15: its own clock is up before the row's next round
             if r["grey"]:
                 rd["owed"].setdefault(nk, "grey")
                 continue
@@ -879,7 +934,8 @@ class SupportFeature(Feature):
             ref = self._ref(spell, self._wait_ready(rect, spell, self._open(rect, spell.page)))
             self._key(spell)
         else:
-            ref = self._ref(spell, self._wait_ready(rect, spell, self._open(rect, spell.page)))
+            frame = self._wait_ready(rect, spell, self._open(rect, spell.page))
+            ref, r = self._ref(spell, frame), self._seat_now(frame, row)
             # rc13.11.5: a member whose press did not land is clicked at another spot of its name
             point = self._name_point(rect, r, NAME_DX[self._tries.get((name_key, spell.slot), 0) % len(NAME_DX)])
             self.input.move(*point)  # the picker cursor then shows over the name, the click lands there
@@ -1158,12 +1214,12 @@ class SupportFeature(Feature):
     def _booked(self, rect, row, spell, now, proof):
         """Start the buff's timer at the key press (``now``) whatever the proof says."""
         r, name_key = row["row"], row["name_key"]
-        fixed = self._fixed(spell, name_key)
+        fixed, t_press = self._fixed(spell, name_key), now
         prev = self.timers.get((name_key, spell.slot))
         if fixed and prev is not None and 0 <= now - (prev + fixed) < fixed:
             now = prev + fixed  # rc13.5: booked at the time it was due - a late tick never adds up
         self.timers[(name_key, spell.slot)] = now
-        self._round_pressed(spell, name_key, now)
+        self._round_pressed(spell, name_key, t_press)
         due_t = self._due_t.pop((name_key, spell.slot), None)
         waited = 0.0 if due_t is None else max(0.0, self.clock() - due_t)
         self._heal_run = 0
@@ -1231,6 +1287,7 @@ class SupportFeature(Feature):
         self._watch(rows, now)
         self._under = {}
         todo = self.plan(frame, rows, now)
+        self._member_table(rows, now)
         self._under_time(rows, now)
         self._heal_watch(rows, now)
         if lost is not None:  # rc13.11.6: between steps only a slot that did not die yet (its ok = other_ok)

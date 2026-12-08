@@ -26,7 +26,7 @@ from ..features.survival import HealthFeature
 from ..features.targeting import TargetingFeature, iso_dist, reach_toward
 from ..vision.geometry import play_max_radius
 from ..vision import party_screen
-from ..vision.party_bars import icon_fits, looks_wizard, own_class
+from ..vision.party_bars import icon_fits, own_class
 from ..vision.hud_numbers import percent
 from ..vision.map_name import MapNameReader
 from ..vision.name_reader import KillWatcher, NameReader, save_crop
@@ -95,6 +95,7 @@ REACH_STEP_LEASH = 3
 REACH_STEP_SLACK_PX = 60
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
 PULL_GAP_SEC = 3.0  # rc13.10: a knight looks for a pull at most this often
+SUPPORT_LOOK_SEC = 1.0  # rc13.11.15
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
 STALL_FREE = ("engage", "walk_home", "wander", "support", "tank_pull")  # support waits the shared countdown; a pull walks
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
@@ -963,7 +964,7 @@ class AccountSession:
             self._idle_open = ref
 
     def _class_check(self, rect):
-        """rc13.1: the party panel says we are the wizard leader (row 1: MP bar + crown) but the class is not.
+        """rc13.11.15: the rc13.1 guess "row 1 has MP + the crown = a wizard" is gone (a prince may lead, a wizard need not).
         rc13.5: the class icon on our row (crown = prince, wing = elf, flask = wizard) differs from the class set
         (034542: crown icon, class knight) -> state["class_suspect"] (red line on the Main tab), event wrong_class."""
         now = time.monotonic()
@@ -981,16 +982,6 @@ class AccountSession:
             if seen == "wizard":
                 self.ctx.state["wizard_suspect"] = True
             return
-        if self.account.character_class == "wizard" or self.ctx.state.get("wizard_suspect"):
-            return
-        if not icon_fits(seen, "wizard"):
-            return  # rc13.6: our icon says it is not a wizard - the crown + MP is a leading elf / prince
-        if looks_wizard(frame):
-            self.ctx.state["wizard_suspect"] = True
-            self.ctx.log(f"WARNING: party row 1 has MP + the leader crown (a wizard?) but class = "
-                         f"{self.account.character_class} - check the class")
-            if self.ctx.recorder:
-                self.ctx.recorder.event("wrong_class", cls=self.account.character_class)
 
     def _tank_pull(self, rect, char, now=None):
         """rc13.10: a knight with nothing to fight by the group pulls ONE monster from out there (features/tank.Pull)."""
@@ -1045,7 +1036,8 @@ class AccountSession:
         now = time.monotonic() if now is None else now
         tg, scan = self.targeting, self.account.scan
         far = list(getattr(tg, "last_out_points", None) or ())
-        if (not self.attacks() or not far or not scan.move_range or now - last_target < REACH_STEP_IDLE
+        if (not self.attacks() or not far or not scan.move_range or self.account.weapon_kind() == "bow"  # rc13.11.15
+                or now - last_target < REACH_STEP_IDLE
                 or _storm_locked(self, "reach_step", now)
                 or now - getattr(self, "_step_t", -1e9) < REACH_STEP_IDLE):
             return False
@@ -1090,6 +1082,20 @@ class AccountSession:
             rec.event("idle_reason", boxes=len(reasons) + len(kept), kept=len(kept), why=why,
                       nearest=min([px for px, _r in reasons], default=None), limit=self.targeting._limit_name()
                       if hasattr(self.targeting, "_limit_name") else None)
+
+    def _support_follow(self, rect, char):
+        """rc13.11.15: a wizard is not always the leader: nothing to cast -> every SUPPORT_LOOK_SEC read the minimap / the
+        crown and walk after the leader (the same rule as everybody, _leader_return). The party panel's crown on our own
+        row (LeaderHome.self_leader) = we lead, nobody to follow. -> True when it walked."""
+        now = time.monotonic()
+        if not self.targeting.leader.wanted() or now - getattr(self, "_look_t", -1e9) < SUPPORT_LOOK_SEC:
+            return False
+        self._look_t = now
+        try:
+            self.targeting.see_home(self.ctx.grabber.grab_bgr(rect), char)
+        except Exception:
+            return False
+        return bool(self._leader_return(rect))
 
     def _leader_return(self, rect):
         """rc13.5: a melee guard farther from the leader's crown than move_range stops hunting and walks back to it
@@ -1263,6 +1269,9 @@ class AccountSession:
                             # rc13.7: a wizard never attacks - party heals / buffs on schedule, stands with the party
                             acted = self.support.tick(rect) if self.support.active() else False
                             mark("support")
+                            if not acted and self._support_follow(rect, char):
+                                mark("walk_home")
+                                acted = True
                             self._stall_check(steps)
                             if not acted:
                                 self.ctx.sleep(self.support.idle_sleep())  # rc13.11.8

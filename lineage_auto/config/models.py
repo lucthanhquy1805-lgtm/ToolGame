@@ -617,12 +617,13 @@ class SupportMember:
     name: str = ""  # what the user typed (no OCR of the Korean name)
     heal_pct: int = 0
     buffs: list = field(default_factory=list)
+    only: bool = False  # rc13.11.15: "buff only the ticked members" (any ticked = the timed buffs reach only those)
 
     @classmethod
     def from_dict(cls, data):
         data = data or {}
         return cls(sig=str(data.get("sig", "")), name=str(data.get("name", "")),
-                   heal_pct=min(95, max(0, int(data.get("heal_pct", 0) or 0))),
+                   heal_pct=min(95, max(0, int(data.get("heal_pct", 0) or 0))), only=bool(data.get("only", False)),
                    buffs=[[str(b[0]), max(0.0, float(b[1] or 0)), min(100, max(0, int(b[2] or 0)))]
                           for b in data.get("buffs") or [] if isinstance(b, (list, tuple)) and len(b) == 3])
 

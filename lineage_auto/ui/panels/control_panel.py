@@ -6,6 +6,7 @@ from tkinter import ttk
 
 from ... import hunt_maps, monsters
 from ...characters.base import CombatStyle
+from ...config.models import ScanSettings
 from ...runtime import crash_guard
 from ...runtime.hard_cases import MAX_MB, MAX_N
 from ...runtime.session import SessionState
@@ -140,6 +141,10 @@ class ControlPanel(Panel):
                 warnings.append(self.t("warn_pull_leader"))
             if scan.input_size < 416 and hunt_maps.base_key(self.account.hunt_map) in ("blessed_orc", "fallen_blessed"):
                 warnings.append(self.t("warn_input_small", size=scan.input_size))  # rc13.5: night 320 lost ~25 %
+            low = ScanSettings()  # rc13.11.15 (101410 ran 416 / 1 from its saved config)
+            if scan.input_size < low.input_size or scan.detect_fps < low.detect_fps:
+                warnings.append(self.t("warn_detect_low", size=scan.input_size, fps=scan.detect_fps,
+                                       size0=low.input_size, fps0=low.detect_fps))
             if st.get("map_hud_wrong"):  # the HUD map name is not the zone picked on the Main tab
                 warnings.append(self.t("warn_map_hud", seen=st["map_hud_wrong"], picked=self.account.record.real_map))
             ground = self._ground_of_map()

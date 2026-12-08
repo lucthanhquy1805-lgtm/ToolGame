@@ -264,7 +264,8 @@ def test_reach_step():
                                     note_walk=lambda *a, **k: None,
                                     recorder=types.SimpleNamespace(event=lambda k, **d: evs.append((k, d))))
         return types.SimpleNamespace(attacks=lambda: True, targeting=tg, ctx=ctx,
-                                     account=types.SimpleNamespace(scan=types.SimpleNamespace(move_range=move_range)))
+                                     account=types.SimpleNamespace(scan=types.SimpleNamespace(move_range=move_range),
+                                                                   weapon_kind=lambda: "sword"))  # rc13.11.15: never a bow
     s = session(3.0)
     check(not AccountSession._reach_step(s, rect, CHAR, last_target=0.0, now=1.5), "under 2 s idle: stand (rc13.10.4)")
     check(AccountSession._reach_step(s, rect, CHAR, last_target=0.0, now=3.5) and clicks == [(CHAR[0] + 40, CHAR[1])],

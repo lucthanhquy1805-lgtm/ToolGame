@@ -398,6 +398,9 @@ class ExplorationFeature(Feature):
                     if rec:
                         rec.event("anchor_skip", away=round(away, 1), why="leader_unseen")
                 return False
+        kind = getattr(self.ctx.account, "weapon_kind", None)
+        if callable(kind) and kind() == "bow" and math.hypot(*vec) <= self.targeting.reach_in_use(rect):
+            return False  # rc13.11.15: a bow still shoots from here what it could from the spot - it stands
         frame = self._grab(rect)
         if self._spot_frame is None:
             self._spot_frame = frame  # the first idle read: we stand on the spot of Start

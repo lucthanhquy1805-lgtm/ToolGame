@@ -555,9 +555,7 @@ def install_vision(game, real_vision=False):
         setp(party_minimap, "self_is_leader", lambda *a, **k: False)
         setp(party_bars, "members", lambda *a, **k: [])
         setp(party_bars, "own_class", lambda *a, **k: None)
-        setp(party_bars, "looks_wizard", lambda *a, **k: False)
         setp(sess_mod, "own_class", lambda *a, **k: None)
-        setp(sess_mod, "looks_wizard", lambda *a, **k: False)
         if game.party:  # rc13.11: the support wizard reads the fake party panel / hotbar page / countdown
             from lineage_auto.vision import buff_column, hotbar
             setp(party_bars, "read_panel", game.panel_rows)
@@ -1026,6 +1024,52 @@ def sc_n():
     return r, res
 
 
+def sc_o():
+    """rc13.11.15: two support wizards in one party of 6 that a prince leads, each with its own "buff only" list; the panel
+    rows move at 50 / 130 / 200 s, the leader stands 14 steps off. Every member gets each buff once per 60 s, none is
+    missed, nobody is buffed by the other wizard, both wizards walk to the prince."""
+    from lineage_auto.config.models import SupportMember
+    log, runs = {"A": [], "B": []}, []
+    for wiz, mine in (("A", (0, 1, 2)), ("B", (3, 4))):
+        def setup(acc, game, run):
+            sigs = _support_party(game, 5, (100,) * 5)
+            run.sigs = sigs
+            acc.scan.home_mode = "leader"
+            acc.support.spells = [_spell("heal", "F5", "party", 0, hp=70), _spell("shield", "F9", "party", 60),
+                                  _spell("haste", "F10", "party", 60)]
+            acc.support.members = [SupportMember(sig=s, name=f"m{i}", only=i in mine) for i, s in enumerate(sigs)]
+            game.heal_keys, game.mp_regen = {"F5"}, 8.0
+            game.party_hits = [(90.0, 2 if wiz == "A" else 0, 40)]  # somebody on the OTHER wizard's list: still healed
+            real, moves = game._cast, [50.0, 130.0, 200.0]
+
+            def cast(key, row):
+                if row:
+                    log[wiz].append((game.t, key, game.party[row - 1]["sig"]))
+                real(key, row)
+
+            def reorder(g):
+                if moves and g.t >= moves[0]:
+                    moves.pop(0)
+                    g.party[:] = g.party[2:] + g.party[:2]
+            game._cast, game.tick_fn = cast, reorder
+        r = Run("wizard", "", move_range=0, leader_steps=14.0, setup=setup, seconds=250.0)
+        res = r.general("o" + wiz)
+        runs.append(r)
+        check(r.kinds.get("leader_return", 0) >= 1 and r.game.drags == 0, f"o {wiz}: walked after the prince, no drag")
+        sigs = r.sigs
+        check(any(k == "F5" and sigs.index(s) not in mine for _t, k, s in log[wiz]), f"o {wiz}: heals reach everybody")
+    sigs, bad = runs[0].sigs, []
+    for key in ("F9", "F10"):
+        for i, sig in enumerate(sigs):
+            ts = sorted(t for w in log for t, k, s in log[w] if k == key and s == sig)
+            if len(ts) not in (4, 5) or ts[0] > 25 or any(not 50 <= b - a <= 80 for a, b in zip(ts, ts[1:])):
+                bad.append((key, i, [round(t) for t in ts]))
+    check(not bad, f"o: every member, every buff, once per 60 s, whatever the rows do ({bad})")
+    res["casts"] = {w: len(v) for w, v in log.items()}
+    runs[0].cleanup()
+    return runs[1], res
+
+
 def sc_l():
     """rc13.11.5 (m7AJBUJV/20261206_001308: no spell went out from 230 s): a chat box opens at 40 s and swallows every
     key - input_lost, the ladder's Enter (never ESC) brings the heals / buffs back, nothing paused, the hunt goes on."""
@@ -1300,7 +1344,7 @@ def sc_m():
     return r, res
 
 
-SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l,
+SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o,
              "j": sc_j}
 
 

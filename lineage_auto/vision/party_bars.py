@@ -244,14 +244,6 @@ def read_panel(frame):
     return rows
 
 
-def looks_wizard(frame):
-    """rc13.1: row 1 of the party panel (us) has the MP bar and the leader's crown - what the wizard 길이다 shows
-    (mage/20261201_041633 f_00020, run as class prince). A prince leading a party looks the same: a warning only."""
-    from .party_minimap import self_is_leader
-    rows = read_panel(frame)
-    return bool(rows and rows[0]["row"] == 0 and rows[0]["mp"] and self_is_leader(frame))
-
-
 def selected_row(rows):
     return next((r["row"] for r in rows if r["selected"]), None)
 

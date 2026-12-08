@@ -104,6 +104,25 @@ class SupportPanel(Panel):
         self.lbl_no_effect.pack(anchor="w")
         self.lbl_status = ttk.Label(self.sframe, justify="left")
         self.lbl_status.pack(anchor="w")
+        self.mtable = ttk.Treeview(self.sframe, show="headings", height=7)  # rc13.11.15: member x buff
+
+    def _draw_members(self, rows):
+        """rc13.11.15: state["support_members"] as a table: name, then one column per buff."""
+        if not rows or not rows[0][1]:
+            self.mtable.pack_forget()
+            return
+        heads = [self.t("support_member_name")] + [c[0] for c in rows[0][1]]
+        cols = [str(i) for i in range(len(heads))]
+        if list(self.mtable["columns"]) != cols:
+            self.mtable["columns"] = cols
+        for c, text in zip(cols, heads):
+            self.mtable.heading(c, text=text)
+            self.mtable.column(c, width=110, anchor="w")
+        self.mtable.delete(*self.mtable.get_children())
+        for name, cells in rows:
+            self.mtable.insert("", "end", values=[name] + [
+                self.t(f"support_cell_{state}", sec=sec) for _label, state, sec in cells])
+        self.mtable.pack(fill="x", pady=(4, 0))
 
     # ---------------------------------------------------------------- A. skills
     def _kind_labels(self):
@@ -286,7 +305,9 @@ class SupportPanel(Panel):
             self._pics.append(pic)
             ttk.Label(head, image=pic or "", text="" if pic else "?").pack(side="left")
             v = {"m": m, "name": tk.StringVar(value=m.name), "heal": tk.IntVar(value=m.heal_pct), "buffs": [],
-                 "add": tk.StringVar()}
+                 "add": tk.StringVar(), "only": tk.BooleanVar(value=m.only)}
+            ttk.Checkbutton(head, text=self.t("support_member_only"), variable=v["only"],
+                            command=self._member_store).pack(side="left", padx=(8, 0))
             ttk.Label(head, text=self.t("support_member_name")).pack(side="left", padx=(6, 0))
             ent = ttk.Entry(head, textvariable=v["name"], width=12)
             ent.pack(side="left", padx=4)
@@ -336,9 +357,9 @@ class SupportPanel(Panel):
         for v in self.mvars:
             m = v["m"]
             buffs = [[b["icon"], float(_num(b["every"], 0, 0, 7200)), _num(b["hp"], 0, 0, 100)] for b in v["buffs"]]
-            new = (v["name"].get().strip(), _num(v["heal"], m.heal_pct, 0, 95), buffs)
-            if new != (m.name, m.heal_pct, m.buffs):
-                m.name, m.heal_pct, m.buffs = new
+            new = (v["name"].get().strip(), _num(v["heal"], m.heal_pct, 0, 95), buffs, v["only"].get())
+            if new != (m.name, m.heal_pct, m.buffs, m.only):
+                m.name, m.heal_pct, m.buffs, m.only = new
                 changed = True
         if changed:
             self.tab.request_save()
@@ -452,6 +473,7 @@ class SupportPanel(Panel):
     def set_busy(self, running):
         state = self.tab.session.ctx.state
         self.lbl_status.config(text="\n".join(self.status_lines(state.get("support_status"))))
+        self._draw_members(state.get("support_members"))
         party = state.get("support_party")  # rc13.11.3
         self.lbl_party.config(text=self.t("support_party_in", n=party[0], m=party[1]) if party else "")
         bad = state.get("support_no_effect") or []

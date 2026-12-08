@@ -100,6 +100,23 @@ def name_box_near(white, x, y):
     return best
 
 
+def _best(white, integral, tpl):
+    """(score, x, y) of ``tpl``'s best spot. Windows with far less text than the template give 0/0 scores (often 1.0):
+    dropped. rc13.11.15: only the part of the picture that holds enough text is matched."""
+    th, tw = tpl.shape
+    ink = integral[th:, tw:] - integral[:-th, tw:] - integral[th:, :-tw] + integral[:-th, :-tw]
+    ok = ink >= 0.5 * float(tpl.sum())
+    rows, cols = ok.any(axis=1).nonzero()[0], ok.any(axis=0).nonzero()[0]
+    if not rows.size:
+        return 0.0, 0, 0
+    y0, y1, x0, x1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
+    res = cv2.matchTemplate(white[y0:y1 - 1 + th, x0:x1 - 1 + tw], tpl, cv2.TM_CCOEFF_NORMED)
+    res = np.nan_to_num(res, posinf=0.0, neginf=0.0)
+    res[~ok[y0:y1, x0:x1]] = 0.0
+    _mn, score, _ml, (x, y) = cv2.minMaxLoc(res)
+    return float(score), x + x0, y + y0
+
+
 class NameReader:
     """Templates of one zone. ``available`` is False when the zone has no name pictures yet."""
 
@@ -144,11 +161,8 @@ class NameReader:
             th, tw = tpl.shape
             if th > white.shape[0] or tw > white.shape[1]:
                 continue
-            res = np.nan_to_num(cv2.matchTemplate(white, tpl, cv2.TM_CCOEFF_NORMED), posinf=0.0, neginf=0.0)
-            ink = integral[th:, tw:] - integral[:-th, tw:] - integral[th:, :-tw] + integral[:-th, :-tw]
-            res[ink < 0.5 * float(tpl.sum())] = 0.0  # flat ground gives 0/0 scores (see match)
-            _mn, score, _ml, (x, y) = cv2.minMaxLoc(res)
-            found.append((float(score), name, cls, x, y, tw, th, tpl))
+            score, x, y = _best(white, integral, tpl)
+            found.append((score, name, cls, x, y, tw, th, tpl))
         best = max(found, key=lambda f: f[0], default=None)
         if best is None or best[0] < NATIVE_MIN:
             return None
@@ -191,13 +205,9 @@ class NameReader:
                 th, tw = tpl.shape
                 if th > white.shape[0] or tw > white.shape[1]:
                     continue
-                res = cv2.matchTemplate(white, tpl, cv2.TM_CCOEFF_NORMED)
-                # Windows with far less text than the template give 0/0 scores (often 1.0): drop them.
-                ink = integral[th:, tw:] - integral[:-th, tw:] - integral[th:, :-tw] + integral[:-th, :-tw]
-                res[ink < 0.5 * float(tpl.sum())] = 0.0
-                _mn, score, _ml, loc = cv2.minMaxLoc(res)
+                score, x, y = _best(white, integral, tpl)
                 if top is None or score > top[0]:
-                    top = (float(score), name, cls, loc[0], loc[1], tw - PAD_RIGHT, th, tpl)
+                    top = (score, name, cls, x, y, tw - PAD_RIGHT, th, tpl)
             if top is not None:
                 found.append(top)
         if not found:

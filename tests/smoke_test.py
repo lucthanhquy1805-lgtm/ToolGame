@@ -743,11 +743,13 @@ if dframe is not None:
     det._step_down(60); assert det.size==640                     # fast enough on the first log: kept for good
     det._stepped=False; det._step_down(95); assert det.size==640      # 95 ms still keeps 2/s: no step down
     det._stepped=False; det._step_down(600); assert det.size==416     # cannot keep 2/s: one step down
+    was_gpu, det.gpu = det.gpu, False  # rc13.11.15: on a GPU the ms are no CPU time
     det.fps['search']=5; det._slow_down('search',180,5)               # PLAN 0.33: 180 ms x 5/s -> one step down
     assert det.fps['search']==4 and det._slow_down('search',10,1)<0.03 and det.fps['search']==4
     for _ in range(5): det._slow_down('search',300,2)                 # PLAN 0.34: searching never goes under 2/s
     assert det.fps['search']==2, det.fps
     for _ in range(5): det._slow_down('fight',300,2)                  # a fight may go down to 1/s
+    det.gpu=was_gpu
     assert det.fps['fight']==det.floor['fight']==(detector_mod.FIGHT_FPS_GPU if det.gpu else 1), det.fps  # rc13.10
     print(f'detector thread: {det.describe()}, {first.ms:.0f} ms, hits {first.hits[:3]} OK')
 # PLAN 0.43: a monster the detector misses is remembered for TRACK_MISSES scans, then dropped (the lock

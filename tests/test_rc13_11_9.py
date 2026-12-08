@@ -81,6 +81,7 @@ class ProbeTg:
     _at_feet = TargetingFeature._at_feet
     _hash_after_hover = TargetingFeature._hash_after_hover
     on_player = TargetingFeature.on_player  # rc13.11.11 B1
+    bow = TargetingFeature.bow
 
     def __init__(self, ctx):
         self.ctx, self.input, self.scan, self.misses, self.confirmed = ctx, ctx.input, ctx.account.scan, [], None

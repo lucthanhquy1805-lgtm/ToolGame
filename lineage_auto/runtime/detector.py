@@ -5,6 +5,7 @@ newest result (TargetingFeature._detect). Size / ROI / onnxruntime threads and t
 (every LOG_EVERY s) and to the recording (counts "detections", avg_ms "detect_ms").
 """
 
+import ctypes
 import threading
 import time
 from dataclasses import dataclass
@@ -60,6 +61,31 @@ NIGHT_CHECK_SEC = 30.0
 # 1/s), event cpu_throttle.
 CPU_HIGH = 85.0
 CPU_CHECK_SEC = 10.0
+# rc13.11.15 (20261207_101410: the bot's own Python 127-172 %, the detector 1-6 % - the guard cut the detection to 1/s):
+# the rates go down only when the detector itself is at least this share of the CPU; else ctx.state["cpu_pct"] slows the
+# other work (ring sweeps, plan hovers, near scan). On the GPU a detect costs the CPU next to nothing.
+DETECT_SHARE = 0.5
+# rc13.11.15: a GPU that does 640 in NIGHT_640_MS or less detects at 640 at night whatever scan.input_size says
+# (pirate_v3, night holdout: 61/64 at 640, 45/64 at 416)
+NIGHT_640_MS = 40.0
+NIGHT_640_READS = 20
+
+
+def thread_cpu():
+    """rc13.11.15: {thread name: CPU seconds} of this process's Python threads ({} off Windows)."""
+    k32 = getattr(getattr(ctypes, "windll", None), "kernel32", None)
+    if k32 is None or not hasattr(k32, "GetThreadTimes"):
+        return {}
+    out = {}
+    for t in threading.enumerate():
+        handle = k32.OpenThread(0x0800, False, t.native_id or 0)  # THREAD_QUERY_LIMITED_INFORMATION
+        if not handle:
+            continue
+        ft = [ctypes.c_uint64() for _ in range(4)]
+        if k32.GetThreadTimes(ctypes.c_void_p(handle), *(ctypes.byref(x) for x in ft)):
+            out[t.name] = (ft[2].value + ft[3].value) / 1e7
+        k32.CloseHandle(ctypes.c_void_p(handle))
+    return out
 
 
 def _bucket():
@@ -151,6 +177,10 @@ class DetectorThread:
         self._full_t = 0.0  # when the last WHOLE-screen detect ran (PLAN 0.43)
         self._night_t, self._night = float("-inf"), False  # rc13.8: NIGHT_MIN_SIZE while it is dark
         self._near_t = float("-inf")  # when the near crop last ran (PLAN 0.47)
+        # rc13.11.15: None = not measured yet, False = this GPU is too slow for it
+        self._night640 = None if self.gpu and yolox_mobs.model_path(self.map_key) else False
+        self._ms640 = []
+        self.cpu_why = None  # rc13.11.15: detect_stats cpu_why
 
     def describe(self):
         fight = f" fight {self.fight_size}+roi, full frame every {FULL_EVERY:.0f}s" if self.adaptive else ""
@@ -170,20 +200,36 @@ class DetectorThread:
         the cheap crop, and a fight keeps one thread so the client has the rest."""
         if not self.fighting():
             self._full_t = time.monotonic()
-            return self.size, self.roi, self.threads["search"], "search"
+            return self.night_size(self.size), self.roi, self.threads["search"], "search"
         now = time.monotonic()
         # rc13.8: in a fight the whole frame runs at most once a second (FULL_EVERY); in between it is the crop
         # around the character at the fight size - never under NIGHT_MIN_SIZE at night.
         if self.fight_size != self.size and now - self._full_t < FULL_EVERY:
             return self.night_size(self.fight_size), True, self.threads["fight"], "fight"
         self._full_t = now
-        return self.size, self.roi, self.threads["fight"], "fight"
+        return self.night_size(self.size), self.roi, self.threads["fight"], "fight"
 
     def night_size(self, size):
-        """rc13.8: at night a detect never runs under NIGHT_MIN_SIZE (when the map has that export)."""
+        """rc13.8: at night a detect never runs under NIGHT_MIN_SIZE (when the map has that export); rc13.11.15: 640
+        on a GPU that is fast enough."""
+        if self._night and self._night640 is not False:
+            return yolox_mobs.INPUT_SIZE
         if self._night and size < NIGHT_MIN_SIZE and yolox_mobs.model_path(self.map_key, NIGHT_MIN_SIZE):
             return NIGHT_MIN_SIZE
         return size
+
+    def _near_size(self):
+        return min(self.night_size(yolox_mobs.NEAR_SIZE), NIGHT_MIN_SIZE)  # the crop is native pixels: 640 adds nothing
+
+    def _note_640(self, size, ms):
+        """rc13.11.15: the first NIGHT_640_READS night detects at 640 decide whether this GPU keeps it."""
+        if self._night640 is not None or not self._night or size != yolox_mobs.INPUT_SIZE:
+            return
+        self._ms640.append(ms)
+        if len(self._ms640) >= NIGHT_640_READS:
+            mid = sorted(self._ms640)[len(self._ms640) // 2]
+            self._night640 = mid <= NIGHT_640_MS
+            self.ctx.log(f"[detect] night at 640: {mid:.0f} ms -> {'kept' if self._night640 else f'back to {self.size}'}")
 
     def _read_night(self, frame, now=None):
         """rc13.8: is it night? Read every NIGHT_CHECK_SEC from the frame we already grabbed."""
@@ -212,7 +258,7 @@ class DetectorThread:
     def period(self, mode):
         fps = self.fps[mode]
         cpu = self.ctx.state.get("cpu_pct")
-        if (mode == "search" and cpu is not None and cpu < FAST_CPU_MAX
+        if (mode == "search" and (self.gpu or (cpu is not None and cpu < FAST_CPU_MAX))
                 and not str(self.fps_why.get("search", "")).startswith("process cpu")):
             fps = max(fps, SEARCH_FPS_FAST)  # rc13.11.8 B5
         return 1.0 / fps
@@ -233,16 +279,29 @@ class DetectorThread:
     def _slow_down(self, mode, avg_ms, achieved_fps):
         """PLAN 0.33/0.34: drop 1/s while this mode costs more than CPU_SHARE of a core, never below its floor."""
         duty = avg_ms / 1000.0 * achieved_fps * self.threads[mode]
-        if duty > CPU_SHARE and self.fps[mode] > self.floor[mode]:
+        if not self.gpu and duty > CPU_SHARE and self.fps[mode] > self.floor[mode]:
             self.fps[mode] -= 1
             self.fps_why[mode] = f"cpu share {duty * 100:.0f}% > {CPU_SHARE * 100:.0f}%"
             self.ctx.log(f"[detect] {mode} {duty * 100:.0f}% of a core > {CPU_SHARE * 100:.0f}% "
                          f"-> {self.fps[mode]}/s")
         return duty
 
-    def _cpu_guard(self, cpu_pct):
-        """rc13.3: one CPU_CHECK_SEC window over CPU_HIGH % -> every rate one step down (min 1/s). -> True = throttled."""
-        if cpu_pct <= CPU_HIGH or all(fps <= 1 for fps in self.fps.values()):
+    def _cpu_guard(self, cpu_pct, det_pct=None):
+        """rc13.3: one CPU_CHECK_SEC window over CPU_HIGH % -> every rate one step down (min 1/s). -> True = throttled.
+        rc13.11.15: only when the detector (``det_pct``, None = unknown) is at least DETECT_SHARE of it."""
+        self.cpu_why = None
+        if cpu_pct <= CPU_HIGH:
+            return False
+        if det_pct is not None and det_pct < DETECT_SHARE * cpu_pct:
+            self.cpu_why = (f"process cpu {cpu_pct:.0f}%, detector {det_pct:.0f}%: the bot's own work - detection rate "
+                            f"kept, ring / plan hovers slowed")
+            rec = self.ctx.recorder
+            if rec is not None:
+                rec.event("cpu_high", cpu_pct=round(cpu_pct), detector_pct=round(det_pct))
+                rec.count("cpu_high")
+            return False
+        self.cpu_why = f"process cpu {cpu_pct:.0f}%: detection slowed"
+        if all(fps <= 1 for fps in self.fps.values()):
             return False
         self.fps = {mode: max(1, fps - 1) for mode, fps in self.fps.items()}
         self.fps_why = {mode: f"process cpu {cpu_pct:.0f}%" for mode in self.fps}
@@ -298,6 +357,7 @@ class DetectorThread:
         cpu_t = time.process_time()  # whole-process CPU seconds: no psutil needed for the bot's CPU %
         guard_t, guard_cpu = time.monotonic(), cpu_t  # rc13.3: the CPU_CHECK_SEC window of _cpu_guard
         thr_t = time.thread_time()  # rc13.10: this (detector) thread's own CPU - the rest of the process is the bot
+        guard_thr, guard_ms, thr_cpu = thr_t, 0.0, thread_cpu()  # rc13.11.15
         try:
             while not self._stop and ctx.running:
                 start = time.perf_counter()
@@ -320,7 +380,7 @@ class DetectorThread:
                         t1 = time.perf_counter()
                         near = tuple(yolox_mobs.detect_near(frame, char[0], char[1], conf=self.near_conf,
                                                             map_key=self.map_key, threads=threads,
-                                                            size=self.night_size(yolox_mobs.NEAR_SIZE)))
+                                                            size=self._near_size()))
                         near_ms = 1000 * (time.perf_counter() - t1)
                 except Exception as exc:
                     if time.monotonic() - self._errors_t > 10:
@@ -346,12 +406,17 @@ class DetectorThread:
                     bucket["near_n"] += 1
                     bucket["near_ms"] += near_ms
                     bucket["near_boxes"] += len(near)
+                self._note_640(size, ms)
+                guard_ms += (ms + near_ms) * threads
                 now = time.monotonic()
                 if now - guard_t >= CPU_CHECK_SEC:
                     cpu_now = time.process_time()
                     ctx.state["cpu_pct"] = 100.0 * (cpu_now - guard_cpu) / (now - guard_t)  # rc13.10: ring_probe reads it
-                    self._cpu_guard(ctx.state["cpu_pct"])
-                    guard_t, guard_cpu = now, cpu_now
+                    # rc13.11.15: what the detector itself cost: on the CPU its onnxruntime threads, on the GPU this thread
+                    thr = time.thread_time()
+                    det_s = thr - guard_thr if self.gpu else guard_ms / 1000.0
+                    self._cpu_guard(ctx.state["cpu_pct"], 100.0 * det_s / (now - guard_t))
+                    guard_t, guard_cpu, guard_thr, guard_ms = now, cpu_now, thr, 0.0
                 if now - log_t >= LOG_EVERY:
                     # PLAN 0.33/0.34: one line a minute per mode (searching vs fighting) with the rate really
                     # kept, the cost of a detect and the boxes it sees, plus the whole process's CPU %, so a
@@ -361,6 +426,10 @@ class DetectorThread:
                     cpu_pct = 100.0 * (cpu_now - cpu_t) / window
                     thr_now = time.thread_time()
                     det_pct = 100.0 * (thr_now - thr_t) / window
+                    thr_new = thread_cpu()
+                    by_thread = {k: round(100.0 * (v - thr_cpu.get(k, 0.0)) / window) for k, v in thr_new.items()}
+                    by_thread["native"] = round(max(0.0, cpu_pct - sum(by_thread.values())))  # OpenCV / driver threads
+                    thr_cpu = thr_new
                     rec = ctx.recorder
                     parts, data = [], {}
                     for name, b in stats.items():
@@ -396,15 +465,18 @@ class DetectorThread:
                         gaps = sorted(ctx.state.get("probe_gaps") or ())
                         rec.event("detect_stats", cpu_pct=round(cpu_pct), size=self.size, provider=self.device,
                                   fight_size=self.night_size(self.fight_size), night=self._night,
-                                  near_size=self.night_size(yolox_mobs.NEAR_SIZE) if self.near else 0,
+                                  near_size=self._near_size() if self.near else 0,
                                   # rc13.8: what the fight loop and the hover_probe really managed
                                   fight_hz=(round(1000 * rec.counts.get("fight_beats", 0) / rec.counts["fight_ms"], 1)
                                             if rec.counts.get("fight_ms") else None),
                                   probe_interval_ms=(round(1000 * gaps[len(gaps) // 2]) if gaps else None),
                                   # rc13.10 (004836: 86-94 % cpu, 3 throttles): the cost of a detect and who
                                   # burns the CPU - this detector thread vs the rest of the bot (probes, grabs, UI)
-                                  detect_ms=slowest["ms_total"] if slowest else None,
+                                  detect_ms=slowest["ms_total"] if slowest else None, cpu_why=self.cpu_why,
                                   load={"detector_pct": round(det_pct), "bot_pct": round(max(0.0, cpu_pct - det_pct)),
+                                        # rc13.11.15: which thread burns it (% of one core)
+                                        "threads": {k: v for k, v in sorted(by_thread.items(), key=lambda x: -x[1])
+                                                    if v >= 3},
                                         "probes": rec.counts.get("hover_probe", 0) - self._probes_n,
                                         "ring_probes": rec.counts.get("ring_probe", 0) - self._rings_n},
                                   **data)

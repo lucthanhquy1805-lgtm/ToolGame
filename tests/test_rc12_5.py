@@ -97,7 +97,7 @@ def test_anchor_return():
     ctx = Ctx("elf")
     ctx.account.scan.move_range = 0
     tg = types.SimpleNamespace(odo=types.SimpleNamespace(pos=(0.0, 0.0), epoch=0), minimap=None,
-                               steps_from_home=lambda: 0.0)
+                               steps_from_home=lambda: 0.0, reach_in_use=lambda r: 0)
     e = ex.ExplorationFeature(ctx, targeting=tg)
     e._start, e._epoch = (0.0, 0.0), 0
     tex = texture()  # rc12.6: the ground must agree - the picture taken on the spot, then 3 steps (120 px) off

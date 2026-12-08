@@ -83,7 +83,10 @@ def test_grey_owed():
     n = len(events)
     clock.now = t1 + 1500
     _ticks(feat, rect, clock, 6)
-    check(_who(events, n) == [1, 2, 3], "round 2 at +1500 for all 3")
+    check(_who(events, n) == [1, 2], "round 2 at +1500: row 4 (pressed at +400) has its own clock (rc13.11.15)")
+    n, clock.now = len(events), t1 + 1902
+    _ticks(feat, rect, clock, 4)
+    check(_who(events, n) == [3], "row 4 again 1500 s after its own press")
 
 
 def test_target_fail_others_go_on():

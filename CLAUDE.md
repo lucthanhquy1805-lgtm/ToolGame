@@ -490,6 +490,20 @@ The dev machine has no game; the bot will run on a separate game PC.
   <class> <crops>`) read 매드 / 하이 / 헤비 리자드맨 by the first word, a longer name (맘보토끼졸개) over its start; too close =
   the zone's group "pirate_mob". Model variant `pirate_island_v3` (TRAINING 6.13; v0 stays the default);
   `export_dataset` drops boxes on the painted-over HUD.
+- rc13.11.15: `python tests/test_rc13_11_15.py` + `tests/test_combat_e2e.py o` (build.ps1 runs both; elf 20261207_101410_hunt / new_8_pc03,
+  both on 해적섬) — CPU: not the pirate map (pirate 21 % / fallen_blessed 20 % on the same frames); 101410 and new_6_ct read
+  115-172 % on one PC only. `vision/__init__` cv2.setNumThreads(1), `name_reader._best` matches only where text is (same results,
+  half the time), the Interception ESC loop sleeps when its wait fails at once, detect_stats `load.threads` (CPU % per Python
+  thread + "native") + `cpu_why`. `detector._cpu_guard(cpu, det)` cuts the rates only when the detector is >= `DETECT_SHARE`
+  50 % of the CPU, else event cpu_high; no CPU rule slows a GPU detector; night on a GPU = 640 if the median is <=
+  `NIGHT_640_MS` 40. Orange `warn_detect_low` (input_size / detect_fps under the default). Members: `on_player` column
+  `MEMBER_COL_PX` 22 (leader `PLAYER_PX` 30); attack cursor + a monster name of >= `NAME_PROOF_LEN` 3 syllables is fought even
+  inside it (곰 / 늑대 are read out of scenery), else a short miss, no ban; summary near_reject_member_n. Village animals
+  (catalog `"village": true`) refused in a Safety zone only. Bow: no foot_force / force_drag, no reach_step, no anchor walk within
+  the reach; summary self_walk_s. Support: every member its own buff clock by NAME (`_rounds[slot]["done"]`, kept through row
+  moves and rounds; a new round takes clocks up within `ROUND_SYNC_SEC` 10), `_seat_now` re-reads the row before the click,
+  `SupportMember.only` = "buff only ticked" (heals reach all), member x buff table `state["support_members"]`; a wizard that
+  does not lead follows the crown (`session._support_follow`); `looks_wizard` is gone. pirate_v4 data: docs/TRAINING.md 6.13.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`
