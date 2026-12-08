@@ -522,6 +522,12 @@ The dev machine has no game; the bot will run on a separate game PC.
   box `HealthSettings.return_early`; `_no_heal_left` also asks `mana.can_pay` and skips empty potion slots; every return =
   `state["town_reason"]` {reason under_limit / emergency_no_heal / predicted, hp, mp, limit} (log, status line, event
   town_press, summary town_reason); `NO_HEAL_SEC` 10 s without a way to heal = orange `warn_no_heal`.
+- rc13.11.19: `python tests/test_combat_e2e.py q` (wizard mLQC72HT/rc131116_1208/upd_2247: heal < 80 % = danger 80 %, F12 reached one
+  of 4 ticked members) — while a member needs a heal ONE buff goes between two heals (`support.plan`, never two buffs
+  in a row) once it waited `SupportSettings.buff_between_sec` (Support tab box, 5, 0 = never); under danger_pct / poison
+  at most one per that many s, above it after every heal or `HEAL_RUN_MAX` (BUFF_WAIT_SEC is gone). Never a fixed HP % nor
+  advice about the user's heal limits. Member table "owed, waited s" (`rd["since"]`), an unfinished round is logged at stop
+  (buff_round reason stop); summary buff_round_s {p50, max, n} / buff_interleave_n.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

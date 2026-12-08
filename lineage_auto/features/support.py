@@ -102,6 +102,11 @@ older builds held the scene too, so no row was ever one of the ticked members. i
 kept from a member by the list = skill_skip not_in_only_list (once a round); ticked members and none of them read for
 ONLY_WARN_SEC = event buff_only_no_match every SKIP_LOG_SEC + state["support_only_no_match"] (orange line).
 state["support_match"] = per panel row the saved member it is taken for.
+rc13.11.19 (mLQC72HT/20261208_214335: heal < 80 % and danger 80 % = every heal was "danger", F12 went to one of 4 ticked
+members): while a member needs a heal, ONE buff goes between two heals (never two buffs in a row) once it waited
+SupportSettings.buff_between_sec (0 = never). Under danger_pct / with a poisoned member at most one per
+buff_between_sec; above it after every heal, or after HEAL_RUN_MAX heals. A round's debts keep since when they wait
+(rd["since"], the member table's "owed"). Events buff_interleave, buff_round / buff_owed_cast {round_s}.
 """
 import dataclasses
 import os
@@ -158,8 +163,7 @@ EVIDENCE_POLL = 0.25
 RECAST_MIN_SEC = 10.0
 FAIL_PAUSE_N = 3
 FAIL_PAUSE_SEC = 60.0
-BUFF_WAIT_SEC = 5.0  # rc13.11: a due buff waits at most this long behind heals above danger_pct
-HEAL_RUN_MAX = 3  # rc13.11: ... or this many heals in a row
+HEAL_RUN_MAX = 3  # rc13.11: above danger_pct a buff goes after this many heals in a row
 MIN_GAP_SEC = 0.6  # rc13.11: one press per this
 SKIP_LOG_SEC = 30.0  # rc13.11: skill_skip once per (key, reason, member) this often
 INPUT_LOST_N = 2  # rc13.11.5: dead presses in a row = the game takes no input (module docstring)
@@ -218,6 +222,7 @@ class SupportFeature(Feature):
         self._new = []  # [sig, reads] of names not yet saved as members
         self._due_t = {}  # rc13.11: (name_key, icon) -> monotonic when that buff first stood due
         self._heal_run = 0
+        self._buff_t, self._buff_last = -1e9, False  # rc13.11.19: the last buff tried, it was the last press
         self._last_cast = -1e9
         self._skip_t = {}
         self.ctx.state["support_status"] = []
@@ -667,7 +672,7 @@ class SupportFeature(Feature):
                 if now >= due and not self._recent(r["name_key"], spell, now):
                     mine_b.append((i, r["row"], r, spell, key))
             if (mine_h or mine_b) and not mana.can_pay(self.ctx, spell.page, spell.key, spell.mp_need):
-                # rc13.11.1: only this skill waits for mana - no turn taken, its wait does not count (BUFF_WAIT_SEC)
+                # rc13.11.1: only this skill waits for mana - no turn taken, its wait does not count
                 for b in mine_b:
                     self._due_t.pop(b[4], None)
                 if rd is not None:  # rc13.11.4: the round stops here, the rest is owed (pressed once MP allows)
@@ -681,9 +686,7 @@ class SupportFeature(Feature):
             heals += mine_h
             for b in mine_b:
                 self._due_t.setdefault(b[4], now)
-                # rc13.11.4: a round that started goes on back to back (heals only first under danger_pct)
-                wait = BUFF_WAIT_SEC if rd is not None and rd["done"] else now - self._due_t[b[4]]
-                buffs.append(b[:4] + (wait,))
+                buffs.append(b[:4] + (now - self._due_t[b[4]],))
             status.append(label + ("next", soonest[1], max(0, round(soonest[0] - now))) if soonest
                           else label + ("idle", None, None))
         self.ctx.state["support_status"] = status
@@ -693,18 +696,21 @@ class SupportFeature(Feature):
         # rc13.11.12: our own buffs (both tables alike) longest overdue first, then the party round rows
         buffs.sort(key=lambda b: (self._round_row(b[3]), -(now - self._due_t.get((b[2]["name_key"], b[3].slot), now)),
                                   b[0], b[1]))
-        danger = any(h[0] < self.settings.danger_pct for h in heals) or self._lost is not None  # rc13.11.5
+        danger = any(h[0] < self.settings.danger_pct for h in heals)
         h = [(x[2], x[3], "heal") for x in heals]
         b = [(x[2], x[3], "buff") for x in buffs]
-        poison = any(x[2].get("status") == "poison" for x in heals)  # rc13.11.13: before the buffs, but never for good
-        if not danger and buffs and (not heals or self._heal_run >= HEAL_RUN_MAX
-                                     or (not poison and max(x[4] for x in buffs) >= BUFF_WAIT_SEC)):
+        if not heals or not buffs:
             return b + h
-        return h + b
+        poison = any(x[2].get("status") == "poison" for x in heals)
+        gap = self.settings.buff_between_sec  # rc13.11.19 (module docstring)
+        if gap <= 0 or self._lost is not None or self._buff_last:
+            return h + b
+        waited = max(x[4] for x in buffs) >= gap and (not (danger or poison) or now - self._buff_t >= gap)
+        return b + h if waited or (not danger and self._heal_run >= HEAL_RUN_MAX) else h + b
 
     def _member_table(self, rows, now):
-        """rc13.11.15: state["support_members"] = [(name, [(skill, "left" | "none" | "far" | "other", seconds)])]: the Support
-        tab's table - every party member x every timed party buff."""
+        """rc13.11.15: state["support_members"] = [(name, [(skill, "left" | "none" | "owed" | "owed_far" | "far" | "other",
+        seconds left / waited)])]: the Support tab's table - every party member x every timed party buff."""
         out, match = [], []
         spells = [s for s in self.table() if s.enabled and s.key and self._round_row(s)]
         saved = [m for m in self.settings.members if m.sig != "self"]
@@ -713,11 +719,15 @@ class SupportFeature(Feature):
                 continue
             cells = []
             for s in spells:
-                t = (self._rounds.get(s.slot) or {"done": {}})["done"].get(r["name_key"])
+                rd = self._rounds.get(s.slot) or {"done": {}, "since": {}}
+                t, since = rd["done"].get(r["name_key"]), rd["since"].get(r["name_key"])
                 left = None if t is None else t + self.every(s, r["name_key"]) - now
                 state = ("other" if s not in self.buff_list(r, [s]) else "far" if r["grey"]
                          else "left" if left is not None and left > 0 else "none")
-                cells.append((s.label, state, round(left) if state == "left" else None))
+                sec = left if state == "left" else None
+                if state in ("none", "far") and since is not None:  # rc13.11.19
+                    state, sec = "owed" if state == "none" else "owed_far", now - since
+                cells.append((s.label, state, None if sec is None else round(sec)))
             out.append((self._who(r), cells))
             m = self.member(r["name_key"])  # rc13.11.17: "#k name" as on the tab's member list, "" = none
             match.append("" if m is None else f"#{next(i for i, x in enumerate(saved, 1) if x is m)} {m.name}".strip()
@@ -741,7 +751,8 @@ class SupportFeature(Feature):
             # rc13.11.15: every member has its own clock - one pressed late in the old round is not pressed again now
             keep = {k: t for k, t in rd["done"].items()
                     if now < t + self.every(spell, k) - min(ROUND_SYNC_SEC, every / 4)} if rd is not None else {}
-            rd = self._rounds[spell.slot] = {"t": rd["t"] + every if late else now, "every": every, "rows": {},
+            since = rd["since"] if rd is not None else {}  # still owed from the old round
+            rd = self._rounds[spell.slot] = {"since": since, "first": None, "last": None, "t": rd["t"] + every if late else now, "every": every, "rows": {},
                                              "done": keep, "retry": {}, "owed": {}, "logged": False, "not_only": set()}
         rd["every"] = every
         here = {r["name_key"] for r in rows if not r.get("grey")}
@@ -762,7 +773,7 @@ class SupportFeature(Feature):
                     del rd["rows"][k2]
                     if not k2.startswith("grey") and self._alike(k2, nk) < SEAT_SAME:
                         continue  # rc13.11.15: the rows moved - another member (what it got stays its own)
-                    for part in ("done", "owed", "retry"):
+                    for part in ("done", "owed", "retry", "since"):
                         if k2 in rd[part]:
                             rd[part].setdefault(nk, rd[part].pop(k2))
             rd["rows"][nk] = r["row"] + 1
@@ -770,6 +781,7 @@ class SupportFeature(Feature):
                 if now < rd["done"][nk] + self.every(spell, nk):
                     continue
                 del rd["done"][nk]  # rc13.11.15: its own clock is up before the row's next round
+            rd["since"].setdefault(nk, now)
             if r["grey"]:
                 rd["owed"].setdefault(nk, "grey")
                 continue
@@ -791,8 +803,24 @@ class SupportFeature(Feature):
         rows = rd["rows"]
         self._event("buff_round", key=spell.key, page=spell.page, skill=spell.label, targets=sorted(rows.values()),
                     done=sorted(rows[k] for k in rd["done"] if k in rows),
-                    owed=sorted(rows[k] for k in rd["owed"] if k in rows and k not in rd["done"]), reason=reason)
-        self._snap("buff_round")
+                    owed=sorted(rows[k] for k in rd["owed"] if k in rows and k not in rd["done"]), reason=reason,
+                    round_s=self._round_s(rd))
+        if reason != "stop":
+            self._snap("buff_round")
+
+    @staticmethod
+    def _round_s(rd):
+        """rc13.11.19: the round's first press -> its last one, None = nobody yet."""
+        return None if rd["first"] is None else round(rd["last"] - rd["first"], 1)
+
+    def on_stop(self):
+        """rc13.11.19: a round the hunt ended in the middle of is logged too (its members left = owed)."""
+        for spell in self.table():
+            rd = self._rounds.get(spell.slot)
+            if rd is not None:
+                for k in rd["since"]:
+                    rd["owed"].setdefault(k, "heal")
+                self._round_log(spell, rd, "stop")
 
     def _round_state(self, spell, rd, now):
         wall = time.time() - now
@@ -807,11 +835,13 @@ class SupportFeature(Feature):
         if rd is None:
             return
         rd["done"][name_key] = now
+        rd["since"].pop(name_key, None)
+        rd["first"], rd["last"] = now if rd["first"] is None else rd["first"], now
         rd["retry"].pop(name_key, None)
         why = rd["owed"].pop(name_key, None)
         if why is not None:
             self._event("buff_owed_cast", key=spell.key, page=spell.page, skill=spell.label,
-                        row=rd["rows"].get(name_key), owed=why)
+                        row=rd["rows"].get(name_key), owed=why, round_s=self._round_s(rd))
         self._round_state(spell, rd, now)
 
     def _round_failed(self, spell, name_key, now):
@@ -1376,6 +1406,11 @@ class SupportFeature(Feature):
                      if self.cast(rect, row, spell, now=now) is not None), None)  # None = no MP: the next one
         if done is not None:
             self._skip_rest(todo, done, now)
+            self._buff_last = todo[done][2] == "buff"
+            if self._buff_last:
+                self._buff_t = now
+                if any(k == "heal" for _r, _s, k in todo[done:]):  # it went before a heal
+                    self._event("buff_interleave", key=todo[done][1].key, member=self._who(todo[done][0]))
         elif self._last_cast > -1e9 and self.clock() - self._last_cast >= RETURN_IDLE_SEC:
             self._last_cast = -1e9  # rc13.11.8: back to return_page once nothing was pressed for a while
             self.ctx.goto_page(self.settings.return_page)

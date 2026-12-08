@@ -714,6 +714,7 @@ class SupportSettings:
     heal_pct: int = 70  # rc13.11: v1 only (migrated into the heal rows' hp_below)
     mp_low_pct: int = 30  # rc13.11: v1 only (migrated into the buff rows' mp_stop_pct)
     danger_pct: int = 50  # rc13.11: a member under this = heal before anything; above it buffs get their turn
+    buff_between_sec: int = 5  # rc13.11.19: a due buff that waited this long goes between two heals (0 = never)
     version: int = SUPPORT_VERSION
     refresh_sec: float = 10.0  # a party buff with less than this left is cast again
     attack_idle: bool = False  # nothing to do -> shoot monsters in reach like an elf
@@ -741,6 +742,7 @@ class SupportSettings:
             _default_support_spells(),
             members=[SupportMember.from_dict(d) for d in data.get("members") or [] if isinstance(d, dict)],
             danger_pct=min(95, max(0, int(data.get("danger_pct", 50)))),
+            buff_between_sec=min(600, max(0, int(data.get("buff_between_sec", 5)))),
         )
         out.migrated = notes  # rc13.11: not saved - the Support tab's green line + the session log (None = no)
         return out

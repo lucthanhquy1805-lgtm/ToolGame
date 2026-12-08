@@ -235,22 +235,27 @@ def _input_lost(events, duration):
 def _owed(events):
     """rc13.11.5: buff_round_done_pct (done + owed members paid before the row's next round, over the targets) and
     owed_open_at_end (["skill:rowN"] still owed by the last round of each row)."""
-    rounds, paid = [], {}
+    rounds, paid, secs = [], {}, {}
     for e in events:
         if e.get("kind") == "buff_round" and e.get("targets"):
             rounds.append(e)
             paid[id(e)] = set()
+            secs[id(e)] = e.get("round_s")
         elif e.get("kind") == "buff_owed_cast":
             last = next((r for r in reversed(rounds) if r.get("skill") == e.get("skill")), None)
             if last is not None:
                 paid[id(last)].add(e.get("row"))
+                secs[id(last)] = e.get("round_s", secs[id(last)])
     pct = [100.0 * (len(set(r.get("done") or [])) + len(paid[id(r)] & set(r.get("owed") or []))) / len(set(r["targets"]))
            for r in rounds]
     last = {}
     for r in rounds:
         last[r.get("skill")] = r
     open_ = [f"{k}:row{row}" for k, r in last.items() for row in sorted(set(r.get("owed") or []) - paid[id(r)])]
-    return {"buff_round_done_pct": round(sum(pct) / len(pct), 1) if pct else None, "owed_open_at_end": open_}
+    took = [s for s in secs.values() if s is not None]  # rc13.11.19: first -> last member pressed, the debts paid too
+    return {"buff_round_done_pct": round(sum(pct) / len(pct), 1) if pct else None, "owed_open_at_end": open_,
+            "buff_round_s": {"p50": _pct(took, 50), "max": max(took), "n": len(took)} if took else None,
+            "buff_interleave_n": sum(1 for e in events if e.get("kind") == "buff_interleave")}
 
 
 def _pct(values, q):

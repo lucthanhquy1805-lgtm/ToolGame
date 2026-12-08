@@ -971,7 +971,7 @@ def sc_h2():
 
 def sc_h3():
     """rc13.11 (0b, m7AJBUJV: 19 heals, 0 buffs): 3 members swinging 55-79 % all the time (heal under 80 %), 4 buffs
-    every 120 s - each buff goes out <= 10 s after it is due, heals go on."""
+    every 120 s - each buff goes out <= 20 s after it is due, heals go on."""
     def setup(acc, game, run):
         _support_party(game, 3, (60, 70, 79), dmg=3.0, floor=55.0)
         acc.support.spells = [_spell("heal", "F5", "both", 0, hp=80), _spell("pinwheel", "F9", "party", 120),
@@ -994,7 +994,8 @@ def sc_h3():
     heals = sum(len(ts) for (k, _r), ts in p.items() if k == "F5")
     res.update(buff_casts=n, worst_delay_s=round(worst, 1), start_burst_s=round(first, 1), heals=heals)
     check(n >= 3 * 3 * 3 + 3, f"h3: 3 party buffs x 3 members + ray_sword, every 120 s ({n} casts)")
-    check(worst <= 10.0, f"h3: every buff pressed <= 10 s after it was due (worst {worst:.1f} s)")
+    # rc13.11.19: 10 buffs due at once, a heal between every two of them (was 10 s: buffs back to back)
+    check(worst <= 20.0, f"h3: every buff pressed <= 20 s after it was due (worst {worst:.1f} s)")
     check(first <= 15.0, f"h3: the start burst (10 presses due at t=0) done by {first:.1f} s")
     check(heals >= 30, f"h3: heals go on ({heals})")
     return r, res
@@ -1084,6 +1085,52 @@ def sc_p():
     skips = sorted(e["member"] for e in r.events if e["kind"] == "skill_skip" and e["reason"] == "not_in_only_list")
     check(rows == [1, 3, 6], f"p: F12 on the 3 ticked members ({rows})")
     check(skips == ["row3", "row5", "row6"], f"p: not_in_only_list for the other 3 ({skips})")
+    return r, res
+
+
+def sc_q():
+    """rc13.11.19 (mLQC72HT/20261208_214335): heal < 80 %, danger 80 %, N = 5; 6 members, 4 ticked, 2 of them always at
+    60-79 %: all 4 get F12 in one round between the heals, never two buffs in a row; N = 0 = not one buff."""
+    from lineage_auto.config.models import SupportMember
+
+    def scenario(gap):
+        def setup(acc, game, run):
+            sigs = _support_party(game, 6, (70, 65, 100, 100, 100, 100))
+            acc.support.spells = [_spell("heal", "F5", "both", 0, hp=80), _spell("shield", "F12", "party", 1199)]
+            acc.support.members = [SupportMember(sig=s, only=i in (0, 1, 2, 4)) for i, s in enumerate(sigs)]
+            acc.support.danger_pct, acc.support.buff_between_sec = 80, gap
+            game.heal_keys, game.mp_regen = {"F5"}, 5.0
+
+            def hurt(g):  # healed, but never up to 80 %
+                for i, m in enumerate(g.party[:2]):
+                    m["hp"] = 60 + (g.t * 4 + 9 * i) % 19
+            game.tick_fn = hurt
+        return Run("wizard", "", move_range=0, leader_steps=None, setup=setup, seconds=90.0)
+    r = scenario(5)
+    res = r.general("q")
+    keys = [(round(t, 1), k, row) for t, k, row in r.game.casts if k in ("F5", "F12")]
+    buffs = [c for c in keys if c[1] == "F12"]
+    check(sorted(c[2] for c in buffs) == [1, 2, 3, 5], f"q: F12 once on each of the 4 ticked members ({buffs})")
+    pairs = [(a, b) for a, b in zip(keys, keys[1:]) if a[1] == b[1] == "F12"]
+    check(not pairs, f"q: never two buffs in a row while somebody needs a heal ({pairs})")
+    took = ((r.summary or {}).get("buff_round_s") or {}).get("max")
+    heals = [t for t, k, _row in keys if k == "F5"]
+    press = float(np.median(np.diff(heals)))  # one press, from the game's own pace
+    limit = 4 * (5 + press)
+    check(took is not None and took <= limit, f"q: buff_round_s {took} <= 4 x (5 + {press:.1f}) = {limit:.1f}")
+    check(max(np.diff(heals)) <= 5 and len(heals) >= 20, f"q: heals go on ({len(heals)}, longest gap "
+                                                        f"{max(np.diff(heals)):.1f} s)")
+    check(r.summary.get("buff_round_done_pct") == 100.0 and r.summary.get("buff_interleave_n") == 4,
+          f"q: done {r.summary.get('buff_round_done_pct')} %, buff_interleave_n {r.summary.get('buff_interleave_n')}")
+    r0 = scenario(0)
+    r0.general("q0")
+    n0 = Counter(k for _t, k, _row in r0.game.casts)
+    check(n0["F12"] == 0 and n0["F5"] >= 20, f"q: N = 0: no buff while a member needs a heal ({dict(n0)})")
+    s0 = r0.summary
+    check(s0.get("buff_round_done_pct") == 0.0 and len(s0.get("owed_open_at_end") or []) == 4,
+          f"q: N = 0: the open round shows 4 owed ({s0.get('buff_round_done_pct')}, {s0.get('owed_open_at_end')})")
+    r0.cleanup()
+    res.update(buff_round_s=took, buffs=buffs, heals=len(heals))
     return r, res
 
 
@@ -1361,7 +1408,7 @@ def sc_m():
     return r, res
 
 
-SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p,
+SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j}
 
 

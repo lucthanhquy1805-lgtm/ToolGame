@@ -59,6 +59,7 @@ class SupportPanel(Panel):
     def build(self):
         self.enabled = tk.BooleanVar(value=True)
         self.danger = tk.IntVar(value=50)
+        self.between = tk.IntVar(value=5)  # rc13.11.19
         self.frame = ttk.LabelFrame(self.parent, text=" ", padding=6)
         self.frame.pack(fill="x", padx=8, pady=3)
         top = ttk.Frame(self.frame)
@@ -68,6 +69,10 @@ class SupportPanel(Panel):
         self.lbl_danger = ttk.Label(top)
         self.lbl_danger.pack(side="left", padx=(16, 0))
         ttk.Spinbox(top, from_=0, to=95, increment=5, textvariable=self.danger, width=4,
+                    command=self.tab.request_save).pack(side="left", padx=4)
+        self.lbl_between = ttk.Label(top)
+        self.lbl_between.pack(side="left", padx=(16, 0))
+        ttk.Spinbox(top, from_=0, to=600, textvariable=self.between, width=4,
                     command=self.tab.request_save).pack(side="left", padx=4)
         self.lbl_migrated = ttk.Label(self.frame, foreground="#1a7f1a")
         self.lbl_owned = ttk.Label(self.frame, foreground="#b8860b", wraplength=760, justify="left")  # rc13.11.1
@@ -435,6 +440,7 @@ class SupportPanel(Panel):
         s = self.account.support
         self.enabled.set(s.enabled)
         self.danger.set(s.danger_pct)
+        self.between.set(s.buff_between_sec)
         self._draw(s.spells)
         self._member_draw()
         self._migrated()
@@ -454,6 +460,7 @@ class SupportPanel(Panel):
         s = self.account.support
         s.enabled = self.enabled.get()
         s.danger_pct = _num(self.danger, s.danger_pct, 0, 95)
+        s.buff_between_sec = _num(self.between, s.buff_between_sec, 0, 600)
         s.spells = self._spells()
         self._member_store()
 
@@ -461,6 +468,7 @@ class SupportPanel(Panel):
         self.frame.config(text=f" {self.t('sec_support')} ")
         self.chk_enabled.config(text=self.t("support_enabled"))
         self.lbl_danger.config(text=self.t("support_danger"))
+        self.lbl_between.config(text=self.t("support_between"))
         self.btn_add.config(text=self.t("support_add"))
         self.lbl_hint.config(text=self.t("support_hint"))
         self._draw(self._spells() if self.rows else self.account.support.spells)
