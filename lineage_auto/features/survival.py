@@ -53,7 +53,11 @@ DANGER_WINDOW = 2.0
 DANGER_MOBS = 3  # PLAN 0.50: no longer danger - only combat._spell_why's "crowd" (spells allowed)
 DANGER_HOLD = 3.0  # the emergency stays on this long after the last burst
 DANGER_HEAL_PCT = 90  # healing at (nearly) full HP only burns the MP this ground is short of
-DANGER_RETURN_PCT = 80  # danger + nothing left to heal with = return scroll now, before HP < 50 %
+DANGER_RETURN_PCT = 80  # danger + nothing left to heal with = return scroll now ...
+# rc13.11.18 (mG1RN30H 00:04 / 00:07: MP out, no potion, to town at 68 % / 62 % with "town under 40 %"): ... but never more
+# than this over the user's own return_pct (the 2 s forecast too), and only with HealthSettings.return_early
+EARLY_OVER_PCT = 20
+NO_HEAL_SEC = 10.0  # nothing left to heal with this long = state["no_heal"] (orange line)
 # rc13.11.9 B5 (mG1RN30H/20261206_155800: HP 90 -> 56 % over 20 s, then -25 % in one read -> town): HP under LOW_HURT_PCT
 # while it falls drinks an enabled HP potion whatever its own % (cooldown kept); danger writes the HP of the last
 # TRACE_SEC (event danger_trace) to see what hit us
@@ -86,6 +90,7 @@ class HealthFeature(Feature):
         self.dead = False
         self._low_t = []  # times of the reads under return_pct in the last LOW_KEEP_SEC
         self._town_next = 0.0
+        self._no_heal_t = None
         # True once the return scroll was used: the session stops (PLAN 1.3).
         self.returned = False
         # True when this tick pressed a heal/potion (combat re-arms afterwards).
@@ -122,8 +127,10 @@ class HealthFeature(Feature):
         if hp == 0 and self.ctx.state.get("hp_source") == "hud":
             return hp  # PLAN 0.3: the HUD says exactly 0 - dead, never press anything (check_death stops)
         danger = self._danger_now(hp)
-        if self._should_return(hp, rect):  # rc13.11.17: the scroll first, then the heals
-            self._go_town(hp, rect=rect)
+        self._no_heal_watch()
+        why = self._should_return(hp, rect)
+        if why:  # rc13.11.17: the scroll first, then the heals
+            self._go_town(hp, why, rect=rect)
             if self.returned or not self.ctx.running:
                 return hp
         elif hp and self._low_t and hp < self.settings.return_pct:
@@ -199,17 +206,30 @@ class HealthFeature(Feature):
         high if nothing can heal."""
         if hp and hp < DANGER_HEAL_PCT:
             self._recover(hp)
-            if (self._no_heal_left() and hp < DANGER_RETURN_PCT and self.settings.return_town
-                    and time.time() >= self._town_next):
-                self._go_town(hp, why="danger, nothing left to heal with", rect=rect)
+            s = self.settings
+            if (s.return_town and s.return_early and hp < min(DANGER_RETURN_PCT, s.return_pct + EARLY_OVER_PCT)
+                    and self._no_heal_left() and time.time() >= self._town_next):
+                self._go_town(hp, "emergency_no_heal", rect=rect)
 
     def _no_heal_left(self):
-        """No heal spell castable (MP) and no HP potion configured."""
-        if self.settings.use_skill and self.ctx.can_cast(HEAL_SKILL_ID):
+        """No heal spell castable (MP) and no HP potion configured (one whose slot reads empty is none)."""
+        s = self.settings
+        if s.use_skill and self.ctx.can_cast(HEAL_SKILL_ID) and mana.can_pay(self.ctx, s.skill_page, s.skill_key):
             return False
-        if self.settings.use_potion:
+        if s.use_potion:
             return False
-        return not any(p.enabled and p.stat == "hp" for p in self.settings.potions)
+        return not any(p.enabled and p.stat == "hp" and i not in self._empty for i, p in enumerate(s.potions))
+
+    def _no_heal_watch(self):
+        """rc13.11.18: NO_HEAL_SEC without any way to heal -> state["no_heal"], before it comes to the return scroll."""
+        now = time.time()
+        if not self._no_heal_left():
+            self._no_heal_t, self.ctx.state["no_heal"] = None, False
+        elif self._no_heal_t is None:
+            self._no_heal_t = now
+        elif now - self._no_heal_t > NO_HEAL_SEC and not self.ctx.state.get("no_heal"):
+            self.ctx.state["no_heal"] = True
+            self.log("WARNING: nothing left to heal with (MP out, no HP potion on)")
 
     def _extra_potions(self, hp, rect=None):
         """PLAN 1.4: drink the first due extra potion (slot order = priority), one per tick."""
@@ -338,37 +358,44 @@ class HealthFeature(Feature):
         return False
 
     def _should_return(self, hp, rect=None):
+        """Why to go to town now ("under_limit" / "predicted"), None = stay."""
         s = self.settings
         now = time.time()
         self._low_t = [t for t in self._low_t if 0 <= now - t <= LOW_KEEP_SEC]
         if not s.return_town or not hp or self.returned or now < self._town_next:
-            return False
+            return None
         if hp < s.return_pct:
             self._low_t.append(now)
             if len(self._low_t) >= RETURN_CONFIRMATIONS:
-                return True
+                return "under_limit"
             hurt = self.danger or self.hp_falling() or bool(self.ctx.state.get("mobs_near"))
-            return hurt and 0 < self.ctx.read_hp(rect) < s.return_pct
+            return "under_limit" if hurt and 0 < self.ctx.read_hp(rect) < s.return_pct else None
+        if not s.return_early or hp >= s.return_pct + EARLY_OVER_PCT:
+            return None
         reads = [h for _t, h in self._hp_log]
         falls = sum(b < a for a, b in zip(reads, reads[1:]))
         drop = self.hp_drop()
-        return falls >= 2 and drop >= TOWN_DROP_PCT and hp - drop < s.return_pct
+        return "predicted" if falls >= 2 and drop >= TOWN_DROP_PCT and hp - drop < s.return_pct else None
 
-    def _go_town(self, hp, why=None, rect=None):
+    def _go_town(self, hp, why, rect=None):
         """Press the return scroll until the screen says we left (TOWN_WAITS); ``returned`` = the session stops."""
         s = self.settings
         slot = f"{s.return_page}+{s.return_key}"
         self.input.release_left()  # no drag / attack click over the scroll
-        self.log(f"{why or f'{hp}% hp (town under {s.return_pct}%)'} -> return scroll {slot}")
+        town = {"reason": why, "hp": hp, "mp": self.last_mp, "limit": s.return_pct}
+        self.ctx.state["town_reason"] = town
+        self.log(f"town: {why}, {hp}% hp, {self.last_mp}% mp, limit {s.return_pct}% -> return scroll {slot}")
         before = self._town_look(rect)
         rec = getattr(self.ctx, "recorder", None)
+        if rec is not None:
+            rec.town = town  # summary town_reason
         if rec is not None and before is not None:
             rec.snap(before["frame"], "town")  # what it looked like, outside the frame cap
         for n, wait in enumerate(TOWN_WAITS, start=1):
             if n > 1:
                 self.ctx.state["hotbar_page"] = None  # the game may be on another page than we think
             self.ctx.press_slot(s.return_page, s.return_key)
-            self._town_note("town_press_n", "town_press", n=n, hp=hp)
+            self._town_note("town_press_n", "town_press", n=n, **town)
             if before is None or self._town_wait(rect, before, wait):
                 # no picture to check with = the old rule: one press, stop
                 self.returned = True
@@ -523,7 +550,8 @@ class HealthFeature(Feature):
         self._zero_reads = 0
         self._low_t = []
         self._town_next = 0.0
-        self.ctx.state["town_failed"] = None
+        self.ctx.state["town_failed"] = self.ctx.state["town_reason"] = None
+        self._no_heal_t, self.ctx.state["no_heal"] = None, False
         self._check_scroll()
         self._hud_t, self._hud_low = 0.0, False
         self.danger = False

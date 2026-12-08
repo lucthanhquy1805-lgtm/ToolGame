@@ -377,6 +377,7 @@ class Recorder:
             # rc13.11.17: return scroll presses, stops in town, scrolls that did nothing
             "town_press_n": self.counts.get("town_press_n", 0),
             "town_ok": self.counts.get("town_ok", 0),
+            "town_reason": getattr(self, "town", None),  # rc13.11.18: {reason, hp, mp, limit} of the last scroll
             "town_fail": self.counts.get("town_fail", 0),
             "group_threat_kills": self.counts.get("group_threat_kills", 0),  # rc13.10 knight
             # rc13.11.8 A1 / A2: a member's bar green (poison), each row's seconds under its heal limit

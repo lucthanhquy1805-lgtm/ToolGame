@@ -221,6 +221,7 @@ class HealthSettings:
     # PLAN 1.3 (A5): return scroll (귀환 주문서) below this HP, then stop. Off = old behaviour.
     return_town: bool = False
     return_pct: int = 35
+    return_early: bool = True  # rc13.11.18: also up to 20 % over it (nothing to heal with / HP falling fast)
     return_key: str = "F8"
     return_page: str = HOTBAR_PAGES[0]
     potions: list = field(default_factory=lambda: _potion_slots(None))
@@ -239,6 +240,7 @@ class HealthSettings:
             read_hud_numbers=bool(data.get("read_hud_numbers", True)),
             return_town=bool(data.get("return_town", False)),
             return_pct=min(90, max(5, int(data.get("return_pct", 35)))),
+            return_early=bool(data.get("return_early", True)),
             return_key=str(data.get("return_key", "F8")),
             return_page=hotbar_page(data.get("return_page")),
             potions=_potion_slots(data.get("potions")),

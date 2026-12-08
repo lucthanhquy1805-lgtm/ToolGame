@@ -23,6 +23,7 @@ class HealthPanel(Panel):
         self.read_hud = tk.BooleanVar(value=True)
         self.return_town = tk.BooleanVar(value=False)
         self.return_pct = tk.IntVar(value=35)
+        self.return_early = tk.BooleanVar(value=True)
         self.return_key = tk.StringVar(value="F8")
         self.return_page = tk.StringVar(value=HOTBAR_PAGES[0])
         self._heal_photo = None
@@ -91,6 +92,10 @@ class HealthPanel(Panel):
             town_slot, textvariable=self.return_key, values=list(HOTKEYS), width=5, state="readonly"
         ).pack(side="left", padx=(2, 0))
 
+        self.chk_early = ttk.Checkbutton(self.frame, text="", variable=self.return_early,
+                                         command=self.tab.request_save)
+        self.chk_early.pack(anchor="w", padx=(24, 0))
+
         # PLAN 1.4: extra potion slots: [on] HP/MP < pct% key cooldown s
         self.potion_rows = []
         for _ in range(EXTRA_POTION_SLOTS):
@@ -153,6 +158,7 @@ class HealthPanel(Panel):
         self.read_hud.set(settings.read_hud_numbers)
         self.return_town.set(settings.return_town)
         self.return_pct.set(settings.return_pct)
+        self.return_early.set(settings.return_early)
         self.return_key.set(settings.return_key)
         self.return_page.set(settings.return_page)
         for v, potion in zip(self.potion_rows, settings.potions):
@@ -178,6 +184,7 @@ class HealthPanel(Panel):
         settings.read_hud_numbers = bool(self.read_hud.get())
         settings.return_town = bool(self.return_town.get())
         settings.return_pct = min(90, max(5, int(self.return_pct.get())))
+        settings.return_early = bool(self.return_early.get())
         settings.return_key = self.return_key.get()
         settings.return_page = hotbar_page(self.return_page.get())
         settings.potions = [
@@ -207,6 +214,7 @@ class HealthPanel(Panel):
         self.chk_potion.config(text=self.t("use_potion"))
         self.chk_hud.config(text=self.t("read_hud_numbers"))
         self.chk_town.config(text=self.t("return_town"))
+        self.chk_early.config(text=self.t("return_early"))
         for i, v in enumerate(self.potion_rows, 1):
             v["chk"].config(text=self.t("extra_potion", n=i))
             v["lbl_wait"].config(text=self.t("potion_wait"))

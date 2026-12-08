@@ -117,6 +117,11 @@ class ControlPanel(Panel):
             for sp in self.account.support_conflicts():  # rc13.11.13
                 warnings.append(self.t("warn_support_conflict", slot=sp.slot, kind=self.t(f"support_kind_{sp.kind}"),
                                        every=round(sp.repeat_sec or sp.duration), hp=sp.hp_below))
+            if state == SessionState.RETURNED and st.get("town_reason"):  # rc13.11.18
+                town = st["town_reason"]
+                warnings.insert(0, self.t(f"town_{town['reason']}", **{k: "?" if v is None else v for k, v in town.items()}))
+            if running and st.get("no_heal"):
+                warnings.append(self.t("warn_no_heal"))
             if st.get("town_failed"):  # rc13.11.17
                 red.append(self.t("warn_town_failed", slot=st["town_failed"]))
             if st.get("town_slot_empty"):

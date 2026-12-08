@@ -825,7 +825,7 @@ cd.hp_reader.v=75                                                  # a burst wit
 assert hd.tick(cd.rect())==75 and hd.danger and not cd.input.clicks and cd.input.log[-1]==('dbl','F5'), cd.input.log
 acc_t=AccountSettings(); acc_t.health.return_town=True; acc_t.health.use_potion=False
 ct=DCtx(acc_t,100); ct.can_cast=lambda i,r=None: False; ht=HealthFeature(ct)   # MP gone, no potion
-ht.tick(ct.rect()); ct.hp_reader.v=75
-assert ht.tick(ct.rect())==75 and ht.returned and ct.input.log==[('press','F8')], ct.input.log
+ht.tick(ct.rect()); ct.hp_reader.v=50  # rc13.11.18: return_pct 35 + 20
+assert ht.tick(ct.rect())==50 and ht.returned and ct.input.log==[('press','F8')], ct.input.log
 print('0.40/0.50: danger heal (no step back) / early town OK')
 print('ALL SMOKE TESTS PASSED')

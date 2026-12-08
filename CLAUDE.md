@@ -517,6 +517,11 @@ The dev machine has no game; the bot will run on a separate game PC.
   checked by `_arrived` (dark / Safety zone / map name / `vision/scene.changed` < 0.63), 3 presses (`TOWN_WAITS`), else
   town_failed (red line) = heal on, scroll again after `TOWN_AGAIN_SEC`; `_check_scroll` at Start; summary town_press_n /
   town_ok / town_fail. The frame cap stops only the pictures: events / summary run to the end of the hunt.
+- rc13.11.18: `python tests/test_rc13_11_18.py` (mG1RN30H 00:04: town at 68 % with "under 40 %") — the early return
+  (nothing left to heal with in danger / the 2 s forecast) only under return_pct + `EARLY_OVER_PCT` 20 (and 80), Heal tab
+  box `HealthSettings.return_early`; `_no_heal_left` also asks `mana.can_pay` and skips empty potion slots; every return =
+  `state["town_reason"]` {reason under_limit / emergency_no_heal / predicted, hp, mp, limit} (log, status line, event
+  town_press, summary town_reason); `NO_HEAL_SEC` 10 s without a way to heal = orange `warn_no_heal`.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`
