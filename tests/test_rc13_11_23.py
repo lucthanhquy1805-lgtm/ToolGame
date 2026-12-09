@@ -93,35 +93,34 @@ def _seen(lead, t, steps, src="screen", dx=1, dy=0):
 def test_stand_follow_states():
     lead, ctx, t = _lead(move_range=3)
     stop_steps = 80 / (minimap.STEP_MM * minimap.SCALE)  # 80 px at 1280 in leader steps
-    _seen(lead, t, stop_steps * 0.75)  # 60 px
+    _seen(lead, t, stop_steps * 70 / 80)  # 70 px: on the 80 +- 15 ring
     check(not lead.want_follow(1280, t[0]) and lead.standing() and ctx.state["leader_arrived"],
-          "60 px: STAND, arrived")
-    # rc13.11.24: move_range no longer delays a follow - past 80 + 20 px (read noise) for 0.3 s = FOLLOW
-    _seen(lead, t, stop_steps * 95 / 80)  # 95 px: inside the noise margin
+          "70 px: STAND, arrived")
+    # rc13.11.26: the ring 80 +- 15 at any time - 92 px stands, 110 px follows, 50 px steps out
+    _seen(lead, t, stop_steps * 92 / 80)
     went = []
     for _ in range(10):
         t[0] += 0.5
         went.append(lead.want_follow(1280, t[0]))
-    check(not any(went), "95 px (within 80 + 20) for 5 s: never FOLLOW")
+    check(not any(went), "92 px for 5 s: never FOLLOW")
+    lead2, _c2, t2 = _lead(move_range=3)
+    _seen(lead2, t2, stop_steps * 50 / 80)
+    check(lead2.want_follow(1280, t2[0]) and lead2.off_ring(1280) < 0, "50 px: too close = FOLLOW (out to the ring)")
     ctx.account.scan.move_range = 6  # 110 px = 4.8 steps: inside move_range 6, which used to keep it standing
     _seen(lead, t, stop_steps * 110 / 80)
     t[0] += 0.1
-    check(not lead.want_follow(1280, t[0]), "110 px: not on the first read")
-    t[0] += 0.1
-    check(not lead.want_follow(1280, t[0]), "110 px for 0.2 s: still STAND")
-    t[0] += 0.25
     check(lead.want_follow(1280, t[0]) and not lead.standing() and not ctx.state["leader_arrived"],
-          "110 px for 0.35 s: FOLLOW (move_range 6 does not hold it)")
+          "110 px: FOLLOW at once (move_range 6 does not hold it)")
     _seen(lead, t, stop_steps * 0.9)
-    check(not lead.want_follow(1280, t[0]) and lead.standing(), "within 80 px: STAND at once")
+    check(not lead.want_follow(1280, t[0]) and lead.standing(), "72 px (on the ring): STAND at once")
     stop = [e for e in ctx.recorder.events if e["kind"] == "follow_stop"]
-    check(stop and stop[-1]["why"] == "arrived" and stop[-1]["px"] <= 80, f"follow_stop arrived {stop[-1:]}")
+    check(stop and stop[-1]["why"] == "arrived" and abs(stop[-1]["px"] - 80) <= 15, f"follow_stop arrived {stop[-1:]}")
     # move_range 0: the threshold is the stop distance itself
     lead0, ctx0, t0 = _lead(move_range=0)
     _seen(lead0, t0, stop_steps * 1.3)
     lead0.want_follow(1280, t0[0])
     t0[0] += 0.4
-    check(lead0.want_follow(1280, t0[0]), "move_range 0: past 100 px for 0.3 s = FOLLOW")
+    check(lead0.want_follow(1280, t0[0]), "move_range 0: past 80 px for 0.3 s = FOLLOW")
     # an odometry guess never starts a follow
     lead1, _c, t1 = _lead(move_range=0)
     _seen(lead1, t1, 8.0, src="odometry")
@@ -152,8 +151,16 @@ def test_follow_point_nearer():
         for turned in (False, True):
             for n in (0, 1):
                 p = sm._follow_point(rect, char, lead, d, None, turned=turned, n=n)
-                check(p is not None and math.hypot(p[0] - L[0], p[1] - L[1]) < d,
-                      f"dir ({dx},{dy}) {steps} steps turned={turned}: the click ends nearer the leader")
+                ring = lead.stop_px(1280)
+                check(p is not None and abs(math.hypot(p[0] - L[0], p[1] - L[1]) - ring) < abs(d - ring),
+                      f"dir ({dx},{dy}) {steps} steps turned={turned}: the click ends nearer the 80 px ring")
+    # too close (1 step = 23 px): the click goes AWAY from the crown, out to the ring
+    _seen(lead, t, 1.0, dx=1, dy=0)
+    d = lead.px(1280)
+    p = sm._follow_point(rect, char, lead, d, None)
+    L = (char[0] + lead.vec[0] * k, char[1] + lead.vec[1] * k)
+    check(p is not None and p[0] < char[0] and abs(math.hypot(p[0] - L[0], p[1] - L[1]) - 80) <= 2,
+          f"23 px: the click steps away to the ring ({p})")
     blocked = types.SimpleNamespace(clear_to=lambda a, b: False)
     check(sm._follow_point(rect, char, lead, lead.px(1280), blocked) is None, "every way fenced: no click")
 

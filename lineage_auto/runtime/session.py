@@ -93,9 +93,10 @@ REACH_STEP_LEASH = 3
 # reach - rc13.10.4: isometric, within the reach toward it (targeting.reach_toward) + REACH_STEP_SLACK_PX.
 REACH_STEP_SLACK_PX = 60
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
-SUPPORT_LOOK_SEC = 1.0  # rc13.11.15
+STEP_HUNT_WAIT_SEC = 2.0  # rc13.11.25: the screen empty this long (not one detection gap) = a step-hunt walk
+SUPPORT_LOOK_SEC = 0.5  # rc13.11.25: 1 s lagged the follow 3 s, 0.25 s cost the buff queue (e2e h3 22.9 s late)  # rc13.11.15
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
-STALL_FREE = ("engage", "walk_home", "wander", "support", "tank_pull")  # support waits the shared countdown; a pull walks
+STALL_FREE = ("engage", "walk_home", "wander", "support", "tank_pull", "step_hunt")  # support waits the shared countdown; a pull walks
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
 # rc13.10.1 (20261204_031912 / 052106: 126k leader_return a run, 1 frame, 0 kills): a follow decision always clicks
 # or sleeps FOLLOW_IDLE_SEC; a monster in reach is fought first while the leader is within leash + FOLLOW_FIGHT_SLACK;
@@ -123,7 +124,7 @@ FOLLOW_CLICK_SEC = 0.5
 FOLLOW_MOVE_PX = 3
 FOLLOW_READ_SEC = 0.25
 FOLLOW_MAX_PX = 300
-FOLLOW_MIN_PX = 60
+FOLLOW_MIN_PX = 20
 FOLLOW_PROGRESS_PX = 20
 FOLLOW_TURN_SEC = 2.0
 FOLLOW_STUCK_SEC = 6.0
@@ -1013,6 +1014,47 @@ class AccountSession:
         self._pull_clean_t = time.monotonic()  # step 10: fight what came, then T s clean again
         return True
 
+    def _step_hunt(self, rect, char, now=None):
+        """rc13.11.25 "săn theo bước" (bow and sword, scan.step_hunt): standing on the leader's ring with NO monster on
+        the whole screen for STEP_HUNT_WAIT_SEC -> pull_trip.Trip(step=True): scan.step_hunt_steps out (all of it, no
+        fight, clicks kept off boxes), back to the ring around the crown, then the beat fights what came.
+        -> True when it walked."""
+        tg, scan = self.targeting, self.account.scan
+        now = time.monotonic() if now is None else now
+        if not scan.step_hunt or self.account.weapon_kind() not in ("bow", "sword") or _storm_locked(self, "step", now):
+            return False
+        lead = getattr(tg, "leader", None)
+        feet = tg.leader_body() if lead is not None else None
+        clean = getattr(self, "_step_clean_t", None)
+        if (feet is None or getattr(lead, "moving", False) or getattr(lead, "mode", "stand") == "follow"
+                or clean is None or self.ctx.state.get("mobs_seen")):
+            self._step_clean_t = now  # a monster on screen / no crown / the leader walks: the clock starts over
+            return False
+        hp = getattr(self.health, "last_hp", None)
+        if now - clean < STEP_HUNT_WAIT_SEC or (hp is not None and hp < scan.pull_abort_hp):
+            return False
+        ctx, rec = self.ctx, self.ctx.recorder
+
+        def event(kind, **data):
+            ctx.log(f"{kind} {data}")
+            if rec is not None:
+                rec.event(kind, **data)
+                rec.count(kind)
+
+        event("step_wait", clean_s=round(now - clean, 1), steps=scan.step_hunt_steps)
+        d = math.hypot(feet[0] - char[0], feet[1] - char[1])
+        planner = getattr(self, "_step_planner", None) or pull_trip.Planner()
+        self._step_planner = planner
+        idx = planner.choose(self._pull_scores(rect, char), to_leader=((feet[0] - char[0]) / d, (feet[1] - char[1]) / d)
+                             if d > 1 else None, steps=scan.step_hunt_steps, client_w=rect.w)
+        trip = pull_trip.Trip(self._pull_env(event, reason="step_hunt"), scan.leader_stop_px, scan.step_hunt_steps,
+                              99, 0.0, scan.pull_abort_hp, scan.lure_max_sec, step=True)
+        out = trip.run(idx)
+        planner.result(idx, out["why"] == "walked" and not out["stuck"])
+        event("step_trip", **out)
+        self._step_clean_t = time.monotonic()
+        return True
+
     def _pull_scores(self, rect, char):
         """rc13.11.20: {direction: (score, clear)} from the exploration scores (minimap), {} without the minimap."""
         tg, ex = self.targeting, self.exploration
@@ -1027,7 +1069,7 @@ class AccountSession:
                                               tg.range_mm() or exploration.MAX_RADIUS_MM)
         return {idx: (score, parts["clear"]) for score, idx, parts in ranked}
 
-    def _pull_env(self, event):
+    def _pull_env(self, event, reason="pull_trip"):
         """rc13.11.20: what pull_trip.Trip reads and does, on the live game."""
         ctx, tg = self.ctx, self.targeting
         lead = tg.leader
@@ -1072,7 +1114,7 @@ class AccountSession:
         def click(p):
             r, c = fresh()
             ctx.input.click_at(*r.to_screen(*p))
-            ctx.note_walk(c, p, r, reason="pull_trip")
+            ctx.note_walk(c, p, r, reason=reason)
 
         def running():
             poll_escape(ctx)
@@ -1142,7 +1184,10 @@ class AccountSession:
         crown and walk after the leader (the same rule as everybody, _leader_return). The party panel's crown on our own
         row (LeaderHome.self_leader) = we lead, nobody to follow. -> True when it walked."""
         now = time.monotonic()
-        if not self.targeting.leader.wanted() or now - getattr(self, "_look_t", -1e9) < SUPPORT_LOOK_SEC:
+        lead = self.targeting.leader
+        # following, or a far crown read waiting for its repeats (LeaderHome._pending): read every beat
+        busy = getattr(lead, "mode", None) == "follow" or bool(getattr(lead, "_pending", None))
+        if not lead.wanted() or (not busy and now - getattr(self, "_look_t", -1e9) < SUPPORT_LOOK_SEC):
             return False
         self._look_t = now
         try:
@@ -1182,18 +1227,14 @@ class AccountSession:
             self._follow_log(rec, None, now)
             if lead.mode == "stand" and was == "follow":
                 self._follow_blocks, self._follow_hold = 0, None  # arrived: a new fence starts from 5 s
+                self.ctx.state.pop("follow_blocked_until", None)
             return False
-        # rc13.10.1: a monster in reach is fought first while the leader is within leash + FOLLOW_FIGHT_SLACK
-        leash = lead.leash() if callable(getattr(lead, "leash", None)) else self.account.scan.move_range
-        in_reach = getattr(getattr(self, "exploration", None), "_monster_in_reach", None)
-        # rc13.11.24: never while the leader walks away (lead.moving, from the minimap odometry)
-        if (steps is not None and steps <= leash + FOLLOW_FIGHT_SLACK and not getattr(lead, "moving", False)
-                and callable(in_reach) and in_reach()):
-            self._follow_log(rec, "fight_first", now, steps, lead)
-            lead.stand("fight_first", rect.w)  # the fight stands; FOLLOW_AFTER_SEC far again after it
-            return False
-        if was != "follow":
-            self._fw = {"best": lead.px(rect.w), "best_t": now, "click_t": -1e9}
+        # rc13.11.25: no "fight first" any more - the user wants 80 px always; a monster in reach waits for the follow
+        fw = getattr(self, "_fw", None)
+        if fw is None or was != "follow" or fw.get("follow_t") != getattr(lead, "follow_t", None):
+            # rc13.11.25: a follow begun inside a fight (combat._leader_far) gets its walk state here too
+            self._fw = {"best": abs(lead.px(rect.w) - lead.stop_px(rect.w)), "best_t": now, "click_t": -1e9,
+                        "follow_t": getattr(lead, "follow_t", None)}
         self._follow_log(rec, "far", now, steps, lead)
         if self._follow_walk(rect, lead):
             return True
@@ -1227,8 +1268,9 @@ class AccountSession:
             if d is None:
                 self.ctx.sleep(FOLLOW_READ_SEC)
                 continue
-            if d < fw["best"] - FOLLOW_PROGRESS_PX * rect.w / 1280.0:
-                fw["best"], fw["best_t"] = d, now
+            err = abs(d - lead.stop_px(rect.w))  # rc13.11.26: progress = nearer the ring, either side
+            if err < fw["best"] - FOLLOW_PROGRESS_PX * rect.w / 1280.0:
+                fw["best"], fw["best_t"] = err, now
             if now - fw["best_t"] >= FOLLOW_STUCK_SEC:
                 self._follow_blocked(lead, rect, d)
                 break
@@ -1261,6 +1303,9 @@ class AccountSession:
         now = time.monotonic()
         self._follow_pause = now + pause
         self._follow_hold = (lead.steps(), now + FOLLOW_HOLD_SEC)
+        # rc13.11.26: combat._leader_far does not end a fight for a follow that cannot go on (e2e b: every fight ended
+        # leader_far at once behind the fence)
+        self.ctx.state["follow_blocked_until"] = (now + pause, self._follow_hold)
         lead.stand("blocked", rect.w)
         self.ctx.log(f"follow blocked: {d:.0f} px from the leader, no progress {FOLLOW_STUCK_SEC:.0f} s - standing")
         rec = self.ctx.recorder
@@ -1390,11 +1435,13 @@ class AccountSession:
                         mark("buff")
                         if not self.attacks():
                             # rc13.7: a wizard never attacks - party heals / buffs on schedule, stands with the party
-                            acted = self.support.tick(rect) if self.support.active() else False
-                            mark("support")
-                            if not acted and self._support_follow(rect, char):
+                            # rc13.11.26 (user: "follow whatever it is doing"): the follow comes before a cast
+                            acted = self._support_follow(rect, char)
+                            if acted:
                                 mark("walk_home")
-                                acted = True
+                            else:
+                                acted = self.support.tick(rect) if self.support.active() else False
+                                mark("support")
                             self._stall_check(steps)
                             if not acted:
                                 self.ctx.sleep(self.support.idle_sleep())  # rc13.11.8
@@ -1461,6 +1508,7 @@ class AccountSession:
                             self.combat.engage(target, rect, char, ring=ring_hit)
                             mark("engage")
                             self._pull_clean_t = time.monotonic()  # rc13.11.20: the ring is clean from now on
+                            self._step_clean_t = time.monotonic()  # rc13.11.25: a fight = the screen was not empty
                             if self.combat.last_outcome not in combat.BAN_OUTCOMES:
                                 self._busy_end = time.monotonic()  # a fight is not idle (rc12.7)
                             if ring_hit:  # rc12.1: a ring spot that gave nothing is banned (phantom)
@@ -1471,6 +1519,8 @@ class AccountSession:
                             self.ctx.state.pop("home_fight", None)  # rc12.4: the blocker / attacker fought
                             self._walk_home(rect)  # PLAN 1.7: a fight in the field ends at the start point
                             mark("walk_home")
+                        elif self._step_hunt(rect, char):
+                            mark("step_hunt")
                         elif self._tank_pull(rect, char):
                             mark("tank_pull")
                         elif self._reach_step(rect, char, last_target):
@@ -1585,21 +1635,29 @@ def _stuck_warn(ctx, unstick, away):
 
 
 def _follow_point(rect, char, lead, d, mm, turned=False, n=0):
-    """rc13.11.23: the follow click - toward the crown, at most FOLLOW_MAX_PX, ending at least half the stop distance
-    short of it; a turn (+-45 deg) only once no progress for FOLLOW_TURN_SEC. Every point must be NEARER the leader
-    than we stand and on our side of a minimap fence; none = no click."""
+    """rc13.11.26: the follow click - the point of the stop_px ring around the crown on our side of it (too far: toward
+    the crown, too close: straight away from it; the crown on our own arrow: down), at most FOLLOW_MAX_PX; a turn
+    (+-45 deg) only once no progress for FOLLOW_TURN_SEC. Every point must end NEARER the ring than we stand and on our
+    side of a minimap fence; none = no click."""
     k = minimap.SCALE * rect.w / minimap.BASE_W
     vx, vy = lead.vec[0] * k, lead.vec[1] * k
     leader = (char[0] + vx, char[1] + vy)
-    r = max(FOLLOW_MIN_PX * rect.w / 1280.0, min(FOLLOW_MAX_PX * rect.w / 1280.0, d - lead.stop_px(rect.w) / 2))
+    ring = lead.stop_px(rect.w)
+    n_len = math.hypot(vx, vy)
+    ux, uy = (-vx / n_len, -vy / n_len) if n_len >= 1.0 else (0.0, 1.0)  # leader -> us
+    goal = (leader[0] + ux * ring, leader[1] + uy * ring)
+    err = abs(d - ring)
+    r = max(FOLLOW_MIN_PX * rect.w / 1280.0, min(FOLLOW_MAX_PX * rect.w / 1280.0,
+                                                 math.hypot(goal[0] - char[0], goal[1] - char[1])))
+    base = math.atan2(goal[1] - char[1], goal[0] - char[0])
     turns = FOLLOW_TURNS[1:] if turned else FOLLOW_TURNS
     if turned and n % 2:
         turns = turns[::-1]
     for deg in turns:
-        a = math.atan2(vy, vx) + math.radians(deg)
+        a = base + math.radians(deg)
         p = exploration._clamp(rect, char[0] + r * math.cos(a), char[1] + r * math.sin(a))
-        if math.hypot(p[0] - leader[0], p[1] - leader[1]) >= d:
-            continue  # never a click that ends farther from the leader than we stand
+        if abs(math.hypot(p[0] - leader[0], p[1] - leader[1]) - ring) >= err:
+            continue  # never a click that ends farther from the ring than we stand
         if mm is not None and hasattr(mm, "clear_to") and not mm.clear_to(char, p):
             continue
         return p

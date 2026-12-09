@@ -90,7 +90,7 @@ class WalkOffset:
         rec = getattr(self, "recorder", None)
         if rec is not None:  # rc13.11.23: summary walk_reason / clicks_after_arrive (a brake / pull trip is no walk off)
             rec.count("walkr_" + reason)
-            if self.state.get("leader_arrived") and reason not in ("follow", "pull_trip", "brake"):
+            if self.state.get("leader_arrived") and reason not in ("follow", "pull_trip", "step_hunt", "brake"):
                 rec.count("clicks_after_arrive")
         dx, dy = point[0] - char[0], point[1] - char[1]
         dist = math.hypot(dx, dy)

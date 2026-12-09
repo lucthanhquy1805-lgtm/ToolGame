@@ -393,6 +393,11 @@ class ScanSettings:
     pull_steps: int = 27
     pull_mobs: int = 3
     pull_far_sec: float = 8.0
+    # rc13.11.25 "săn theo bước" (features/pull_trip.Trip(step=True), bow and sword): the whole screen without a
+    # monster for STEP_HUNT_WAIT_SEC -> walk step_hunt_steps out (all of it, no fight), back to the leader's ring, then
+    # fight what came. Never together with the melee pull / the free hunt (step hunt wins).
+    step_hunt: bool = False
+    step_hunt_steps: int = 10
 
     @staticmethod
     def _detect_v15(data):
@@ -457,7 +462,8 @@ class ScanSettings:
             leader_stop_px=min(300, max(40, int(data.get("leader_stop_px", 80)))),
             # rc13.11.23: the free hunt and the melee pull trip never run together - the pull wins
             roam=bool(data.get("roam", False)) and not (bool(data.get("melee_pull", False))
-                                                        and int(data.get("melee_pull_rev", 0) or 0) >= 1),
+                                                        and int(data.get("melee_pull_rev", 0) or 0) >= 1)
+            and not bool(data.get("step_hunt", False)),
             pull_mode=pull_mode,
             lure_mobs=min(30, max(1, int(data.get("lure_mobs", 10)))),
             lure_steps=min(15, max(5, int(data.get("lure_steps", 10)))),
@@ -488,7 +494,10 @@ class ScanSettings:
             tank_guard_steps=min(40, max(3, int(data.get("tank_guard_steps", 20)))),
             tank_pull_steps=min(50, max(5, int(data.get("tank_pull_steps", 30)))),
             tank_pull=bool(data.get("tank_pull", True)),
-            melee_pull=bool(data.get("melee_pull", False)) and int(data.get("melee_pull_rev", 0) or 0) >= 1,
+            melee_pull=(bool(data.get("melee_pull", False)) and int(data.get("melee_pull_rev", 0) or 0) >= 1
+                        and not bool(data.get("step_hunt", False))),
+            step_hunt=bool(data.get("step_hunt", False)),
+            step_hunt_steps=min(60, max(1, int(data.get("step_hunt_steps", 10)))),
             pull_r_px=min(300, max(50, int(data.get("pull_r_px", 100)))),
             pull_wait_sec=min(60.0, max(1.0, float(data.get("pull_wait_sec", 5.0)))),
             pull_steps=min(60, max(0, int(data.get("pull_steps", 27)))),  # rc13.11.22: 0 = the whole screen

@@ -599,6 +599,25 @@ The dev machine has no game; the bot will run on a separate game PC.
   within MEDIAN_JUMP_STEPS of the segment crown .. crown - click (`LeaderHome.walked(step)`, `_off_segment`; e2e c had
   turned 228 times once the wiped track took every other jump read).
   t7 (leader 60 px/s for 20 s): first click 0.97 s after 100 px, 25 clicks all straight, distance mean 96 / max 139 px.
+- rc13.11.25: `tests/test_combat_e2e.py t2 t7 t8 t9 t10` + `python tests/test_rc13_11_23.py` (user: "always that distance,
+  under 80 px walks out to 80 too; follow whatever it is doing, fights too; the wizard stood still") - the stop distance is
+  a RING: `LeaderHome.off_ring` (px off scan.leader_stop_px, None within `leader.STOP_BAND_PX` 15), FOLLOW at once
+  (`FOLLOW_AFTER_SEC` 0, `FOLLOW_START_SLACK_PX` 0) toward the crown when too far, straight away when too close (a pull
+  sword is never stepped out of its guard ring); `session._follow_point` clicks the ring point on our side of the crown
+  (`FOLLOW_MIN_PX` 20), progress = nearer the ring; while following the filter returns the newest accepted read (the
+  median lagged our walk: 66 / 90 / 68 px then a step back). A fight ends as `leader_far` as soon as want_follow says
+  FOLLOW (`combat._leader_far`, no LEADER_ABORT_SEC / FIGHT_SLACK) unless the follow is paused by follow_blocked
+  (`state["follow_blocked_until"]`); the session's "fight first" rule is gone; `LeaderHome.follow_t` = one `session._fw`
+  per follow (a follow begun inside a fight left `_fw` unset = an exception every beat, no click). Wizard: the follow
+  comes before support.tick, the crown read every `SUPPORT_LOOK_SEC` 0.5 (1 s lagged 3 s, 0.25 s made h3 buffs 22.9 s late). t8: fight end 0.55 s / first
+  click 0.63 s; t10 wizard: 30 px -> out to 80, first click 0.59 s, max 115 px while the leader walks. t9 (leader still
+  120 s): 0 ground clicks, own path 0 px bow / 34 px sword (the game steps next to the monster it hits).
+  Wizard follow: a far crown read waiting for its repeats is re-read every beat; the jump repeat is a CHAIN (each read near
+  the one before - a walking leader moves ~1.6 steps a read). "Săn theo bước" (`scan.step_hunt` / `step_hunt_steps`, Hunt
+  tab, bow and sword, never with melee_pull / roam): the whole screen without a box for `session.STEP_HUNT_WAIT_SEC` 2 s
+  while standing on the ring -> `session._step_hunt` -> `pull_trip.Trip(step=True)`: no target / hit / chaser / guard
+  turn, the free walk of S (Planner direction) all of it, back to the leader_stop_px ring (short last click), then the
+  beat fights; events step_wait / step_trip {why walked}, walk_reason step_hunt. e2e t11.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

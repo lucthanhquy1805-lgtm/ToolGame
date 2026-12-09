@@ -61,8 +61,10 @@ REPEAT_N = 2
 # crown, stop at once within scan.leader_stop_px). rc13.11.24 (user: "the leader moves, the character moves, always
 # 80 px - not after a while"): FOLLOW starts once the filtered crown is past stop_px + FOLLOW_START_SLACK_PX (read
 # noise) for FOLLOW_AFTER_SEC - move_range no longer delays it.
-FOLLOW_AFTER_SEC = 0.3
-FOLLOW_START_SLACK_PX = 20
+FOLLOW_AFTER_SEC = 0.0  # rc13.11.26: the median of 3 reads is the noise filter - no extra wait
+STOP_BAND_PX = 15  # rc13.11.26: within +-this of stop_px = on the ring (the crown read wobbles ~10 px)
+FOLLOW_START_SLACK_PX = 0  # rc13.11.26 (user: "that distance at ANY time"): past stop_px = follow; the 0.3 s + the
+# median absorb the read noise, a follow click ends stop_px / 2 short of the crown (the margin back)
 PULL_STAND_SHARE = 1.3
 
 
@@ -94,6 +96,7 @@ class LeaderHome:
         self._seg = None  # rc13.11.24: (crown, our click step) after a follow click without the minimap
         self._pending = []  # rc13.11.23: dropped jump reads of one source waiting for REPEAT_N repeats
         self.mode = "stand"  # rc13.11.23: "stand" / "follow"
+        self.follow_t = None
         self._far_since = None
         self.stand_px = None  # px from the crown when the last follow stopped (summary follow_stop_px)
         self.ctx.state["leader"], self.ctx.state["leader_mode"] = None, False
@@ -206,7 +209,10 @@ class LeaderHome:
             ref = seg[0]
             ok = self.steps(_off_segment(vec, seg[0], (seg[0][0] - seg[1][0], seg[0][1] - seg[1][1]))) <= MEDIAN_JUMP_STEPS
         if not ok:
-            pend = [p for p in self._pending if p[1] == src and now - p[0] <= HIST_SEC and near(vec, now_vec(p))]
+            # rc13.11.25: a CHAIN - each read near the one before it (a walking leader moves ~1.6 steps a read: the old
+            # "all near the newest" never let it through, e2e t10 waited 3.6 s); a broken chain starts over
+            pend = [p for p in self._pending if p[1] == src and now - p[0] <= HIST_SEC]
+            pend = pend if pend and near(vec, now_vec(pend[-1])) else []
             if len(pend) < REPEAT_N:
                 self._pending = pend + [(now, src, vec, at)]
                 self._event("leader_jump", steps=round(self.steps(vec), 1), kept=round(self.steps(ref), 1), src=src)
@@ -216,6 +222,10 @@ class LeaderHome:
         hist.append((now, src, vec, at))
         same = [h for h in hist if h[1] == src][-HIST_N:]
         self._hist = [h for h in hist if h[1] != src][-HIST_N:] + same
+        if self.mode == "follow":
+            # rc13.11.26: walking, the median lags our own walk (no odometry without the minimap) and the click goal
+            # overshot the ring (66 / 90 / 68 px, then a step back): the newest accepted read, the jump check stays
+            return vec
         return _median([now_vec(h) for h in same])
 
     def walked(self, step=None):
@@ -255,9 +265,10 @@ class LeaderHome:
         self.mode, self._far_since = "stand", None
 
     def want_follow(self, client_w=None, now=None):
-        """rc13.11.24: STAND -> FOLLOW once the filtered crown (screen / minimap, not a guess) stood past stop_px +
-        FOLLOW_START_SLACK_PX for FOLLOW_AFTER_SEC; FOLLOW -> STAND within stop_px or when the crown is lost.
-        -> True while following."""
+        """rc13.11.26 (user: "exactly that distance at any time - under 80 px walks out to 80 too"): the target is a RING
+        of stop_px around the crown. STAND while the filtered crown is within STOP_BAND_PX of it; else FOLLOW (screen /
+        minimap reads only, not a guess) - toward the crown when too far, away from it when too close. The crown lost =
+        STAND. -> True while following."""
         now = self.clock() if now is None else now
         if not self.active() or self.lost() or self.ctx.state.get("leader_lost"):
             self.stand("lost", client_w)
@@ -265,22 +276,31 @@ class LeaderHome:
         d = self.px(client_w)
         if d is None:
             return self.mode == "follow"  # one read missed: keep the state, no click on it
-        if d <= self.stop_px(client_w):
+        if self.off_ring(client_w) is None:
             self.stand("arrived", client_w)
             return False
         if self.mode == "follow":
             return True
-        slack = FOLLOW_START_SLACK_PX * (client_w or minimap.BASE_W) / minimap.BASE_W
-        if self.src not in ("screen", "minimap") or d <= self.stop_px(client_w) + slack:
+        if self.src not in ("screen", "minimap"):
             self._far_since = None
             return False
         self._far_since = self._far_since if self._far_since is not None else now
         if now - self._far_since < FOLLOW_AFTER_SEC:
             return False
-        self.mode = "follow"
+        self.mode, self.follow_t = "follow", now  # follow_t: one walk state per follow (session._fw)
         self.ctx.state["leader_arrived"] = False
         self._event("follow_start", px=round(d), steps=round(self.steps(), 1), src=self.src)
         return True
+
+    def off_ring(self, client_w=None):
+        """rc13.11.26: client px off the stop_px ring (> 0 too far, < 0 too close), None within STOP_BAND_PX / unread."""
+        d = self.px(client_w)
+        if d is None:
+            return None
+        err = d - self.stop_px(client_w)
+        if err < 0 and self.ctx.account.scan.melee_pull and self.sword():
+            return None  # the pull trip comes home INSIDE its guard ring (pull_trip._back): never stepped out of it
+        return None if abs(err) <= STOP_BAND_PX * (client_w or minimap.BASE_W) / minimap.BASE_W else err
 
     def _speed(self, now):
         """rc13.9: the leader's own speed from two real reads in odometry coordinates -> self.moving."""

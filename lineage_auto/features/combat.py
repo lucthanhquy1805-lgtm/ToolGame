@@ -19,7 +19,7 @@ from ..vision.motion_watch import DeathWatch
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
 from . import mana, tank, weapon
-from .leader import FIGHT_SLACK, standing
+from .leader import standing
 from .self_active import SelfActive
 from .base import Feature
 from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP, TEAM_PX
@@ -213,8 +213,6 @@ REANCHOR_EVERY = 0.4  # s between two crop detects while a lock is missing (the 
 # the fight would hold its lock to the cap. A living monster either shows the attack cursor or walks.
 GONE_STUCK_SEC = 3.0
 LOCK_SPEED_PX = 8  # a lock that moved less than this between two reads has no direction to predict
-# rc13.8: the leader walked out of move_range + leader.FOLLOW_SLACK - the fight gets this long, then we follow
-LEADER_ABORT_SEC = 2.0
 PROBE_ALIVE_SEC = 0.5  # a probe this recent that saw the attack cursor vetoes the box-gone safety net
 HOLD_DRIFT_SEC = 0.3
 HOLD_WALK_BAN_SEC = 5.0
@@ -1681,14 +1679,26 @@ class CombatFeature(Feature):
         return None
 
     def _leader_far(self, now, started):
-        """rc13.8: the leader is past move_range + leader.FOLLOW_SLACK steps - the fight gets LEADER_ABORT_SEC,
-        then it ends so the beat can walk after the crown (event leader_follow during_fight)."""
+        """rc13.11.25 (user: "while fighting follow the leader at once too"): the fight ends as soon as the follow rule
+        says FOLLOW (LeaderHome.want_follow: the crown past leader_stop_px + 20 px for 0.3 s; the crown is read on every
+        fight detection) - no grace, no move_range slack; the beat then walks after the crown (event leader_follow
+        during_fight)."""
         lead = getattr(self.targeting, "leader", None)
-        # rc13.10.1: a fight in reach finishes while the leader is within leash + FIGHT_SLACK (4 steps)
-        far = lead.far(slack=FIGHT_SLACK) if lead is not None and hasattr(lead, "far") else None
-        if far is None or now - started < LEADER_ABORT_SEC:
+        if lead is None or not callable(getattr(lead, "want_follow", None)) or not lead.wanted():
             return False
-        self._event("leader_follow", dist=round(far, 1), src=getattr(lead, "src", None), during_fight=True)
+        blocked = self.ctx.state.get("follow_blocked_until")
+        if blocked is not None:  # session._follow_blocked: the follow is paused / held - the fight goes on
+            mono, (steps0, hold_until) = time.monotonic(), blocked[1]
+            steps = lead.steps()
+            if mono < blocked[0] or (mono < hold_until and steps is not None and steps0 is not None
+                                     and abs(steps - steps0) < 2.0):
+                return False
+        frame = getattr(self.targeting, "last_frame", None)
+        w = frame.shape[1] if frame is not None else None
+        if not lead.want_follow(w):
+            return False
+        self._event("leader_follow", dist=round(lead.steps() or 0.0, 1), px=round(lead.px(w) or 0),
+                    src=getattr(lead, "src", None), during_fight=True, fight_s=round(now - started, 2))
         return True
 
     def _switch(self, target, rect, char, anchor, held):

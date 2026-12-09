@@ -138,8 +138,12 @@ class Planner:
 
 
 class Trip:
-    def __init__(self, env, r_px, steps, mobs, far_sec, abort_hp, max_sec):
+    def __init__(self, env, r_px, steps, mobs, far_sec, abort_hp, max_sec, step=False):
         self.env = env
+        # rc13.11.25 "săn theo bước" (user: not a pull - walk the set distance, all of it, no fight, back to the leader,
+        # then attack): no target, no hit, no early turn for chasers / a box by the leader; only HP / the leader moving
+        # or lost / the time cap turn it back. r_px = the leader's stand ring.
+        self.step = step
         self.r_px, self.steps, self.mobs = r_px, steps, mobs
         self.far_sec, self.abort_hp, self.max_sec = far_sec, abort_hp, max_sec
         self.stuck = self.freed = 0
@@ -174,7 +178,7 @@ class Trip:
             char = e.char()
             follow = self._r() + 60 * self._k()
             # a box in the leader's ring that is not one of ours following us = go and guard
-            if any(math.hypot(p[0] - feet[0], p[1] - feet[1]) <= self._r()
+            if not self.step and any(math.hypot(p[0] - feet[0], p[1] - feet[1]) <= self._r()
                    and math.hypot(p[0] - char[0], p[1] - char[1]) > follow for p in e.boxes()):
                 return "guard"
         elif e.clock() - self._seen_t >= LEADER_LOST_SEC and _dir is None:
@@ -313,7 +317,7 @@ class Trip:
         self._lost = 0
         why, walked = self._out(idx)
         if why is None:
-            why = self._far()
+            why = "walked" if self.step else self._far()
         following = self.chasers + len(self.hits)
         self._event("pull_back", why=why, detail=self.detail, following=following, steps=round(walked, 1),
                     s=round(e.clock() - self.t0, 1), hits=len(self.hits))
@@ -341,10 +345,10 @@ class Trip:
                 return why, walked
             char = e.char()
             boxes = e.boxes()
-            if self._chase(boxes, char) >= self.mobs:
+            if not self.step and self._chase(boxes, char) >= self.mobs:
                 return "enough_on_way", walked
             self._track(boxes)
-            if self.target is None:
+            if self.target is None and not self.step:
                 self.target = self._pick(boxes, char)
                 announced = False
             if self.target is not None and not announced:
@@ -364,7 +368,7 @@ class Trip:
                         else lim_px - math.hypot(*self.out_vec))
                 if left <= EDGE_SLACK_PX * self._k() if s_free is None else walked >= s_free:
                     self._event("pull_far", steps=round(walked, 1), target=None, dist_px=self._out_px())
-                    return "empty", walked
+                    return (None if self.step else "empty"), walked
                 # S 0: never a click past the allowed screen's edge (the leader's crown would leave ours)
                 px = min(CLICK_PX * self._k(), left if s_free is None else max(40 * self._k(), left))
             near = [p for p in boxes if math.hypot(p[0] - char[0], p[1] - char[1]) <= SKIP_PX * self._k()
@@ -485,7 +489,8 @@ class Trip:
                                 s=round(e.clock() - t0, 1), stuck=self.stuck, freed=self.freed)
                     return round(d)
                 to = ((feet[0] - char[0]) / d, (feet[1] - char[1]) / d)
-                px = max(40 * self._k(), min(CLICK_PX * self._k() * 1.5, d - self._r()))
+                # rc13.11.25: a step hunt ends ON the leader's ring - its last click may be short (40 px went inside it)
+                px = max((20 if self.step else 40) * self._k(), min(CLICK_PX * self._k() * 1.5, d - self._r()))
             else:
                 px = CLICK_PX * self._k()
             if to is not None:

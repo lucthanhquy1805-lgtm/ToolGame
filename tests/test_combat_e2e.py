@@ -770,9 +770,7 @@ def sc_b():
     res["follow_blocked"] = nb
     check(1 <= nb <= 3, f"b: follow_blocked 1..3 ({nb})")
     check(len(r.game.kills) >= 2, f"b: kills >= 2 ({len(r.game.kills)})")
-    # rc13.11.24: standing out the follow_blocked pause, a monster under our own sprite (no box) is found by the idle
-    # ring sweep only (its cooldown, 4.2 s); the old 6 s straight follow walked through that time (walking != idle)
-    idle_ok("b", r, limit=4.5)
+    idle_ok("b", r)  # rc13.11.26: a paused follow (follow_blocked) no longer ends every fight as leader_far
     return r, res
 
 
@@ -839,7 +837,7 @@ def sc_f():
         for ang, d in ((0.2, 214), (3.0, 280), (-0.15, 347)):  # isometric: 347 px across = 17-18 steps
             game.add(math.cos(ang) * d, math.sin(ang) * d, aggro_px=0)
         game.add(-60.0, -260.0, aggro_px=400)  # comes to us
-    r = Run("prince", "sword", move_range=0, leader_steps=1.0, setup=setup)
+    r = Run("prince", "sword", move_range=0, leader_steps=_px_steps(80), setup=setup)
     res = r.general("f")
     learned = r.kinds.get("reach_learn", 0)
     killed = [m.id for m in r.game.monsters if m.dead_t is not None]
@@ -855,7 +853,7 @@ def sc_f2():
         acc.scan.melee_pull = True  # rc13.11.21: off by default
         for ang, d in ((0.2, 214), (3.0, 280), (-0.15, 347)):
             game.add(math.cos(ang) * d, math.sin(ang) * d)
-    r = Run("prince", "sword", move_range=0, leader_steps=1.0, setup=setup)
+    r = Run("prince", "sword", move_range=0, leader_steps=_px_steps(80), setup=setup)
     res = r.general("f2")
     outs = [e.get("dir") for e in r.events if e["kind"] == "pull_out"]
     res["dirs"] = outs[:6]
@@ -869,7 +867,7 @@ def sc_g():
         acc.scan.melee_pull, acc.scan.tank_pull = False, True
         lx, ly = game.leader
         game.add(lx + 24 * STEP * 0.7, ly + 24 * STEP * 0.5, hp_sec=3.0)
-    r = Run("knight", "sword", move_range=0, leader_steps=1.0, setup=setup, seconds=40.0)
+    r = Run("knight", "sword", move_range=0, leader_steps=_px_steps(80), setup=setup, seconds=40.0)
     res = r.general("g")
     pulls = [e["kind"] for e in r.events if e["kind"].startswith("pull_") and e["kind"] != "pull_settings"]
     res["pull"] = pulls[:4]
@@ -902,7 +900,7 @@ def _pull_run(name, extra=None, weapon="sword", seconds=120.0):
         if extra:
             extra(acc, game, run)
     try:
-        r = Run("prince", weapon, move_range=0, leader_steps=1.0, setup=setup, seconds=seconds)
+        r = Run("prince", weapon, move_range=0, leader_steps=_px_steps(80), setup=setup, seconds=seconds)
     finally:
         AGGRO_PX = old
     res = r.general(name)
@@ -969,8 +967,10 @@ def sc_r2():
         elif e["kind"] == "pull_trip" and t0 is not None:
             trips.append((t0, r.rec_t0 + e["t"]))
             t0 = None
-    outside = [round(t, 1) for t, _d, _w in r.game.walk_clicks if not any(a - 0.1 <= t <= b + 0.1 for a, b in trips)]
-    check(not outside, f"r2: no ground click outside the trips ({outside[:6]})")
+    fol = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "follow_click"]  # rc13.11.25: back to the ring
+    outside = [round(t, 1) for t, _d, _w in r.game.walk_clicks if not any(a - 0.1 <= t <= b + 0.1 for a, b in trips)
+               and not any(abs(t - f) <= 0.1 for f in fol)]
+    check(not outside, f"r2: no ground click outside the trips but the follow ({outside[:6]})")
     res.update(back_guard=res2["back"])
     return r, res
 
@@ -997,7 +997,7 @@ def _far_run(name, mobs, seconds=40.0):
         acc.scan.melee_pull = True
         for x, y, ag in mobs:
             game.add(x, y, hp_sec=6.0, aggro_px=ag)
-    r = Run("prince", "sword", move_range=0, leader_steps=1.0, setup=setup, seconds=seconds)
+    r = Run("prince", "sword", move_range=0, leader_steps=_px_steps(80), setup=setup, seconds=seconds)
     res = r.general(name)
     seq = [e for e in r.events if e["kind"].startswith("pull_") and e["kind"] != "pull_settings"]
     res["pull"] = Counter(e["kind"] for e in seq)
@@ -1063,7 +1063,7 @@ def sc_h():
             slot = acc.buff(key)
             slot.enabled, slot.skill_id, slot.page, slot.repeat_sec, slot.duration_sec = True, skill, "F1", sec, sec
             run.buff_keys[key] = sec
-    r = Run("wizard", "", move_range=0, leader_steps=1.0, setup=setup)
+    r = Run("wizard", "", move_range=0, leader_steps=_px_steps(80), setup=setup)
     res = r.general("h")
     # the game's own key log (the opening casts run before the recorder exists): a double press = one cast
     casts = Counter()
@@ -1131,7 +1131,7 @@ def sc_h2():
             elif g.t >= 520 and g.mp_regen == 0.0:
                 g.mp, g.mp_regen = 100, 5.0
         game.tick_fn = mp_window
-    r = Run("wizard", "", move_range=0, leader_steps=1.0, setup=setup, seconds=600.0)
+    r = Run("wizard", "", move_range=0, leader_steps=_px_steps(80), setup=setup, seconds=600.0)
     res = r.general("h2")
     p = _presses(r.game)
     res["casts"] = {f"{k}>{row}": len(v) for (k, row), v in sorted(p.items())}
@@ -1173,7 +1173,7 @@ def sc_h3():
                               _spell("ray_sword", "F8", "self", 120)]
         acc.support.members = []
         game.self_keys, game.heal_keys, game.mp_regen = {"F8"}, {"F5"}, 5.0  # 5 x mana.SETTLE_SEC < SPELL_MP: a press shows
-    r = Run("wizard", "", move_range=0, leader_steps=1.0, setup=setup, seconds=300.0)
+    r = Run("wizard", "", move_range=0, leader_steps=_px_steps(80), setup=setup, seconds=300.0)
     res = r.general("h3")
     p = _presses(r.game)
     worst, first, n = 0.0, 0.0, 0
@@ -1203,7 +1203,7 @@ def sc_n():
         acc.support.spells = [_spell("heal", "F5", "party", 0, hp=70), _spell("dex", "F9", "party", 1300, mp_stop=30)]
         acc.support.members = []
         game.heal_keys, game.mp_regen = {"F5"}, 5.0
-    r = Run("wizard", "", move_range=0, leader_steps=1.0, setup=setup, seconds=200.0)
+    r = Run("wizard", "", move_range=0, leader_steps=_px_steps(80), setup=setup, seconds=200.0)
     res = r.general("n")
     p = _presses(r.game)
     heals = {row: len(ts) for (k, row), ts in p.items() if k == "F5"}
@@ -1341,7 +1341,7 @@ def sc_l():
             if 40.0 <= g.t and not getattr(g, "chat_done", False):
                 g.chat = g.chat_done = True
         game.tick_fn = chat_at_40
-    r = Run("wizard", "", move_range=0, leader_steps=1.0, setup=setup, seconds=120.0)
+    r = Run("wizard", "", move_range=0, leader_steps=_px_steps(80), setup=setup, seconds=120.0)
     res = r.general("l")
     lost = [e for e in r.events if e["kind"] == "input_lost"]
     rec = [e for e in r.events if e["kind"] == "input_recover"]
@@ -1622,7 +1622,7 @@ def sc_t1():
     """rc13.11.23: 022942 t=135-155 - the crown read jumps 13.8 / 11.8 / 6.1 / 5.3 / 12.0 / 10.4 / 6.8 / 3.5 steps E / W / S /
     SW between true reads (leader standing 2.5 steps SW, move_range 3) -> 0 ground clicks."""
     sw, e, w, s_ = (-1, 1), (1, 0), (-1, 0), (0, 1)
-    true = (2.5, sw)
+    true = (_px_steps(80), sw)  # rc13.11.26: on the 80 px ring (022942: 2.5 steps = 57 px, now "too close")
     seq = [true, (13.8, e), true, (11.8, e), true, true, (6.1, e), true, (5.3, w), (5.3, w), true, (12.0, s_), true,
            (10.4, s_), (10.4, s_), true, (6.8, sw), true, true, (3.5, e)]
     r = Run("elf", "bow", move_range=3, crowns=seq, seconds=60.0)
@@ -1638,16 +1638,27 @@ def sc_t2():
     """rc13.11.23: the leader stands 60 px off (0 clicks), 150 px with move_range 7 (rc13.11.24: follows at once, stops
     within 80 px, then 0 clicks); then
     walks 10 steps E and stops -> we follow, stop within 80 px, 0 clicks after that."""
-    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(60), leader_dir=(-1, 1), seconds=60.0)
+    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(80), leader_dir=(-1, 1), seconds=60.0)
     res = r.general("t2a")
     _stand_check("t2a", r)
+    r.cleanup()
+    # rc13.11.26: started 30 px from the leader = too close -> steps out to the 80 px ring (+-15), then stands
+    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(30), leader_dir=(-1, 1), seconds=40.0)
+    r.general("t2d")
+    stops = [e for e in r.events if e["kind"] == "follow_stop" and e.get("why") == "arrived"]
+    d_end = math.hypot(r.game.leader[0] - r.game.P[0], r.game.leader[1] - r.game.P[1])
+    check(r.game.walk_clicks and stops and abs(d_end - 80) <= 20,
+          f"t2d: 30 px -> walked out ({len(r.game.walk_clicks)} clicks), ends {d_end:.0f} px from the leader")
+    if stops:
+        _stand_check("t2d", r, after=r.rec_t0 + stops[-1]["t"] + 0.05)
+    res["t2d_end_px"] = round(d_end)
     r.cleanup()
     # rc13.11.24: 150 px is past 80 + 20 whatever move_range says -> follow at once, stop within 80, then stand
     r = Run("elf", "bow", move_range=7, leader_steps=_px_steps(150), leader_dir=(1, 0), seconds=60.0)
     r.general("t2b")
     stops = [e for e in r.events if e["kind"] == "follow_stop" and e.get("why") == "arrived"]
     clicks = [t for t, _d, _w in r.game.walk_clicks]
-    check(clicks and min(clicks) <= 1.5 and stops and stops[0]["px"] <= 80,
+    check(clicks and min(clicks) <= 1.5 and stops and abs(stops[0]["px"] - 80) <= 15,
           f"t2b: 150 px -> follows at once ({[round(t, 1) for t in clicks][:4]}), stops within 80 px "
           f"({[e['px'] for e in stops]})")
     if stops:
@@ -1660,12 +1671,12 @@ def sc_t2():
             if 10.0 <= g.t < 13.0:  # 10 steps E in 3 s
                 g.leader = (g.leader[0] + 10 * step_px * g._dt / 3.0, g.leader[1])
         game.tick_fn = tick
-    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(60), leader_dir=(-1, 1), setup=walks, seconds=80.0)
+    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(80), leader_dir=(-1, 1), setup=walks, seconds=80.0)
     res.update(r.general("t2c"))
     stops = [e for e in r.events if e["kind"] == "follow_stop" and e.get("why") == "arrived"]
     clicks = [t for t, _d, _w in r.game.walk_clicks]
     check(clicks and min(clicks) >= 10.0, f"t2c: no click before the leader walked ({[round(t, 1) for t in clicks][:6]})")
-    check(stops and stops[-1]["px"] <= 80, f"t2c: the follow stopped within 80 px ({[e['px'] for e in stops]})")
+    check(stops and abs(stops[-1]["px"] - 80) <= 15, f"t2c: the follow stopped within 80 px ({[e['px'] for e in stops]})")
     arrive = r.rec_t0 + stops[-1]["t"] if stops else 0.0
     _stand_check("t2c", r, after=arrive + 0.05)
     s = r.summary or {}
@@ -1687,15 +1698,15 @@ def sc_t7():
                 g.leader = (g.leader[0] + 60.0 * g._dt, g.leader[1])
             d = math.hypot(g.leader[0] - g.P[0], g.leader[1] - g.P[1])
             seen["d"].append((g.t, d))
-            if seen["past"] is None and d > 100.0:
+            if seen["past"] is None and d > 95.0:  # rc13.11.26: the ring 80 +- 15
                 seen["past"] = g.t
         game.tick_fn = tick
-    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(60), leader_dir=(1, 0), setup=walks, seconds=40.0)
+    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(80), leader_dir=(1, 0), setup=walks, seconds=40.0)
     res = r.general("t7")
     clicks = [t for t, _d, _w in r.game.walk_clicks]
     first = min(clicks) if clicks else None
     check(first is not None and seen["past"] is not None and first - seen["past"] <= 1.0,
-          f"t7: first follow click {first} s, the leader past 100 px at {seen['past']} s")
+          f"t7: first follow click {first} s, the leader past 80 px at {seen['past']} s")
     fc = [e for e in r.events if e["kind"] == "follow_click"]
     bent = []
     for e in fc:
@@ -1707,12 +1718,173 @@ def sc_t7():
     walk_d = [d for t, d in seen["d"] if first is not None and first + 2.0 <= t < 25.0]
     check(walk_d and max(walk_d) <= 160.0, f"t7: distance while the leader walks <= 160 px (max {max(walk_d or [0]):.0f})")
     stops = [e for e in r.events if e["kind"] == "follow_stop" and e.get("why") == "arrived"]
-    check(stops and stops[-1]["px"] <= 80, f"t7: stopped within 80 px ({[e['px'] for e in stops]})")
+    check(stops and abs(stops[-1]["px"] - 80) <= 15, f"t7: stopped within 80 px ({[e['px'] for e in stops]})")
     if stops:
         _stand_check("t7", r, after=max(r.rec_t0 + stops[-1]["t"] + 0.05, r.rec_t0 + 26.0))
     res.update(first_click_after_s=round(first - seen["past"], 2) if first and seen["past"] else None,
                follow_clicks=len(fc), max_walk_px=round(max(walk_d or [0])),
                mean_walk_px=round(sum(walk_d) / len(walk_d)) if walk_d else None)
+    return r, res
+
+
+def sc_t8():
+    """rc13.11.25 (user: "while fighting, follow the leader at once too"): a tough monster (hp 30 s) 150 px off, the
+    leader 60 px off walks W 300 px at 60 px/s from t 8 -> the fight ends as leader_far within 1 s of the leader passing
+    100 px, the first follow click within 1.5 s of it, no click toward the monster, the follow stops within 80 px."""
+    seen = {"past": None}
+
+    def setup(acc, game, run):
+        game.add(game.P[0] + 150, game.P[1] + 20, hp_sec=30.0, aggro_px=0)
+
+        def tick(g):
+            if 8.0 <= g.t < 13.0:
+                g.leader = (g.leader[0] - 60.0 * g._dt, g.leader[1])
+            if g.t >= 8.0 and seen["past"] is None and math.hypot(g.leader[0] - g.P[0], g.leader[1] - g.P[1]) > 80:
+                seen["past"] = g.t
+        game.tick_fn = tick
+    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(80), leader_dir=(-1, 0), setup=setup, seconds=30.0)
+    res = r.general("t8")
+    drags = [e for e in r.events if e["kind"] == "drag_chat"]
+    check(drags and r.rec_t0 + drags[0]["t"] < 8.0, f"t8: the monster was being shot before the leader left ({len(drags)})")
+    lf = [e for e in r.events if e["kind"] == "fight_end" and e.get("outcome") == "leader_far"]
+    past = seen["past"]
+    check(lf and past is not None and r.rec_t0 + lf[0]["t"] - past <= 1.0,
+          f"t8: fight ends leader_far within 1 s of the leader passing 80 px "
+          f"({[round(r.rec_t0 + e['t'] - past, 2) for e in lf] if past else None})")
+    clicks = [t for t, _d, _w in r.game.walk_clicks if t >= 8.0]
+    check(clicks and past is not None and min(clicks) - past <= 1.5,
+          f"t8: first follow click {round(min(clicks) - past, 2) if clicks and past else None} s after 80 px")
+    east = [w for t, _d, w in r.game.walk_clicks if w[0] > 40]  # we start at x 0, the monster is at x 150
+    check(not east, f"t8: no click toward the monster ({east[:3]})")
+    stops = [e for e in r.events if e["kind"] == "follow_stop" and e.get("why") == "arrived"]
+    check(stops and abs(stops[-1]["px"] - 80) <= 15, f"t8: stopped within 80 px ({[e['px'] for e in stops]})")
+    res.update(fight_end_after_s=round(r.rec_t0 + lf[0]["t"] - past, 2) if lf and past else None,
+               first_click_after_s=round(min(clicks) - past, 2) if clicks and past else None)
+    return r, res
+
+
+def sc_t9():
+    """rc13.11.25 (user: "does the character stand absolutely still while the leader does not move?"): the leader stands
+    60 px off for 120 s; monsters in reach, past the reach (never aggro) and chasers that come to us. Bow and sword:
+    0 ground clicks; the character's own path (what the game walked it, attack walks included) 0 px with a bow, a few
+    px with a sword (the game steps next to the monster it hits)."""
+    res = {}
+    for weapon, cls in (("bow", "elf"), ("sword", "knight")):
+        path = {"px": 0.0, "last": None, "moves": []}
+
+        def setup(acc, game, run):
+            if weapon == "bow":
+                acc.scan.attack_range_dxy = [320, 0]
+            near = (200, -40) if weapon == "bow" else (45, 20)
+            game.add(near[0], near[1], hp_sec=3.0, aggro_px=0)  # in reach
+            game.add(-480, 120, hp_sec=3.0, aggro_px=0)  # past any reach, never comes
+            game.add(0, 420, hp_sec=3.0, aggro_px=0)
+            game.add(260, 200, hp_sec=3.0, aggro_px=400)  # sees us and comes
+            game.add(-300, -150, hp_sec=3.0, aggro_px=400)
+
+            def tick(g):
+                p = (g.P[0], g.P[1])
+                if path["last"] is not None:
+                    d = math.hypot(p[0] - path["last"][0], p[1] - path["last"][1])
+                    if d > 0:
+                        path["px"] += d
+                        path["moves"].append(round(g.t, 1))
+                path["last"] = p
+            game.tick_fn = tick
+        r = Run(cls, weapon, move_range=3, reach=320 if weapon == "bow" else SWORD_PX, leader_steps=_px_steps(80),
+                leader_dir=(-1, 1), setup=setup, seconds=120.0)
+        name = f"t9_{weapon}"
+        g = r.general(name)
+        for k in ("kills", "max_rate", "idle", "loop_stall"):
+            res[k] = max(res.get(k, 0), g.get(k, 0)) if k != "kills" else res.get(k, 0) + g.get(k, 0)
+        _stand_check(name, r)
+        # a sword has to touch the monster: the GAME steps us next to it when we hit one a few px out of contact
+        # (49-70 px here, contact SWORD_PX 60) - no ground click, about one step per fight; a bow never moves
+        limit = 5.0 if weapon == "bow" else 60.0
+        check(path["px"] <= limit, f"{name}: the character's own path {path['px']:.0f} px <= {limit:.0f} (walked at "
+                                   f"{sorted(set(path['moves']))[:8]})")
+        res[f"{name}_path_px"] = round(path["px"])
+        res[f"{name}_kills"] = len(r.game.kills)
+        r.cleanup()
+    return r, res
+
+
+def sc_t10():
+    """rc13.11.26 (user: "the wizard stands still"): a support wizard starts 30 px from the leader -> steps out to the
+    80 px ring; the leader walks E 60 px/s for 10 s -> the wizard follows (first click within 2 s of 95 px), keeps
+    <= 160 px while it walks, ends on the ring, then 0 clicks."""
+    seen = {"d": [], "past": None}
+
+    def setup(acc, game, run):
+        def tick(g):
+            if 10.0 <= g.t < 20.0:
+                g.leader = (g.leader[0] + 60.0 * g._dt, g.leader[1])
+            d = math.hypot(g.leader[0] - g.P[0], g.leader[1] - g.P[1])
+            seen["d"].append((g.t, d))
+            if g.t >= 10.0 and seen["past"] is None and d > 95.0:
+                seen["past"] = g.t
+        game.tick_fn = tick
+    r = Run("wizard", "", move_range=0, leader_steps=_px_steps(30), leader_dir=(1, 0), setup=setup, seconds=40.0)
+    res = r.general("t10")
+    d9 = [d for t, d in seen["d"] if 8.0 <= t < 10.0]
+    check(d9 and all(abs(d - 80) <= 20 for d in d9), f"t10: on the ring before the leader walks ({min(d9 or [0]):.0f}"
+                                                     f"..{max(d9 or [0]):.0f} px)")
+    clicks = [t for t, _d, _w in r.game.walk_clicks if t >= 10.0]
+    past = seen["past"]
+    # a support beat (heals / buffs / the panel read) is slower than a bow's: 1.6 s measured, 2 s allowed
+    check(clicks and past is not None and min(clicks) - past <= 2.0,
+          f"t10: first follow click {round(min(clicks) - past, 2) if clicks and past else None} s after 95 px")
+    walk_d = [d for t, d in seen["d"] if (min(clicks) if clicks else 99) + 1.0 <= t < 20.0]
+    check(walk_d and max(walk_d) <= 160, f"t10: <= 160 px while the leader walks (max {max(walk_d or [0]):.0f})")
+    stops = [e for e in r.events if e["kind"] == "follow_stop" and e.get("why") == "arrived"]
+    if stops:
+        _stand_check("t10", r, after=max(r.rec_t0 + stops[-1]["t"] + 0.05, 22.0))
+    d_end = seen["d"][-1][1]
+    check(abs(d_end - 80) <= 20, f"t10: ends {d_end:.0f} px from the leader")
+    res.update(max_walk_px=round(max(walk_d or [0])), end_px=round(d_end),
+               first_click_after_s=round(min(clicks) - past, 2) if clicks and past else None)
+    return r, res
+
+
+def sc_t11():
+    """rc13.11.25 "săn theo bước" (bow and sword): the leader on the ring, nothing on screen -> a walk of 8 steps out
+    (all of it), no drag on the way, back to the ring; a monster that saw us (aggro 400) is fought only once home."""
+    res = {}
+    for weapon, cls in (("bow", "elf"), ("sword", "knight")):
+        def setup(acc, game, run):
+            acc.scan.step_hunt, acc.scan.step_hunt_steps = True, 8
+            if weapon == "bow":
+                acc.scan.attack_range_dxy = [320, 0]
+            game.add(-700, 0, hp_sec=3.0, aggro_px=600)  # off screen W: wakes when a walk W comes within 600 px
+        r = Run(cls, weapon, move_range=3, reach=320 if weapon == "bow" else SWORD_PX, leader_steps=_px_steps(80),
+                leader_dir=(1, 0), setup=setup, seconds=90.0)
+        name = f"t11_{weapon}"
+        g = r.general(name)
+        for k in ("kills", "max_rate", "idle", "loop_stall"):
+            res[k] = max(res.get(k, 0), g.get(k, 0)) if k != "kills" else res.get(k, 0) + g.get(k, 0)
+        trips = [e for e in r.events if e["kind"] == "step_trip"]
+        waits = [e for e in r.events if e["kind"] == "step_wait"]
+        check(trips, f"{name}: a step-hunt walk ran ({len(trips)})")
+        check(all(e.get("why") in ("walked", "hp", "leader") for e in trips) and trips
+              and trips[0]["steps"] >= 8 * 0.85, f"{name}: walked the whole 8 steps "
+                                                 f"({[(e.get('why'), e.get('steps')) for e in trips]})")
+        check(trips and all(e.get("home") is not None and abs(e["home"] - 80) <= 30 for e in trips[:1]),
+              f"{name}: back on the leader's ring ({[e.get('home') for e in trips]})")
+        spans = [(r.rec_t0 + w["t"], r.rec_t0 + t["t"]) for w, t in zip(waits, trips)]
+        drags_on_trip = [e for e in r.events if e["kind"] == "drag_chat"
+                         and any(a <= r.rec_t0 + e["t"] <= b for a, b in spans)]
+        check(not drags_on_trip, f"{name}: no attack during the walk ({len(drags_on_trip)})")
+        s = r.summary or {}
+        check("step_hunt" in (s.get("walk_reason") or {}), f"{name}: walk_reason {s.get('walk_reason')}")
+        if trips:
+            back_t = r.rec_t0 + trips[0]["t"]
+            first_drag = min((r.rec_t0 + e["t"] for e in r.events if e["kind"] == "drag_chat"), default=None)
+            check(r.game.kills and first_drag is not None and first_drag >= back_t - 0.1,
+                  f"{name}: the monster that came is fought once home ({len(r.game.kills)} kills, first attack "
+                  f"{first_drag and round(first_drag, 1)} s, home {round(back_t, 1)} s)")
+        res[f"{name}_trips"] = [(e.get("why"), e.get("steps"), e.get("home")) for e in trips][:3]
+        res[f"{name}_kills"] = len(r.game.kills)
+        r.cleanup()
     return r, res
 
 
@@ -1741,7 +1913,7 @@ def sc_t4():
         def tick(g):
             g.leader = None if 5.0 <= g.t < 25.0 else spot
         game.tick_fn = tick
-    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(60), leader_dir=(1, -1), setup=gone, seconds=25.0)
+    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(80), leader_dir=(1, -1), setup=gone, seconds=25.0)
     res = r.general("t4")
     _stand_check("t4", r)
     return r, res
@@ -1753,7 +1925,7 @@ def sc_t5():
     def far_mob(acc, game, run):
         acc.scan.attack_range_dxy = [320, 0]  # measured by hand: the reach is 320 px (not the sector defaults)
         game.add(450.0, 0.0, aggro_px=0)
-    r = Run("elf", "bow", move_range=3, reach=320, leader_steps=_px_steps(50), leader_dir=(-1, 1), setup=far_mob,
+    r = Run("elf", "bow", move_range=3, reach=320, leader_steps=_px_steps(80), leader_dir=(-1, 1), setup=far_mob,
             seconds=30.0)
     res = r.general("t5a")
     _stand_check("t5a", r)
@@ -1763,7 +1935,7 @@ def sc_t5():
     def near_mob(acc, game, run):
         acc.scan.melee_pull = False
         game.add(110.0, 0.0, aggro_px=0)
-    r = Run("prince", "sword", move_range=3, leader_steps=_px_steps(50), leader_dir=(-1, 1), setup=near_mob,
+    r = Run("prince", "sword", move_range=3, leader_steps=_px_steps(80), leader_dir=(-1, 1), setup=near_mob,
             seconds=30.0)
     r.general("t5b")
     _stand_check("t5b", r)
@@ -1782,10 +1954,13 @@ def sc_t6():
             trips.append([r.rec_t0 + e["t"], None])
         elif e["kind"] == "pull_trip" and trips:
             trips[-1][1] = r.rec_t0 + e["t"]
+    # rc13.11.26: a follow click back to the ring (a fight pushed us out of it) is the rule, not a stray click
+    fol = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "follow_click"]
     outside = [round(t, 1) for t, _d, _w in r.game.walk_clicks
-               if not any(a - 0.1 <= t <= (b if b is not None else 1e9) + 0.1 for a, b in trips)]
+               if not any(a - 0.1 <= t <= (b if b is not None else 1e9) + 0.1 for a, b in trips)
+               and not any(abs(t - f) <= 0.1 for f in fol)]
     check(trips, f"t6: a pull trip ran ({len(trips)})")
-    check(not outside, f"t6: no ground click outside the trips ({outside[:6]})")
+    check(not outside, f"t6: no ground click outside the trips but the follow ({outside[:6]})")
     s = r.summary or {}
     check(s.get("clicks_after_arrive", 0) == 0 and set(s.get("walk_reason") or {}) <= {"pull_trip", "follow", "brake"},
           f"t6: walk_reason {s.get('walk_reason')}, clicks_after_arrive {s.get('clicks_after_arrive')}")
@@ -1793,7 +1968,7 @@ def sc_t6():
     return r, res
 
 
-SCENARIOS = {"t7": sc_t7, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
+SCENARIOS = {"t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2,
              "s": sc_s, "s2": sc_s2, "s3": sc_s3,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5, "t6": sc_t6}
