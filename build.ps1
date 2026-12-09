@@ -88,6 +88,9 @@ if (-not $SkipE2E) {
     Write-Host "== crowded party / long names / pull to the farthest (tests\test_rc13_11_21.py)"
     & $py -u tests\test_rc13_11_21.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_21 failed - no build" }
+    Write-Host "== pull S 0 = the whole screen (tests\test_rc13_11_22.py)"
+    & $py -u tests\test_rc13_11_22.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_22 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

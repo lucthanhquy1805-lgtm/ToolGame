@@ -49,6 +49,7 @@ BACK_MAX_SEC = 40.0  # the walk back gives up after this (session leader_return 
 HIT_SEC = 0.9  # after a drag: the game walks over and lands a hit, then the next box
 HIT_RUN_SHARE = 0.6  # a hit monster runs to us: between two reads it may cover this share of its way ...
 TRACK_FIT_PX = 25  # ... and stands within this of that line
+EDGE_SLACK_PX = 20  # S 0: a free walk this close to the allowed screen's edge is there
 SCENE_MATCH_PX = 120  # a box this close to where it was (we walked one drag's way) is the same one
 HIT_SAME_PX = 25  # a box this close to a spot already dragged is that monster (a pack stands 30-40 px apart)
 FAR_TICK = 0.2
@@ -81,6 +82,20 @@ def max_steps_vec(ux, uy, client_w=1280):
     vert = VIEW_DOWN if uy > 0 else VIEW_UP
     lim = min(VIEW_HALF_W / abs(ux) if abs(ux) > 1e-9 else 1e9, vert / abs(uy) if abs(uy) > 1e-9 else 1e9)
     return int(lim * client_w / 1280.0 / steps_px(1.0, ux, uy, client_w))
+
+
+def in_view(dx, dy, client_w=1280):
+    """rc13.11.22 (S 0 = the whole screen): a screen offset from us the leader's screen still shows, and its crown
+    ours (the party panel's side included: VIEW_HALF_W keeps it off PANEL_X), in px."""
+    k = client_w / 1280.0
+    return abs(dx) <= VIEW_HALF_W * k and (dy <= VIEW_DOWN * k if dy > 0 else -dy <= VIEW_UP * k)
+
+
+def view_px(ux, uy, client_w=1280):
+    """Screen px along the unit direction (ux, uy) up to the edge of in_view."""
+    k = client_w / 1280.0
+    vert = VIEW_DOWN if uy > 0 else VIEW_UP
+    return k * min(VIEW_HALF_W / abs(ux) if abs(ux) > 1e-9 else 1e9, vert / abs(uy) if abs(uy) > 1e-9 else 1e9)
 
 
 def max_steps(idx, client_w=1280):
@@ -132,6 +147,7 @@ class Trip:
         self.hits, self.tried = [], []  # spots hit / spots dragged at all (a miss is never tried again)
         self.clamped = None  # (S, the steps the screen allows) when S was cut
         self.target = None  # screen point of the farthest box we walk to
+        self.out_vec = (0.0, 0.0)  # rc13.11.22: screen px walked out from the start (the real trip distance)
         self._prev, self._last_vec, self._hp, self.chasers = [], None, None, 0
 
     # -- helpers
@@ -177,10 +193,18 @@ class Trip:
         for p in boxes:
             if feet is not None and math.hypot(p[0] - feet[0], p[1] - feet[1]) <= self._r():
                 continue
-            d = iso_steps(p[0] - char[0], p[1] - char[1], w)
-            n = math.hypot(p[0] - char[0], p[1] - char[1])
-            if d > self.steps or n < 1 or d > max_steps_vec((p[0] - char[0]) / n, (p[1] - char[1]) / n, w) + 1:
+            dx, dy = p[0] - char[0], p[1] - char[1]
+            n = math.hypot(dx, dy)
+            if n < 1:
                 continue
+            if not self.steps:  # rc13.11.22: S 0 = the whole allowed screen, in px (no step conversion)
+                if not in_view(dx, dy, w):
+                    continue
+                d = iso_px((dx, dy), (0, 0))
+            else:
+                d = iso_steps(dx, dy, w)
+                if d > self.steps or d > max_steps_vec(dx / n, dy / n, w) + 1:
+                    continue
             if best is None or d > best[0]:
                 best = (d, p)
         return None if best is None else (float(best[1][0]), float(best[1][1]))
@@ -296,6 +320,7 @@ class Trip:
         home = self._back(idx) if e.running() else None
         return {"why": why, "mobs": e.following(), "following_out": following, "s": round(e.clock() - self.t0, 1),
                 "stuck": self.stuck, "freed": self.freed, "dir": idx, "steps": round(walked, 1), "home": home,
+                "dist_px": self._out_px(), "s_set": self.steps or "screen",
                 "target": self.target is not None or bool(self.hits)}
 
     def _out(self, idx):
@@ -303,11 +328,12 @@ class Trip:
         e = self.env
         w = e.view()[0]
         walked, still, stuck_n = 0.0, 0, 0
-        s_free = min(self.steps, max_steps(idx, w))
-        if s_free < self.steps:
+        lim_px = view_px(*unit(idx), w)  # S 0: the free walk ends at the allowed screen's edge, measured in px
+        s_free = min(self.steps, max_steps(idx, w)) if self.steps else None
+        if s_free is not None and s_free < self.steps:
             self.clamped = (self.steps, s_free)
             self._event("pull_clamped", dir=idx, steps=self.steps, max=s_free)
-        self._event("pull_out", dir=idx, steps=s_free)
+        self._event("pull_out", dir=idx, steps=s_free if s_free is not None else "screen")
         announced = False
         while e.running():
             why = self._abort()
@@ -333,11 +359,14 @@ class Trip:
                 vec = ((self.target[0] - char[0]) / d, (self.target[1] - char[1]) / d)
                 px = min(CLICK_PX * self._k(), max(40 * self._k(), d - self._r() * 0.5))
             else:
-                if walked >= s_free:
-                    self._event("pull_far", steps=round(walked, 1), target=None)
-                    return "empty", walked
                 vec = unit(idx)
-                px = min(CLICK_PX * self._k(), max(40 * self._k(), steps_px(s_free - walked, *vec, w)))
+                left = (steps_px(s_free - walked, *vec, w) if s_free is not None
+                        else lim_px - math.hypot(*self.out_vec))
+                if left <= EDGE_SLACK_PX * self._k() if s_free is None else walked >= s_free:
+                    self._event("pull_far", steps=round(walked, 1), target=None, dist_px=self._out_px())
+                    return "empty", walked
+                # S 0: never a click past the allowed screen's edge (the leader's crown would leave ours)
+                px = min(CLICK_PX * self._k(), left if s_free is None else max(40 * self._k(), left))
             near = [p for p in boxes if math.hypot(p[0] - char[0], p[1] - char[1]) <= SKIP_PX * self._k()
                     and (self.target is None or math.hypot(p[0] - self.target[0], p[1] - self.target[1]) > 1)]
             if near:
@@ -347,14 +376,19 @@ class Trip:
                 break
             walked += step[0]
             self._shift(step[1])
+            if step[1] is not None:  # rc13.11.22: the real distance out, px (summary pull_trips.dist_px)
+                self.out_vec = (self.out_vec[0] + step[1][0], self.out_vec[1] + step[1][1])
             still = still + 1 if step[0] < MOVED_STEPS else 0
             if still >= STUCK_CLICKS:
                 still = 0
                 stuck_n += 1
                 if not self._ladder(nearest_dir(*vec), "out", walked) or stuck_n >= OUT_STUCK_MAX:
                     break  # this spot is as far as the ground lets us
-        self._event("pull_far", steps=round(walked, 1), target=self.target is not None)
+        self._event("pull_far", steps=round(walked, 1), target=self.target is not None, dist_px=self._out_px())
         return None, walked
+
+    def _out_px(self):
+        return round(math.hypot(*self.out_vec))
 
     def _far(self):
         """ONE drag on the target, then on every box within R of it, once each; -> the pull_back why. A monster hit

@@ -384,7 +384,7 @@ class AccountSession:
         on = bool(sc.melee_pull and self.account.weapon_kind() == "sword" and self.attacks())
         if self.ctx.recorder is not None:  # summary pull_trips.on: kills_per_15min with the pull on vs off
             self.ctx.recorder.event("pull_settings", on=on, r_px=sc.pull_r_px, wait_s=sc.pull_wait_sec,
-                                    steps=sc.pull_steps, mobs=sc.pull_mobs, far_s=sc.pull_far_sec,
+                                    steps=sc.pull_steps or "screen", mobs=sc.pull_mobs, far_s=sc.pull_far_sec,
                                     abort_hp=sc.pull_abort_hp, max_s=sc.lure_max_sec)
         if resized and self.ctx.recorder is not None:
             self.ctx.recorder.event("window_resize", was=list(resized[:2]), now=list(CLIENT_SIZE), ok=True)

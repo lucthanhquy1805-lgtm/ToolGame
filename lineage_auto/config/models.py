@@ -485,7 +485,7 @@ class ScanSettings:
             melee_pull=bool(data.get("melee_pull", False)) and int(data.get("melee_pull_rev", 0) or 0) >= 1,
             pull_r_px=min(300, max(50, int(data.get("pull_r_px", 100)))),
             pull_wait_sec=min(60.0, max(1.0, float(data.get("pull_wait_sec", 5.0)))),
-            pull_steps=min(60, max(5, int(data.get("pull_steps", 27)))),
+            pull_steps=min(60, max(0, int(data.get("pull_steps", 27)))),  # rc13.11.22: 0 = the whole screen
             pull_mobs=min(10, max(1, int(data.get("pull_mobs", 3)))),
             pull_far_sec=min(30.0, max(2.0, float(data.get("pull_far_sec", 8.0)))),
             pull_rev=PULL_REV,

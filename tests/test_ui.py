@@ -101,6 +101,8 @@ def main():
         assert "400 px" in tab.scan.lbl_pull_px.cget("text") and "giới hạn" not in tab.scan.lbl_pull_px.cget("text")
         tab.scan.vars["pull_steps"].set(60); tab.scan.store()
         assert tab.account.scan.pull_steps == 60, "S up to 60"
+        tab.scan.vars["pull_steps"].set(0); tab.scan.store(); tab.scan.pull_label()  # rc13.11.22: 0 = the screen
+        assert tab.account.scan.pull_steps == 0 and tab.scan.lbl_pull_px.cget("text") == "cả màn hình"
         tab.scan.vars["melee_pull"].set(0); tab.scan.vars["pull_steps"].set(30); tab.scan.store()
         assert not tab.account.scan.melee_pull and tab.account.scan.pull_steps == 30
         cls, wpn = tab.account.character_class, tab.account.weapon

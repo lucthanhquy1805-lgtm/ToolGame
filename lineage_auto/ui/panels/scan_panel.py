@@ -30,7 +30,7 @@ FIELDS = (
     ("melee_pull", "scan_melee_pull", 0, 1, 1, 1),
     ("pull_r_px", "scan_pull_r", 50, 300, 10, 1),
     ("pull_wait_sec", "scan_pull_wait", 1.0, 60.0, 1.0, 1),
-    ("pull_steps", "scan_pull_steps", 5, 60, 1, 1),
+    ("pull_steps", "scan_pull_steps", 0, 60, 1, 1),  # rc13.11.22: 0 = the whole screen
     ("pull_mobs", "scan_pull_mobs", 1, 10, 1, 1),
     ("pull_far_sec", "scan_pull_far", 2.0, 30.0, 1.0, 1),
     ("pull_abort_hp", "scan_pull_abort_hp", 10, 90, 5, 1),
@@ -518,6 +518,9 @@ class ScanPanel(Panel):
         try:
             s = int(self.vars["pull_steps"].get())
         except (tk.TclError, ValueError):
+            return
+        if s <= 0:  # rc13.11.22: no step limit, only the screen (the leader's crown on ours)
+            self.lbl_pull_px.config(text=self.t("pull_screen"), foreground="#555")
             return
         lim = {d: pull_trip.max_steps_vec(*v) for d, v in (("h", (1, 0)), ("down", (0, 1)), ("up", (0, -1)))}
         text = self.t("pull_px", h=round(drift.steps_px(s, 1, 0)), v=round(drift.steps_px(s, 0, 1)))

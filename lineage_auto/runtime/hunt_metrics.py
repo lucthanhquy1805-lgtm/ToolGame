@@ -277,7 +277,9 @@ def _pull_trips(events):
                    enough_pct=(round(100.0 * sum(1 for e in trips if (e.get("following_out") or 0) >= mobs)
                                      / len(trips), 1) if mobs else None),
                    stuck=sum(e.get("stuck") or 0 for e in trips), freed=sum(e.get("freed") or 0 for e in trips),
-                   empty=sum(1 for b in brought if not b), why=why)
+                   empty=sum(1 for b in brought if not b), why=why,
+                   dist_px=[e.get("dist_px") for e in trips][-50:],  # rc13.11.22: the real distance out of each trip
+                   steps_set=sets[-1].get("steps") if sets else None)
     return out
 
 

@@ -566,6 +566,10 @@ The dev machine has no game; the bot will run on a separate game PC.
   (`AccountTab.on_class_changed` reloaded the Hunt tab for a wizard only). `ScanPanel.show_pull` (`scan_panel.pull_shown`:
   sword, not a wizard) runs on every class / weapon change and at the end of `load()` (`_load` errors are logged
   `[UI] scan_panel.load failed`, the box still follows); the orange `warn_pull_off` line only while the box is packed.
+  `python tests/test_rc13_11_22.py`: `scan.pull_steps` 0-60 (default 27), 0 = the whole screen - no step conversion,
+  `pull_trip.in_view` / `view_px` (VIEW_HALF_W / VIEW_DOWN / VIEW_UP px: the leader's crown stays on our screen) limit the
+  target pick and the free walk (stops `EDGE_SLACK_PX` short, never clicks past it); label "cả màn hình", pull_settings /
+  pull_out steps "screen"; every trip's real distance out = `dist_px` (pull_far, pull_trip, summary pull_trips.dist_px).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`
