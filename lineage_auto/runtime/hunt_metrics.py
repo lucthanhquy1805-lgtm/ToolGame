@@ -169,6 +169,7 @@ def metrics(events, duration, kills=None, frames=None):
         "attack_refresh_n": sum(1 for e in events if e.get("kind") == "attack_refresh"),
         "spell_fail_n": sum(1 for e in events if e.get("kind") == "spell_fail"),
         # rc13.10 knight: pull trips and how many came back with a monster hit
+        "pull_trips": _pull_trips(events),  # rc13.11.20
         "pulls_n": (pulls := sum(1 for e in events if e.get("kind") == "pull_start")),
         "pull_success_pct": (round(100.0 * sum(1 for e in events if e.get("kind") == "pull_hit") / pulls, 1)
                              if pulls else None),
@@ -256,6 +257,28 @@ def _owed(events):
     return {"buff_round_done_pct": round(sum(pct) / len(pct), 1) if pct else None, "owed_open_at_end": open_,
             "buff_round_s": {"p50": _pct(took, 50), "max": max(took), "n": len(took)} if took else None,
             "buff_interleave_n": sum(1 for e in events if e.get("kind") == "buff_interleave")}
+
+
+def _pull_trips(events):
+    """rc13.11.20 melee pull trips (pull_trip event per trip): count, monsters brought / trip, trip s p50/p90, share
+    that came back with M following, stuck / freed, empty trips; ``on`` = pull_settings.on (kills_per_15min on vs off
+    across hunts)."""
+    sets = [e for e in events if e.get("kind") == "pull_settings"]
+    trips = [e for e in events if e.get("kind") == "pull_trip"]
+    mobs = sets[-1].get("mobs") if sets else None
+    secs = [e.get("s") or 0.0 for e in trips]
+    out = {"on": bool(sets[-1].get("on")) if sets else None, "n": len(trips)}
+    if trips:
+        brought = [e.get("mobs") or 0 for e in trips]
+        why = {}
+        for e in trips:
+            why[str(e.get("why"))] = why.get(str(e.get("why")), 0) + 1
+        out.update(mobs_avg=round(sum(brought) / len(trips), 2), s_p50=_pct(secs, 50), s_p90=_pct(secs, 90),
+                   enough_pct=(round(100.0 * sum(1 for e in trips if (e.get("following_out") or 0) >= mobs)
+                                     / len(trips), 1) if mobs else None),
+                   stuck=sum(e.get("stuck") or 0 for e in trips), freed=sum(e.get("freed") or 0 for e in trips),
+                   empty=sum(1 for b in brought if not b), why=why)
+    return out
 
 
 def _pct(values, q):

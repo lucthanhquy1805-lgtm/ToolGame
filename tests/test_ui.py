@@ -90,14 +90,14 @@ def main():
         assert tab.account.scan.move_range == 8, tab.account.scan.move_range
         assert "vương miện" in tab.scan.labels["scan_range"].cget("text")  # Giai đoạn A: from the leader
         assert "cả màn hình" in tab.scan.labels["scan_search_range"].cget("text")
-        # Giai đoạn A: "pull" is in Advanced and off by default
-        assert not tab.account.scan.pull_mode and tab.scan.vars["pull_mode"].get() == 0
+        # rc13.11.20: one set of pull rows ("Kéo quái (cận chiến)" box), the lure pull_mode row is gone
         from lineage_auto.ui.panels.scan_panel import BASIC
-        assert BASIC[:3] == ("search_range", "move_range", "attack_range") and "pull_mode" not in BASIC
-        tab.scan.vars["pull_mode"].set(1); tab.scan.store()
-        tab.scan.vars["pull_mode"].set(0); tab.scan.store()
-        assert not tab.account.scan.pull_mode
-        tab.scan.vars["pull_mode"].set(1); tab.scan.store()
+        assert BASIC[:3] == ("search_range", "move_range", "attack_range") and "pull_mode" not in tab.scan.vars
+        assert tab.scan.vars["melee_pull"].get() == 1 and tab.scan.vars["pull_steps"].get() == 27
+        tab.scan.vars["melee_pull"].set(0); tab.scan.vars["pull_steps"].set(30); tab.scan.store()
+        assert not tab.account.scan.melee_pull and tab.account.scan.pull_steps == 30
+        tab.scan.vars["melee_pull"].set(1); tab.scan.vars["pull_steps"].set(27); tab.scan.store()
+        assert tab.account.scan.melee_pull
         tab.scan.load()
         assert tab.scan.lbl_step.cget("text") == f"1 bước = {minimap.STEP_MM:.1f} px trên minimap"
         tab.scan._odo = types.SimpleNamespace(pos=(13.8, 18.4))  # 23 minimap px walked

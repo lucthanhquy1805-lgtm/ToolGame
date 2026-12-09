@@ -805,6 +805,12 @@ class TargetingFeature(Feature):
             # anything within scan.tank_guard_steps of the group centre (the leader on screen; with move_range 0
             # and no crown: us) and walks to it. A move_range without a crown keeps the rules below.
             from . import tank
+            if self.scan.melee_pull and body is not None:
+                # rc13.11.20: with the pull trip on, the guard is R px around the leader's feet + what is next to us
+                # (the monsters a trip brought home follow us there)
+                k = self.ctx.rect().w / 1280.0 * (REACH_KEEP if keep else 1)
+                return (math.hypot(local[0] - body[0], local[1] - body[1]) > self.scan.pull_r_px * k
+                        and (char is None or math.hypot(local[0] - char[0], local[1] - char[1]) > NEAR_FIRST_PX * k))
             mid = tank.center(body, getattr(self, "_team", [])) or char
             if mid is None:
                 return False
@@ -858,6 +864,8 @@ class TargetingFeature(Feature):
         """rc12.3: which rule out_of_range applied, for the skip event ("steps" alone read as the attack range)."""
         if self.in_place():
             return "shot_or_hand_reach" if self.has_spell() else "hand_reach"
+        if self.tank() and self.scan.melee_pull and self.leader_body() is not None:
+            return f"pull ring {self.scan.pull_r_px}px around the leader"
         if self.tank() and (self.leader_body() is not None or not self.scan.move_range):
             return f"guard {self.scan.tank_guard_steps} steps around the group"
         if self.scan.roam:

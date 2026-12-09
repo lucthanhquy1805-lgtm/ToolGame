@@ -542,7 +542,7 @@ def _lure_ctx(cls="knight", following=(), offset=(0.0, 0.0), **scan):
     from lineage_auto.features.lure import LureFeature
     ctx = Ctx(cls)
     s = ctx.account.scan
-    s.move_range, s.pull_mode = 10, True
+    s.move_range, s.pull_mode, s.melee_pull = 10, True, False  # rc13.11.20: the old gather trip = the pull trip off
     values = dict(lure_mobs=10, lure_steps=30, lure_max_sec=60.0, pull_abort_hp=50, lure_idle_sec=8.0,
                   guard_steps=4)
     values.update(scan)

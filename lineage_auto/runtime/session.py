@@ -12,7 +12,7 @@ from ..characters.base import HOTKEYS
 from ..logging_setup import rss_mb
 from ..features import combat, exploration
 from ..features.buff import BuffFeature
-from ..features import tank
+from ..features import pull_trip
 from ..features.combat import CombatFeature
 from ..features.cure_poison import CurePoisonFeature
 from ..features.exploration import ExplorationFeature
@@ -24,13 +24,12 @@ from ..features.lure import LureFeature
 from ..features.support import SupportFeature
 from ..features.survival import HealthFeature
 from ..features.targeting import TargetingFeature, iso_dist, reach_toward
-from ..vision.geometry import play_max_radius
-from ..vision import party_screen
+from ..vision.geometry import play_max_radius, walk_point
 from ..vision.party_bars import icon_fits, own_class
 from ..vision.hud_numbers import percent
 from ..vision.map_name import MapNameReader
 from ..vision.name_reader import KillWatcher, NameReader, save_crop
-from ..vision import yolox_mobs
+from ..vision import drift, minimap, yolox_mobs
 from ..vision.yolox_mobs import detect_centers, ensure_session, session_device
 from ..winapi.cursor import CursorProbe, save_png
 from ..winapi.hotkeys import poll_escape
@@ -94,7 +93,6 @@ REACH_STEP_LEASH = 3
 # reach - rc13.10.4: isometric, within the reach toward it (targeting.reach_toward) + REACH_STEP_SLACK_PX.
 REACH_STEP_SLACK_PX = 60
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
-PULL_GAP_SEC = 3.0  # rc13.10: a knight looks for a pull at most this often
 SUPPORT_LOOK_SEC = 1.0  # rc13.11.15
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
 STALL_FREE = ("engage", "walk_home", "wander", "support", "tank_pull")  # support waits the shared countdown; a pull walks
@@ -381,6 +379,13 @@ class AccountSession:
                 self.ctx.log(f"recording -> {self.ctx.recorder.path}")
             except Exception as exc:
                 self.ctx.log(f"record start error: {exc}")
+        self._pull_clean_t = None  # rc13.11.20: the pull ring clock starts on the first beat
+        sc = self.account.scan
+        on = bool(sc.melee_pull and self.account.weapon_kind() == "sword" and self.attacks())
+        if self.ctx.recorder is not None:  # summary pull_trips.on: kills_per_15min with the pull on vs off
+            self.ctx.recorder.event("pull_settings", on=on, r_px=sc.pull_r_px, wait_s=sc.pull_wait_sec,
+                                    steps=sc.pull_steps, mobs=sc.pull_mobs, far_s=sc.pull_far_sec,
+                                    abort_hp=sc.pull_abort_hp, max_s=sc.lure_max_sec)
         if resized and self.ctx.recorder is not None:
             self.ctx.recorder.event("window_resize", was=list(resized[:2]), now=list(CLIENT_SIZE), ok=True)
         notes = getattr(self.account.support, "migrated", None)
@@ -985,39 +990,38 @@ class AccountSession:
             return
 
     def _tank_pull(self, rect, char, now=None):
-        """rc13.10: a knight with nothing to fight by the group pulls ONE monster from out there (features/tank.Pull)."""
+        """rc13.11.20: a sword fighter with nothing to fight in the leader's ring goes on a pull trip
+        (features/pull_trip.py) once the ring stood clean scan.pull_wait_sec; off = no pull at all (tank.Pull and the
+        lure trip are not used any more). -> True when it acted (a trip, or a step back to the guard spot)."""
         tg, scan = self.targeting, self.account.scan
         now = time.monotonic() if now is None else now
-        if (not (scan.tank_pull and hasattr(tg, "tank") and tg.tank()) or now - getattr(self, "_pull_t", -1e9) < PULL_GAP_SEC
-                or _storm_locked(self, "tank_pull", now)):
+        if not (scan.melee_pull and hasattr(tg, "tank") and tg.tank()) or _storm_locked(self, "tank_pull", now):
             return False
         lead = getattr(tg, "leader", None)
-        if getattr(lead, "point", None) is None:
-            return False  # no crown on screen: no group centre to guard
-        self._pull_t = now
+        feet = tg.leader_body() if lead is not None else None
+        clean = getattr(self, "_pull_clean_t", None)
+        if feet is None or getattr(lead, "moving", False) or clean is None:
+            self._pull_clean_t = now  # no crown on screen / the leader walks: nothing to guard, the clock starts over
+            return False
+        k = rect.w / 1280.0
+        r = scan.pull_r_px * k
+        if any(math.hypot(p[0] - feet[0], p[1] - feet[1]) <= r for p in self.ctx.state.get("mobs_seen") or ()):
+            self._pull_clean_t = now
+            return False
+        d = math.hypot(feet[0] - char[0], feet[1] - char[1])
+        if d > 2 * r:  # step 1: stand R px from the leader (one click toward it, R short)
+            if now - getattr(self, "_guard_click_t", -1e9) < pull_trip.CLICK_SEC:
+                return True
+            self._guard_click_t = now
+            px = d - r
+            point = (round(char[0] + (feet[0] - char[0]) * px / d), round(char[1] + (feet[1] - char[1]) * px / d))
+            self.ctx.input.click_at(*rect.to_screen(*point))
+            self.ctx.note_walk(char, point, rect)
+            return True
+        hp = getattr(self.health, "last_hp", None)
+        if now - clean < scan.pull_wait_sec or (hp is not None and hp < scan.pull_abort_hp):
+            return False
         ctx, rec = self.ctx, self.ctx.recorder
-
-        def fresh():
-            r = ctx.rect()
-            return r, ctx.char_pos(r)
-
-        def boxes():
-            r, c = fresh()
-            return list(tg._detect(r, c, 4000, wait=0.2)[1])
-
-        def center():
-            r, c = fresh()
-            p = party_screen.find(ctx.grabber.grab_bgr(r), c)  # the crown -> the leader's feet under it
-            return None if p is None else (p[0], p[1] + lead.bar_dy * r.w / 1280.0)
-
-        def drag(p):
-            self.combat._dragged = None
-            return self.combat._drag_to_chat(*ctx.rect().to_screen(*p), why="pull")
-
-        def click(p):
-            r, c = fresh()
-            ctx.input.click_at(*r.to_screen(*p))  # rc13.10.1: was self.input (no such attribute: every pull crashed)
-            ctx.note_walk(c, p, r)
 
         def event(kind, **data):
             ctx.log(f"{kind} {data}")
@@ -1025,12 +1029,88 @@ class AccountSession:
                 rec.event(kind, **data)
                 rec.count(kind)
 
-        env = types.SimpleNamespace(boxes=boxes, char=lambda: fresh()[1], center=center,
-                                    hp=lambda: ctx.read_hp(ctx.rect()), leader_moving=lambda: bool(lead.moving),
-                                    drag=drag, click=click, sleep=ctx.sleep, event=event, clock=time.monotonic)
-        out = tank.Pull(env, scan.tank_guard_steps, scan.tank_pull_steps).run()
+        event("pull_wait", clean_s=round(now - clean, 1))
+        planner = getattr(self, "_pull_planner", None) or pull_trip.Planner()
+        self._pull_planner = planner
+        idx = planner.choose(self._pull_scores(rect, char), to_leader=((feet[0] - char[0]) / d, (feet[1] - char[1]) / d)
+                             if d > 1 else None, steps=scan.pull_steps, client_w=rect.w)
+        out = pull_trip.Trip(self._pull_env(event), scan.pull_r_px, scan.pull_steps, scan.pull_mobs,
+                             scan.pull_far_sec, scan.pull_abort_hp, scan.lure_max_sec).run(idx)
+        planner.result(idx, out["following_out"] >= scan.pull_mobs and not out["stuck"])
+        event("pull_trip", **out)
         self.combat._end_attack("pull")
-        return out is not None
+        self._pull_clean_t = time.monotonic()  # step 10: fight what came, then T s clean again
+        return True
+
+    def _pull_scores(self, rect, char):
+        """rc13.11.20: {direction: (score, clear)} from the exploration scores (minimap), {} without the minimap."""
+        tg, ex = self.targeting, self.exploration
+        mm = getattr(tg, "minimap", None)
+        if mm is None or getattr(getattr(tg, "odo", None), "pos", None) is None:
+            return {}
+
+        def clear(i):
+            return mm.clear_to(char, walk_point(char[0], char[1], rect.w, rect.h, i, exploration.WALK_PX))
+        ranked = exploration.score_directions(tg.odo.pos, tg.clock(), ex._heat, ex._visited, mm.inner_vector(), clear,
+                                              ex._start, exploration.WALK_PX / mm.scale,
+                                              tg.range_mm() or exploration.MAX_RADIUS_MM)
+        return {idx: (score, parts["clear"]) for score, idx, parts in ranked}
+
+    def _pull_env(self, event):
+        """rc13.11.20: what pull_trip.Trip reads and does, on the live game."""
+        ctx, tg = self.ctx, self.targeting
+        lead = tg.leader
+        last = {"frame": None}
+
+        def fresh():
+            r = ctx.rect()
+            return r, ctx.char_pos(r)
+
+        def boxes():
+            r, c = fresh()
+            return list(tg._detect(r, c, 4000, wait=0.2)[1])  # also reads the crown / follow_counts
+
+        def leader():
+            r, c = fresh()
+            tg.see_home(ctx.grabber.grab_bgr(r), c)
+            feet = lead.body(r.w)
+            vec = lead.vec
+            n = math.hypot(*vec) if vec is not None else 0.0
+            return feet, lead.steps(), ((vec[0] / n, vec[1] / n) if n else None)
+
+        def walked():
+            # steps the ground moved since the last call, isometric like pull_trip (hypot(dx, 2 dy) / 20 px at
+            # 1280); the minimap when the ground does not match (a loading screen, a crowd)
+            r = ctx.rect()
+            frame, prev = ctx.grabber.grab_bgr(r), last["frame"]
+            last["frame"] = frame
+            shift = drift.screen_shift(prev, frame)
+            if shift is not None:
+                return math.hypot(shift[0], 2 * shift[1]) / (pull_trip.STEP_PX * r.w / 1280.0)
+            return minimap.walked_steps(prev, frame, self.account.scan.step_mm or None) if prev is not None else None
+
+        def following():
+            counts = ctx.state.get("follow_counts") or ()
+            return min(counts) if len(counts) >= 2 else 0
+
+        def drag(p):
+            self.combat._dragged = None
+            return self.combat._drag_to_chat(*ctx.rect().to_screen(*p), why="pull")
+
+        def click(p):
+            r, c = fresh()
+            ctx.input.click_at(*r.to_screen(*p))
+            ctx.note_walk(c, p, r)
+
+        def running():
+            poll_escape(ctx)
+            return ctx.running
+
+        return types.SimpleNamespace(
+            clock=time.monotonic, sleep=ctx.sleep, running=running, view=lambda: (fresh()[0].w, fresh()[0].h),
+            char=lambda: fresh()[1], boxes=boxes, leader=leader, leader_moving=lambda: bool(lead.moving),
+            hp=lambda: ctx.read_hp(ctx.rect()), following=following, walked=walked, drag=drag, click=click,
+            event=event)
 
     def _reach_step(self, rect, char, last_target, now=None):
         """rc13.7: see REACH_STEP_IDLE. -> True when it stepped."""
@@ -1338,6 +1418,7 @@ class AccountSession:
                             self.exploration.remember_hunt(char, target.local)
                             self.combat.engage(target, rect, char, ring=ring_hit)
                             mark("engage")
+                            self._pull_clean_t = time.monotonic()  # rc13.11.20: the ring is clean from now on
                             if self.combat.last_outcome not in combat.BAN_OUTCOMES:
                                 self._busy_end = time.monotonic()  # a fight is not idle (rc12.7)
                             if ring_hit:  # rc12.1: a ring spot that gave nothing is banned (phantom)

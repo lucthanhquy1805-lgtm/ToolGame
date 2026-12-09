@@ -838,23 +838,121 @@ def sc_f():
 
 
 def sc_g():
-    """Knight: nothing within 20 steps of the crown, one monster 24 steps out -> pull_start -> pull_back -> kill."""
+    """Knight, the pull trip off (rc13.11.20: tank.Pull is gone): a monster 24 steps out is never pulled."""
     def setup(acc, game, run):
-        acc.scan.tank_pull, acc.scan.tank_guard_steps, acc.scan.tank_pull_steps = True, 20, 30
+        acc.scan.melee_pull, acc.scan.tank_pull = False, True
         lx, ly = game.leader
         game.add(lx + 24 * STEP * 0.7, ly + 24 * STEP * 0.5, hp_sec=3.0)
-    r = Run("knight", "sword", move_range=0, leader_steps=1.0, setup=setup)
+    r = Run("knight", "sword", move_range=0, leader_steps=1.0, setup=setup, seconds=40.0)
     res = r.general("g")
-    seq = [e["kind"] for e in r.events if e["kind"] in ("pull_start", "pull_back", "pull_hit", "pull_abort")]
-    res["pull"] = seq[:6]
-    ok_seq = "pull_start" in seq and "pull_back" in seq and seq.index("pull_start") < seq.index("pull_back")
-    near = False
-    if r.game.kills:
-        m = r.game.monsters[r.game.kills[0]]
-        lx, ly = r.game.leader
-        near = math.hypot(m.x - lx, m.y - ly) <= 8 * STEP
-    check(ok_seq, f"g: pull_start -> pull_back ({seq[:6]})")
-    check(near, f"g: the pulled monster dies next to the group ({len(r.game.kills)} kills)")
+    pulls = [e["kind"] for e in r.events if e["kind"].startswith("pull_") and e["kind"] != "pull_settings"]
+    res["pull"] = pulls[:4]
+    check(not pulls and not r.game.drags, f"g: pull off - no trip, no drag ({pulls[:4]}, {r.game.drags} drags)")
+    return r, res
+
+
+def _pull_run(name, extra=None, weapon="sword", seconds=120.0):
+    """rc13.11.20: prince, leader 1 step NW, 2 monsters 100 px off the line NE at 12 / 20 steps, 4 at 27 steps within
+    R; the fake game's aggro shortened to 30 px so only a hit (or walking onto one) pulls."""
+    global AGGRO_PX
+    old = AGGRO_PX
+    AGGRO_PX = 30
+
+    from lineage_auto.features import pull_trip
+    way = pull_trip.Planner().choose({}, to_leader=(-0.7071, -0.7071), steps=27)  # NE: E / SE / S clamped
+    ux, uy = pull_trip.unit(way)
+    px = pull_trip.px_per_step(way)
+
+    def along(steps, side=0.0):
+        return (ux * steps * px + uy * side, uy * steps * px - ux * side)
+
+    def setup(acc, game, run):
+        acc.scan.melee_pull = True
+        for st, side in ((12, 100), (20, -100)):
+            game.add(*along(st, side), hp_sec=6.0)
+        for dx, dy in ((70, 0), (-70, 0), (0, -55), (0, 55)):  # apart: the fake detector merges touching boxes
+            x, y = along(27)
+            game.add(x + dx, y + dy, hp_sec=6.0)
+        if extra:
+            extra(acc, game, run)
+    try:
+        r = Run("prince", weapon, move_range=0, leader_steps=1.0, setup=setup, seconds=seconds)
+    finally:
+        AGGRO_PX = old
+    res = r.general(name)
+    seq = [e for e in r.events if e["kind"].startswith("pull_") and e["kind"] != "pull_settings"]
+    res["pull"] = Counter(e["kind"] for e in seq)
+    res["back"] = [e.get("why") for e in seq if e["kind"] == "pull_back"]
+    res["home"] = [e.get("dist_px") for e in seq if e["kind"] == "pull_home"]
+    return r, res, seq
+
+
+def sc_r():
+    """Pull trip: ring clean 5 s -> straight NE, 2 skipped, 1 hit each at 27 steps, 3 follow -> back ~100 px, all die."""
+    r, res, seq = _pull_run("r")
+    kinds = [e["kind"] for e in seq]
+    first_back = next((e for e in seq if e["kind"] == "pull_back"), {})
+    ok_order = all(k in kinds for k in ("pull_wait", "pull_out", "pull_far", "pull_hit", "pull_back", "pull_home")) and (
+        kinds.index("pull_wait") < kinds.index("pull_out") < kinds.index("pull_far") < kinds.index("pull_hit")
+        < kinds.index("pull_back") < kinds.index("pull_home"))
+    check(ok_order, f"r: wait -> out -> far -> hit -> back -> home ({kinds[:12]})")
+    out = next((e for e in seq if e["kind"] == "pull_out"), {})
+    check(out.get("dir") == 7 and out.get("steps") == 27, f"r: out NE (away from the leader NW, E / SE clamped), 27 steps ({out})")
+    check(res["pull"].get("pull_skip_mob", 0) >= 1, f"r: the monsters on the way skipped ({res['pull']})")
+    first3 = r.game.dragged[:3]
+    check(len(first3) == 3 and not set(first3) & {0, 1}, f"r: the first 3 drags are far monsters ({r.game.dragged[:6]})")
+    check(first_back.get("why") == "enough", f"r: back with 3 following ({first_back})")
+    home = next((e for e in seq if e["kind"] == "pull_home"), {})
+    check(home.get("dist_px") is not None and home["dist_px"] <= 120, f"r: stops ~R px from the leader ({home})")
+    lx, ly = r.game.leader
+    pulled = [r.game.monsters[i] for i in first3]  # the 3 hit at the far point (27 steps = ~380 px out)
+    by = [round(math.hypot(m.x - lx, m.y - ly)) for m in pulled if m.dead_t is not None]
+    check(len(by) == 3 and max(by) <= 12 * STEP, f"r: the 3 pulled die by the leader (px from it {by}, kills {r.game.kills})")
+    pt = (r.summary or {}).get("hunt", r.summary or {}).get("pull_trips") if r.summary else None
+    res["summary"] = pt
+    check(bool(pt) and pt.get("on") and pt.get("n", 0) >= 1, f"r: summary pull_trips ({pt})")
+    return r, res
+
+
+def sc_r2():
+    """Pull trip aborts: HP falls on the way out -> back (hp); a monster by the leader -> back (guard)."""
+    def hp_low(acc, game, run):
+        acc.scan.pull_abort_hp = 60
+
+        def tick(g):
+            if g.P[0] > 8 * STEP and not getattr(g, "_hit_done", False):
+                g.hp, g._hit_done = 55, True
+        game.tick_fn = tick
+    r, res, seq = _pull_run("r2a", hp_low, seconds=40.0)
+    check("hp" in res["back"], f"r2: HP 55 < 60 on the way -> back hp ({res['back']})")
+    r.cleanup()
+
+    def guard(acc, game, run):
+        def tick(g):
+            if g.P[0] > 8 * STEP and not getattr(g, "_spawned", False):
+                g._spawned = True
+                g.add(g.leader[0] + 30, g.leader[1] + 10, hp_sec=3.0)
+        game.tick_fn = tick
+    r, res2, seq = _pull_run("r2b", guard, seconds=40.0)
+    check("guard" in res2["back"], f"r2: a monster in the leader's ring -> back guard ({res2['back']})")
+    spawned = r.game.monsters[-1]
+    check(spawned.dead_t is not None, "r2: that monster is killed after the trip")
+    res.update(back_guard=res2["back"])
+    return r, res
+
+
+def sc_r3():
+    """Pull trip: a fence ~8 steps out -> stuck, detours, still home; a bow never pulls."""
+    def fence(acc, game, run):
+        game.wall = 100.0
+    r, res, seq = _pull_run("r3", fence, seconds=60.0)
+    check(res["pull"].get("pull_stuck", 0) >= 1 and res["pull"].get("pull_detour", 0) >= 1,
+          f"r3: stuck + detour ({res['pull']})")
+    check(any(h is not None and h <= 120 for h in res["home"]), f"r3: home after the fence ({res['home']})")
+    r.cleanup()
+    r, res2, seq = _pull_run("r3b", weapon="bow", seconds=40.0)
+    check(not seq, f"r3: a bow never pulls ({[e['kind'] for e in seq][:4]})")
+    res.update(bow_pull=len(seq))
     return r, res
 
 
@@ -1409,7 +1507,7 @@ def sc_m():
 
 
 SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
-             "j": sc_j}
+             "j": sc_j, "r": sc_r, "r2": sc_r2, "r3": sc_r3}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

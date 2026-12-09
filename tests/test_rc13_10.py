@@ -492,6 +492,10 @@ def test_sword_is_tank():
         check(not tg.out_of_range((CHAR[0] + d, CHAR[1]), CHAR), f"004836: a box {d} px off is a target now")
     check(tg.out_of_range((CHAR[0] + 21 * 20, CHAR[1]), CHAR), "21 steps from us (no crown): not")
     tg.leader.point = (CHAR[0] + 300, CHAR[1] - tg.leader.bar_dy)  # the crown over the leader's bar
+    # rc13.11.20: the pull trip on = the guard is R px around the leader + NEAR_FIRST_PX of us
+    check(tg.out_of_range((CHAR[0] + 21 * 20, CHAR[1]), CHAR) and not tg.out_of_range((CHAR[0] + 380, CHAR[1]), CHAR)
+          and not tg.out_of_range((CHAR[0] + 140, CHAR[1]), CHAR), "pull on: R 100 px around the crown + 150 px of us")
+    ctx.account.scan.melee_pull = False  # the rc13.10 20-step group guard
     check(not tg.out_of_range((CHAR[0] + 21 * 20, CHAR[1]), CHAR) and tg.out_of_range((CHAR[0] - 200, CHAR[1]), CHAR),
           "with the crown 15 steps east: measured from the crown")
 
@@ -596,6 +600,7 @@ def replay_004836(rec=None):
                 else max(e["t"] for e in ev))  # a _live copy has no summary yet
     ctx, tg = _prince_tg(**{k: meta["scan"][k] for k in ("move_range", "attack_range", "attack_range_px",
                                                           "home_mode", "tank_guard_steps") if k in meta["scan"]})
+    ctx.account.scan.melee_pull = False  # rc13.11.20: these replays measure the 20-step group guard (pull trip off)
     skips = [e for e in ev if e["kind"] == "out_of_range_skip"]
     ratios, judged = [], {}
     for e in skips:

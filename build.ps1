@@ -82,6 +82,9 @@ if (-not $SkipE2E) {
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_18 failed - no build" }
     & $py -u tests\test_24h.py
     if ($LASTEXITCODE -ne 0) { throw "test_24h failed - no build" }
+    Write-Host "== melee pull trip (tests\test_rc13_11_20.py)"
+    & $py -u tests\test_rc13_11_20.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_20 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

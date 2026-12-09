@@ -25,20 +25,20 @@ FIELDS = (
     ("max_probe_points", "scan_points", 1, MAX_PROBE_POINTS, 1, 1),
     ("roam", "scan_roam", 0, 1, 1, 1),  # the old free hunt
     ("learn_reach", "scan_learn_reach", 0, 1, 1, 1),  # 3.0-L v2 learned reach, off
-    ("pull_mode", "scan_pull", 0, 1, 1, 1),  # PLAN 1.7
-    ("lure_mobs", "scan_lure_mobs", 1, 30, 1, 1),  # PLAN 0.50: knight / prince gather trip
-    ("lure_steps", "scan_lure_steps", 5, 15, 1, 1),
+    # rc13.11.20 "Kéo quái (cận chiến)" box (PULL_FIELDS, sword only); the lure / tank pull rows are gone from the UI
+    ("melee_pull", "scan_melee_pull", 0, 1, 1, 1),
+    ("pull_r_px", "scan_pull_r", 50, 300, 10, 1),
+    ("pull_wait_sec", "scan_pull_wait", 1.0, 60.0, 1.0, 1),
+    ("pull_steps", "scan_pull_steps", 5, 40, 1, 1),
+    ("pull_mobs", "scan_pull_mobs", 1, 10, 1, 1),
+    ("pull_far_sec", "scan_pull_far", 2.0, 30.0, 1.0, 1),
     ("pull_abort_hp", "scan_pull_abort_hp", 10, 90, 5, 1),
     ("lure_max_sec", "scan_lure_max", 10, 600, 10, 1),
-    ("lure_idle_sec", "scan_lure_idle", 3, 60, 1, 1),
-    ("guard_steps", "scan_guard_steps", 1, 20, 1, 1),
     ("spell_min_mp_pct", "scan_spell_mp", 0, 100, 5, 1),  # PLAN 1.9
     ("lock_keep", "scan_lock_keep", 0, 1, 1, 1),  # rc13.2: -1 saved = the class default
     ("lock_keep_hp", "scan_lock_keep_hp", 10, 90, 5, 1),
     ("guard_px", "scan_guard_px", GUARD_PX_MIN, GUARD_PX_MAX, 25, 1),  # rc13.5: zone around the leader
     ("tank_guard_steps", "scan_tank_guard", 3, 40, 1, 1),  # rc13.10 knight only (TANK_FIELDS)
-    ("tank_pull_steps", "scan_tank_pull_steps", 5, 50, 1, 1),
-    ("tank_pull", "scan_tank_pull", 0, 1, 1, 1),
     ("drag_fast", "scan_drag_fast", 0, 1, 1, 1),  # rc13.11.8 B5: 0 = the rc13.7 drag (370 ms)
     ("miss_ttl", "scan_miss_ttl", 0, 30, 1, 1),
     ("hover_settle", "scan_settle_ms", 0, 300, 10, 1000),
@@ -59,9 +59,10 @@ FIELDS = (
 # Shown at once; the rest (timings, threshold) sits in the collapsed "Advanced" box (UI v7).
 # Giai đoạn A: the gather trip (pull_mode, lure_*, guard_steps) is Advanced and off.
 BASIC = ("search_range", "move_range", "attack_range", "misses_before_wander", "max_probe_points",
-         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px", "tank_guard_steps", "tank_pull_steps", "tank_pull",
-         "drag_fast")
-TANK_FIELDS = ("tank_guard_steps", "tank_pull_steps", "tank_pull")  # rc13.10: shown for a knight only
+         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px", "tank_guard_steps", "drag_fast")
+TANK_FIELDS = ("tank_guard_steps",)  # rc13.10: shown for a knight only
+PULL_FIELDS = ("melee_pull", "pull_r_px", "pull_wait_sec", "pull_steps", "pull_mobs", "pull_far_sec", "pull_abort_hp",
+               "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
 # follows the minimap. Auto-walking cannot do it: a walk click is given in px, which is what we measure.
@@ -121,10 +122,13 @@ class ScanPanel(Panel):
         self.btn_adv.pack(anchor="w", pady=(4, 0))
         self.advanced = ttk.Frame(self.frame)
         self._adv_open = False
-        rows = {"basic": 0, "adv": 0}
+        rows = {"basic": 0, "adv": 0, "pull": 0}
+        self._basic = basic
+        self.pull_box = ttk.LabelFrame(self.frame, text="", padding=4)
+        self.pull_box.pack(fill="x", pady=(4, 0), after=basic)
         for name, key, lo, hi, step, _scale in FIELDS:
-            where = "basic" if name in BASIC else "adv"
-            parent = basic if where == "basic" else self.advanced
+            where = "pull" if name in PULL_FIELDS else "basic" if name in BASIC else "adv"
+            parent = {"basic": basic, "adv": self.advanced, "pull": self.pull_box}[where]
             row = rows[where]
             rows[where] += 1
             self.vars[name] = tk.DoubleVar() if isinstance(lo, float) else tk.IntVar()
@@ -418,6 +422,10 @@ class ScanPanel(Panel):
         knight = self.account.character_class == "knight"
         for w in getattr(self, "_tank_widgets", ()):
             w.grid() if knight else w.grid_remove()
+        if self.account.weapon_kind() == "sword" and self.account.character_class != "wizard":
+            self.pull_box.pack(fill="x", pady=(4, 0), after=self._basic)
+        else:
+            self.pull_box.pack_forget()  # rc13.11.20: a bow never pulls
 
     def store(self):
         scan = self.account.scan
@@ -459,6 +467,7 @@ class ScanPanel(Panel):
 
     def apply_language(self):
         self.frame.config(text=f" {self.t('sec_scan')} ")
+        self.pull_box.config(text=f" {self.t('sec_pull')} ")
         for _name, key, *_ in FIELDS:
             self.labels[key].config(text=self.t(key))
         self.labels["scan_model"].config(text=self.t("scan_model"))
