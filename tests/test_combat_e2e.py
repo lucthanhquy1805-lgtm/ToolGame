@@ -826,7 +826,7 @@ def sc_e():
 def sc_f():
     """Sword prince, monsters 214-347 px off within 20 steps of the group: walks over and kills, no reach learning."""
     def setup(acc, game, run):
-        acc.scan.tank_guard_steps = 20
+        acc.scan.tank_guard_steps, acc.scan.melee_pull = 20, False  # rc13.11.20: the 20-step guard = pull off
         for ang, d in ((0.2, 214), (3.0, 280), (-0.15, 347)):  # isometric: 347 px across = 17-18 steps
             game.add(math.cos(ang) * d, math.sin(ang) * d)
     r = Run("prince", "sword", move_range=0, leader_steps=1.0, setup=setup)
@@ -834,6 +834,19 @@ def sc_f():
     learned = r.kinds.get("reach_learn", 0)
     check(len(r.game.kills) >= 3, f"f: kills >= 3 ({len(r.game.kills)})")
     check(learned == 0, f"f: no reach_learn ({learned})")
+    return r, res
+
+
+def sc_f2():
+    """The f monsters with the pull trip on: the trips go where the boxes are seen (E / W), never blind."""
+    def setup(acc, game, run):
+        for ang, d in ((0.2, 214), (3.0, 280), (-0.15, 347)):
+            game.add(math.cos(ang) * d, math.sin(ang) * d)
+    r = Run("prince", "sword", move_range=0, leader_steps=1.0, setup=setup)
+    res = r.general("f2")
+    outs = [e.get("dir") for e in r.events if e["kind"] == "pull_out"]
+    res["dirs"] = outs[:6]
+    check(len(r.game.kills) >= 2, f"f2: pull on, monsters seen 214-347 px off: >= 2 kills ({len(r.game.kills)}, dirs {outs[:6]})")
     return r, res
 
 
@@ -1507,7 +1520,7 @@ def sc_m():
 
 
 SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
-             "j": sc_j, "r": sc_r, "r2": sc_r2, "r3": sc_r3}
+             "j": sc_j, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

@@ -151,6 +151,12 @@ def test_planner():
             p.bad[i] = 2
     c = p.choose({}, to_leader=west)
     check(c in (a, b), "the least bad way comes back when every way failed")
+    p = Planner()
+    boxes = [(CHAR[0] - 280, CHAR[1] + 30), (CHAR[0] - 300, CHAR[1] - 20), (CHAR[0] + 200, CHAR[1] - 200)]
+    w = p.choose({}, to_leader=west, steps=27, boxes=boxes, char=CHAR)
+    check(w == 4 and 14 < p.reach < 16, f"2 boxes seen W (even past the leader): W, the trip ends past them ({w}, {p.reach:.1f})")
+    p.choose({}, to_leader=west, steps=27)
+    check(p.reach == 0, "no box seen: the whole S")
 
 
 def test_clamp():

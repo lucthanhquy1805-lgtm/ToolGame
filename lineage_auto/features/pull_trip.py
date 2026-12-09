@@ -49,7 +49,9 @@ FAR_TICK = 0.2
 LEADER_LOST_SEC = 3.0
 BOX_CLEAR_PX = 40  # a walk click this close to a box would land on the monster (= attack it)
 SKIP_PX = 120  # a box this close on the way out is reported (pull_skip_mob), never fought
-LEADER_CONE_DEG = 67.5  # no trip toward the leader (it would walk through the group)
+LEADER_CONE_DEG = 67.5  # no trip toward the leader (it would walk through the group) unless monsters are that way
+BOX_CONE_DEG = 30.0  # a box seen within this of a walk direction counts for it
+BOX_PAST_STEPS = 2.0  # a trip toward seen boxes ends this far past the farthest one (never past S)
 
 
 def unit(idx):
@@ -82,11 +84,23 @@ class Planner:
     def __init__(self):
         self.bad = [0] * 8  # trips from that way that came back short / stuck, minus the good ones
         self.last = -1
+        self.reach = 0.0
 
-    def choose(self, scores=None, to_leader=None, steps=0, client_w=1280):
-        """A direction index: never toward the leader, the whole S on the leader's screen, minimap-clear, the
-        fewest bad trips, the best exploration score, then the next one round."""
+    def choose(self, scores=None, to_leader=None, steps=0, client_w=1280, boxes=(), char=None):
+        """A direction index: the most boxes seen that way (BOX_CONE_DEG), not toward the leader, the whole S on the
+        leader's screen, minimap-clear, the fewest bad trips, the best exploration score, then the next one round.
+        ``self.reach``: iso steps to the farthest of those boxes (the trip need not go past it), 0 = none."""
         scores = scores or {}
+        seen = [[] for _ in range(8)]
+        if char is not None:
+            for p in boxes or ():
+                d = math.hypot(p[0] - char[0], p[1] - char[1])
+                if d < 1:
+                    continue
+                for i in range(8):
+                    ux, uy = unit(i)
+                    if ((p[0] - char[0]) * ux + (p[1] - char[1]) * uy) / d >= math.cos(math.radians(BOX_CONE_DEG)):
+                        seen[i].append(iso_px(p, char) / (STEP_PX * client_w / 1280.0))
 
         def key(i):
             score, clear = scores.get(i, (0.0, None))
@@ -94,9 +108,12 @@ class Planner:
             if to_leader is not None:
                 ux, uy = unit(i)
                 toward = ux * to_leader[0] + uy * to_leader[1] > math.cos(math.radians(LEADER_CONE_DEG))
-            return (toward, max_steps(i, client_w) < steps, clear is False, self.bad[i], -score,
+            near = [s for s in seen[i] if s <= max(steps, 1)]
+            return (-len(near), toward, max_steps(i, client_w) < steps, clear is False, self.bad[i], -score,
                     (i - self.last - 1) % 8)
         self.last = min(range(8), key=key)
+        near = [s for s in seen[self.last] if s <= max(steps, 1)]
+        self.reach = max(near) if near else 0.0
         return self.last
 
     def result(self, idx, good):

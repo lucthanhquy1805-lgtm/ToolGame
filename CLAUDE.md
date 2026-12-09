@@ -528,11 +528,12 @@ The dev machine has no game; the bot will run on a separate game PC.
   at most one per that many s, above it after every heal or `HEAL_RUN_MAX` (BUFF_WAIT_SEC is gone). Never a fixed HP % nor
   advice about the user's heal limits. Member table "owed, waited s" (`rd["since"]`), an unfinished round is logged at stop
   (buff_round reason stop); summary buff_round_s {p50, max, n} / buff_interleave_n.
-- rc13.11.20: `python tests/test_rc13_11_20.py` + `tests/test_combat_e2e.py g r r2 r3` (build.ps1 runs both) - the melee pull
+- rc13.11.20: `python tests/test_rc13_11_20.py` + `tests/test_combat_e2e.py f2 g r r2 r3` (build.ps1 runs both) - the melee pull
   trip `features/pull_trip.py` (sword only, `scan.melee_pull`, default = the old `tank_pull`; off = no pull at all: tank.Pull
   and the lure trip are no longer called). Guard = `pull_r_px` R around the leader's feet + NEAR_FIRST_PX of us
   (targeting.out_of_range); the ring clean `pull_wait_sec` T (`session._tank_pull`, `_pull_clean_t`, HP >= pull_abort_hp)
-  -> `Planner.choose` (never toward the leader, `max_steps` = the whole S on the leader's screen + its crown on ours:
+  -> `Planner.choose` (the most boxes seen within `BOX_CONE_DEG` 30 of a direction first - the trip then ends
+  `BOX_PAST_STEPS` 2 past the farthest, `Planner.reach`; e2e f2 -, else never toward the leader, `max_steps` = the whole S on the leader's screen + its crown on ours:
   VIEW_HALF_W 480 / VIEW_DOWN 230 / VIEW_UP 340, minimap-clear, fewer bad trips, exploration score) -> `Trip.run`: out
   straight (clicks kept off boxes, boxes on the way = pull_skip_mob), `pull_steps` S iso steps (hypot(dx, 2 dy) / 20 px,
   session `walked` = drift.screen_shift, else the minimap), at S one drag per box within R (`HIT_SEC` 0.9) until min(follow,

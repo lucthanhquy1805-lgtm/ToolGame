@@ -1033,8 +1033,10 @@ class AccountSession:
         planner = getattr(self, "_pull_planner", None) or pull_trip.Planner()
         self._pull_planner = planner
         idx = planner.choose(self._pull_scores(rect, char), to_leader=((feet[0] - char[0]) / d, (feet[1] - char[1]) / d)
-                             if d > 1 else None, steps=scan.pull_steps, client_w=rect.w)
-        out = pull_trip.Trip(self._pull_env(event), scan.pull_r_px, scan.pull_steps, scan.pull_mobs,
+                             if d > 1 else None, steps=scan.pull_steps, client_w=rect.w,
+                             boxes=self.ctx.state.get("mobs_seen") or (), char=char)
+        steps = min(scan.pull_steps, planner.reach + pull_trip.BOX_PAST_STEPS) if planner.reach else scan.pull_steps
+        out = pull_trip.Trip(self._pull_env(event), scan.pull_r_px, round(steps), scan.pull_mobs,
                              scan.pull_far_sec, scan.pull_abort_hp, scan.lure_max_sec).run(idx)
         planner.result(idx, out["following_out"] >= scan.pull_mobs and not out["stuck"])
         event("pull_trip", **out)
