@@ -93,6 +93,14 @@ if (-not $SkipE2E) {
 Write-Host "== pyinstaller"
 & (Join-Path $root ".venv\Scripts\pyinstaller.exe") --noconfirm main.spec
 if ($LASTEXITCODE -ne 0) { throw "pyinstaller failed" }
+# rc13.11.22: the frozen main.exe opens the UI on temporary configs: the pull box follows class + weapon
+$check = Join-Path $env:TEMP "la_ui_check.json"
+Remove-Item $check -ErrorAction SilentlyContinue
+$p = Start-Process -FilePath (Join-Path $root "dist\main\main.exe") -ArgumentList "--ui-check", "`"$check`"" -Wait -PassThru
+if ($p.ExitCode -ne 0 -or -not (Test-Path $check)) { throw "frozen UI check failed ($($p.ExitCode)): $(Get-Content $check -ErrorAction SilentlyContinue)" }
+Write-Host "== frozen UI check: $(Get-Content $check)"
+$stray = @(Get-ChildItem (Join-Path $root "dist\main") -File | Where-Object { $_.Name -ne "main.exe" })
+if ($stray) { throw "the UI check left files next to main.exe: $($stray.Name -join ', ')" }
 
 $name = "LineageAuto_{0}_v21{1}" -f (Get-Date -Format "yyyyMMdd"), $build
 $out = Join-Path $root "dist\$name"

@@ -105,12 +105,14 @@ def main():
         assert not tab.account.scan.melee_pull and tab.account.scan.pull_steps == 30
         cls, wpn = tab.account.character_class, tab.account.weapon
         tab.account.character_class, tab.account.weapon = "knight", "sword"
+        tab.scan.show_pull()
         tab.control.show_state(SessionState.STOPPED, False)
         assert "Kéo quái đang tắt" in tab.control.lbl_warn.cget("text"), "rc13.11.21: one orange line, pull off"
         tab.account.scan.melee_pull = True
         tab.control.show_state(SessionState.STOPPED, False)
         assert "Kéo quái đang tắt" not in tab.control.lbl_warn.cget("text")
         tab.account.scan.melee_pull, tab.account.character_class, tab.account.weapon = False, cls, wpn
+        tab.scan.show_pull()
         tab.scan.vars["melee_pull"].set(1); tab.scan.vars["pull_steps"].set(27); tab.scan.store()
         assert tab.account.scan.melee_pull
         tab.scan.load()
@@ -279,5 +281,14 @@ def main():
     print("ui tests OK")
 
 
+def pull_box():
+    """rc13.11.22: lineage_auto/ui/selfcheck.pull_box_check (the frozen build runs it too: main.exe --ui-check)."""
+    from lineage_auto.ui.selfcheck import pull_box_check
+    fails = pull_box_check()
+    assert not fails, fails
+    print("pull box tests OK")
+
+
 if __name__ == "__main__":
     main()
+    pull_box()

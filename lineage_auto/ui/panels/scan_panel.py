@@ -3,6 +3,7 @@ import math
 import threading
 import time
 import tkinter as tk
+import traceback
 from tkinter import ttk
 
 from ... import hunt_maps
@@ -61,6 +62,11 @@ FIELDS = (
 BASIC = ("search_range", "move_range", "attack_range", "misses_before_wander", "max_probe_points",
          "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px", "tank_guard_steps", "drag_fast")
 TANK_FIELDS = ("tank_guard_steps",)  # rc13.10: shown for a knight only
+def pull_shown(account):
+    """The pull box shows for a sword fighter that is no wizard (targeting.tank())."""
+    return account.weapon_kind() == "sword" and account.character_class != "wizard"
+
+
 PULL_FIELDS = ("melee_pull", "pull_r_px", "pull_wait_sec", "pull_steps", "pull_mobs", "pull_far_sec", "pull_abort_hp",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
@@ -406,6 +412,15 @@ class ScanPanel(Panel):
         self.btn_adv.config(text=("▾ " if self._adv_open else "▸ ") + self.t("scan_advanced"))
 
     def load(self):
+        """rc13.11.22: an error in one part is logged (session_log.txt) and never keeps the pull box hidden."""
+        try:
+            self._load()
+        except Exception:  # noqa: BLE001 - the panel must stay usable
+            print("[UI] scan_panel.load failed: " + traceback.format_exc(), flush=True)
+        finally:
+            self.show_pull()
+
+    def _load(self):
         scan = self.account.scan
         for name, _key, _lo, _hi, _step, scale in FIELDS:
             value = scan.conf_for(self.account.hunt_map) if name == "detect_conf" else getattr(scan, name)
@@ -427,11 +442,18 @@ class ScanPanel(Panel):
         knight = self.account.character_class == "knight"
         for w in getattr(self, "_tank_widgets", ()):
             w.grid() if knight else w.grid_remove()
-        self.pull_label()
-        if self.account.weapon_kind() == "sword" and self.account.character_class != "wizard":
+
+    def show_pull(self):
+        """rc13.11.22 (G1RN30H: saved bow -> sword on the Main tab, the box never came back): the "Kéo quái (cận
+        chiến)" box follows the class + weapon NOW; called by load() and by every class / weapon change."""
+        if pull_shown(self.account):
             self.pull_box.pack(fill="x", pady=(4, 0), after=self._basic)
         else:
-            self.pull_box.pack_forget()  # rc13.11.20: a bow never pulls
+            self.pull_box.pack_forget()  # rc13.11.20: a bow / a wizard never pulls
+        try:
+            self.pull_label()
+        except Exception:  # noqa: BLE001
+            print("[UI] scan_panel.pull_label failed: " + traceback.format_exc(), flush=True)
 
     def store(self):
         scan = self.account.scan

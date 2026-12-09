@@ -162,6 +162,7 @@ class AccountTab:
     def on_class_changed(self):
         self.refresh_skill_summary()
         self.cursor.apply_language()
+        self.scan.show_pull()  # rc13.11.22: the pull box follows a class / weapon change (not only a wizard's)
         if self.account.character_class == "wizard":  # rc13.1: a wizard supports the party and never walks
             self.account.scan.move_range = 0
             self.account.support.enabled = True

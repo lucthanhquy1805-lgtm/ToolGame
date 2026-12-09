@@ -16,6 +16,7 @@ Build:
 """
 
 import multiprocessing
+import sys
 
 from lineage_auto import logging_setup
 from lineage_auto.winapi.console import hide_console, set_below_normal_priority
@@ -23,6 +24,10 @@ from lineage_auto.winapi.console import hide_console, set_below_normal_priority
 
 def main():
     hide_console()
+    if len(sys.argv) == 3 and sys.argv[1] == "--ui-check":  # rc13.11.22: build.ps1 checks the frozen UI
+        from lineage_auto.ui import selfcheck  # before the log setup: nothing is written next to the exe
+
+        sys.exit(selfcheck.main(sys.argv[2]))
     logging_setup.install()
     from lineage_auto.runtime import crash_guard
 
