@@ -96,20 +96,22 @@ def test_stand_follow_states():
     _seen(lead, t, stop_steps * 0.75)  # 60 px
     check(not lead.want_follow(1280, t[0]) and lead.standing() and ctx.state["leader_arrived"],
           "60 px: STAND, arrived")
-    _seen(lead, t, 2.9)  # past 80 px, under move_range 3
+    # rc13.11.24: move_range no longer delays a follow - past 80 + 20 px (read noise) for 0.3 s = FOLLOW
+    _seen(lead, t, stop_steps * 95 / 80)  # 95 px: inside the noise margin
     went = []
     for _ in range(10):
         t[0] += 0.5
         went.append(lead.want_follow(1280, t[0]))
-    check(not any(went), "past 80 px but within move_range 3 for 5 s: never FOLLOW")
-    _seen(lead, t, 6.0)
+    check(not any(went), "95 px (within 80 + 20) for 5 s: never FOLLOW")
+    ctx.account.scan.move_range = 6  # 110 px = 4.8 steps: inside move_range 6, which used to keep it standing
+    _seen(lead, t, stop_steps * 110 / 80)
     t[0] += 0.1
-    check(not lead.want_follow(1280, t[0]), "6 steps: not at once")
-    t[0] += 1.4
-    check(not lead.want_follow(1280, t[0]), "6 steps for 1.4 s: still STAND")
-    t[0] += 0.2
+    check(not lead.want_follow(1280, t[0]), "110 px: not on the first read")
+    t[0] += 0.1
+    check(not lead.want_follow(1280, t[0]), "110 px for 0.2 s: still STAND")
+    t[0] += 0.25
     check(lead.want_follow(1280, t[0]) and not lead.standing() and not ctx.state["leader_arrived"],
-          "6 steps for 1.6 s: FOLLOW")
+          "110 px for 0.35 s: FOLLOW (move_range 6 does not hold it)")
     _seen(lead, t, stop_steps * 0.9)
     check(not lead.want_follow(1280, t[0]) and lead.standing(), "within 80 px: STAND at once")
     stop = [e for e in ctx.recorder.events if e["kind"] == "follow_stop"]
@@ -118,8 +120,8 @@ def test_stand_follow_states():
     lead0, ctx0, t0 = _lead(move_range=0)
     _seen(lead0, t0, stop_steps * 1.3)
     lead0.want_follow(1280, t0[0])
-    t0[0] += 1.6
-    check(lead0.want_follow(1280, t0[0]), "move_range 0: past 80 px for 1.5 s = FOLLOW")
+    t0[0] += 0.4
+    check(lead0.want_follow(1280, t0[0]), "move_range 0: past 100 px for 0.3 s = FOLLOW")
     # an odometry guess never starts a follow
     lead1, _c, t1 = _lead(move_range=0)
     _seen(lead1, t1, 8.0, src="odometry")

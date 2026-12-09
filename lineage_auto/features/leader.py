@@ -53,14 +53,16 @@ MOVING_GAP_SEC = 1.0
 # MEDIAN of the last HIST_N reads of ONE source (screen first, else minimap) within HIST_SEC, each moved by our own
 # odometry walk since; a read more than MEDIAN_JUMP_STEPS off it is dropped (leader_jump) until REPEAT_N more reads
 # of that source repeat it (a leader that really moved).
-HIST_N = 5
+HIST_N = 3  # rc13.11.24: 5 lagged a walking leader by ~1 s
 HIST_SEC = 3.0
 MEDIAN_JUMP_STEPS = 3.0
 REPEAT_N = 2
 # rc13.11.23 two states: STAND (no ground click at all, whatever else wants one) and FOLLOW (walk straight at the
-# crown, stop at once within scan.leader_stop_px). FOLLOW starts only after the filtered crown stood past the move
-# range (move_range 0: past leader_stop_px) for FOLLOW_AFTER_SEC in a row.
-FOLLOW_AFTER_SEC = 1.5
+# crown, stop at once within scan.leader_stop_px). rc13.11.24 (user: "the leader moves, the character moves, always
+# 80 px - not after a while"): FOLLOW starts once the filtered crown is past stop_px + FOLLOW_START_SLACK_PX (read
+# noise) for FOLLOW_AFTER_SEC - move_range no longer delays it.
+FOLLOW_AFTER_SEC = 0.3
+FOLLOW_START_SLACK_PX = 20
 PULL_STAND_SHARE = 1.3
 
 
@@ -89,11 +91,11 @@ class LeaderHome:
         self.bar_dy = party_screen.BAR_DY
         self._bar = []
         self._hist = []  # rc13.11.23: (time, src, vec, (odo epoch, odo pos) or None) of the accepted real reads
+        self._seg = None  # rc13.11.24: (crown, our click step) after a follow click without the minimap
         self._pending = []  # rc13.11.23: dropped jump reads of one source waiting for REPEAT_N repeats
         self.mode = "stand"  # rc13.11.23: "stand" / "follow"
         self._far_since = None
         self.stand_px = None  # px from the crown when the last follow stopped (summary follow_stop_px)
-        self._off_said = False
         self.ctx.state["leader"], self.ctx.state["leader_mode"] = None, False
         self.ctx.state["leader_lost"] = False
 
@@ -198,24 +200,33 @@ class LeaderHome:
         def near(p, q):
             return self.steps((p[0] - q[0], p[1] - q[1])) <= MEDIAN_JUMP_STEPS
 
-        if ref is not None and not near(vec, ref):
+        ok = ref is None or near(vec, ref)
+        seg = getattr(self, "_seg", None)
+        if ref is None and seg is not None:
+            ref = seg[0]
+            ok = self.steps(_off_segment(vec, seg[0], (seg[0][0] - seg[1][0], seg[0][1] - seg[1][1]))) <= MEDIAN_JUMP_STEPS
+        if not ok:
             pend = [p for p in self._pending if p[1] == src and now - p[0] <= HIST_SEC and near(vec, now_vec(p))]
             if len(pend) < REPEAT_N:
                 self._pending = pend + [(now, src, vec, at)]
                 self._event("leader_jump", steps=round(self.steps(vec), 1), kept=round(self.steps(ref), 1), src=src)
                 return None
             hist = [h for h in hist if h[1] != src] + pend  # repeated: the leader really is there, start over
-        self._pending = []
+        self._pending, self._seg = [], None
         hist.append((now, src, vec, at))
         same = [h for h in hist if h[1] == src][-HIST_N:]
         self._hist = [h for h in hist if h[1] != src][-HIST_N:] + same
         return _median([now_vec(h) for h in same])
 
-    def walked(self):
+    def walked(self, step=None):
         """rc13.11.23: we clicked a follow walk - the reads before it are relative to where we stood (no odometry without
-        the minimap): the next read starts the track again instead of reading as a jump."""
+        the minimap): the next read starts the track again. rc13.11.24 (e2e c: a crown read that jumps S 11 <-> NE 5
+        every read won every other click once the track was wiped = walked back and forth): the first read after the
+        click must lie within MEDIAN_JUMP_STEPS of the segment the crown can have moved along by our walk (the crown
+        then .. the crown minus the click ``step``, minimap px), else it is a jump like any other."""
         if self.ctx.state.get("minimap") is not True:
             self._hist, self._pending = [], []
+            self._seg = (self.vec, step) if self.vec is not None and step is not None else None
 
     def stop_px(self, client_w=None):
         """rc13.11.23: the stand distance from the crown, client px."""
@@ -244,8 +255,8 @@ class LeaderHome:
         self.mode, self._far_since = "stand", None
 
     def want_follow(self, client_w=None, now=None):
-        """rc13.11.23: STAND -> FOLLOW once the filtered crown (screen / minimap, not a guess) stood past the move range
-        (0: past stop_px) FOLLOW_AFTER_SEC in a row; FOLLOW -> STAND within stop_px or when the crown is lost.
+        """rc13.11.24: STAND -> FOLLOW once the filtered crown (screen / minimap, not a guess) stood past stop_px +
+        FOLLOW_START_SLACK_PX for FOLLOW_AFTER_SEC; FOLLOW -> STAND within stop_px or when the crown is lost.
         -> True while following."""
         now = self.clock() if now is None else now
         if not self.active() or self.lost() or self.ctx.state.get("leader_lost"):
@@ -256,16 +267,12 @@ class LeaderHome:
             return self.mode == "follow"  # one read missed: keep the state, no click on it
         if d <= self.stop_px(client_w):
             self.stand("arrived", client_w)
-            self._off_said = False
             return False
         if self.mode == "follow":
             return True
-        rng = self.ctx.account.scan.move_range
-        if self.src not in ("screen", "minimap") or (rng and self.steps() <= rng):
+        slack = FOLLOW_START_SLACK_PX * (client_w or minimap.BASE_W) / minimap.BASE_W
+        if self.src not in ("screen", "minimap") or d <= self.stop_px(client_w) + slack:
             self._far_since = None
-            if not self._off_said:  # pushed / walked off past stop_px but within the move range: say so, never step
-                self._off_said = True
-                self._event("stand_off", px=round(d), steps=round(self.steps(), 1))
             return False
         self._far_since = self._far_since if self._far_since is not None else now
         if now - self._far_since < FOLLOW_AFTER_SEC:
@@ -362,6 +369,14 @@ class LeaderHome:
         self._near = self._near + 1 if steps <= ARRIVE_STEPS else 0
         self.ctx.state["offset"] = (-vec[0] * k, -vec[1] * k)
         self.ctx.state["leader"], self.ctx.state["leader_mode"], self.ctx.state["leader_lost"] = vec, True, False
+
+
+def _off_segment(p, a, b):
+    """(dx, dy) from ``p`` to the nearest point of the segment a..b."""
+    ax, ay, bx, by = a[0], a[1], b[0], b[1]
+    L = (bx - ax) ** 2 + (by - ay) ** 2
+    u = 0.0 if L <= 0 else max(0.0, min(1.0, ((p[0] - ax) * (bx - ax) + (p[1] - ay) * (by - ay)) / L))
+    return (p[0] - (ax + u * (bx - ax)), p[1] - (ay + u * (by - ay)))
 
 
 def _median(vecs):

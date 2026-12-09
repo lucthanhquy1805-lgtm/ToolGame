@@ -770,7 +770,9 @@ def sc_b():
     res["follow_blocked"] = nb
     check(1 <= nb <= 3, f"b: follow_blocked 1..3 ({nb})")
     check(len(r.game.kills) >= 2, f"b: kills >= 2 ({len(r.game.kills)})")
-    idle_ok("b", r)
+    # rc13.11.24: standing out the follow_blocked pause, a monster under our own sprite (no box) is found by the idle
+    # ring sweep only (its cooldown, 4.2 s); the old 6 s straight follow walked through that time (walking != idle)
+    idle_ok("b", r, limit=4.5)
     return r, res
 
 
@@ -1633,15 +1635,23 @@ def sc_t1():
 
 
 def sc_t2():
-    """rc13.11.23: the leader stands 60 px off (0 clicks), 150 px with move_range 7 (= 6.5 steps, under it: 0 clicks); then
+    """rc13.11.23: the leader stands 60 px off (0 clicks), 150 px with move_range 7 (rc13.11.24: follows at once, stops
+    within 80 px, then 0 clicks); then
     walks 10 steps E and stops -> we follow, stop within 80 px, 0 clicks after that."""
     r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(60), leader_dir=(-1, 1), seconds=60.0)
     res = r.general("t2a")
     _stand_check("t2a", r)
     r.cleanup()
+    # rc13.11.24: 150 px is past 80 + 20 whatever move_range says -> follow at once, stop within 80, then stand
     r = Run("elf", "bow", move_range=7, leader_steps=_px_steps(150), leader_dir=(1, 0), seconds=60.0)
     r.general("t2b")
-    _stand_check("t2b", r)
+    stops = [e for e in r.events if e["kind"] == "follow_stop" and e.get("why") == "arrived"]
+    clicks = [t for t, _d, _w in r.game.walk_clicks]
+    check(clicks and min(clicks) <= 1.5 and stops and stops[0]["px"] <= 80,
+          f"t2b: 150 px -> follows at once ({[round(t, 1) for t in clicks][:4]}), stops within 80 px "
+          f"({[e['px'] for e in stops]})")
+    if stops:
+        _stand_check("t2b", r, after=r.rec_t0 + stops[0]["t"] + 0.05)
     r.cleanup()
     step_px = 1.0 / _px_steps(1.0)
 
@@ -1661,6 +1671,48 @@ def sc_t2():
     s = r.summary or {}
     res.update(follow_clicks=len(clicks), stop_px=[e["px"] for e in stops], walk_reason=s.get("walk_reason"))
     check(set(s.get("walk_reason") or {}) <= {"follow"}, f"t2c: every ground click was the follow ({s.get('walk_reason')})")
+    return r, res
+
+
+def sc_t7():
+    """rc13.11.24 (user: "the leader moves, the character moves, always 80 px - straight, not after a while, not in
+    circles"): the leader walks E at 60 px/s for 20 s (we walk 90) -> the first follow click within 1 s of the leader
+    passing 100 px, every click straight at the crown (no +-45 deg turn on an open field), the distance never past
+    160 px once following, the follow stops within 80 px after the leader stops and 0 clicks after that."""
+    seen = {"d": [], "past": None}
+
+    def walks(acc, game, run):
+        def tick(g):
+            if 5.0 <= g.t < 25.0:
+                g.leader = (g.leader[0] + 60.0 * g._dt, g.leader[1])
+            d = math.hypot(g.leader[0] - g.P[0], g.leader[1] - g.P[1])
+            seen["d"].append((g.t, d))
+            if seen["past"] is None and d > 100.0:
+                seen["past"] = g.t
+        game.tick_fn = tick
+    r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(60), leader_dir=(1, 0), setup=walks, seconds=40.0)
+    res = r.general("t7")
+    clicks = [t for t, _d, _w in r.game.walk_clicks]
+    first = min(clicks) if clicks else None
+    check(first is not None and seen["past"] is not None and first - seen["past"] <= 1.0,
+          f"t7: first follow click {first} s, the leader past 100 px at {seen['past']} s")
+    fc = [e for e in r.events if e["kind"] == "follow_click"]
+    bent = []
+    for e in fc:
+        a = math.atan2(e["to"][1] - e["frm"][1], e["to"][0] - e["frm"][0])
+        b = math.atan2(e["lead"][1] - e["frm"][1], e["lead"][0] - e["frm"][0])
+        if abs(math.degrees((a - b + math.pi) % (2 * math.pi) - math.pi)) > 10:
+            bent.append(e)
+    check(fc and not bent, f"t7: {len(fc)} follow clicks, all straight at the crown ({bent[:2]})")
+    walk_d = [d for t, d in seen["d"] if first is not None and first + 2.0 <= t < 25.0]
+    check(walk_d and max(walk_d) <= 160.0, f"t7: distance while the leader walks <= 160 px (max {max(walk_d or [0]):.0f})")
+    stops = [e for e in r.events if e["kind"] == "follow_stop" and e.get("why") == "arrived"]
+    check(stops and stops[-1]["px"] <= 80, f"t7: stopped within 80 px ({[e['px'] for e in stops]})")
+    if stops:
+        _stand_check("t7", r, after=max(r.rec_t0 + stops[-1]["t"] + 0.05, r.rec_t0 + 26.0))
+    res.update(first_click_after_s=round(first - seen["past"], 2) if first and seen["past"] else None,
+               follow_clicks=len(fc), max_walk_px=round(max(walk_d or [0])),
+               mean_walk_px=round(sum(walk_d) / len(walk_d)) if walk_d else None)
     return r, res
 
 
@@ -1741,7 +1793,7 @@ def sc_t6():
     return r, res
 
 
-SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
+SCENARIOS = {"t7": sc_t7, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2,
              "s": sc_s, "s2": sc_s2, "s3": sc_s3,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5, "t6": sc_t6}

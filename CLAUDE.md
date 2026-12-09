@@ -589,6 +589,16 @@ The dev machine has no game; the bot will run on a separate game PC.
   anchor, wander, detour, brake}, `clicks_after_arrive` (ground clicks after <= stop px but follow / pull_trip / brake, must
   be 0), `leader_jump_n`, hunt `follow_n`, `follow_stop_px` p50/p90. Buff tab: a row whose name is left empty but has a key
   is named by its slot ("F1:F9") - it used to be dropped on Apply and never pressed (user video, elf F9 / F10 / F11).
+- rc13.11.24: `tests/test_combat_e2e.py t7` + `python tests/test_rc13_11_23.py` (user: "the leader moves, the character
+  moves, always 80 px - not after a while, not in circles") - FOLLOW starts once the filtered crown is past
+  leader_stop_px + `leader.FOLLOW_START_SLACK_PX` 20 for `FOLLOW_AFTER_SEC` 0.3 s (move_range no longer delays it), the
+  median is over `HIST_N` 3 reads, a follow click every `session.FOLLOW_CLICK_SEC` 0.5 s straight at the crown, a +-45 deg
+  turn only when the picture did not move (`drift.screen_shift` < `FOLLOW_MOVE_PX` 3 px between reads) AND we got no
+  nearer (a leader walking away is no fence; once turned only getting nearer counts), fight_first never while
+  `lead.moving`; follow_click carries `frm`. Without the minimap the first crown read after a follow click must lie
+  within MEDIAN_JUMP_STEPS of the segment crown .. crown - click (`LeaderHome.walked(step)`, `_off_segment`; e2e c had
+  turned 228 times once the wiped track took every other jump read).
+  t7 (leader 60 px/s for 20 s): first click 0.97 s after 100 px, 25 clicks all straight, distance mean 96 / max 139 px.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

@@ -116,7 +116,11 @@ FOLLOW_HOLD_SEC = 60.0
 # distance short of the crown; no FOLLOW_PROGRESS_PX nearer for FOLLOW_TURN_SEC = turn (+-45 deg, only to points
 # nearer the leader than we stand), for FOLLOW_STUCK_SEC = stand (follow_blocked). The beat gets the loop back every
 # FOLLOW_SLICE_SEC (heal / buff first), the follow goes on next beat.
-FOLLOW_CLICK_SEC = 1.0
+# rc13.11.24: a click every FOLLOW_CLICK_SEC 0.5 (the target follows a walking leader); "no progress" = the
+# picture did not move FOLLOW_MOVE_PX between two reads (drift.screen_shift) AND we got no nearer - a leader that walks
+# away as fast as we do is no fence (the old distance-only rule turned +-45 deg then = the zigzag the user saw).
+FOLLOW_CLICK_SEC = 0.5
+FOLLOW_MOVE_PX = 3
 FOLLOW_READ_SEC = 0.25
 FOLLOW_MAX_PX = 300
 FOLLOW_MIN_PX = 60
@@ -1182,7 +1186,9 @@ class AccountSession:
         # rc13.10.1: a monster in reach is fought first while the leader is within leash + FOLLOW_FIGHT_SLACK
         leash = lead.leash() if callable(getattr(lead, "leash", None)) else self.account.scan.move_range
         in_reach = getattr(getattr(self, "exploration", None), "_monster_in_reach", None)
-        if steps is not None and steps <= leash + FOLLOW_FIGHT_SLACK and callable(in_reach) and in_reach():
+        # rc13.11.24: never while the leader walks away (lead.moving, from the minimap odometry)
+        if (steps is not None and steps <= leash + FOLLOW_FIGHT_SLACK and not getattr(lead, "moving", False)
+                and callable(in_reach) and in_reach()):
             self._follow_log(rec, "fight_first", now, steps, lead)
             lead.stand("fight_first", rect.w)  # the fight stands; FOLLOW_AFTER_SEC far again after it
             return False
@@ -1203,10 +1209,18 @@ class AccountSession:
             poll_escape(self.ctx)
             char = self.ctx.char_pos(rect)
             try:
-                self.targeting.see_home(self.ctx.grabber.grab_bgr(rect), char)
+                frame = self.ctx.grabber.grab_bgr(rect)
+                self.targeting.see_home(frame, char)
             except Exception:
                 break
             now = time.monotonic()
+            shift = drift.screen_shift(fw.get("frame"), frame) if fw.get("frame") is not None else None
+            fw["frame"] = frame
+            if (shift is not None and math.hypot(*shift) >= FOLLOW_MOVE_PX * rect.w / 1280.0
+                    and now - fw["best_t"] < FOLLOW_TURN_SEC):
+                # walking straight: not blocked, even when the leader keeps the distance; once turned (a fence) only
+                # getting nearer counts - sliding along the fence is no progress
+                fw["best_t"] = now
             if not lead.want_follow(rect.w, now):
                 break  # arrived (<= stop px) / lost: STAND, no more clicks
             d = lead.px(rect.w)
@@ -1229,11 +1243,13 @@ class AccountSession:
             self.ctx.input.click_at(*rect.to_screen(*point))
             self.ctx.note_walk(char, point, rect, reason="follow")
             fw["click_t"] = now
-            lead.walked()
+            k = minimap.SCALE * rect.w / minimap.BASE_W
+            lead.walked(((point[0] - char[0]) / k, (point[1] - char[1]) / k))
             clicks += 1
             if rec:
                 k = minimap.SCALE * rect.w / minimap.BASE_W
                 rec.event("follow_click", to=list(point), px=round(d), stop_px=round(lead.stop_px(rect.w)),
+                          frm=[round(char[0]), round(char[1])],
                           lead=[round(char[0] + lead.vec[0] * k), round(char[1] + lead.vec[1] * k)])
         return clicks
 
