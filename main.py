@@ -25,6 +25,10 @@ from lineage_auto.winapi.console import hide_console, set_below_normal_priority
 def main():
     hide_console()
     if len(sys.argv) == 3 and sys.argv[1] == "--ui-check":  # rc13.11.22: build.ps1 checks the frozen UI
+        import os
+
+        sys.stdout = sys.stdout or open(os.devnull, "w")  # console=False: no stdout, and no log next to the exe
+        sys.stderr = sys.stderr or sys.stdout
         from lineage_auto.ui import selfcheck  # before the log setup: nothing is written next to the exe
 
         sys.exit(selfcheck.main(sys.argv[2]))
