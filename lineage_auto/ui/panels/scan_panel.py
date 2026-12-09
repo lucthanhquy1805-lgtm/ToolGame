@@ -21,6 +21,7 @@ FIELDS = (
     # Giai đoạn A: the three ranges first
     ("search_range", "scan_search_range", 0, SEARCH_RANGE_MAX, 1, 1),
     ("move_range", "scan_range", 0, MOVE_RANGES[-1], MOVE_RANGES, 1),
+    ("leader_stop_px", "scan_leader_stop", 40, 300, 10, 1),  # rc13.11.23: stand this close to the leader
     ("attack_range", "scan_attack_range", 1, ATTACK_RANGE_MAX, 1, 1),  # PLAN 1.9: 0 saved = the class default
     ("misses_before_wander", "scan_misses", 1, 10, 1, 1),
     ("max_probe_points", "scan_points", 1, MAX_PROBE_POINTS, 1, 1),
@@ -59,7 +60,7 @@ FIELDS = (
 
 # Shown at once; the rest (timings, threshold) sits in the collapsed "Advanced" box (UI v7).
 # Giai đoạn A: the gather trip (pull_mode, lure_*, guard_steps) is Advanced and off.
-BASIC = ("search_range", "move_range", "attack_range", "misses_before_wander", "max_probe_points",
+BASIC = ("search_range", "move_range", "leader_stop_px", "attack_range", "misses_before_wander", "max_probe_points",
          "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px", "tank_guard_steps", "drag_fast")
 TANK_FIELDS = ("tank_guard_steps",)  # rc13.10: shown for a knight only
 def pull_shown(account):
@@ -422,6 +423,7 @@ class ScanPanel(Panel):
 
     def _load(self):
         scan = self.account.scan
+        self._was_pull = scan.melee_pull
         for name, _key, _lo, _hi, _step, scale in FIELDS:
             value = scan.conf_for(self.account.hunt_map) if name == "detect_conf" else getattr(scan, name)
             if name == "attack_range":
@@ -478,6 +480,14 @@ class ScanPanel(Panel):
             if name == "lock_keep" and scan.lock_keep < 0 and value == int(self.account.lock_keep_on()):
                 continue  # rc13.2: untouched class default stays -1
             setattr(scan, name, value)
+        if scan.roam and scan.melee_pull:  # rc13.11.23: never both - the box ticked last wins
+            if getattr(self, "_was_pull", False):
+                scan.melee_pull = False
+                self.vars["melee_pull"].set(0)
+            else:
+                scan.roam = False
+                self.vars["roam"].set(0)
+        self._was_pull = scan.melee_pull
         try:
             scan.chat_drop_x = min(CHAT_X[1], max(CHAT_X[0], int(self.var_drop[0].get())))
             scan.chat_drop_y = min(CHAT_Y[1], max(CHAT_Y[0], int(self.var_drop[1].get())))

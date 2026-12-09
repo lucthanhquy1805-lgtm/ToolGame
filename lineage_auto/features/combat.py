@@ -19,7 +19,7 @@ from ..vision.motion_watch import DeathWatch
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
 from . import mana, tank, weapon
-from .leader import FIGHT_SLACK
+from .leader import FIGHT_SLACK, standing
 from .self_active import SelfActive
 from .base import Feature
 from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP, TEAM_PX
@@ -1114,7 +1114,7 @@ class CombatFeature(Feature):
         rule), the spot is banned HOLD_WALK_BAN_SEC. Events hold_walk + range_walk."""
         self._end_attack("walk")
         self.input.click_at(*rect.to_screen(*char))
-        self.ctx.note_walk(char, anchor, rect, steps=walked)
+        self.ctx.note_walk(char, anchor, rect, steps=walked, reason="brake")
         self.ctx.state["go_home"] = True
         self.targeting.block(anchor, ttl=HOLD_WALK_BAN_SEC)
         self._event("hold_walk", steps=round(walked, 1), dist=round(self._dist or 0))
@@ -1159,6 +1159,8 @@ class CombatFeature(Feature):
 
     def _detour_if_blocked(self, rect, char, target):
         """Click beside a standing figure on the walk line, then resume the mob."""
+        if standing(self.targeting):
+            return  # rc13.11.23: no walk round anything while standing by the leader
         blocker = blocking_figure(char, target.local, self._scan_figures())
         if blocker is None:
             return
@@ -1361,13 +1363,15 @@ class CombatFeature(Feature):
 
     def _try_detour(self, rect, anchor):
         """No progress toward the lock: walk to the minimap gap once. True when it clicked."""
+        if standing(self.targeting):
+            return False  # rc13.11.23
         kind, waypoint = self.targeting.route(anchor) if self.targeting is not None else (None, None)
         if kind != "detour":
             return False
         self.log(f"no progress, minimap way round via {waypoint}")
         self._end_attack("detour")
         self.input.click_at(*rect.to_screen(*waypoint))
-        self.ctx.note_walk(self.ctx.char_pos(rect), waypoint, rect)  # PLAN 1.10 B8: the way back to the start
+        self.ctx.note_walk(self.ctx.char_pos(rect), waypoint, rect, reason="detour")  # PLAN 1.10 B8
         self.ctx.sleep(DETOUR_WALK)
         rec = getattr(self.ctx, "recorder", None)
         if rec:
@@ -1376,6 +1380,8 @@ class CombatFeature(Feature):
 
     def _sidestep(self, rect, char, anchor):
         """One step across the char->monster line (grass / a trunk in the way), then hit again (PLAN 0.28)."""
+        if standing(self.targeting):
+            return  # rc13.11.23
         dx, dy = anchor[0] - char[0], anchor[1] - char[1]
         n = math.hypot(dx, dy) or 1.0
         sides = [(int(char[0] - dy / n * SIDESTEP_PX), int(char[1] + dx / n * SIDESTEP_PX)),
@@ -1385,7 +1391,7 @@ class CombatFeature(Feature):
         self.log(f"no progress, side step to {sides[0]}")
         self._end_attack("sidestep")
         self.input.click_at(*rect.to_screen(*sides[0]))
-        self.ctx.note_walk(char, sides[0], rect)  # PLAN 1.10 B8: the way back to the start
+        self.ctx.note_walk(char, sides[0], rect, reason="detour")  # PLAN 1.10 B8: the way back to the start
         self.ctx.sleep(SIDESTEP_WALK)
         rec = getattr(self.ctx, "recorder", None)
         if rec:
@@ -1973,7 +1979,7 @@ class CombatFeature(Feature):
             return None
         self._end_attack("brake")
         self.input.click_at(*rect.to_screen(*char))
-        self.ctx.note_walk(char, anchor, rect, steps=moved)
+        self.ctx.note_walk(char, anchor, rect, steps=moved, reason="brake")
         self.targeting.block(anchor, ttl=DRIFT_SKIP_SEC)
         self._event("brake", dist=round(self._dist), mm=None if mm is None else round(mm, 2),
                     ground=None if ground is None else round(ground, 2), cursor=self._cursor_last)

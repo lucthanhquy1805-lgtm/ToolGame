@@ -92,7 +92,7 @@ def main():
         assert "cả màn hình" in tab.scan.labels["scan_search_range"].cget("text")
         # rc13.11.20: one set of pull rows ("Kéo quái (cận chiến)" box), the lure pull_mode row is gone
         from lineage_auto.ui.panels.scan_panel import BASIC
-        assert BASIC[:3] == ("search_range", "move_range", "attack_range") and "pull_mode" not in tab.scan.vars
+        assert BASIC[:4] == ("search_range", "move_range", "leader_stop_px", "attack_range")  # rc13.11.23 and "pull_mode" not in tab.scan.vars
         assert tab.scan.vars["melee_pull"].get() == 0 and tab.scan.vars["pull_steps"].get() == 27  # rc13.11.21: off
         # rc13.11.21: S in px next to the box; past what the screen lets through = orange "bị giới hạn"
         assert "540 px" in tab.scan.lbl_pull_px.cget("text") and "giới hạn" in tab.scan.lbl_pull_px.cget("text")

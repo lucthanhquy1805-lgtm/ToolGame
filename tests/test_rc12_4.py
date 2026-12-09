@@ -156,6 +156,7 @@ def _stuck_session(boxes, move_range=8):
     clock = [1000.0]
     lh = LeaderHome(ctx, clock=lambda: clock[0])
     lh.update(frame, 1280)
+    lh.mode = "follow"  # rc13.11.23: standing by a seen leader never walks home - this is the not-standing path
     tg = Tg(ctx, (CHAR[0] + 60, CHAR[1]))
     tg.ctx, tg.leader, tg.minimap, tg.next_points = ctx, lh, None, []
     tg.steps_from_home = types.MethodType(TargetingFeature.steps_from_home, tg)

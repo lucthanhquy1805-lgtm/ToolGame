@@ -570,6 +570,25 @@ The dev machine has no game; the bot will run on a separate game PC.
   `pull_trip.in_view` / `view_px` (VIEW_HALF_W / VIEW_DOWN / VIEW_UP px: the leader's crown stays on our screen) limit the
   target pick and the free walk (stops `EDGE_SLACK_PX` short, never clicks past it); label "cả màn hình", pull_settings /
   pull_out steps "screen"; every trip's real distance out = `dist_px` (pull_far, pull_trip, summary pull_trips.dist_px).
+- rc13.11.23: `python tests/test_rc13_11_23.py` + `tests/test_combat_e2e.py t1..t6` (build.ps1 runs both; elf
+  m6TSF63T/rc131116_1208/upd_1210_0033/20261210_022942_hunt: 30 wander go_home / go_home_detour at 2.2-2.4 steps with
+  move_range 3, 24 leader_jump with screen / minimap mixed) - a follower (home_mode leader, the crown seen this hunt, every
+  class, move_range 0 too: `LeaderHome.wanted`) is in ONE of two states: STAND (`leader.standing(targeting)`: no ground click
+  at all - wander / `_anchor` / `_walk_home` / `_melee_home` / lure / `_reach_step` / loot / combat detour + sidestep / the
+  bow `_reach_probe` are off, a sword targets and ring-sweeps only its hand reach, `_limit_name` "hand_reach (standing by the
+  leader)") or FOLLOW (`LeaderHome.want_follow`: the filtered crown past move_range steps AND `scan.leader_stop_px` (80 px,
+  Hunt tab "Dừng cách trưởng nhóm (px)"; move_range 0 = that px) for `FOLLOW_AFTER_SEC` 1.5 s, screen / minimap reads only;
+  `session._follow_walk`: straight at the crown, a click every `FOLLOW_CLICK_SEC` read every 0.25 s, at most `FOLLOW_MAX_PX`
+  300 and half the stop px short of it, STAND at once within stop px (event follow_stop {why arrived / lost / blocked /
+  fight_first, px}); a turn +-45 deg only to points NEARER the leader (`_follow_point`, minimap fence checked), no progress
+  `FOLLOW_STUCK_SEC` 6 s = follow_blocked + pause 5..40 s). The crown: `LeaderHome._filter` = median of the last `HIST_N` 5
+  reads of ONE source within 3 s (screen first, odometry-corrected), a read > `MEDIAN_JUMP_STEPS` 3 off it dropped
+  (leader_jump) until `REPEAT_N` 2 more repeat it; a follow click clears the track without the minimap (`walked`). Pull on
+  (sword): stand distance max(D, R x `PULL_STAND_SHARE` 1.3), the trip's "d > 2R -> click back" is gone, roam + melee_pull
+  never both (config + Hunt tab). `ctx.note_walk(reason=)` -> summary `walk_reason` {follow, pull_trip, attack_walk, home,
+  anchor, wander, detour, brake}, `clicks_after_arrive` (ground clicks after <= stop px but follow / pull_trip / brake, must
+  be 0), `leader_jump_n`, hunt `follow_n`, `follow_stop_px` p50/p90. Buff tab: a row whose name is left empty but has a key
+  is named by its slot ("F1:F9") - it used to be dropped on Apply and never pressed (user video, elf F9 / F10 / F11).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

@@ -119,6 +119,10 @@ class RingProbeFeature(Feature):
         else:
             radii = RADII[:1] if self.busy() else RADII
         points = free + ring_points(char[0], char[1], rect.w, rect.h, radii=radii)
+        from .leader import standing
+        if standing(self.targeting) and not self.targeting.ranged():
+            # rc13.11.23: a sword standing by the leader hits only what is next to it (a 130 px ring hit walked 23 px)
+            points = [p for p in points if self.targeting.in_hand_reach(p, char, rect)]
         # hit: the points within NEAR_NOW_PX of us are never skipped for a ban (it walks back and forth there)
         close = {p for p in points if free and math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_NOW_PX}
         points = [p for p in points if p in close or not self._near(self._banned, *p)]

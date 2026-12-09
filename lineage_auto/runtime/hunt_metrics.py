@@ -80,6 +80,8 @@ def metrics(events, duration, kills=None, frames=None):
             signals[str(e.get("signal"))] = signals.get(str(e.get("signal")), 0) + 1
     drags = sum(1 for e in events if e.get("kind") == "drag_chat")
     lead_d = [e["steps"] for e in events if e.get("kind") == "leader_steps" and e.get("steps") is not None]
+    stop_px = [e["px"] for e in events if e.get("kind") == "follow_stop" and e.get("why") == "arrived"
+               and e.get("px") is not None]
     picks = [e for e in events if e.get("kind") == "target_pick"]
     buffs = {}
     for e in events:
@@ -146,6 +148,9 @@ def metrics(events, duration, kills=None, frames=None):
         "drags_per_kill": round(drags / kills, 2) if kills else None,
         # rc13.8: how often the hunt had to follow the leader, how far it stood from the crown, stale reads
         "leader_follow_n": sum(1 for e in events if e.get("kind") == "leader_follow"),
+        # rc13.11.23: follow walks started, px from the crown where they stopped (arrived)
+        "follow_n": sum(1 for e in events if e.get("kind") == "follow_start"),
+        "follow_stop_px": {"p50": _pct(stop_px, 50), "p90": _pct(stop_px, 90), "n": len(stop_px)},
         "leader_dist_p50": _pct(lead_d, 50),
         "leader_dist_p90": _pct(lead_d, 90),
         "leader_stale_s": round(sum(e.get("seconds") or 0.0 for e in events

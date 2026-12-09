@@ -456,6 +456,13 @@ class ExplorationFeature(Feature):
     def wander(self, rect, char):
         """Click a nearby walk point, then return so the loop can scan at once."""
         tg = self.targeting
+        from .leader import standing  # exploration -> targeting -> leader: import at use
+        if standing(tg):
+            # rc13.11.23 (022942: 30 go_home / go_home_detour clicks within move_range of a standing leader): a follower
+            # stands by the leader - no wander, no anchor, no walk home; session._leader_return follows it
+            self._homing = False
+            self.ctx.sleep(CLICK_SETTLE)
+            return
         scan = self.ctx.account.scan
         steps = scan.move_range
         away = tg.steps_from_home() if tg is not None else None
@@ -528,7 +535,8 @@ class ExplorationFeature(Feature):
                       pos=[round(pos[0], 1), round(pos[1], 1)] if pos is not None else None,
                       home_dist=round(away, 1) if away is not None else None)  # PLAN 1.2, steps
         self.input.click_at(*rect.to_screen(wx, wy))
-        self.ctx.note_walk(char, (wx, wy), rect)  # PLAN 1.7: remember the way back to the start
+        self.ctx.note_walk(char, (wx, wy), rect,  # PLAN 1.7: remember the way back to the start
+                           reason={"go_home": "home", "go_home_detour": "detour", "anchor": "anchor"}.get(why, "wander"))
         self.ctx.sleep(random.uniform(CLICK_SETTLE, SETTLE_MAX))
 
 

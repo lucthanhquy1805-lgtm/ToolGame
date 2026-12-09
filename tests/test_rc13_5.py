@@ -245,6 +245,11 @@ def test_guard_zone():
     lead = (CHAR[0] + 100, CHAR[1])
     tg.leader.active = lambda: True
     tg.from_home = lambda p, c=None: ((p[0] - lead[0]) ** 2 + (p[1] - lead[1]) ** 2) ** 0.5
+    # rc13.11.23: standing by the leader a sword hits only its hand reach - never a step to a box in the zone
+    check(tg.out_of_range((lead[0] + 250, lead[1]), CHAR) and tg.out_of_range((CHAR[0] - 140, CHAR[1]), CHAR)
+          and not tg.out_of_range((CHAR[0] - 40, CHAR[1]), CHAR), "standing: only the hand reach (40 px in, 140 / 350 px out)")
+    check(tg._limit_name() == "hand_reach (standing by the leader)", tg._limit_name())
+    tg.leader.mode = "follow"  # the rc13.5 zone rules (still what a guard uses when it is not standing by a leader)
     check(tg.guard_zone() and tg.guard_px() == 300, "a melee guard with the crown: zone 300 px around the leader")
     check(not tg.out_of_range((lead[0] + 250, lead[1])), "250 px from the leader (350 from us): in the zone")
     check(not tg.out_of_range((CHAR[0] - 140, CHAR[1])), "140 px from us, 240 from the leader: fought")
@@ -255,6 +260,7 @@ def test_guard_zone():
     # 034542: every wait had boxes 144-190 px off, all dropped by "move_range 8 from leader" (160 px)
     ctx, tg = _targeting("knight", [])
     tg.leader.active = lambda: True
+    tg.leader.mode = "follow"  # rc13.11.23: not standing (see above)
     tg.from_home = lambda p, c=None: 175.0
     check(not tg.out_of_range((CHAR[0] + 175, CHAR[1])), "034542: a box 175 px off the leader is fought now")
     check(ScanSettings.from_dict({"guard_px": 50}).guard_px == 100 and ScanSettings().guard_px == 300,
@@ -276,25 +282,19 @@ def test_idle_reason_and_leader_return():
     events.clear()
     walked = []
     acc = AccountSettings(character_class="prince")
-    # rc13.8: LeaderHome.far() = steps past move_range + FOLLOW_SLACK, and it drives every hand class
-    lead = types.SimpleNamespace(active=lambda: True, vec=(1, 1), steps=lambda: 11.0, src="screen")
-    lead.far = lambda slack=2.0: (lead.steps() if lead.steps() > acc.scan.move_range + slack else None)
-    fake = types.SimpleNamespace(
-        account=acc, lure=types.SimpleNamespace(active=False), _walk_home=lambda r, follow=False: walked.append(1) or 1,
-        targeting=types.SimpleNamespace(guard=lambda: True, leader=lead),
-        ctx=types.SimpleNamespace(state={}, recorder=rec, log=lambda m: None, sleep=lambda t: None))
-    fake._follow_log = lambda *a, **k: AccountSession._follow_log(fake, *a, **k)
-    # rc13.8: leader_return is followed by a leader_follow event (dist / src / during_fight)
-    check(AccountSession._leader_return(fake, None) and walked
-          and [e for e in events if "why" in e][-1]["why"] == "far" and events[-1]["src"] == "screen",
+    # rc13.11.23: a real LeaderHome; leader_return + leader_follow on a follow, none within the move range
+    from test_rc13_8 import follow_fake
+    evs = []
+    fake, lead, rect, AccountSession = follow_fake(acc, 11.0, walked, evs)
+    check(AccountSession._leader_return(fake, rect) and walked
+          and [d for k, d in evs if "why" in d][-1]["why"] == "far" and evs[-1][1]["src"] == "screen",
           "leader 11 steps > move_range 8: leader_return + leader_follow + walk back")
-    lead.steps = lambda: 3.0
-    check(not AccountSession._leader_return(fake, None), "3 steps: hunt on")
+    lead.mode, lead.vec, walked[:] = "stand", (3.0 * 2.3, 0.0), []
+    check(not AccountSession._leader_return(fake, rect) and not walked, "3 steps: hunt on")
     fake.ctx.state["leader_lost"] = True
-    AccountSession._leader_return(fake, None)
-    AccountSession._leader_return(fake, None)
-    check([e["why"] for e in events if "why" in e] == ["far", "lost"],
-          "crown lost: one leader_return 'lost', no walk")
+    AccountSession._leader_return(fake, rect)
+    AccountSession._leader_return(fake, rect)
+    check([d["why"] for k, d in evs if "why" in d] == ["far", "lost"], "crown lost: one leader_return 'lost', no walk")
 
 
 # ---------------------------------------------------------------- 6. buffs

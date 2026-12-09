@@ -47,11 +47,21 @@ FIGHT_SLACK = 4.0  # rc13.10.1: a fight (or a monster in reach) goes on until th
 ODO_MAX_SEC = 5.0
 MOVING_STEPS_S = 1.0
 MOVING_GAP_SEC = 1.0
-# rc13.10.1 (20261204_031912: the crown read jumped S 11 <-> NE 5 steps every beat, the walk went back and forth): one
-# track - a real read more than JUMP_STEPS from the last one is taken only when the next read repeats it (event
-# leader_jump otherwise; the old reading stands).
-JUMP_STEPS = 4.0
-JUMP_FRESH_SEC = 2.0  # only reads this close in time are compared (a pull trip walks 9 steps between two reads)
+# rc13.10.1 (20261204_031912: the crown read jumped S 11 <-> NE 5 steps every beat) / rc13.11.23
+# (m6TSF63T/20261210_022942: 24 leader_jump in 20 s, screen and minimap mixed, 3.5 -> 13.8 -> 6.1 -> 12.0
+# steps with the leader standing; the walk ran E / W / NW / S after every number): the crown a decision uses is the
+# MEDIAN of the last HIST_N reads of ONE source (screen first, else minimap) within HIST_SEC, each moved by our own
+# odometry walk since; a read more than MEDIAN_JUMP_STEPS off it is dropped (leader_jump) until REPEAT_N more reads
+# of that source repeat it (a leader that really moved).
+HIST_N = 5
+HIST_SEC = 3.0
+MEDIAN_JUMP_STEPS = 3.0
+REPEAT_N = 2
+# rc13.11.23 two states: STAND (no ground click at all, whatever else wants one) and FOLLOW (walk straight at the
+# crown, stop at once within scan.leader_stop_px). FOLLOW starts only after the filtered crown stood past the move
+# range (move_range 0: past leader_stop_px) for FOLLOW_AFTER_SEC in a row.
+FOLLOW_AFTER_SEC = 1.5
+PULL_STAND_SHARE = 1.3
 
 
 class LeaderHome:
@@ -78,7 +88,12 @@ class LeaderHome:
         self._walk = None  # (time, epoch, leader world position) of the read the speed is measured from
         self.bar_dy = party_screen.BAR_DY
         self._bar = []
-        self._jump = None  # rc13.10.1: a far read waiting for its repeat
+        self._hist = []  # rc13.11.23: (time, src, vec, (odo epoch, odo pos) or None) of the accepted real reads
+        self._pending = []  # rc13.11.23: dropped jump reads of one source waiting for REPEAT_N repeats
+        self.mode = "stand"  # rc13.11.23: "stand" / "follow"
+        self._far_since = None
+        self.stand_px = None  # px from the crown when the last follow stopped (summary follow_stop_px)
+        self._off_said = False
         self.ctx.state["leader"], self.ctx.state["leader_mode"] = None, False
         self.ctx.state["leader_lost"] = False
 
@@ -86,7 +101,8 @@ class LeaderHome:
         scan = self.ctx.account.scan
         # rc13.10 (mG1RN30H/20261204_004836: a sword prince with move_range 0 read the crown in 0 of 242 frames -
         # never asked): a sword fighter follows the leader whatever move_range says
-        return scan.home_mode == "leader" and (scan.move_range > 0 or self.sword() or self.wizard()) and not self.self_leader
+        # rc13.11.23: every class follows the leader, move_range 0 too (then it follows past leader_stop_px)
+        return scan.home_mode == "leader" and not self.self_leader
 
     def sword(self):
         kind = getattr(self.ctx.account, "weapon_kind", None)
@@ -164,20 +180,99 @@ class LeaderHome:
         steps = self.steps()
         return steps if steps is not None and steps > ARRIVE_STEPS else None
 
-    def _one_track(self, vec, src):
-        """rc13.10.1: True = this real read is JUMP_STEPS off the last accepted one and is held back (event
-        leader_jump) until the next read repeats it.
-        shortcut: compares reads relative to us (no odometry correction) - a click walks < JUMP_STEPS between reads."""
-        old = self._seen_t is None or self.clock() - self._seen_t > JUMP_FRESH_SEC
-        if (vec is None or self.vec is None or old
-                or self.steps((vec[0] - self.vec[0], vec[1] - self.vec[1])) <= JUMP_STEPS):
-            self._jump = None
+    def _filter(self, vec, src, odo, now):
+        """rc13.11.23: see HIST_N. -> the median crown vector of this source now, or None (a dropped jump)."""
+        at = (odo.epoch, tuple(odo.pos)) if odo is not None and odo.pos is not None else None
+
+        def now_vec(h):  # leader = us then + vec then; relative to us now (odometry, same epoch only)
+            a = h[3]
+            if a is not None and at is not None and a[0] == at[0]:
+                return (h[2][0] + a[1][0] - at[1][0], h[2][1] + a[1][1] - at[1][1])
+            return h[2]
+
+        hist = [h for h in self._hist if now - h[0] <= HIST_SEC]
+        mine = [now_vec(h) for h in hist if h[1] == src]
+        # no recent read of this source: the last accepted read of the other one is the sanity check (not the median)
+        ref = _median(mine) if mine else (now_vec(hist[-1]) if hist else None)
+
+        def near(p, q):
+            return self.steps((p[0] - q[0], p[1] - q[1])) <= MEDIAN_JUMP_STEPS
+
+        if ref is not None and not near(vec, ref):
+            pend = [p for p in self._pending if p[1] == src and now - p[0] <= HIST_SEC and near(vec, now_vec(p))]
+            if len(pend) < REPEAT_N:
+                self._pending = pend + [(now, src, vec, at)]
+                self._event("leader_jump", steps=round(self.steps(vec), 1), kept=round(self.steps(ref), 1), src=src)
+                return None
+            hist = [h for h in hist if h[1] != src] + pend  # repeated: the leader really is there, start over
+        self._pending = []
+        hist.append((now, src, vec, at))
+        same = [h for h in hist if h[1] == src][-HIST_N:]
+        self._hist = [h for h in hist if h[1] != src][-HIST_N:] + same
+        return _median([now_vec(h) for h in same])
+
+    def walked(self):
+        """rc13.11.23: we clicked a follow walk - the reads before it are relative to where we stood (no odometry without
+        the minimap): the next read starts the track again instead of reading as a jump."""
+        if self.ctx.state.get("minimap") is not True:
+            self._hist, self._pending = [], []
+
+    def stop_px(self, client_w=None):
+        """rc13.11.23: the stand distance from the crown, client px."""
+        scan = self.ctx.account.scan
+        # the melee pull trip comes home to R px of the leader (pull_trip._back stops within R x 1.15): its guard spot is
+        # where it stands - PULL_STAND_SHARE leaves room for that and the read noise
+        px = (max(scan.leader_stop_px, scan.pull_r_px * PULL_STAND_SHARE) if scan.melee_pull and self.sword()
+              else scan.leader_stop_px)
+        return px * (client_w or minimap.BASE_W) / minimap.BASE_W
+
+    def px(self, client_w=None, vec=None):
+        """rc13.11.23: client px from us to the leader (the filtered crown), or None."""
+        vec = vec or self.vec
+        return None if vec is None else math.hypot(*vec) * minimap.SCALE * (client_w or minimap.BASE_W) / minimap.BASE_W
+
+    def standing(self):
+        """rc13.11.23: following a leader and not walking after it = no ground click of any kind."""
+        return self.active() and self.mode != "follow"  # never seen this hunt (solo): the old rules
+
+    def stand(self, why, client_w=None):
+        if why == "arrived":
+            self.ctx.state["leader_arrived"] = True  # summary clicks_after_arrive counts ground clicks from here on
+        if self.mode == "follow":
+            self.stand_px = self.px(client_w)
+            self._event("follow_stop", why=why, px=round(self.stand_px) if self.stand_px is not None else None)
+        self.mode, self._far_since = "stand", None
+
+    def want_follow(self, client_w=None, now=None):
+        """rc13.11.23: STAND -> FOLLOW once the filtered crown (screen / minimap, not a guess) stood past the move range
+        (0: past stop_px) FOLLOW_AFTER_SEC in a row; FOLLOW -> STAND within stop_px or when the crown is lost.
+        -> True while following."""
+        now = self.clock() if now is None else now
+        if not self.active() or self.lost() or self.ctx.state.get("leader_lost"):
+            self.stand("lost", client_w)
             return False
-        if self._jump is not None and self.steps((vec[0] - self._jump[0], vec[1] - self._jump[1])) <= JUMP_STEPS:
-            self._jump = None  # the same far place twice in a row: the leader really is there
+        d = self.px(client_w)
+        if d is None:
+            return self.mode == "follow"  # one read missed: keep the state, no click on it
+        if d <= self.stop_px(client_w):
+            self.stand("arrived", client_w)
+            self._off_said = False
             return False
-        self._jump = vec
-        self._event("leader_jump", steps=round(self.steps(vec), 1), kept=round(self.steps(), 1), src=src)
+        if self.mode == "follow":
+            return True
+        rng = self.ctx.account.scan.move_range
+        if self.src not in ("screen", "minimap") or (rng and self.steps() <= rng):
+            self._far_since = None
+            if not self._off_said:  # pushed / walked off past stop_px but within the move range: say so, never step
+                self._off_said = True
+                self._event("stand_off", px=round(d), steps=round(self.steps(), 1))
+            return False
+        self._far_since = self._far_since if self._far_since is not None else now
+        if now - self._far_since < FOLLOW_AFTER_SEC:
+            return False
+        self.mode = "follow"
+        self.ctx.state["leader_arrived"] = False
+        self._event("follow_start", px=round(d), steps=round(self.steps(), 1), src=self.src)
         return True
 
     def _speed(self, now):
@@ -227,10 +322,12 @@ class LeaderHome:
         if mm is not None and scr is not None and self.steps(mm) >= LEARN_MIN:
             self._bar = (self._bar + [self.bar_dy + (mm[1] - scr[1]) * minimap.SCALE])[-LEARN_N:]
             self.bar_dy = statistics.median(self._bar)  # this leader's sprite height (px at 1280)
-        # rc13.5: the minimap crown first (034542: 134 of 140 reads came from the screen crown, 5 from the minimap)
-        vec, src = (mm, "minimap") if mm is not None else (scr, "screen") if scr is not None else (None, None)
-        if self._one_track(vec, src):
-            return  # rc13.10.1: a jump waits for its repeat - nothing changes on this read
+        # rc13.11.23: the screen crown first (it reads the last steps exactly), never both in one decision
+        vec, src = (scr, "screen") if scr is not None else (mm, "minimap") if mm is not None else (None, None)
+        if vec is not None:
+            vec = self._filter(vec, src, odo, self.clock())
+            if vec is None:
+                return  # a jump waits for its repeats - nothing changes on this read
         if vec is not None and odo is not None and odo.pos is not None:
             self.world = (odo.epoch, (odo.pos[0] + vec[0], odo.pos[1] + vec[1]))
         now = self.clock()
@@ -265,3 +362,14 @@ class LeaderHome:
         self._near = self._near + 1 if steps <= ARRIVE_STEPS else 0
         self.ctx.state["offset"] = (-vec[0] * k, -vec[1] * k)
         self.ctx.state["leader"], self.ctx.state["leader_mode"], self.ctx.state["leader_lost"] = vec, True, False
+
+
+def _median(vecs):
+    return (statistics.median(v[0] for v in vecs), statistics.median(v[1] for v in vecs))
+
+
+def standing(targeting):
+    """rc13.11.23: the follower's STAND state (LeaderHome.standing) - every ground click but the follow walk and the
+    melee pull trip is off. Doubles without a real LeaderHome never stand."""
+    lead = getattr(targeting, "leader", None)
+    return isinstance(lead, LeaderHome) and lead.standing()

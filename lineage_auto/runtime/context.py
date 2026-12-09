@@ -80,13 +80,18 @@ class WalkOffset:
         itself is at char - offset on screen). (0, 0) before the hunt begins."""
         return self.state.get("offset") or (0.0, 0.0)
 
-    def note_walk(self, char, point, rect=None, steps=CLICK_STEPS):
+    def note_walk(self, char, point, rect=None, steps=CLICK_STEPS, reason="walk"):
         """PLAN 1.7: a walk click moves the character up to CLICK_STEPS steps toward ``point``; add that to
         the offset so the way back to the hunt start is known without the minimap.
 
         PLAN 1.11: ``steps`` is how far it really went when that is known - the drift the picture shows while a
         hand attack walks us to the monster (20261128_142729: ~69 such steps, none of them counted, so the elf
         read 0 steps from home and never walked back)."""
+        rec = getattr(self, "recorder", None)
+        if rec is not None:  # rc13.11.23: summary walk_reason / clicks_after_arrive (a brake / pull trip is no walk off)
+            rec.count("walkr_" + reason)
+            if self.state.get("leader_arrived") and reason not in ("follow", "pull_trip", "brake"):
+                rec.count("clicks_after_arrive")
         dx, dy = point[0] - char[0], point[1] - char[1]
         dist = math.hypot(dx, dy)
         if dist < 1 or steps <= 0:

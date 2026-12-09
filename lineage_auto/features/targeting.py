@@ -25,7 +25,7 @@ from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
 from . import weapon
 from .base import Feature
-from .leader import LeaderHome
+from .leader import LeaderHome, standing
 
 MOTION_SETTLE = 0.05
 # Gap between the two frames of the (legacy) motion grab.
@@ -747,7 +747,7 @@ class TargetingFeature(Feature):
         """rc13.10.4: see PROBE_IDLE_SEC - the box to probe the reach on, or None."""
         st, now = self.ctx.state, time.monotonic()
         if (self.attack_steps() <= 1 or self.bow() is not True or self.tank() or st.get("fight_until", 0.0) > now
-                or st.get("out_of_arrows")):
+                or st.get("out_of_arrows") or standing(self)):  # rc13.11.23: a probe past the reach may walk
             return None
         sectors = sector_mode(self.scan, True)
         if sectors:  # rc13.11.11 B3 (211703 t 170: probe at 506 px > 440 = a walk): the sectors learn from standing kills
@@ -798,6 +798,9 @@ class TargetingFeature(Feature):
         if (self.ctx.state.get("home_fight") and char is not None
                 and math.hypot(local[0] - char[0], local[1] - char[1]) <= HOME_FIGHT_PX):
             return False  # rc12.4: stuck on the way home - what blocks it / hits us is fought wherever the crown is
+        if standing(self) and not self.ranged():
+            # rc13.11.23: a sword standing by the leader hits only what stands next to it / comes to it - never a step
+            return not self.in_hand_reach(local, char, keep=keep)
         body = self.leader_body() if self.tank() else None
         if (self.tank() and (body is not None or not self.scan.move_range)
                 and not (self.lure is not None and self.lure.active)):
@@ -864,6 +867,8 @@ class TargetingFeature(Feature):
         """rc12.3: which rule out_of_range applied, for the skip event ("steps" alone read as the attack range)."""
         if self.in_place():
             return "shot_or_hand_reach" if self.has_spell() else "hand_reach"
+        if standing(self):
+            return "hand_reach (standing by the leader)"
         if self.tank() and self.scan.melee_pull and self.leader_body() is not None:
             return f"pull ring {self.scan.pull_r_px}px around the leader"
         if self.tank() and (self.leader_body() is not None or not self.scan.move_range):

@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 from test_attack_range import Rec, check  # noqa: E402
 from lineage_auto.features.targeting import iso_dist  # noqa: E402
+from lineage_auto.features import leader as ld  # noqa: E402
 from lineage_auto import characters  # noqa: E402
 from lineage_auto.config.models import AccountSettings, AppSettings, ScanSettings  # noqa: E402
 from lineage_auto.vision import party_bars, party_minimap  # noqa: E402
@@ -174,14 +175,16 @@ def test_knight_guard_r211558():
             home = tg.from_home(p, th.CHAR)
             ok = not tg.out_of_range(p, th.CHAR)
             near = math.hypot(p[0] - th.CHAR[0], p[1] - th.CHAR[1]) <= tgm_near  # rc13.5: next to us = fought
-            if ok != (home <= limit or near or tg.in_hand_reach(p, th.CHAR)):  # rc13.2: hand reach never out
+            # rc13.11.23: standing by the seen leader a knight takes only what its hand reaches (no step to a box)
+            want = tg.in_hand_reach(p, th.CHAR) if ld.standing(tg) else (home <= limit or near or tg.in_hand_reach(p, th.CHAR))
+            if ok != want:
                 wrong.append((f["file"], p, round(home), ok))
             took += ok
             far_kept += ok and math.hypot(p[0] - th.CHAR[0], p[1] - th.CHAR[1]) > 200
     print(f"   {frames} crowned frames: {took} boxes within move_range of the crown, {far_kept} of them > 200 px "
           "from the knight (the attack range does not limit a melee class)")
-    check(not wrong, f"kept = within the guard zone of the crown / 150 px of us, on every box: {wrong[:5]}")
-    check(frames >= 50 and far_kept > 0, "boxes beyond the knight's own 200 px but near the leader are targets")
+    check(not wrong, f"kept = the hand reach while standing by the crown, on every box: {wrong[:5]}")
+    check(frames >= 50 and far_kept == 0, "rc13.11.23: no box past 200 px of the knight is a target while it stands")
 
 
 def test_party_bars():

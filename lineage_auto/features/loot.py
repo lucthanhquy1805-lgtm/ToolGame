@@ -76,6 +76,10 @@ class LootFeature(Feature):
         s = self.settings
         if s.mode == "auto" or outcome not in KILL_OUTCOMES:
             return False
+        from .leader import standing
+        if standing(self.targeting):
+            self._event(skipped="leader_stand")  # rc13.11.23: no walk to the corpse while standing by the leader
+            return False
         scan = self.ctx.account.scan
         if (getattr(self.targeting, "in_place", None) is not None and self.targeting.in_place()) or not (
                 scan.move_range or scan.roam):  # Giai đoạn A: move_range 0 = no walk to the corpse

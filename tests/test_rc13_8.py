@@ -138,21 +138,32 @@ def test_leader_far():
     check(ld.FOLLOW_SLACK == 2.0, "the slack is 2 steps")
 
 
+def follow_fake(acc, steps, walked, events_):
+    """rc13.11.23: a session double for AccountSession._leader_return with a REAL LeaderHome seen ``steps`` away
+    (screen) for longer than leader.FOLLOW_AFTER_SEC; _follow_walk records instead of clicking."""
+    import time as _t
+    from lineage_auto.runtime.session import AccountSession
+    rec = types.SimpleNamespace(count=lambda k, n=1: None, event=lambda k, **d: events_.append((k, d)))
+    ctx = types.SimpleNamespace(account=acc, state={}, recorder=rec, log=lambda m: None, sleep=lambda t: None)
+    lead = ld.LeaderHome(ctx, clock=_t.monotonic)
+    lead.seen, lead._seen_t, lead.src, lead.vec = True, _t.monotonic(), "screen", (steps * 2.3, 0.0)
+    lead._far_since = _t.monotonic() - ld.FOLLOW_AFTER_SEC - 0.1
+    fake = types.SimpleNamespace(account=acc, ctx=ctx, lure=types.SimpleNamespace(active=False),
+                                 targeting=types.SimpleNamespace(leader=lead),
+                                 _follow_walk=lambda r, lead: walked.append(1) or 1)
+    fake._follow_log = lambda *a, **k: AccountSession._follow_log(fake, *a, **k)
+    rect = types.SimpleNamespace(w=1280, h=960)
+    return fake, lead, rect, AccountSession
+
+
 def test_leader_follow_beat():
-    """The beat stops hunting and walks to the crown - for every hand class, not only a melee guard."""
+    """The beat stops hunting and walks to the crown - for every hand class (rc13.11.23: after FOLLOW_AFTER_SEC far)."""
     events_ = []
     walked = []
     acc = AccountSettings(character_class="elf")
     acc.scan.move_range = 8
-    lead = types.SimpleNamespace(active=lambda: True, vec=(1, 1), steps=lambda: 11.0, src="screen",
-                                 far=lambda slack=2.0: 11.0)
-    rec = types.SimpleNamespace(count=lambda k, n=1: None, event=lambda k, **d: events_.append((k, d)))
-    fake = types.SimpleNamespace(
-        account=acc, lure=types.SimpleNamespace(active=False), _walk_home=lambda r, follow=False: walked.append(1) or 1,
-        targeting=types.SimpleNamespace(leader=lead),  # no guard(): an elf
-        ctx=types.SimpleNamespace(state={}, recorder=rec, log=lambda m: None, sleep=lambda t: None))
-    fake._follow_log = lambda *a, **k: AccountSession._follow_log(fake, *a, **k)
-    check(AccountSession._leader_return(fake, None) and walked, "an elf 11 steps off the crown walks back")
+    fake, lead, rect, AccountSession = follow_fake(acc, 11.0, walked, events_)
+    check(AccountSession._leader_return(fake, rect) and walked, "an elf 11 steps off the crown walks back")
     follow = [d for k, d in events_ if k == "leader_follow"]
     check(follow and follow[-1]["dist"] == 11.0 and follow[-1]["src"] == "screen"
           and follow[-1]["during_fight"] is False, f"event leader_follow {follow}")

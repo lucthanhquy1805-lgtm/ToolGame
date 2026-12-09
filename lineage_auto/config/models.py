@@ -332,6 +332,9 @@ class ScanSettings:
     search_range: int = 0
     move_range: int = MOVE_RANGE_MELEE
     move_range_rev: int = MOVE_RANGE_REV
+    # rc13.11.23: a follower stands still once it is this many screen px (at 1280) from the leader's crown and walks
+    # again only when the leader really left (features/leader.LeaderHome.want_follow)
+    leader_stop_px: int = 80
     # the old free hunt (wander the map looking for monsters) - Advanced, off
     roam: bool = False
     # PLAN 1.7 / 0.50: gather trips (features/lure.py) - Advanced, off since Giai đoạn A
@@ -451,7 +454,10 @@ class ScanSettings:
             adaptive_detect=bool(data.get("adaptive_detect", True)),
             search_range=min(SEARCH_RANGE_MAX, max(0, int(data.get("search_range", 0)))),
             move_range=min(MOVE_RANGES[-1], max(0, move_range)),
-            roam=bool(data.get("roam", False)),
+            leader_stop_px=min(300, max(40, int(data.get("leader_stop_px", 80)))),
+            # rc13.11.23: the free hunt and the melee pull trip never run together - the pull wins
+            roam=bool(data.get("roam", False)) and not (bool(data.get("melee_pull", False))
+                                                        and int(data.get("melee_pull_rev", 0) or 0) >= 1),
             pull_mode=pull_mode,
             lure_mobs=min(30, max(1, int(data.get("lure_mobs", 10)))),
             lure_steps=min(15, max(5, int(data.get("lure_steps", 10)))),

@@ -526,7 +526,7 @@ def test_leader_sword():
     ctx, tg = _prince_tg()
     check(tg.leader.wanted() and tg.leader.leash() == 8, "sword + home_mode leader + move_range 0: the crown is read")
     ctx.account.weapon = "bow"
-    check(not tg.leader.wanted(), "a bow with move_range 0 keeps standing (rc12.5)")
+    check(tg.leader.wanted(), "rc13.11.23: a bow with move_range 0 reads the crown too (it follows past leader_stop_px)")
     ctx.account.weapon = ""
     ctx.state["leader_lost"] = False
     feat = ex.ExplorationFeature(ctx)

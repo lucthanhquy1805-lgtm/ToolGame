@@ -161,7 +161,8 @@ def test_leader_home():
     lh.update(frame(ELF, 1), 1280)  # a fresh read (the trip waited 9 s > JUMP_FRESH_SEC: an old read is no track)
     lh.update(frame(R232815, 27), 1280)
     check(ctx.recorder.kinds("leader_jump") and lh.steps() <= 1.0, "rc13.10.1: a 25-step jump waits for its repeat")
-    lh.update(frame(R232815, 27), 1280)  # the same far place twice in a row: taken
+    lh.update(frame(R232815, 27), 1280)  # rc13.11.23: the same far place 3 times in a row (REPEAT_N 2 more): taken
+    lh.update(frame(R232815, 27), 1280)
     s = TargetingFeature.steps_from_home(types.SimpleNamespace(ctx=ctx, step_px=ctx.step_px))
     check(abs(s - lh.steps()) < 0.2 and 24 <= s <= 27 and ctx.offset()[0] > 0 and not lh.arrived(),
           f"r232815 f_00027: steps_from_home = {s:.1f} = the leader, we are E of it")
@@ -184,11 +185,14 @@ def test_leader_home():
     expl = ex.ExplorationFeature(ctx, targeting=tg)
     st = types.SimpleNamespace(ctx=ctx, account=ctx.account, targeting=tg, exploration=expl, lure=lure)
     ctx.input.log.clear()
+    ctx.state["go_home"] = True
     AccountSession._walk_home(st, ctx.rect())
     clicks = [x for x in ctx.input.log if x[0] == "click"]
-    check(len(clicks) == 3 and all(x[1] < CHAR[0] for x in clicks) and lh.arrived(),
-          f"walk_home: {len(clicks)} clicks west to the crown, then 2 reads at it without a click")
-    check(naps.count(ex.HOME_CLICK_SEC) == len(clicks) + 1, "one walk click per 0.7 s (no stacked clicks)")
+    # rc13.11.23: standing by a seen leader the walk home clicks nothing - the follow walk is session._follow_walk
+    # (tests/test_combat_e2e.py t2 / t3, tests/test_rc13_11_23.py)
+    check(not clicks and not ctx.state.get("go_home"), f"walk_home while standing by the leader: {len(clicks)} clicks")
+    lh.mode = "follow"  # rc13.11.23: the lure's walk home below is the not-standing path
+    AccountSession._walk_home(st, ctx.rect())
     home = ctx.recorder.kinds("lure_home")
     check(home and home[-1]["leader_steps"] is not None and home[-1]["leader_steps"] <= 2.5,
           f"lure_home carries leader_steps {home[-1:]}")
@@ -240,14 +244,16 @@ def test_hysteresis_and_cap():
     lh.update(frame(ELF, 1), 1280)
     tg = _tg(ctx, lh, ranged=True)
     expl = ex.ExplorationFeature(ctx, targeting=tg)
-    for away, want in ((3.0, False), (4.5, True)):
+    # rc13.11.23: standing by the seen leader wander never clicks, 4.5 steps off neither (session._leader_return follows)
+    for away, want in ((3.0, False), (4.5, False)):
         ctx.state["offset"] = (away * ctx.step_px(), 0.0)
         ctx.input.log.clear()
         expl._home_t = None
         expl._homing = False
         expl.wander(ctx.rect(), CHAR)
         clicked = bool([x for x in ctx.input.log if x[0] == "click"])
-        check(clicked == want, f"leader mode, {away} steps off: {'walk back' if want else 'stay (<= 4)'}")
+        check(clicked == want, f"leader mode, {away} steps off: {'walk back' if want else 'stay'}")
+    lh.mode = "follow"  # the walk-home cap below is the not-standing code
     # the crown never gets nearer (r010326 t=25.8-45.3: 21 clicks at 2.1 steps): a ranged class stops at 5
     real_read = party_minimap.read
     party_minimap.read = lambda fr: (12.0, 0.0)  # 5.2 steps E (past the 4-step dead zone), every read

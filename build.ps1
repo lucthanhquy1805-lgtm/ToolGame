@@ -91,6 +91,9 @@ if (-not $SkipE2E) {
     Write-Host "== pull S 0 = the whole screen (tests\test_rc13_11_22.py)"
     & $py -u tests\test_rc13_11_22.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_22 failed - no build" }
+    Write-Host "== stand by the leader / follow / unnamed buff rows (tests\test_rc13_11_23.py)"
+    & $py -u tests\test_rc13_11_23.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_23 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

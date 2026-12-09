@@ -50,6 +50,8 @@ def test_wall_loop_011014():
     r.ctx.character.style = CombatStyle.MELEE
     r.clock.now = 191.1
     t = r.targeting
+    t.leader.mode = "follow"  # rc13.11.23: standing by the leader nothing past the hand reach is walked to - this is the
+    # not-standing path (solo / a free hunt), where a wall box can still be picked
     picks = []
     for _beat in range(40):  # 40 beats = what the old loop spent on 2 wall boxes
         t.see(r.frame_at(r.clock.now), H.CHAR)

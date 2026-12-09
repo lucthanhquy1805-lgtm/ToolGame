@@ -223,9 +223,13 @@ class SkillSetupModal:
             sid = self._suggest().get(name, "")
             if not sid and v["skill_id"] and name == BuffSkillSetting(skill_id=v["skill_id"]).label(self.catalog):
                 sid = v["skill_id"]  # an old row whose skill is not in the suggestions of this class
-            if not name and not sid:
-                continue
             f_key = v["f_key"].get()
+            if not name and not sid:
+                if f_key not in HOTKEYS:
+                    continue  # an untouched new row: nothing to keep
+                # rc13.11.23 (user video, elf: 3 rows F9 / F10 / F11 with the name left empty vanished on Apply and were
+                # never pressed): the slot itself names a row without a name
+                name = f"{v['f_page'].get()}:{f_key}"
             setting = BuffSkillSetting(enabled=bool(v["enabled"].get()), skill_id=sid,
                                        name="" if sid and name == BuffSkillSetting(skill_id=sid).label(self.catalog)
                                        else name, page=hotbar_page(v["f_page"].get()), duration_sec=v["duration"])

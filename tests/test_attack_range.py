@@ -618,7 +618,7 @@ def test_lure_count():
     check(len(walks) >= 5 and tg.steps_from_home() <= ex.GO_HOME_STOP and ctx.recorder.kinds("lure_home"),
           f"walk_home: {len(walks)} clicks back, lure_home recorded")
     src = open(os.path.join(ROOT, "lineage_auto", "runtime", "session.py"), encoding="utf-8").read()
-    check("if self.lure.tick(rect, char, " in src,
+    check("and self.lure.tick(\n" in src,  # rc13.11.23: not while standing by the leader
           "the session asks the lure before it wanders")
 
 

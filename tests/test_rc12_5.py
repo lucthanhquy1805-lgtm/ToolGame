@@ -164,7 +164,7 @@ def test_screen_crown():
         lh.update(frame, 1280, char=CHAR)
         print(f"   {os.path.basename(rec)} f_{n:05d}: minimap {party_minimap.read(frame)}, screen "
               f"{party_screen.find(frame, CHAR)} -> {lh.steps():.1f} steps ({lh.src})")
-        want = "minimap" if party_minimap.read(frame) is not None else "screen"  # rc13.5: the minimap first
+        want = "screen" if party_screen.find(frame, CHAR) is not None else "minimap"  # rc13.11.23: the screen first
         check(lh.vec is not None and lh.src == want, f"f_{n:05d}: the leader read ({want})")
     ctx, _clock, lh = _leader()
     lh.update(img(PRINCE_B, 113), 1280, char=CHAR)
@@ -245,7 +245,8 @@ def test_idle_020417():
             walks += 1
     print(f"   t=60-124: {frames} frames, leader known on {known}, a target on {targets}, walk home on {walks}")
     check(known == frames, "the leader is known on every frame (was null from t=64)")
-    check(targets + walks == frames, "every frame: a target inside move_range or the walk home - no idle")
+    # rc13.11.23: standing by the leader is no idle any more - nothing past the hand reach is walked to
+    check(ld.standing(tg), f"the guard stands by the seen leader: no walk home ({walks} frames were past 4 steps)")
 
 
 def test_walk_home_no_shuffle():
@@ -273,7 +274,10 @@ def test_walk_home_no_shuffle():
     ctx.state["go_home"] = True
     AccountSession._walk_home(st, ctx.rect())
     clicks = [x for x in ctx.input.log if x[0] == "click"]
-    check(lh.steps() <= ld.ARRIVE_STEPS and not clicks, "f_00004: the wizard 1.9 steps N on screen -> no click")
+    # rc13.11.23: f_00004's screen read (1.9 N) is 4 steps off f_00002's (3.5 E) with no odometry = a leader_jump; standing
+    # by the leader nothing walks anyway
+    check(not clicks, "f_00004: standing by the leader -> no click")
+    lh.mode = "follow"  # the rest is the walk-home code (the solo path now): not standing
     # the old shuffle (021013 t=4.8-19, f_00002: the wizard 3.5 steps E on the minimap AND on screen): a 160 px
     # click (7 steps) walked past it, the crown read 3.5 steps W, a click back... -> now E then W = stop
     ctx.state["offset"] = (-160.0, 0.0)  # 7 steps E (021013 started at 11.6)

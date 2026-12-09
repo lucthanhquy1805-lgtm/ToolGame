@@ -369,6 +369,11 @@ class Recorder:
             "hurt_no_target_s": round(self.counts.get("hurt_no_target_s", 0), 1),
             # rc13.11.9 A1 / A4: a box within 120 px while the lock stood farther; locks left alive and not taken back
             "self_walk_s": round(self.counts.get("self_walk_s", 0), 1),  # rc13.11.15
+            # rc13.11.23: every ground click by why (follow / pull_trip / attack_walk / home / anchor / wander / detour /
+            # brake), ground clicks after the follower stood within leader_stop_px (must stay 0), dropped crown reads
+            "walk_reason": {k[6:]: v for k, v in sorted(self.counts.items()) if k.startswith("walkr_")},
+            "clicks_after_arrive": self.counts.get("clicks_after_arrive", 0),
+            "leader_jump_n": self.counts.get("leader_jump", 0),
             "near_reject_member_n": self.counts.get("near_reject_member_n", 0),
             "near_missed_s": round(self.counts.get("near_missed_s", 0), 1),
             "abandoned_unkilled": self.counts.get("abandoned_unkilled", 0),
