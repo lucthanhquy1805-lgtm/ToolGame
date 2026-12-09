@@ -187,10 +187,13 @@ def _letters(mask):
             run = out[:, start:prev + 1]
             ys = np.flatnonzero(run.any(1))
             edge = prev >= out.shape[1] - CUT_PX  # a letter cut by the box's edge is any size
-            if end >= 0 and (start - end > NAME_GAP or (not edge and (ys[-1] - ys[0] + 1 < PART_H
-                                                                      or run.sum() < PART_PX))):
+            if end >= 0 and start - end > NAME_GAP:
                 break
-            end, start = prev, None
+            # a small part (a faint ㅇ under the selection frame, a scene dot) never ends the name, it only does not
+            # stretch it: the next real part within NAME_GAP still counts (mage_video s_017 길이)
+            if end < 0 or edge or (ys[-1] - ys[0] + 1 >= PART_H and run.sum() >= PART_PX):
+                end = prev
+            start = None
         if start is None:
             start = x
         prev = x
