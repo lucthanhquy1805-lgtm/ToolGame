@@ -119,8 +119,13 @@ def iso(dx, dy):
 
 
 class Monster:
-    def __init__(self, mid, x, y, hp_sec=3.0, name="오크", plate=None, pet=False, plate_bgr=(255, 255, 255)):
+    def __init__(self, mid, x, y, hp_sec=3.0, name="오크", plate=None, pet=False, plate_bgr=(255, 255, 255),
+                 aggro_px=None):
         self.id, self.x, self.y, self.hp, self.name = mid, float(x), float(y), hp_sec, name
+        self.aggro_px = aggro_px  # rc13.11.21: this monster's own aggro distance (None = AGGRO_PX, 0 = only a hit)
+        # rc13.11.21: a monster with its own aggro runs as fast as we walk to its own side of us (the real game's
+        # chasers stand on different tiles; the old ones walk 70 px/s onto our spot and merge into one box)
+        self.chase = None if aggro_px is None else ((50, 0), (-50, 0), (0, 40), (0, -40), (45, 35), (-45, -35))[mid % 6]
         self.dead_t = None
         self.aggro = False
         self.plate = plate  # rc13.10.2: whiteness picture of the name drawn over it (the real name template)
@@ -245,13 +250,14 @@ class FakeGame:
         for mo in self.alive():  # a monster that was hit, or that we walked up to, comes for us
             if mo.pet:
                 continue
-            if math.hypot(mo.x - self.P[0], mo.y - self.P[1]) <= AGGRO_PX:
+            if math.hypot(mo.x - self.P[0], mo.y - self.P[1]) <= (AGGRO_PX if mo.aggro_px is None else mo.aggro_px):
                 mo.aggro = True
             if mo.aggro and mo is not self.target:
-                dx, dy = self.P[0] - mo.x, self.P[1] - mo.y
+                off = mo.chase or (0.0, 0.0)
+                dx, dy = self.P[0] + off[0] - mo.x, self.P[1] + off[1] - mo.y
                 d = math.hypot(dx, dy)
-                if d > SWORD_PX * 0.8:
-                    k = min(1.0, 70.0 * dt / d)
+                if d > (SWORD_PX * 0.8 if mo.chase is None else 2.0):
+                    k = min(1.0, (70.0 if mo.chase is None else 110.0) * dt / d)
                     mo.x, mo.y = mo.x + dx * k, mo.y + dy * k
         self.mp = min(self.mp_max, self.mp + self.mp_regen * dt)
         for m in self.party:  # rc13.11: party HP falls (dmg %/s) to a floor; scripted hits
@@ -840,6 +846,7 @@ def sc_f():
 def sc_f2():
     """The f monsters with the pull trip on: the trips go where the boxes are seen (E / W), never blind."""
     def setup(acc, game, run):
+        acc.scan.melee_pull = True  # rc13.11.21: off by default
         for ang, d in ((0.2, 214), (3.0, 280), (-0.15, 347)):
             game.add(math.cos(ang) * d, math.sin(ang) * d)
     r = Run("prince", "sword", move_range=0, leader_steps=1.0, setup=setup)
@@ -966,6 +973,68 @@ def sc_r3():
     r, res2, seq = _pull_run("r3b", weapon="bow", seconds=40.0)
     check(not seq, f"r3: a bow never pulls ({[e['kind'] for e in seq][:4]})")
     res.update(bow_pull=len(seq))
+    return r, res
+
+
+def _far_run(name, mobs, seconds=40.0):
+    """rc13.11.21: prince, leader 1 step NW, pull on; ``mobs`` = [(x, y, aggro_px)] (aggro_px 0 = passive: only a hit
+    pulls it). -> (run, summary, pull events)."""
+    def setup(acc, game, run):
+        acc.scan.melee_pull = True
+        for x, y, ag in mobs:
+            game.add(x, y, hp_sec=6.0, aggro_px=ag)
+    r = Run("prince", "sword", move_range=0, leader_steps=1.0, setup=setup, seconds=seconds)
+    res = r.general(name)
+    seq = [e for e in r.events if e["kind"].startswith("pull_") and e["kind"] != "pull_settings"]
+    res["pull"] = Counter(e["kind"] for e in seq)
+    res["back"] = [e.get("why") for e in seq if e["kind"] == "pull_back"]
+    return r, res, seq
+
+
+def _sw(steps, side=0.0):
+    """A point ``steps`` iso steps SW of us (12.6 px a step that way), ``side`` px across the line."""
+    from lineage_auto.features import pull_trip
+    ux, uy = pull_trip.unit(3)
+    d = steps * pull_trip.px_per_step(3)
+    return ux * d - uy * side, uy * d + ux * side
+
+
+def sc_s():
+    """(a) monsters N / E / S and a pack SW, the farthest SW: the 2 passive ones on the way are never hit, the
+    farthest and the 2 within R of it get one hit each, then back."""
+    far = _sw(22)
+    mobs = [(*far, 0), (far[0] + 60, far[1] - 30, 0), (far[0] - 65, far[1] - 25, 0),  # the pack (R 100, apart)
+            (*_sw(13, 45), 0), (*_sw(17, -45), 0),  # passive, next to the way (past our 150 px guard)
+            (40.0, -180.0, 0), (280.0, 30.0, 0), (60.0, 190.0, 0)]  # N / E / S, nearer than the pack
+    r, res, seq = _far_run("s", mobs)
+    tg = next((e for e in seq if e["kind"] == "pull_target"), {})
+    check(tg and tg["point"][0] < 640 and tg["point"][1] > 395 and tg["steps"] > 18,
+          f"s: pull_target = the farthest, SW ({tg})")
+    first = r.game.dragged[:3]
+    check(len(first) == 3 and set(first) == {0, 1, 2}, f"s: the first 3 drags = the pack SW ({r.game.dragged[:6]})")
+    check(not set(r.game.dragged[:3]) & {3, 4}, "s: the 2 on the way never hit on the way out")
+    back = next((e for e in seq if e["kind"] == "pull_back"), {})
+    check(back.get("why") in ("enough", "hit_far"), f"s: back after the pack ({back})")
+    return r, res
+
+
+def sc_s2():
+    """(b) the farthest 23 steps W; 3 aggressive monsters on the way chase us -> back at once (enough_on_way), the farthest never reached."""
+    r, res, seq = _far_run("s2", [(-23 * STEP, 0, 0), (-8 * STEP, -30, 60), (-11 * STEP, 30, 60), (-14 * STEP, -30, 60)])
+    back = next((e for e in seq if e["kind"] == "pull_back"), {})
+    check(back.get("why") == "enough_on_way", f"s2: 3 chasing on the way -> back enough_on_way ({back})")
+    first_trip = [e for e in seq[:seq.index(back) + 1]] if back else []
+    check(not any(e["kind"] == "pull_hit" for e in first_trip), "s2: no hit on that trip (the farthest left alone)")
+    return r, res
+
+
+def sc_s3():
+    """(c) the farthest 23 steps W; 2 aggressive monsters on the way -> on to the farthest, one hit -> 3 following -> back."""
+    r, res, seq = _far_run("s3", [(-23 * STEP, 0, 0), (-8 * STEP, -30, 60), (-11 * STEP, 30, 60)])
+    back = next((e for e in seq if e["kind"] == "pull_back"), {})
+    hits = [e for e in seq[:seq.index(back)] if e["kind"] == "pull_hit"] if back else []
+    check(len(hits) >= 1 and r.game.dragged[:1] == [0], f"s3: the farthest hit ({r.game.dragged[:3]})")
+    check(back.get("why") == "enough" and back.get("following", 0) >= 3, f"s3: 3 following -> back ({back})")
     return r, res
 
 
@@ -1520,7 +1589,8 @@ def sc_m():
 
 
 SCENARIOS = {"m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
-             "j": sc_j, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2}
+             "j": sc_j, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2,
+             "s": sc_s, "s2": sc_s2, "s3": sc_s3}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

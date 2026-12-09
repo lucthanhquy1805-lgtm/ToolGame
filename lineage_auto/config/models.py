@@ -383,7 +383,8 @@ class ScanSettings:
     tank_pull: bool = True
     # rc13.11.20 melee pull trip (features/pull_trip.py, sword only; replaces lure / tank.Pull while on): ring R px
     # around the leader, a trip after T s clean, S steps out, M following, K s at the far point
-    melee_pull: bool = True
+    melee_pull: bool = False  # rc13.11.21: off for every config, on only by hand
+    melee_pull_rev: int = 1  # rc13.11.21: a config without it (rc13.11.20 turned the pull on from tank_pull) = off once
     pull_r_px: int = 100
     pull_wait_sec: float = 5.0
     pull_steps: int = 27
@@ -481,10 +482,10 @@ class ScanSettings:
             tank_guard_steps=min(40, max(3, int(data.get("tank_guard_steps", 20)))),
             tank_pull_steps=min(50, max(5, int(data.get("tank_pull_steps", 30)))),
             tank_pull=bool(data.get("tank_pull", True)),
-            melee_pull=bool(data.get("melee_pull", data.get("tank_pull", True))),  # rc13.11.20: the old switch
+            melee_pull=bool(data.get("melee_pull", False)) and int(data.get("melee_pull_rev", 0) or 0) >= 1,
             pull_r_px=min(300, max(50, int(data.get("pull_r_px", 100)))),
             pull_wait_sec=min(60.0, max(1.0, float(data.get("pull_wait_sec", 5.0)))),
-            pull_steps=min(40, max(5, int(data.get("pull_steps", 27)))),
+            pull_steps=min(60, max(5, int(data.get("pull_steps", 27)))),
             pull_mobs=min(10, max(1, int(data.get("pull_mobs", 3)))),
             pull_far_sec=min(30.0, max(2.0, float(data.get("pull_far_sec", 8.0)))),
             pull_rev=PULL_REV,

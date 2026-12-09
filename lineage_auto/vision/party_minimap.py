@@ -87,7 +87,7 @@ def _marker_look(ss, vv, cx, cy, f):
 PANEL_X = (14, 32)  # crown's left edge
 PANEL_Y0, PANEL_ROW = 289, 49
 PANEL_CROWN_PX = (60, 180)
-PANEL_ROWS = 8
+PANEL_BOTTOM = 730  # rc13.11.21: as party_bars.PANEL_BOTTOM - no row cap (9 rows fit at 1280x960)
 
 
 def self_is_leader(frame):
@@ -97,7 +97,7 @@ def self_is_leader(frame):
         return None
     w = frame.shape[1]
     f = w / minimap.BASE_W
-    y1 = int((PANEL_Y0 + PANEL_ROW * PANEL_ROWS) * f)
+    y1 = int(PANEL_BOTTOM * f)
     hsv = cv2.cvtColor(np.ascontiguousarray(frame[:y1, :int(60 * f), :3]), cv2.COLOR_BGR2HSV)
     mask = ((hsv[..., 0] >= HUE[0]) & (hsv[..., 0] <= HUE[1]) & (hsv[..., 1] >= SAT[0])
             & (hsv[..., 2] >= 170)).astype(np.uint8)
@@ -107,7 +107,7 @@ def self_is_leader(frame):
         if (PANEL_X[0] * f <= x <= PANEL_X[1] * f and 10 * f <= cw <= 19 * f and 10 * f <= ch <= 19 * f
                 and PANEL_CROWN_PX[0] * f * f <= area <= PANEL_CROWN_PX[1] * f * f):
             row = round((y / f - PANEL_Y0) / PANEL_ROW)
-            if 0 <= row < PANEL_ROWS:
+            if row >= 0:
                 return row == 0
     return None
 

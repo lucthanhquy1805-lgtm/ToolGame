@@ -429,7 +429,8 @@ class SupportFeature(Feature):
                         continue
                 unnamed = sum(1 for m in members if m.sig != "self" and not m.name)
                 if (new[1] >= register and (register <= 1 or now - new[2] >= REGISTER_SEC)
-                        and len(members) < MAX_MEMBERS and unnamed < MAX_UNNAMED and not self._thin(sig)):
+                        and len(members) < MAX_MEMBERS and not self._thin(sig)
+                        and unnamed < max(MAX_UNNAMED, len(rows) + 2)):  # rc13.11.21: a party of 9+ unnamed
                     self._new.remove(new)
                     members.append(SupportMember(sig=known))
                     self._event("member_new", row=r["row"])
@@ -890,7 +891,7 @@ class SupportFeature(Feature):
         x += round(dx * f)
         # never a click outside the party panel: a click on the ground walks the character / drops the spell there
         if not (party_bars.PANEL_X[0] * f < x < party_bars.PANEL_X[1] * f
-                and party_bars.row_top(0, f) <= y < party_bars.row_top(party_bars.PANEL_ROWS, f)):
+                and party_bars.row_top(0, f) <= y < party_bars.PANEL_BOTTOM * f):  # rc13.11.21: no row cap
             raise ValueError(f"party click {(x, y)} outside the panel")
         return rect.to_screen(x, y)
 
@@ -1382,7 +1383,16 @@ class SupportFeature(Feature):
             self._recover_step(rect)  # rc13.11.5: one recovery step, then one retry press
             lost = None
         frame = self._grab(rect)
-        rows = self.identify(party_bars.read_panel(frame))
+        raw = party_bars.read_panel(frame)
+        if getattr(frame, "shape", None) is not None:  # rc13.11.21: the last row that fits holds a member = more below
+            hidden = party_bars.rows_hidden(raw, frame.shape[0], frame.shape[1] / party_bars.BASE_W)
+            st = self.ctx.state
+            if hidden != bool(st.get("party_rows_hidden")):
+                f = frame.shape[1] / party_bars.BASE_W
+                st["party_rows_hidden"] = party_bars.max_rows(frame.shape[0], f) if hidden else 0
+                if hidden:
+                    self._event("party_rows_hidden", rows=st["party_rows_hidden"])
+        rows = self.identify(raw)
         if not rows:
             # rc13.10 (user 03/12: the wizard's own skills never went out): no party panel read = our own buffs
             # still run on their schedule (a "self" row: key only, no heal - a heal needs the name click)

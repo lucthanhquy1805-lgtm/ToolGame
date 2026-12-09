@@ -493,6 +493,7 @@ def test_sword_is_tank():
     check(tg.out_of_range((CHAR[0] + 21 * 20, CHAR[1]), CHAR), "21 steps from us (no crown): not")
     tg.leader.point = (CHAR[0] + 300, CHAR[1] - tg.leader.bar_dy)  # the crown over the leader's bar
     # rc13.11.20: the pull trip on = the guard is R px around the leader + NEAR_FIRST_PX of us
+    ctx.account.scan.melee_pull = True  # rc13.11.21: off by default
     check(tg.out_of_range((CHAR[0] + 21 * 20, CHAR[1]), CHAR) and not tg.out_of_range((CHAR[0] + 380, CHAR[1]), CHAR)
           and not tg.out_of_range((CHAR[0] + 140, CHAR[1]), CHAR), "pull on: R 100 px around the crown + 150 px of us")
     ctx.account.scan.melee_pull = False  # the rc13.10 20-step group guard

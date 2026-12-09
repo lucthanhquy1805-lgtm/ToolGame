@@ -8,7 +8,7 @@ from tkinter import ttk
 from ... import hunt_maps
 from ...config.models import (ATTACK_RANGE_MAX, CHAT_X, CHAT_Y, GUARD_PX_MAX, GUARD_PX_MIN, INPUT_SIZES,
                               MAX_PROBE_POINTS, MOVE_RANGES, SEARCH_RANGE_MAX)
-from ...features import range_probe
+from ...features import pull_trip, range_probe
 from ...features.targeting import REMEASURE_PX, SWORD_MAX_PX, hand_reach_px, set_reach_px
 from ...vision import drift
 from ...vision import minimap
@@ -29,7 +29,7 @@ FIELDS = (
     ("melee_pull", "scan_melee_pull", 0, 1, 1, 1),
     ("pull_r_px", "scan_pull_r", 50, 300, 10, 1),
     ("pull_wait_sec", "scan_pull_wait", 1.0, 60.0, 1.0, 1),
-    ("pull_steps", "scan_pull_steps", 5, 40, 1, 1),
+    ("pull_steps", "scan_pull_steps", 5, 60, 1, 1),
     ("pull_mobs", "scan_pull_mobs", 1, 10, 1, 1),
     ("pull_far_sec", "scan_pull_far", 2.0, 30.0, 1.0, 1),
     ("pull_abort_hp", "scan_pull_abort_hp", 10, 90, 5, 1),
@@ -139,6 +139,11 @@ class ScanPanel(Panel):
             spin = ttk.Spinbox(parent, width=5, textvariable=self.vars[name], command=self.tab.request_save, **span)
             spin.grid(row=row, column=1, sticky="w", pady=1)
             self.spins.append(spin)
+            if name == "pull_steps":  # rc13.11.21: S in px and what the screen lets through, next to the box
+                self.lbl_pull_px = ttk.Label(parent, text="", foreground="#555")
+                self.lbl_pull_px.grid(row=row, column=2, sticky="w", padx=(6, 0))
+                spin.config(command=lambda: (self.tab.request_save(), self.pull_label()))
+                spin.bind("<KeyRelease>", lambda _e: self.pull_label())
             if name in TANK_FIELDS:
                 self._tank_widgets = getattr(self, "_tank_widgets", []) + [self.labels[key], spin]
         # PLAN 0.36: which model of this ground (orc_v1 / orc_v2), switchable without a new build
@@ -422,6 +427,7 @@ class ScanPanel(Panel):
         knight = self.account.character_class == "knight"
         for w in getattr(self, "_tank_widgets", ()):
             w.grid() if knight else w.grid_remove()
+        self.pull_label()
         if self.account.weapon_kind() == "sword" and self.account.character_class != "wizard":
             self.pull_box.pack(fill="x", pady=(4, 0), after=self._basic)
         else:
@@ -483,6 +489,21 @@ class ScanPanel(Panel):
         self.lbl_px.config(text=self.t("range_px"))
         self.lbl_drop.config(text=self.t("chat_drop"))
         self.btn_drop.config(text=self.t("chat_drop_pick"))
+
+    def pull_label(self):
+        """rc13.11.21: "S ~ X px across / Y px up-down" (drift.steps_px, the trip's own unit) and the cut the screen
+        makes (pull_trip.max_steps_vec: the leader's view / its crown on ours)."""
+        try:
+            s = int(self.vars["pull_steps"].get())
+        except (tk.TclError, ValueError):
+            return
+        lim = {d: pull_trip.max_steps_vec(*v) for d, v in (("h", (1, 0)), ("down", (0, 1)), ("up", (0, -1)))}
+        text = self.t("pull_px", h=round(drift.steps_px(s, 1, 0)), v=round(drift.steps_px(s, 0, 1)))
+        cut = min(lim.values())
+        if s > cut:
+            text += "  " + self.t("pull_clamped", s=s, n=cut, dirs=", ".join(
+                self.t(f"pull_dir_{d}") for d, n in lim.items() if s > n))
+        self.lbl_pull_px.config(text=text, foreground="#e65100" if s > cut else "#555")
 
     def set_busy(self, running):
         for spin in self.spins:

@@ -146,6 +146,9 @@ class ControlPanel(Panel):
                     warnings.append(self.t("warn_previous_crash"))
                 if crash_guard.STATE["old_driver"]:
                     warnings.append(self.t("warn_gpu_driver", year=crash_guard.STATE["old_driver"]["date"][:4]))
+            if (not scan.melee_pull and self.account.weapon_kind() == "sword"
+                    and self.account.character_class in ("knight", "prince")):  # rc13.11.21: off by default
+                warnings.append(self.t("warn_pull_off"))
             if scan.pull_mode and scan.home_mode == "leader":  # rc13.5: off by default, on only by hand
                 warnings.append(self.t("warn_pull_leader"))
             if scan.input_size < 416 and hunt_maps.base_key(self.account.hunt_map) in ("blessed_orc", "fallen_blessed"):

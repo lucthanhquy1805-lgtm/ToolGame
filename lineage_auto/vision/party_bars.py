@@ -91,7 +91,12 @@ def name_near(frame, x, y):
 # Row i (0 = us) is 48 px under the one above: frame top 293 + 48 i, the HP bar's first row 320 (us, the MP bar
 # under it at 327) / 326 + 48 i, bar x 80-204 (125 px). The selected member gets a yellow frame from x 27 to 214,
 # rows top..top+43. A member out of range is drawn grey: name and class icon lose their colour.
-PANEL_TOP, PANEL_PITCH, PANEL_ROWS = 293, 48, 7
+# rc13.11.21: no fixed row count - rows are read down to PANEL_BOTTOM (the map name label at y ~733 and the HUD at ~758,
+# 20261208_193955 f_00005): 9 rows fit at 1280x960 (us + 8). A row is a member only over the dark class icon box
+# (median V 35-67 on real rows, the scene 83-164) with a bar under it. More members than fit = rows_hidden().
+PANEL_TOP, PANEL_PITCH = 293, 48
+PANEL_BOTTOM = 730
+ICON_DARK_V = 75
 PANEL_X = (27, 214)
 ROW_H = 43
 BAR_X, BAR_LEN = 80, 125
@@ -148,9 +153,17 @@ def _yellow(px):
 # edge up to the first gap over NAME_GAP. Two names are compared letter by letter (CELL px) and the WORST letter counts:
 # "길이" / "길이다", "따랑해형" / "따랑해영아" share all the others. Real frames of 5 members (1221 pairs of one member over
 # sand, grass, night, poison, the yellow frame): >= 0.87; 5107 pairs of two members: <= 0.41.
-NAME_BOX = (80, 206, 28, 3)  # x0, x1, from bar-y - 28 to bar-y - 3
+# rc13.11.21 (user: "a long name is not read"): the box goes on to x 330 past the bar's end (206: 126 px = 6 syllables
+# at most, 따랑해영아 = 5 already ends at x ~180); a gap ends the name only past one syllable (NAME_GAP 22, a space
+# between two words is ~8). Pictures saved before are OLD_NAME_W wide: read back padded, and a name that touches its
+# box's right edge (``sig_cut``) is compared on the part both show (whole CELLs) - it is the same member, not a new one.
+NAME_BOX = (80, 330, 28, 3)  # x0, x1, from bar-y - 28 to bar-y - 3
+OLD_NAME_W = 126
 NAME_ROWS = (1, 22)  # rows of the box that hold text
-NAME_GAP = 8
+NAME_GAP = 22
+PART_GAP = 3  # columns apart: a new part of the name (a syllable or one of its jamo side by side)
+PART_H, PART_PX = 8, 12  # a later part is more name only this tall and this full (scene dots past it are not)
+CUT_PX = 3
 LETTER = (22, 20, 3)  # biggest w, h and smallest area of one part of a letter
 OUTLINE_V = 70
 SIG_MIN_PX = 15
@@ -161,15 +174,29 @@ SIG_SAME = 0.7
 def _letters(mask):
     """The parts of ``mask`` small enough for a letter, from the left up to the first gap."""
     _n, lab, st, _c = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=4)
-    keep = (st[:, 2] <= LETTER[0]) & (st[:, 3] <= LETTER[1]) & (st[:, 4] >= LETTER[2])
+    keep = (st[:, 2] <= LETTER[0]) & (st[:, 3] <= LETTER[1]) & (
+        (st[:, 4] >= LETTER[2]) | (st[:, 0] + st[:, 2] >= mask.shape[1]))  # a cut part keeps its few pixels
     keep[0] = False
     out = keep[lab]
-    end = 0
-    for x in np.flatnonzero(out.sum(0) >= 2):
-        if x - end > NAME_GAP:
-            break
-        end = x
-    out[:, end + 1:] = False
+    # runs of columns with ink, split at gaps over PART_GAP; the first run is the name's start, a later run goes on
+    # only within NAME_GAP and only when it looks like a syllable (scene dots past the name do not)
+    cols = np.flatnonzero(out.sum(0) >= 2)
+    end, start = -1, None
+    for x in list(cols) + [10 ** 6]:
+        if start is not None and x - prev > PART_GAP:
+            run = out[:, start:prev + 1]
+            ys = np.flatnonzero(run.any(1))
+            edge = prev >= out.shape[1] - CUT_PX  # a letter cut by the box's edge is any size
+            if end >= 0 and (start - end > NAME_GAP or (not edge and (ys[-1] - ys[0] + 1 < PART_H
+                                                                      or run.sum() < PART_PX))):
+                break
+            end, start = prev, None
+        if start is None:
+            start = x
+        prev = x
+    out[:, max(end, 0) + 1:] = False
+    if end < 0:
+        out[:] = False
     return out
 
 
@@ -195,18 +222,49 @@ def _sig_str(mask):
     return np.packbits(mask.astype(np.uint8).flatten()).tobytes().hex()
 
 
-def sig_image(sig):
-    """The name's mask (0/255, NAME_BOX size) from its stored string; None for "" / "self"."""
-    x0, x1, dy0, dy1 = NAME_BOX
+def _sig_w(sig):
+    """Width of the box a stored name was cut from (NAME_BOX now, OLD_NAME_W before rc13.11.21), None = no picture."""
+    h = NAME_BOX[2] - NAME_BOX[3]
+    n = len(sig or "") * 4
+    for w in (NAME_BOX[1] - NAME_BOX[0], OLD_NAME_W):
+        if n == -(-w * h // 8) * 8:
+            return w
+    return None
+
+
+@functools.lru_cache(maxsize=4096)
+def _sig_bits(sig):
+    w = _sig_w(sig)
+    if w is None:
+        return None
     try:
-        bits = np.unpackbits(np.frombuffer(bytes.fromhex(sig), np.uint8))[:(x1 - x0) * (dy0 - dy1)]
-        return bits.reshape(dy0 - dy1, x1 - x0) * 255
+        bits = np.unpackbits(np.frombuffer(bytes.fromhex(sig), np.uint8))[:w * (NAME_BOX[2] - NAME_BOX[3])]
     except (ValueError, TypeError):
         return None
+    img = np.zeros((NAME_BOX[2] - NAME_BOX[3], NAME_BOX[1] - NAME_BOX[0]), np.uint8)
+    img[:, :w] = bits.reshape(-1, w) * 255
+    img.flags.writeable = False
+    return img
+
+
+def sig_image(sig):
+    """The name's mask (0/255, NAME_BOX size; an old narrower picture padded) from its stored string; None for "" /
+    "self"."""
+    img = _sig_bits(sig) if isinstance(sig, str) else None
+    return None if img is None else img.copy()
+
+
+def sig_cut(sig):
+    """The width the name is cut at when its letters run into its box's right edge (more name than the box), else
+    None."""
+    w, img = _sig_w(sig) if isinstance(sig, str) else None, _sig_bits(sig) if isinstance(sig, str) else None
+    if img is None or w is None:
+        return None
+    return w if img[:, w - CUT_PX:w].any() else None
 
 
 def _cells(*masks):
-    for x in range(0, NAME_BOX[1] - NAME_BOX[0], CELL):
+    for x in range(0, masks[0].shape[1], CELL):
         yield [m[:, x:x + CELL] for m in masks]
 
 
@@ -216,6 +274,10 @@ def sig_similarity(a, b):
     ia, ib = sig_image(a), sig_image(b)
     if ia is None or ib is None:
         return 0.0
+    cut = [c for c in (sig_cut(a), sig_cut(b)) if c]
+    if cut:  # rc13.11.21: one of them is cut at its box's edge - the whole letters both show
+        lim = min(cut) // CELL * CELL
+        ia, ib = ia[:, :lim], ib[:, :lim]
     fa, fb = (cv2.GaussianBlur(i.astype(np.float32), (3, 3), 0) for i in (ia, ib))
     out = []
     for p, q, va, vb in _cells(ia, ib, fa, fb):
@@ -265,6 +327,25 @@ def row_top(i, f=1.0):
     return round((PANEL_TOP + PANEL_PITCH * i) * f)
 
 
+def bar_y(i, f=1.0):
+    return round((SELF_BAR_Y if i == 0 else BAR_Y0 + PANEL_PITCH * i) * f)
+
+
+def max_rows(h=None, f=1.0):
+    """Rows whose bar fits over PANEL_BOTTOM (and the frame's bottom): 9 at 1280x960."""
+    bottom = min(PANEL_BOTTOM * f, h if h is not None else 1e9)
+    n = 0
+    while bar_y(n, f) + 4 * f < bottom:
+        n += 1
+    return n
+
+
+def rows_hidden(rows, h=None, f=1.0):
+    """rc13.11.21: True when the last row that fits holds a member - more may stand under it, never read."""
+    last = max_rows(h, f) - 1
+    return any(r["row"] == last for r in rows)
+
+
 def row_click(i, f=1.0):
     """Client point on member ``i``'s name (a click there selects the member; it never walks)."""
     return round(130 * f), row_top(i, f) + round(18 * f)
@@ -283,11 +364,12 @@ def read_panel(frame):
     hsv = cv2.cvtColor(np.ascontiguousarray(frame[:, :, :3]), cv2.COLOR_BGR2HSV)
     x0, n = round(BAR_X * f), round(BAR_LEN * f)
     rows = []
-    for i in range(PANEL_ROWS):
+    ix0, ix1, iy0, iy1 = (round(v * f) for v in ICON_BOX)
+    for i in range(max_rows(h, f)):
         top = row_top(i, f)
-        by = round((SELF_BAR_Y if i == 0 else BAR_Y0 + PANEL_PITCH * i) * f)
-        if by + 4 >= h:
-            break
+        by = bar_y(i, f)
+        if float(np.median(hsv[top + iy0:top + iy1, ix0:ix1, 2])) > ICON_DARK_V:
+            continue  # rc13.11.21: no dark class icon box = the scene, no row (rows past the last member)
         strip = hsv[by:by + 4, x0:x0 + n]
         red = _red(strip).any(0)
         hp, status = int(red.sum()), ""
@@ -297,7 +379,6 @@ def read_panel(frame):
                 continue  # no fill at the bar's start = nobody alive on this row (night ground is as dark as a track)
             hp, status = other
         name = hsv[top + round(4 * f):by - 2, x0:x0 + n]
-        ix0, ix1, iy0, iy1 = (round(v * f) for v in ICON_BOX)
         icon = hsv[top + iy0:top + iy1, ix0:ix1]
         gold = int(((np.abs(icon[..., 0].astype(int) - 25) < 10) & (icon[..., 1] > 100) & (icon[..., 2] > 120)).sum())
         mp = None

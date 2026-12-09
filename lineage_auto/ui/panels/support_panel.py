@@ -30,6 +30,9 @@ COLS = ("on", "name", "page", "key", "kind", "every", "hp", "mpstop", "mpneed", 
 CAPTURE_SEC = 10.0  # rc13.11.3: "📷" waits this long for the user's key press in the game
 
 
+PIC_W = 220  # rc13.11.21: px a member's name picture may take on the tab
+
+
 def member_skill_choices(spells):
     """rc13.11: the skills a member's "+ add buff" offers - party / both buff rows with a key, as "page:key name"
     (rc13.11.3: a member's entry keeps the slot, the name is only shown)."""
@@ -96,6 +99,8 @@ class SupportPanel(Panel):
         self.lbl_absent.pack(anchor="w")
         self.lbl_only = ttk.Label(self.mframe, foreground="#e65100", wraplength=760, justify="left")  # rc13.11.17
         self.lbl_only.pack(anchor="w")
+        self.lbl_hidden = ttk.Label(self.mframe, foreground="#e65100", wraplength=760, justify="left")  # rc13.11.21
+        self.lbl_hidden.pack(anchor="w")
         self.lbl_mhint = ttk.Label(self.mframe, foreground="#555", wraplength=760, justify="left")
         self.lbl_mhint.pack(anchor="w", pady=(3, 0))
         self.mblocks = ttk.Frame(self.mframe)
@@ -353,8 +358,11 @@ class SupportPanel(Panel):
         img = party_bars.sig_image(sig)
         if img is None:
             return None
-        png = cv2.imencode(".png", cv2.resize(img.astype("uint8"), None, fx=2, fy=2,
-                                              interpolation=cv2.INTER_NEAREST))[1]
+        # rc13.11.21: only the name's own width (the box is 250 px now), x2 for a short one, shrunk to fit PIC_W
+        img = img[:, :max(1, party_bars.sig_width(sig) + 2)].astype("uint8")
+        k = min(2.0, PIC_W / img.shape[1])
+        png = cv2.imencode(".png", cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST if k >= 1
+                                              else cv2.INTER_AREA))[1]
         try:
             return tk.PhotoImage(data=png.tobytes(), format="png")
         except tk.TclError:
@@ -506,6 +514,8 @@ class SupportPanel(Panel):
                 v["last"].config(text=self.round_text(rounds[slot]))
             elif what:
                 v["last"].config(text=self.t(f"support_last_{what}"))
+        hidden = state.get("party_rows_hidden")  # rc13.11.21: the panel ran out of screen
+        self.lbl_hidden.config(text=self.t("support_rows_hidden", n=hidden) if hidden else "")
         absent = state.get("support_absent") or []  # rc13.11.1
         self.lbl_absent.config(text=self.t("support_absent", names=", ".join(absent)) if absent else "")
         owned = self.account.support_keys()

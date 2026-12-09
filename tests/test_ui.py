@@ -93,9 +93,24 @@ def main():
         # rc13.11.20: one set of pull rows ("Kéo quái (cận chiến)" box), the lure pull_mode row is gone
         from lineage_auto.ui.panels.scan_panel import BASIC
         assert BASIC[:3] == ("search_range", "move_range", "attack_range") and "pull_mode" not in tab.scan.vars
-        assert tab.scan.vars["melee_pull"].get() == 1 and tab.scan.vars["pull_steps"].get() == 27
+        assert tab.scan.vars["melee_pull"].get() == 0 and tab.scan.vars["pull_steps"].get() == 27  # rc13.11.21: off
+        # rc13.11.21: S in px next to the box; past what the screen lets through = orange "bị giới hạn"
+        assert "540 px" in tab.scan.lbl_pull_px.cget("text") and "giới hạn" in tab.scan.lbl_pull_px.cget("text")
+        tab.scan.vars["melee_pull"].set(1); tab.scan.vars["pull_steps"].set(20); tab.scan.store(); tab.scan.pull_label()
+        assert tab.account.scan.melee_pull and tab.account.scan.pull_steps == 20
+        assert "400 px" in tab.scan.lbl_pull_px.cget("text") and "giới hạn" not in tab.scan.lbl_pull_px.cget("text")
+        tab.scan.vars["pull_steps"].set(60); tab.scan.store()
+        assert tab.account.scan.pull_steps == 60, "S up to 60"
         tab.scan.vars["melee_pull"].set(0); tab.scan.vars["pull_steps"].set(30); tab.scan.store()
         assert not tab.account.scan.melee_pull and tab.account.scan.pull_steps == 30
+        cls, wpn = tab.account.character_class, tab.account.weapon
+        tab.account.character_class, tab.account.weapon = "knight", "sword"
+        tab.control.show_state(SessionState.STOPPED, False)
+        assert "Kéo quái đang tắt" in tab.control.lbl_warn.cget("text"), "rc13.11.21: one orange line, pull off"
+        tab.account.scan.melee_pull = True
+        tab.control.show_state(SessionState.STOPPED, False)
+        assert "Kéo quái đang tắt" not in tab.control.lbl_warn.cget("text")
+        tab.account.scan.melee_pull, tab.account.character_class, tab.account.weapon = False, cls, wpn
         tab.scan.vars["melee_pull"].set(1); tab.scan.vars["pull_steps"].set(27); tab.scan.store()
         assert tab.account.scan.melee_pull
         tab.scan.load()

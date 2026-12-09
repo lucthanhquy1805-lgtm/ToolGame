@@ -13,7 +13,8 @@ Steps on screen are isometric (targeting.iso_dist / STEP_PX). Events pull_start 
 """
 import math
 
-from .targeting import MELEE_DIST, MEMBER_DY, iso_dist
+from ..vision import drift
+from .targeting import MELEE_DIST, MEMBER_DY
 
 STEP_PX = 20.0  # isometric px per step at 1280 (vision/drift: a cell is 40 x 20)
 THREAT_STEPS = 2.0
@@ -27,7 +28,7 @@ CHASERS_PX = 120  # boxes this close on the way back follow us
 
 
 def steps(a, b, client_w=1280):
-    return iso_dist(a, b) / (STEP_PX * client_w / 1280.0)
+    return drift.iso_steps(a[0] - b[0], a[1] - b[1], client_w)  # rc13.11.21: the one step unit
 
 
 def group_points(crown, team):

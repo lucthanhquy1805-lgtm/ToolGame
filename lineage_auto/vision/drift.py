@@ -7,6 +7,8 @@ along the other diagonal of the cell is (0, 20) or (40, 0), so on screen the dis
 diagonal cell as one step) is |dx| / 40 + |dy| / 20 at 1280 wide.
 """
 
+import math
+
 import cv2
 import numpy as np
 
@@ -25,6 +27,18 @@ def screen_steps(dx, dy, client_w=BASE_W):
 
 
 STEP_PX = CELL_DX / 2  # 20 px at BASE_W: one step along a walk axis (the cell is 40 x 20)
+
+
+def iso_steps(dx, dy, client_w=BASE_W):
+    """rc13.11.21: THE step count of a screen vector for the pull trip / tank guard / walk odometry: isometric
+    hypot(dx, 2 dy) / STEP_PX (20 px across, 10 px down per step at 1280). screen_steps above counts game cells (40 px
+    across) for the drift only; the user tunes the step boxes by what they see, not by this unit."""
+    return math.hypot(dx, 2 * dy) / (STEP_PX * float(client_w or BASE_W) / BASE_W)
+
+
+def steps_px(steps, ux, uy, client_w=BASE_W):
+    """Screen px ``steps`` (iso_steps) cover along the unit screen direction (ux, uy)."""
+    return steps * STEP_PX * float(client_w or BASE_W) / BASE_W / math.sqrt(ux * ux + 4 * uy * uy)
 
 
 def reach_px(steps, client_w=BASE_W):

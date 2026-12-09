@@ -85,6 +85,9 @@ if (-not $SkipE2E) {
     Write-Host "== melee pull trip (tests\test_rc13_11_20.py)"
     & $py -u tests\test_rc13_11_20.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_20 failed - no build" }
+    Write-Host "== crowded party / long names / pull to the farthest (tests\test_rc13_11_21.py)"
+    & $py -u tests\test_rc13_11_21.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_21 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

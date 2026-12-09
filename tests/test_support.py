@@ -157,7 +157,7 @@ def test_heal_lowest_first():
     assert heal and heal[0]["who"] == 2 and heal[0]["hp_before"] == 30 and heal[0]["hp_after"] == 60, events
     assert ("F2", "F5") in party.keys, "heal = F2-F5"
     for x, y in party.clicks:
-        assert x < party_bars.PANEL_X[1] and y < party_bars.row_top(party_bars.PANEL_ROWS), "click off the panel"
+        assert x < party_bars.PANEL_X[1] and y < party_bars.PANEL_BOTTOM, "click off the panel"
     # self lowest -> self
     party2 = Party([20, 50, 60, 100])
     feat, ctx, clock, events, rect = setup(party2)

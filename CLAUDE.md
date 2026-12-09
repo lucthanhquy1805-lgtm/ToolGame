@@ -542,6 +542,24 @@ The dev machine has no game; the bot will run on a separate game PC.
   (a box in the leader's ring). Events pull_settings / wait / out / skip_mob / far / hit / follow / back {why, detail} /
   stuck / detour / home / clamped / trip; summary `pull_trips` {on, n, mobs_avg, s_p50/p90, enough_pct, stuck, freed, empty,
   why}. Hunt tab box "Kéo quái (cận chiến)" (PULL_FIELDS, sword only); the lure / tank pull rows left the UI.
+- rc13.11.21: `python tests/test_rc13_11_21.py` + `tests/test_combat_e2e.py s s2 s3` (build.ps1 runs both) - party panel:
+  no row cap (`party_bars.max_rows`: rows down to `PANEL_BOTTOM` 730 = 9 at 1280x960, a row = the dark class icon box
+  `ICON_DARK_V` + a bar), the last row holding a member = `rows_hidden` -> `state["party_rows_hidden"]`, event
+  party_rows_hidden, orange Support tab line; names: `NAME_BOX` x 80-330 (`OLD_NAME_W` 126 pictures read back padded,
+  `_sig_w` by the hex length), a later part of the name only within `NAME_GAP` 22 and syllable-sized (`PART_H` /
+  `PART_PX`, scene dots past the name dropped), `sig_cut` = letters at the box's edge -> compared on the whole cells both
+  show. Real data: 6 rows at most (mLQC72HT/rc131116_1208/20261208_193955 f_00005), longest name 따랑해영아 (100 px);
+  the 9 / 10 / 12 row frames are built from those rows. Support tab pictures cut to the name and shrunk to `PIC_W` 220.
+  Pull: `scan.melee_pull` default OFF for every config (`melee_pull_rev`; orange Main line `warn_pull_off` for a sword
+  knight / prince), `pull_steps` S 5-60 with "≈ X px ngang / Y px dọc" + "S=… bị giới hạn còn … vì màn hình" next to it
+  (`scan_panel.pull_label`); ONE step unit `drift.iso_steps` / `steps_px` (hypot(dx, 2 dy) / 20 px; tank.steps,
+  pull_trip, session walked). `pull_trip.Trip`: the FARTHEST box outside the leader's ring within S and the view
+  (`_pick`, event pull_target {point, steps}), straight there, never a click on a box; a box that keeps its screen spot
+  over our walk (`CHASE_KEEP`, `_chase`) or sits next to us while HP falls = chasing: M = back `enough_on_way`; at it:
+  one drag on it and every box within R of it (pull_hit {target}), hit / chasing monsters followed (`_follow`) and our
+  own walk read back from the standing boxes (`_scene_walk`) -> back hit_far / enough / far_wait; none seen = a free
+  walk of S (`Planner.choose`) that takes a box once one shows (empty). e2e FakeGame monsters with `aggro_px` chase at
+  our speed to their own side of us.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

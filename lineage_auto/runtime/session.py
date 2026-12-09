@@ -1033,11 +1033,12 @@ class AccountSession:
         planner = getattr(self, "_pull_planner", None) or pull_trip.Planner()
         self._pull_planner = planner
         idx = planner.choose(self._pull_scores(rect, char), to_leader=((feet[0] - char[0]) / d, (feet[1] - char[1]) / d)
-                             if d > 1 else None, steps=scan.pull_steps, client_w=rect.w,
-                             boxes=self.ctx.state.get("mobs_seen") or (), char=char)
-        steps = min(scan.pull_steps, planner.reach + pull_trip.BOX_PAST_STEPS) if planner.reach else scan.pull_steps
-        out = pull_trip.Trip(self._pull_env(event), scan.pull_r_px, round(steps), scan.pull_mobs,
-                             scan.pull_far_sec, scan.pull_abort_hp, scan.lure_max_sec).run(idx)
+                             if d > 1 else None, steps=scan.pull_steps, client_w=rect.w)
+        trip = pull_trip.Trip(self._pull_env(event), scan.pull_r_px, scan.pull_steps, scan.pull_mobs,
+                              scan.pull_far_sec, scan.pull_abort_hp, scan.lure_max_sec)
+        out = trip.run(idx)
+        if trip.clamped:  # rc13.11.21: the Hunt tab says S was cut by the screen
+            self.ctx.state["pull_clamped"] = list(trip.clamped)
         planner.result(idx, out["following_out"] >= scan.pull_mobs and not out["stuck"])
         event("pull_trip", **out)
         self.combat._end_attack("pull")
@@ -1087,9 +1088,10 @@ class AccountSession:
             frame, prev = ctx.grabber.grab_bgr(r), last["frame"]
             last["frame"] = frame
             shift = drift.screen_shift(prev, frame)
-            if shift is not None:
-                return math.hypot(shift[0], 2 * shift[1]) / (pull_trip.STEP_PX * r.w / 1280.0)
-            return minimap.walked_steps(prev, frame, self.account.scan.step_mm or None) if prev is not None else None
+            if shift is not None:  # the ground moves the other way: we moved -shift
+                return drift.iso_steps(shift[0], shift[1], r.w), (-shift[0], -shift[1])
+            mm = minimap.walked_steps(prev, frame, self.account.scan.step_mm or None) if prev is not None else None
+            return None if mm is None else (mm, None)
 
         def following():
             counts = ctx.state.get("follow_counts") or ()
