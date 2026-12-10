@@ -32,12 +32,10 @@ FIELDS = (
     ("learn_reach", "scan_learn_reach", 0, 1, 1, 1),  # 3.0-L v2 learned reach, off
     # rc13.11.20 "Kéo quái (cận chiến)" box (PULL_FIELDS, sword only); the lure / tank pull rows are gone from the UI
     ("melee_pull", "scan_melee_pull", 0, 1, 1, 1),
-    ("pull_r_px", "scan_pull_r", 50, 300, 10, 1),  # rc13.11.26: the hit radius round us only (no stand distance)
-    ("guard_mult", "scan_guard_mult", 1.0, 5.0, 0.5, 1),  # rc13.11.26 C1: fought within this x leader_stop_px
+    ("pull_zone_px", "scan_pull_zone", 100, 1000, 25, 1),  # rc13.11.27: monsters this close to the leader are fought
+    ("pull_back_px", "scan_pull_back", 50, 400, 10, 1),  # rc13.11.27: a lure trip turns home at a monster this close
     ("pull_wait_sec", "scan_pull_wait", 1.0, 60.0, 1.0, 1),
     ("pull_steps", "scan_pull_steps", 0, 60, 1, 1),  # rc13.11.22: 0 = the whole screen
-    ("pull_mobs", "scan_pull_mobs", 1, 10, 1, 1),
-    ("pull_far_sec", "scan_pull_far", 2.0, 30.0, 1.0, 1),
     ("pull_abort_hp", "scan_pull_abort_hp", 10, 90, 5, 1),
     ("pull_burst_pct", "scan_pull_burst", 5, 90, 5, 1),  # rc13.11.26 C2
     ("pull_min_hp", "scan_pull_min_hp", 0, 100, 5, 1),  # rc13.11.26 C3
@@ -76,8 +74,7 @@ def pull_shown(account):
     return account.weapon_kind() == "sword" and account.character_class != "wizard"
 
 
-PULL_FIELDS = ("melee_pull", "pull_r_px", "guard_mult", "pull_wait_sec", "pull_steps", "pull_mobs", "pull_far_sec",
-               "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
+PULL_FIELDS = ("melee_pull", "pull_zone_px", "pull_back_px", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool

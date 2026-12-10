@@ -320,17 +320,21 @@ class LeaderHome:
         return min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in (crown, feet))
 
     def in_guard(self, p, client_w=None):
-        """rc13.11.26 C1: within guard_mult x stop_px of the leader = fought there (else pulled)."""
+        """rc13.11.26 C1 / rc13.11.27: within scan.pull_zone_px of the leader = fought there (else lured)."""
         d = self.guard_dist(p, client_w)
-        return d is not None and d <= self.ctx.account.scan.guard_mult * self.stop_px(client_w)
+        return d is not None and d <= self.zone_px(client_w)
+
+    def zone_px(self, client_w=None):
+        """rc13.11.27: the guard zone's radius ("Vùng đánh (px)"), client px."""
+        return self.ctx.account.scan.pull_zone_px * (client_w or minimap.BASE_W) / minimap.BASE_W
 
     def _pull_hold(self, err, client_w):
-        """rc13.11.26: a pull sword keeps its spot while it fights - a box within guard_mult x stop_px of the leader is
+        """rc13.11.26: a pull sword keeps its spot while it fights - a box within pull_zone_px of the leader is
         fought there (no follow out of it), and no step out of the ring while monsters are on screen or within
         PULL_QUIET_SEC of a trip's return (the pulled pack is on its way: stepping out = back and forth)."""
         st, scan = self.ctx.state, self.ctx.account.scan
         boxes = st.get("mobs_seen") or ()
-        zone = scan.guard_mult * self.stop_px(client_w)
+        zone = self.zone_px(client_w)
         if any(self.in_guard(p, client_w) for p in boxes):
             return True
         d = self.px(client_w)

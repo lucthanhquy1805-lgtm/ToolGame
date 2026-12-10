@@ -875,12 +875,15 @@ def sc_g():
     return r, res
 
 
+LURE_ZONE_PX, LURE_BACK_PX, LURE_AGGRO_PX = 160, 100, 130  # rc13.11.27: zone / turn-home px, the fake aggro
+
+
 def _pull_run(name, extra=None, weapon="sword", seconds=120.0):
     """rc13.11.20: prince, leader 1 step NW, 2 monsters 100 px off the line NE at 12 / 20 steps, 4 at 27 steps within
     R; the fake game's aggro shortened to 30 px so only a hit (or walking onto one) pulls."""
     global AGGRO_PX
     old = AGGRO_PX
-    AGGRO_PX = 30
+    AGGRO_PX = LURE_AGGRO_PX  # rc13.11.27: a lure trip only brings monsters that chase (aggro past pull_back_px)
 
     from lineage_auto.features import pull_trip
     way = pull_trip.Planner().choose({}, to_leader=(-0.7071, -0.7071), steps=27)  # NE: E / SE / S clamped
@@ -892,6 +895,7 @@ def _pull_run(name, extra=None, weapon="sword", seconds=120.0):
 
     def setup(acc, game, run):
         acc.scan.melee_pull = True
+        acc.scan.pull_zone_px, acc.scan.pull_back_px = LURE_ZONE_PX, LURE_BACK_PX
         for st, side in ((12, 100), (20, -100)):
             game.add(*along(st, side), hp_sec=6.0)
         for dx, dy in ((70, 0), (-70, 0), (0, -55), (0, 55)):  # apart: the fake detector merges touching boxes
@@ -912,15 +916,16 @@ def _pull_run(name, extra=None, weapon="sword", seconds=120.0):
 
 
 def sc_r():
-    """rc13.11.26 pull: the monsters on screen outside the guard zone (2 x 80 px round the leader) -> targeted trips (run,
-    one hit, back to the stop distance), every monster hit once on the way, home within 30 px of 80 px, all die by the
+    """rc13.11.27 pull: the monsters on screen outside the zone (160 px round the leader) -> lure trips (walk toward one,
+    no hit, back at 100 px from it, it chases), home within 30 px of 80 px, all die by the
     leader, no step out of the ring after a return."""
     from lineage_auto.features import pull_trip
     r, res, seq = _pull_run("r")
     kinds = [e["kind"] for e in seq]
-    ok_order = all(k in kinds for k in ("pull_out", "pull_hit", "pull_back", "pull_home")) and (
-        kinds.index("pull_out") < kinds.index("pull_hit") < kinds.index("pull_back") < kinds.index("pull_home"))
-    check(ok_order, f"r: out -> hit -> back -> home ({kinds[:12]})")
+    ok_order = all(k in kinds for k in ("pull_out", "pull_near", "pull_back", "pull_home")) and (
+        kinds.index("pull_out") < kinds.index("pull_near") < kinds.index("pull_back") < kinds.index("pull_home"))
+    check(ok_order, f"r: out -> a monster near -> back -> home ({kinds[:12]})")
+    check("pull_hit" not in kinds, "r: a lure trip hits nothing")
     check(not res["pull"].get("pull_skip_mob"), f"r: no monster skipped on the way ({res['pull']})")
     check(any(e["kind"] == "pull_screen_far" for e in r.events), "r: monsters seen on screen first: a targeted trip")
     homes = [e for e in seq if e["kind"] == "pull_home"]
@@ -997,8 +1002,9 @@ def _far_run(name, mobs, seconds=40.0):
     pulls it). -> (run, summary, pull events)."""
     def setup(acc, game, run):
         acc.scan.melee_pull = True
+        acc.scan.pull_zone_px, acc.scan.pull_back_px = LURE_ZONE_PX, LURE_BACK_PX
         for x, y, ag in mobs:
-            game.add(x, y, hp_sec=6.0, aggro_px=ag)
+            game.add(x, y, hp_sec=6.0, aggro_px=max(ag, LURE_AGGRO_PX))  # rc13.11.27: lured = it must chase
     r = Run("prince", "sword", move_range=0, leader_steps=_px_steps(80), setup=setup, seconds=seconds)
     res = r.general(name)
     seq = [e for e in r.events if e["kind"].startswith("pull_") and e["kind"] != "pull_settings"]
@@ -1068,10 +1074,11 @@ def sc_u():
 
     def setup(acc, game, run):
         acc.scan.melee_pull, acc.scan.leader_stop_px = True, 200
+        acc.scan.pull_back_px = LURE_BACK_PX
         lx, ly = game.leader
         for dx, dy in ((300.0, 60.0), (200.0, -150.0), (600.0, 60.0)):  # A, A2 (1.5 x: in the zone), B (3 x)
             holder.setdefault("i", []).append(len(game.monsters))
-            game.add(lx + dx, ly + dy, hp_sec=6.0, aggro_px=0)
+            game.add(lx + dx, ly + dy, hp_sec=6.0, aggro_px=LURE_AGGRO_PX if dx > 500 else 0)
     # the leader W: NW at 200 px puts its crown (137 px over the feet) under the screen's top band, off the reader
     r = Run("knight", "sword", move_range=0, leader_steps=_px_steps(200), leader_dir=(-1, 0), setup=setup, seconds=90.0)
     res = r.general("u")

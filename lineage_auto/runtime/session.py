@@ -97,6 +97,8 @@ REACH_STEP_SLACK_PX = 60
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
 PULL_HOLD_LOG_SEC = 10.0  # rc13.11.26 C3: one pull_hold event this often while the group heals
 PULL_CELL_PX = 40  # rc13.11.26 C4: the direction memory's minimap grid (odometry px)
+LURE_SKIP_SEC = 60.0  # rc13.11.27: a monster lured once is not lured again this long (it stays put if passive) ...
+LURE_SKIP_PX = 60  # ... while its box stands within this of where it stood
 PULL_KILL_AFTER_SEC = 30.0  # a kill this soon after a trip came home = a pulled monster (else one seen on screen)
 STEP_HUNT_WAIT_SEC = 2.0  # rc13.11.25: the screen empty this long (not one detection gap) = a step-hunt walk
 SUPPORT_LOOK_SEC = 0.5  # rc13.11.25: 1 s lagged the follow 3 s, 0.25 s cost the buff queue (e2e h3 22.9 s late)  # rc13.11.15
@@ -411,7 +413,7 @@ class AccountSession:
             self.ctx.recorder.event("pull_settings", on=on, r_px=sc.pull_r_px, wait_s=sc.pull_wait_sec,
                                     steps=sc.pull_steps or "screen", mobs=sc.pull_mobs, far_s=sc.pull_far_sec,
                                     abort_hp=sc.pull_abort_hp, max_s=sc.lure_max_sec, stop_px=sc.leader_stop_px,
-                                    guard_mult=sc.guard_mult, burst_pct=sc.pull_burst_pct, min_hp=sc.pull_min_hp,
+                                    zone_px=sc.pull_zone_px, back_px=sc.pull_back_px, burst_pct=sc.pull_burst_pct, min_hp=sc.pull_min_hp,
                                     party_hp=sc.pull_party_hp, leash_px=sc.pull_leash_px)
         if resized and self.ctx.recorder is not None:
             self.ctx.recorder.event("window_resize", was=list(resized[:2]), now=list(CLIENT_SIZE), ok=True)
@@ -976,7 +978,7 @@ class AccountSession:
 
     def _tank_pull(self, rect, char, now=None):
         """rc13.11.20 / rc13.11.26: the melee pull (features/pull_trip.py) of a sword fighter by the leader. Boxes on
-        screen first: one within guard_mult x leader_stop_px of the leader = the beat fights it (False here); only
+        screen first: one within scan.pull_zone_px of the leader = the beat fights it (False here); only
         farther ones = a TARGETED trip at the nearest (one hit, back to the guard spot, the fight by the leader). The
         screen clean scan.pull_wait_sec, on the guard spot and the group healed (_pull_hold) = a free trip.
         -> True when it walked."""
@@ -991,8 +993,8 @@ class AccountSession:
             self._pull_clean_t = now  # no crown on screen / the leader walks: nothing to guard, the clock starts over
             return False
         k = rect.w / 1280.0
-        zone = scan.guard_mult * lead.stop_px(rect.w)
-        r_px = scan.pull_r_px * k
+        zone = lead.zone_px(rect.w)
+        r_px = scan.pull_back_px * k  # rc13.11.27: a lure trip turns this far short of it
 
         def reach(p):  # C5: where a trip stands to hit it (R short of it) keeps the crown on our screen
             d = math.hypot(p[0] - char[0], p[1] - char[1]) or 1.0
@@ -1000,9 +1002,12 @@ class AccountSession:
             return pull_trip.crown_kept(lead.point, at, char, rect.w, rect.h)
         def here(p):  # fought where it stands (targeting.out_of_range's own rule)
             return lead.in_guard(p, rect.w) and pull_trip.crown_kept(lead.point, p, char, rect.w, rect.h)
+        skip = [(q, u) for q, u in getattr(self, "_lure_skip", []) if u > now]  # lured, never came (passive)
+        self._lure_skip = skip
         boxes = [p for p in self.ctx.state.get("mobs_seen") or ()  # banned / village (name ban) / a member / us /
                  if not tg.is_banned(p) and tg.on_player(p) is None and not in_self(p, char)  # past the crown's
-                 and (here(p) or reach(p))]  # screen: none
+                 and (here(p) or (reach(p) and not any(math.hypot(p[0] - q[0], p[1] - q[1]) <= LURE_SKIP_PX * k
+                                                       for q, _u in skip)))]  # screen / lured for nothing: none
         hp = getattr(self.health, "last_hp", None)
         target = None
         if boxes:
@@ -1044,7 +1049,8 @@ class AccountSession:
                                  if d > 1 else None, steps=scan.pull_steps, client_w=rect.w)
         trip = pull_trip.Trip(self._pull_env(event), scan.pull_r_px, scan.pull_steps, scan.pull_mobs,
                               scan.pull_far_sec, scan.pull_abort_hp, scan.lure_max_sec, guard_px=zone / k,
-                              target=target, burst_pct=scan.pull_burst_pct, leash_px=scan.pull_leash_px)
+                              target=target, burst_pct=scan.pull_burst_pct, leash_px=scan.pull_leash_px,
+                              back_px=scan.pull_back_px)
         out = trip.run(idx)
         if trip.clamped:  # rc13.11.21: the Hunt tab says S was cut by the screen
             self.ctx.state["pull_clamped"] = list(trip.clamped)
@@ -1056,6 +1062,8 @@ class AccountSession:
               dir_scores=[[round(m, 2), round(s_, 2)] for m, s_ in planner.mem], **out)
         self.combat._end_attack("pull")
         self.ctx.state["pull_home_t"] = time.monotonic()  # leader._pull_hold: no step out while the pack comes
+        if target is not None:  # rc13.11.27: if it does not follow (a passive monster), leave its spot alone a while
+            self._lure_skip.append((target, time.monotonic() + LURE_SKIP_SEC))
         self._pull_clean_t = time.monotonic()  # fight what came, then T s clean again
         return True
 

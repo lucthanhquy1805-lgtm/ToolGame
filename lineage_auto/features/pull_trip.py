@@ -5,11 +5,12 @@ usually the wizard) and brings monsters to it. ``scan.melee_pull`` (off by defau
 rc13.11.26 (user: "a stop distance of 200 px, but the pull went back to the old R - they fight each other"):
 1. ONE distance: the guard spot = ``scan.leader_stop_px`` from the crown (LeaderHome.guard_point, the follow click aims
    at the same point); ``pull_r_px`` is only the hit radius round us at a far spot.
-2. Boxes on screen first (session._tank_pull): within ``guard_mult`` x stop px of the leader = fought there; farther =
+2. Boxes on screen first (session._tank_pull): within ``pull_zone_px`` of the leader = fought there; farther =
    a TARGETED trip (``target``): run there, one hit, back to the guard spot, the fight happens by the leader.
 3. A free trip only with the screen clean ``pull_wait_sec``, standing on the guard spot, the group healed.
-4. Out: every monster seen on the way (the nearest not hit yet) gets ONE drag (pull_hit) until M follow
-   (``pull_mobs``: back "enough"); nothing seen = a free walk of S steps (``Planner.choose``) - "empty" / "far_end".
+4. Out (rc13.11.27 lure, ``back_px`` = scan.pull_back_px): NO hit - walk toward the box seen (targeted) or a free walk
+   of S steps (``Planner.choose``); a box within back_px of us = back at once ("near", event pull_near), it chases us
+   into the zone. back_px 0 (tests only) = the rc13.11.26 hit trip: one drag per monster until M follow.
 5. Aborts: HP < ``pull_abort_hp``, a burst (``burst_pct`` HP lost in BURST_SEC), the time cap, the leader moving /
    lost, a box in the leader's guard zone (guard), the crown near our screen's edge or past ``leash_px`` (leash).
 6. Back (``Trip._back``): to the guard spot, stop within HOME_TOL_PX of the stop distance (pull_home home_err_px).
@@ -161,8 +162,11 @@ class Planner:
 
 class Trip:
     def __init__(self, env, r_px, steps, mobs, far_sec, abort_hp, max_sec, step=False, guard_px=None, target=None,
-                 burst_pct=0, leash_px=0):
+                 burst_pct=0, leash_px=0, back_px=0):
         self.env = env
+        # rc13.11.27 (user: "walk to find monsters, hit nothing, a monster coming near = back to the leader"): back_px > 0
+        # = a lure trip - no drag at all, a box within back_px of us (outside the guard zone) turns it home ("near")
+        self.back_px = back_px
         # rc13.11.26: the leader's guard zone (px round its feet: fought there, not pulled), a targeted trip (a box seen
         # outside it: one hit, back), the burst / leash aborts
         self.guard_px, self.targeted = guard_px if guard_px is not None else r_px, target is not None
@@ -403,13 +407,20 @@ class Trip:
                 return why, walked
             char = e.char()
             boxes = e.boxes()
-            if not self.step:
+            if self.back_px:
+                near = [p for p in boxes if not self._in_guard(p)
+                        and math.hypot(p[0] - char[0], p[1] - char[1]) <= self.back_px * self._k()]
+                if near:
+                    self._event("pull_near", n=len(near), px=round(min(math.hypot(p[0] - char[0], p[1] - char[1])
+                                                                     for p in near)), walked=round(walked, 1))
+                    return "near", walked
+            elif not self.step:
                 self.mine = self._follow(self.mine, boxes)
                 self._chase([b for b in boxes if b not in self.mine], char)  # a hit one running to us counts once
                 if self._count() >= self.mobs:  # C2: M follow = no more hits, home
                     return ("enough" if self.hits else "enough_on_way"), walked
             self._track(boxes)
-            if self.target is None and not self.step:
+            if self.target is None and not self.step and not self.back_px:
                 if self.targeted and self.hits:
                     return "hit", walked  # C1: the box seen from the guard spot is hit - the fight is by the leader
                 self.target = self._pick(boxes, char)
@@ -421,12 +432,13 @@ class Trip:
                             walked=round(walked, 1))
             if self.target is not None:
                 d = math.hypot(self.target[0] - char[0], self.target[1] - char[1])
-                if d <= self._r():
+                if d <= self._r() and not self.back_px:
                     self._hit_round(self.target)  # it and what stands round it, one drag each
                     self.target = None
                     continue
                 vec = ((self.target[0] - char[0]) / d, (self.target[1] - char[1]) / d)
-                px = min(CLICK_PX * self._k(), max(40 * self._k(), d - self._r() * 0.5))
+                px = min(CLICK_PX * self._k(), max(40 * self._k(), d - (self.back_px * self._k() * 0.5 if self.back_px
+                                                                        else self._r() * 0.5)))
             elif self.targeted:
                 return ("hit" if self.hits else "lost"), walked
             else:

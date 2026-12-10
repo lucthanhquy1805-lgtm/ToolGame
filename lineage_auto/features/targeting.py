@@ -802,7 +802,7 @@ class TargetingFeature(Feature):
         lead = getattr(self, "leader", None)
         if (self.tank() and self.scan.melee_pull and body is not None and hasattr(lead, "stop_px")
                 and not (self.lure is not None and self.lure.active)):
-            # rc13.11.26: the pull on - a box within guard_mult x leader_stop_px of the leader is walked to and fought
+            # rc13.11.26: the pull on - a box within scan.pull_zone_px of the leader is walked to and fought
             # to death (what is next to us too); a farther one is pulled (session._tank_pull), never fought out there
             w = self.ctx.rect().w
             k = w / 1280.0 * (REACH_KEEP if keep else 1)
@@ -810,7 +810,7 @@ class TargetingFeature(Feature):
             if char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) <= NEAR_FIRST_PX * k:
                 return False  # next to us (what a trip brought follows us): always fought
             from .pull_trip import crown_kept
-            return (g is None or g > self.scan.guard_mult * lead.stop_px(w) * (REACH_KEEP if keep else 1)
+            return (g is None or g > lead.zone_px(w) * (REACH_KEEP if keep else 1)
                     or (char is not None and not crown_kept(lead.point, local, char, w, self.ctx.rect().h)))
         if standing(self) and not self.ranged():
             # rc13.11.23: a sword standing by the leader hits only what stands next to it / comes to it - never a step
@@ -875,7 +875,7 @@ class TargetingFeature(Feature):
         if self.in_place():
             return "shot_or_hand_reach" if self.has_spell() else "hand_reach"
         if self.tank() and self.scan.melee_pull and self.leader_body() is not None:
-            return f"pull guard zone {self.scan.guard_mult:g} x {self.scan.leader_stop_px}px around the leader"
+            return f"pull zone {self.scan.pull_zone_px}px around the leader"
         if standing(self):
             return "hand_reach (standing by the leader)"
         if self.tank() and (self.leader_body() is not None or not self.scan.move_range):

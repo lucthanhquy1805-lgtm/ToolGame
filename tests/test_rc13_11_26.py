@@ -210,21 +210,46 @@ def test_metrics():
           and p["pull_hold"] == 1, "near-leader share, screen kills, step out after home, holds")
 
 
+def test_lure_free():
+    """rc13.11.27: a free trip hits nothing; an aggressive monster within pull_back_px of us = back (near), it follows,
+    home on the stop distance."""
+    w = World(aggro=[(0.0, -200.0)], lead=(200.0, 0.0), stop=200.0)  # this world's monsters aggro within 70 px
+    out = run(w, back_px=60)
+    check(not w.drags and out["hits"] == 0, f"no drag on a lure trip ({len(w.drags)})")
+    check(out["why"] == "near" and _ev(w, "pull_near"), f"a monster within 60 px: back ({out['why']})")
+    check(w.mobs[0]["follow"], "the aggressive one follows us home")
+    check(out["home"] is not None and abs(out["home_err_px"]) <= pull_trip.HOME_TOL_PX,
+          f"home 200 +- 30 px ({out['home']})")
+    w = World(lead=(200.0, 0.0), stop=200.0)
+    out = run(w, back_px=150)
+    check(out["why"] in ("empty", "leash") and not w.drags, f"nothing seen: the whole walk, back ({out['why']})")
+
+
+def test_lure_targeted():
+    """rc13.11.27: a box seen past the zone -> walk toward it, turn at pull_back_px from it, no hit."""
+    w = World(mobs=[(0.0, -320.0)], lead=(200.0, 0.0), stop=200.0)
+    out = run(w, back_px=150, target=w.scr(w.mobs[0]["p"]))
+    near = _ev(w, "pull_near")
+    check(out["why"] == "near" and near and near[0]["px"] <= 150 and not w.drags,
+          f"walked toward it, back at {near[0]['px'] if near else None} px, no drag ({out['why']})")
+
+
 def test_config_ui():
     from lineage_auto.config.models import ScanSettings
     from lineage_auto.ui.i18n import I18N
     from lineage_auto.ui.panels import scan_panel
     s = ScanSettings()
-    check((s.guard_mult, s.pull_burst_pct, s.pull_min_hp, s.pull_party_hp, s.pull_leash_px) == (2.0, 30, 80, 60, 0),
-          "defaults: zone 2 x, burst 30 %, HP 80 / party 60 %, leash 0")
-    b = ScanSettings.from_dict({"guard_mult": 9, "pull_burst_pct": 1, "pull_leash_px": -5})
-    check((b.guard_mult, b.pull_burst_pct, b.pull_leash_px) == (5.0, 5, 0), "typed values clamped")
-    for f in ("guard_mult", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px"):
+    check((s.pull_zone_px, s.pull_back_px, s.pull_burst_pct, s.pull_min_hp, s.pull_party_hp, s.pull_leash_px)
+          == (400, 150, 30, 80, 60, 0), "defaults: zone 400 px, back at 150 px, burst 30 %, HP 80 / party 60 %, leash 0")
+    b = ScanSettings.from_dict({"pull_zone_px": 5000, "pull_back_px": 1, "pull_burst_pct": 1, "pull_leash_px": -5})
+    check((b.pull_zone_px, b.pull_back_px, b.pull_burst_pct, b.pull_leash_px) == (1000, 50, 5, 0), "typed values clamped")
+    for f in ("pull_zone_px", "pull_back_px", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px"):
         check(f in scan_panel.PULL_FIELDS and f in [x[0] for x in scan_panel.FIELDS], f"Hunt tab row {f}")
+    for f in ("pull_r_px", "pull_mobs", "pull_far_sec"):
+        check(f not in scan_panel.PULL_FIELDS, f"{f}: no row (a lure trip hits nothing)")
     for lang, t in I18N.items():
-        check(all(k in t for k in ("scan_guard_mult", "scan_pull_burst", "scan_pull_min_hp", "scan_pull_party_hp",
-                                   "scan_pull_leash", "pull_mem_clear")), f"{lang}: the new strings")
-    check(I18N["vi"]["scan_pull_r"] == "Bán kính gom quanh mình (px)", "R renamed: the hit radius round us")
+        check(all(k in t for k in ("scan_pull_zone", "scan_pull_back", "scan_pull_burst", "scan_pull_min_hp",
+                                   "scan_pull_party_hp", "scan_pull_leash", "pull_mem_clear")), f"{lang}: the new strings")
 
 
 if __name__ == "__main__":

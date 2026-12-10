@@ -638,6 +638,13 @@ The dev machine has no game; the bot will run on a separate game PC.
   remembered, saved per (hunt map, odometry cell) in `pull_dirs.json` next to the config (Hunt tab "Xoá trí nhớ hướng").
   Summary pull_trips + pull_home_err_px p50/p90, screen_far_pulls, pull_over_m, hits_p50, mobs_p50, pull_dir_scores,
   fights_near_leader_pct / screen_kills_before_pull (event pull_kill), step_out_after_home, pull_hold. No Stats-tab on/off line.
+- rc13.11.27 (user: "monsters on screen: fight those within N px of the leader; none left: walk to find monsters, hit
+  nothing, one comes near = back to the stop distance"): `scan.pull_zone_px` (400, "Vùng đánh (px)", replaces guard_mult)
+  = `LeaderHome.zone_px` / `in_guard`; a trip is a LURE (`Trip(back_px=scan.pull_back_px)` 150, "Quay về khi quái cách
+  mình (px)"): no drag, a box within back_px of us outside the zone = back "near" (event pull_near); a box seen past the
+  zone = a targeted lure, its spot skipped `session.LURE_SKIP_SEC` 60 s within `LURE_SKIP_PX` 60 (a passive one never
+  follows). Hunt tab: the R / M / K rows gone (fields kept for the hit trip, back_px 0 = tests only). e2e pull scenarios
+  use zone 160 / back 100 / fake aggro 130 (`LURE_*`).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

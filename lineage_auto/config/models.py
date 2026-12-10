@@ -394,9 +394,11 @@ class ScanSettings:
     pull_mobs: int = 3
     pull_far_sec: float = 8.0
     # rc13.11.26 (tank pull): ONE stand distance = leader_stop_px (pull_r_px is only the hit radius round us now); boxes
-    # within guard_mult x leader_stop_px of the leader are fought there, farther ones pulled; a trip only when the group
-    # is healed (pull_min_hp / pull_party_hp); a burst of damage ends it; pull_leash_px 0 = the crown's screen
-    guard_mult: float = 2.0
+    # within pull_zone_px of the leader are fought there; rc13.11.27 a trip hits nothing - it walks until a monster is
+    # within pull_back_px of us, then back to the stop distance (the monster follows into the zone); a trip only when
+    # the group is healed (pull_min_hp / pull_party_hp); a burst of damage ends it; pull_leash_px 0 = the crown's screen
+    pull_zone_px: int = 400
+    pull_back_px: int = 150
     pull_burst_pct: int = 30
     pull_min_hp: int = 80
     pull_party_hp: int = 60
@@ -511,7 +513,8 @@ class ScanSettings:
             pull_steps=min(60, max(0, int(data.get("pull_steps", 27)))),  # rc13.11.22: 0 = the whole screen
             pull_mobs=min(10, max(1, int(data.get("pull_mobs", 3)))),
             pull_far_sec=min(30.0, max(2.0, float(data.get("pull_far_sec", 8.0)))),
-            guard_mult=min(5.0, max(1.0, float(data.get("guard_mult", 2.0)))),
+            pull_zone_px=min(1000, max(100, int(data.get("pull_zone_px", 400)))),
+            pull_back_px=min(400, max(50, int(data.get("pull_back_px", 150)))),
             pull_burst_pct=min(90, max(5, int(data.get("pull_burst_pct", 30)))),
             pull_min_hp=min(100, max(0, int(data.get("pull_min_hp", 80)))),
             pull_party_hp=min(100, max(0, int(data.get("pull_party_hp", 60)))),
