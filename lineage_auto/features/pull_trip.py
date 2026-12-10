@@ -211,7 +211,7 @@ class Trip:
             return "timeout"
         feet, _steps, _dir = e.leader()
         crown, d, _err, _goal = e.home()
-        self._lead_pts = [q for q in (feet, crown) if q is not None]  # the leader's body column (_in_guard)
+        self._lead_pts = [_goal] if _goal is not None else []  # rc13.11.28: the zone is round our stand spot
         if feet is not None:
             self._seen_t = now
             char = e.char()
@@ -261,7 +261,7 @@ class Trip:
         return None if best is None else (float(best[1][0]), float(best[1][1]))
 
     def _in_guard(self, p):
-        """rc13.11.26: within guard_px of the leader's crown or feet (LeaderHome.in_guard), as last read by _abort."""
+        """rc13.11.28: within guard_px of our stand spot (LeaderHome.in_guard), as last read by _abort."""
         return any(math.hypot(p[0] - q[0], p[1] - q[1]) <= self.guard_px * self._k() for q in self._lead_pts)
 
     def _ours(self, p):

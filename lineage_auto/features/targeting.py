@@ -806,9 +806,13 @@ class TargetingFeature(Feature):
             # to death (what is next to us too); a farther one is pulled (session._tank_pull), never fought out there
             w = self.ctx.rect().w
             k = w / 1280.0 * (REACH_KEEP if keep else 1)
-            g = lead.guard_dist(local, w)
-            if char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) <= NEAR_FIRST_PX * k:
-                return False  # next to us (what a trip brought follows us): always fought
+            g = lead.guard_dist(local, w, char)
+            gc = lead.guard_dist(char, w, char) if char is not None else None
+            if (char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) <= NEAR_FIRST_PX * k
+                    and gc is not None and gc <= lead.zone_px(w)):
+                # next to us (what a trip brought follows us) while WE stand in the zone; out of it we walk home first
+                # (rc13.11.28, 000827: next-to-us fights walked the knight 300-500 px off its spot)
+                return False
             from .pull_trip import crown_kept
             return (g is None or g > lead.zone_px(w) * (REACH_KEEP if keep else 1)
                     or (char is not None and not crown_kept(lead.point, local, char, w, self.ctx.rect().h)))
@@ -875,7 +879,7 @@ class TargetingFeature(Feature):
         if self.in_place():
             return "shot_or_hand_reach" if self.has_spell() else "hand_reach"
         if self.tank() and self.scan.melee_pull and self.leader_body() is not None:
-            return f"pull zone {self.scan.pull_zone_px}px around the leader"
+            return f"pull zone {self.scan.pull_zone_px}px around our stand spot"
         if standing(self):
             return "hand_reach (standing by the leader)"
         if self.tank() and (self.leader_body() is not None or not self.scan.move_range):

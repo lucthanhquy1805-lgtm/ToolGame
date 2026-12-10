@@ -97,6 +97,10 @@ REACH_STEP_SLACK_PX = 60
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
 PULL_HOLD_LOG_SEC = 10.0  # rc13.11.26 C3: one pull_hold event this often while the group heals
 PULL_CELL_PX = 40  # rc13.11.26 C4: the direction memory's minimap grid (odometry px)
+LOST_SEARCH_CLICKS = 3  # rc13.11.28: the crown lost = this many clicks toward its last read, then stand
+LOST_SEARCH_GAP_SEC = 0.8
+LOST_SEARCH_PX = 150
+HUD_TOP_PX = 770  # no click on the HUD (px at 1280x960)
 LURE_SKIP_SEC = 60.0  # rc13.11.27: a monster lured once is not lured again this long (it stays put if passive) ...
 LURE_SKIP_PX = 60  # ... while its box stands within this of where it stood
 PULL_KILL_AFTER_SEC = 30.0  # a kill this soon after a trip came home = a pulled monster (else one seen on screen)
@@ -1001,7 +1005,7 @@ class AccountSession:
             at = (p[0] - (p[0] - char[0]) / d * min(d, r_px), p[1] - (p[1] - char[1]) / d * min(d, r_px))
             return pull_trip.crown_kept(lead.point, at, char, rect.w, rect.h)
         def here(p):  # fought where it stands (targeting.out_of_range's own rule)
-            return lead.in_guard(p, rect.w) and pull_trip.crown_kept(lead.point, p, char, rect.w, rect.h)
+            return lead.in_guard(p, rect.w, char) and pull_trip.crown_kept(lead.point, p, char, rect.w, rect.h)
         skip = [(q, u) for q, u in getattr(self, "_lure_skip", []) if u > now]  # lured, never came (passive)
         self._lure_skip = skip
         boxes = [p for p in self.ctx.state.get("mobs_seen") or ()  # banned / village (name ban) / a member / us /
@@ -1041,7 +1045,7 @@ class AccountSession:
             dx, dy = target[0] - char[0], target[1] - char[1]
             idx = pull_trip.nearest_dir(dx, dy) if math.hypot(dx, dy) >= 1 else 0
             event("pull_screen_far", point=[round(target[0]), round(target[1])],
-                  leader_px=round(lead.guard_dist(target, rect.w) or 0), zone_px=round(zone))
+                  leader_px=round(lead.guard_dist(target, rect.w, char) or 0), zone_px=round(zone))
         else:
             event("pull_wait", clean_s=round(now - clean, 1))
             d = math.hypot(feet[0] - char[0], feet[1] - char[1])
@@ -1361,7 +1365,8 @@ class AccountSession:
                 if rec:
                     rec.count("leader_return")
                     rec.event("leader_return", why="lost", steps=None)
-            return False
+            return self._lost_search(rect, lead)
+        self._lost_n = 0
         if st.get("leader_return") == "lost":
             st.pop("leader_return", None)
         now = time.monotonic()
@@ -1388,6 +1393,34 @@ class AccountSession:
             return True
         self.ctx.sleep(FOLLOW_IDLE_SEC)  # rc13.10.1: never decide again without a pause (031912: 126k a run)
         return False
+
+    def _lost_search(self, rect, lead):
+        """rc13.11.28 (000827: the crown went over the screen's top edge, the knight stood 165 s): the crown lost =
+        LOST_SEARCH_CLICKS short clicks toward its last real read, one every LOST_SEARCH_GAP_SEC (the beat reads the
+        crown in between), then stand. Again only after the crown was seen. -> True when it clicked."""
+        last = getattr(lead, "_last", None)
+        n, now = getattr(self, "_lost_n", 0), time.monotonic()
+        if (last is None or n >= LOST_SEARCH_CLICKS or now - getattr(self, "_lost_t", -1e9) < LOST_SEARCH_GAP_SEC
+                or self.ctx.state.get("fight_until", 0.0) > now):
+            return False
+        vx, vy = last[0]
+        d = math.hypot(vx, vy)
+        char = self.ctx.char_pos(rect)
+        if d < 1.0 or char is None:
+            self._lost_n = LOST_SEARCH_CLICKS  # it stood on us: nowhere to look
+            return False
+        k = rect.w / 1280.0
+        point = (char[0] + vx / d * LOST_SEARCH_PX * k, char[1] + vy / d * LOST_SEARCH_PX * k)
+        point = (min(max(point[0], 10.0), rect.w - 10.0), min(max(point[1], 10.0), (HUD_TOP_PX - 10) * k))
+        self.ctx.input.click_at(*rect.to_screen(*point))
+        self.ctx.note_walk(char, point, rect, reason="follow")
+        self._lost_n, self._lost_t = n + 1, now
+        rec = self.ctx.recorder
+        if rec:
+            rec.count("leader_search")
+            rec.event("leader_search", n=n + 1, to=[round(point[0]), round(point[1])],
+                      last_steps=round(lead.steps(last[0]) or 0.0, 1))
+        return True
 
     def _follow_walk(self, rect, lead):
         """rc13.11.23: up to FOLLOW_SLICE_SEC of the follow walk -> clicks made. Every FOLLOW_READ_SEC the crown is

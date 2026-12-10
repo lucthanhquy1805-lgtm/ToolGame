@@ -922,8 +922,9 @@ def sc_r():
     from lineage_auto.features import pull_trip
     r, res, seq = _pull_run("r")
     kinds = [e["kind"] for e in seq]
-    ok_order = all(k in kinds for k in ("pull_out", "pull_near", "pull_back", "pull_home")) and (
-        kinds.index("pull_out") < kinds.index("pull_near") < kinds.index("pull_back") < kinds.index("pull_home"))
+    i = kinds.index("pull_near") if "pull_near" in kinds else -1  # rc13.11.28: an earlier trip may end "guard"
+    ok_order = i > 0 and "pull_out" in kinds[:i] and "pull_back" in kinds[i:] and "pull_home" in kinds[i:] and (
+        kinds.index("pull_back", i) < kinds.index("pull_home", i))
     check(ok_order, f"r: out -> a monster near -> back -> home ({kinds[:12]})")
     check("pull_hit" not in kinds, "r: a lure trip hits nothing")
     check(not res["pull"].get("pull_skip_mob"), f"r: no monster skipped on the way ({res['pull']})")

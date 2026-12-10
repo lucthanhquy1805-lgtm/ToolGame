@@ -97,6 +97,7 @@ class LeaderHome:
         self._seg = None  # rc13.11.24: (crown, our click step) after a follow click without the minimap
         self._pending = []  # rc13.11.23: dropped jump reads of one source waiting for REPEAT_N repeats
         self.mode = "stand"  # rc13.11.23: "stand" / "follow"
+        self._stand_dir = None  # rc13.11.28: unit leader -> our stand spot, set on the ring, cleared by a follow
         self.follow_t = None
         self._far_since = None
         self.stand_px = None  # px from the crown when the last follow stopped (summary follow_stop_px)
@@ -253,6 +254,8 @@ class LeaderHome:
         vx, vy = self.vec[0] * k, self.vec[1] * k
         n = math.hypot(vx, vy)
         ux, uy = (-vx / n, -vy / n) if n >= 1.0 else (0.0, 1.0)  # leader -> us
+        if self._stand_dir is not None:  # rc13.11.28: the spot we stood on - the pull zone's centre stays put
+            ux, uy = self._stand_dir
         ring = self.stop_px(client_w)
         return (char[0] + vx + ux * ring, char[1] + vy + uy * ring)
 
@@ -297,6 +300,7 @@ class LeaderHome:
         if now - self._far_since < FOLLOW_AFTER_SEC:
             return False
         self.mode, self.follow_t = "follow", now  # follow_t: one walk state per follow (session._fw)
+        self._stand_dir = None  # rc13.11.28: the leader left - the new stand spot is on whatever side we come in
         self.ctx.state["leader_arrived"] = False
         self._event("follow_start", px=round(d), steps=round(self.steps(), 1), src=self.src)
         return True
@@ -307,21 +311,31 @@ class LeaderHome:
         if d is None:
             return None
         err = d - self.stop_px(client_w)
+        band = STOP_BAND_PX * (client_w or minimap.BASE_W) / minimap.BASE_W
+        n = math.hypot(*self.vec)
+        if abs(err) <= band and n >= 1.0:
+            self._stand_dir = (-self.vec[0] / n, -self.vec[1] / n)  # rc13.11.28: on the ring = this is our spot
         if self.ctx.account.scan.melee_pull and self.sword() and self._pull_hold(err, client_w):
             return None
-        return None if abs(err) <= STOP_BAND_PX * (client_w or minimap.BASE_W) / minimap.BASE_W else err
+        return None if abs(err) <= band else err
 
-    def guard_dist(self, p, client_w=None):
-        """rc13.11.26: px from ``p`` to the leader's body column (its crown on screen .. its feet bar_dy lower: the stop
-        distance is read from the crown, a monster hitting it stands by its feet); None without a crown on screen."""
-        crown, feet = getattr(self, "point", None), self.body(client_w)
-        if crown is None or feet is None:
+    def zone_center(self, char=None, client_w=None):
+        """rc13.11.28 (user: "zone 200 but it walked 400 px out"): the pull zone is round OUR stand spot (guard_point:
+        stop_px from the crown, on the side we stood), no longer round the leader - with stop 300 / zone 200 every
+        monster on the leader's far side was walked to. None without a crown on screen."""
+        if getattr(self, "point", None) is None:
             return None
-        return min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in (crown, feet))
+        char = char if char is not None else self.ctx.state.get("char")
+        return None if char is None else self.guard_point(char, client_w)
 
-    def in_guard(self, p, client_w=None):
-        """rc13.11.26 C1 / rc13.11.27: within scan.pull_zone_px of the leader = fought there (else lured)."""
-        d = self.guard_dist(p, client_w)
+    def guard_dist(self, p, client_w=None, char=None):
+        """px from ``p`` to the pull zone's centre (zone_center), None without a crown on screen."""
+        c = self.zone_center(char, client_w)
+        return None if c is None else math.hypot(p[0] - c[0], p[1] - c[1])
+
+    def in_guard(self, p, client_w=None, char=None):
+        """rc13.11.26 C1 / rc13.11.28: within scan.pull_zone_px of our stand spot = fought there (else lured)."""
+        d = self.guard_dist(p, client_w, char)
         return d is not None and d <= self.zone_px(client_w)
 
     def zone_px(self, client_w=None):
@@ -337,7 +351,7 @@ class LeaderHome:
         zone = self.zone_px(client_w)
         if any(self.in_guard(p, client_w) for p in boxes):
             return True
-        d = self.px(client_w)
+        d = self.guard_dist(st["char"], client_w) if st.get("char") is not None else None
         if st.get("fight_until", 0.0) > self.clock() and d is not None and d <= zone * GUARD_FIGHT_SLACK:
             return True  # fighting in the zone (the lock on our own sprite is no mobs_seen box): finish it first
         return err < 0 and (bool(boxes) or self.clock() - st.get("pull_home_t", -1e9) < PULL_QUIET_SEC)

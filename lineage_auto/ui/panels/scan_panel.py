@@ -74,6 +74,7 @@ def pull_shown(account):
     return account.weapon_kind() == "sword" and account.character_class != "wizard"
 
 
+STOP_WARN_PX = 220  # rc13.11.28: a stop distance past this loses the crown over the top edge (leader above us)
 PULL_FIELDS = ("melee_pull", "pull_zone_px", "pull_back_px", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
@@ -155,6 +156,10 @@ class ScanPanel(Panel):
             if name == "pull_steps":  # rc13.11.21: S in px and what the screen lets through, next to the box
                 self.lbl_pull_px = ttk.Label(parent, text="", foreground="#555")
                 self.lbl_pull_px.grid(row=row, column=2, sticky="w", padx=(6, 0))
+            if name == "pull_zone_px":  # rc13.11.28: round our stand spot + the stop distance warning
+                self.lbl_pull_zone = ttk.Label(parent, text="", foreground="#555")
+                self.lbl_pull_zone.grid(row=row, column=2, sticky="w", padx=(6, 0))
+            if name in ("pull_steps", "pull_zone_px", "leader_stop_px"):
                 spin.config(command=lambda: (self.tab.request_save(), self.pull_label()))
                 spin.bind("<KeyRelease>", lambda _e: self.pull_label())
             if name in TANK_FIELDS:
@@ -554,7 +559,8 @@ class ScanPanel(Panel):
 
     def pull_label(self):
         """rc13.11.21: "S ~ X px across / Y px up-down" (drift.steps_px, the trip's own unit) and the cut the screen
-        makes (pull_trip.max_steps_vec: the leader's view / its crown on ours)."""
+        makes (pull_trip.max_steps_vec: the leader's view / its crown on ours). rc13.11.28: the zone's line."""
+        self.zone_label()
         try:
             s = int(self.vars["pull_steps"].get())
         except (tk.TclError, ValueError):
@@ -569,6 +575,21 @@ class ScanPanel(Panel):
             text += "  " + self.t("pull_clamped", s=s, n=cut, dirs=", ".join(
                 self.t(f"pull_dir_{d}") for d, n in lim.items() if s > n))
         self.lbl_pull_px.config(text=text, foreground="#e65100" if s > cut else "#555")
+
+    def zone_label(self):
+        """rc13.11.28: "round your stand spot (X px from the leader)"; orange past STOP_WARN_PX (000827: stop 300, the
+        crown over the screen's top edge when the leader stood above us)."""
+        lbl = getattr(self, "lbl_pull_zone", None)
+        if lbl is None:
+            return
+        try:
+            stop = int(self.vars["leader_stop_px"].get()) if "leader_stop_px" in self.vars else                 self.account.scan.leader_stop_px
+        except (tk.TclError, ValueError):
+            return
+        text = self.t("pull_zone_hint", stop=stop)
+        if stop > STOP_WARN_PX:
+            text += "  " + self.t("warn_stop_far", px=STOP_WARN_PX)
+        lbl.config(text=text, foreground="#e65100" if stop > STOP_WARN_PX else "#555")
 
     def set_busy(self, running):
         for spin in self.spins:

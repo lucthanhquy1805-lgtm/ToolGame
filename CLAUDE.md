@@ -645,6 +645,14 @@ The dev machine has no game; the bot will run on a separate game PC.
   zone = a targeted lure, its spot skipped `session.LURE_SKIP_SEC` 60 s within `LURE_SKIP_PX` 60 (a passive one never
   follows). Hunt tab: the R / M / K rows gone (fields kept for the hit trip, back_px 0 = tests only). e2e pull scenarios
   use zone 160 / back 100 / fake aggro 130 (`LURE_*`).
+- rc13.11.28: `python tests/test_rc13_11_28.py` (build.ps1 runs it; knight mG1RN30H 20261211_000827_hunt: stop 300 / zone 200
+  walked 300-500 px across the leader, then the crown left the screen's top and it stood 165 s) - the pull zone is round OUR
+  stand spot: `LeaderHome.zone_center` = `guard_point` on the side we stood (`_stand_dir`, set on the ring by `off_ring`,
+  cleared when a follow starts), `guard_dist` / `in_guard(p, w, char)`; a box next to us (NEAR_FIRST_PX) is fought only
+  while we stand within the zone; Trip `_lead_pts` = the guard spot. The crown lost = `session._lost_search`:
+  `LOST_SEARCH_CLICKS` 3 clicks of `LOST_SEARCH_PX` 150 toward its last real read (`LeaderHome._last`), one per
+  `LOST_SEARCH_GAP_SEC` 0.8, not in a fight, again only after a read (event leader_search). Hunt tab: the zone's line
+  "chỗ đứng = cách trưởng nhóm X px", orange past `scan_panel.STOP_WARN_PX` 220.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

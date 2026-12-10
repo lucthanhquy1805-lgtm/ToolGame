@@ -152,8 +152,12 @@ def test_ring_hold():
     check(lead.off_ring(1280) is None, "a monster on screen: no step out")
     lead.vec = _vec(18.0, -1.0, 0.0)  # too far (~250 px)
     lead.point = (CHAR[0] + lead.vec[0] * lm_scale(), CHAR[1])
-    ctx.state["mobs_seen"] = [(lead.point[0] + 150, lead.point[1] + 120)]  # by its feet, in the zone
+    ctx.state["char"] = CHAR
+    g = lead.guard_point(CHAR, 1280)
+    ctx.state["mobs_seen"] = [(g[0] + 120, g[1] + 100)]  # rc13.11.28: the zone is round our stand spot
     check(lead.off_ring(1280) is None, "a box in the guard zone: fight it there, no follow")
+    ctx.state["mobs_seen"] = [(lead.point[0] - 220, lead.point[1] - 120)]  # the leader's far side: not ours
+    check(not lead.in_guard(ctx.state["mobs_seen"][0], 1280), "rc13.11.28: the leader's far side is out of the zone")
     ctx.state["mobs_seen"] = []
     check(lead.off_ring(1280) is not None and lead.off_ring(1280) > 0, "nothing in the zone: walk back to the ring")
     sc.melee_pull = False
