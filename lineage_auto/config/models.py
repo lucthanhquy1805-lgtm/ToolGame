@@ -393,6 +393,14 @@ class ScanSettings:
     pull_steps: int = 27
     pull_mobs: int = 3
     pull_far_sec: float = 8.0
+    # rc13.11.26 (tank pull): ONE stand distance = leader_stop_px (pull_r_px is only the hit radius round us now); boxes
+    # within guard_mult x leader_stop_px of the leader are fought there, farther ones pulled; a trip only when the group
+    # is healed (pull_min_hp / pull_party_hp); a burst of damage ends it; pull_leash_px 0 = the crown's screen
+    guard_mult: float = 2.0
+    pull_burst_pct: int = 30
+    pull_min_hp: int = 80
+    pull_party_hp: int = 60
+    pull_leash_px: int = 0
     # rc13.11.25 "săn theo bước" (features/pull_trip.Trip(step=True), bow and sword): the whole screen without a
     # monster for STEP_HUNT_WAIT_SEC -> walk step_hunt_steps out (all of it, no fight), back to the leader's ring, then
     # fight what came. Never together with the melee pull / the free hunt (step hunt wins).
@@ -503,6 +511,11 @@ class ScanSettings:
             pull_steps=min(60, max(0, int(data.get("pull_steps", 27)))),  # rc13.11.22: 0 = the whole screen
             pull_mobs=min(10, max(1, int(data.get("pull_mobs", 3)))),
             pull_far_sec=min(30.0, max(2.0, float(data.get("pull_far_sec", 8.0)))),
+            guard_mult=min(5.0, max(1.0, float(data.get("guard_mult", 2.0)))),
+            pull_burst_pct=min(90, max(5, int(data.get("pull_burst_pct", 30)))),
+            pull_min_hp=min(100, max(0, int(data.get("pull_min_hp", 80)))),
+            pull_party_hp=min(100, max(0, int(data.get("pull_party_hp", 60)))),
+            pull_leash_px=min(2000, max(0, int(data.get("pull_leash_px", 0)))),
             pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),

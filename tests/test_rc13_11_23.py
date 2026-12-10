@@ -133,10 +133,10 @@ def test_stand_follow_states():
     # never seen (solo): no stand rules
     lead2, _c2, _t2 = _lead()
     check(not lead2.standing(), "never seen this hunt: the old rules (no stand)")
-    # pull on (sword): the guard spot R px is the stand distance
+    # rc13.11.26: pull on (sword): ONE stand distance - leader_stop_px, R is no stand distance any more
     lead3, ctx3, _t3 = _lead(cls="prince", weapon="sword")
     ctx3.account.scan.melee_pull, ctx3.account.scan.pull_r_px = True, 100
-    check(lead3.stop_px(1280) == 100 * lm.PULL_STAND_SHARE, f"pull on: stand at R x {lm.PULL_STAND_SHARE}")
+    check(lead3.stop_px(1280) == ctx3.account.scan.leader_stop_px, "pull on: stand at leader_stop_px")
 
 
 def test_follow_point_nearer():

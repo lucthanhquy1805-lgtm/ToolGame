@@ -2,8 +2,8 @@
 
 1. Planner: away from the leader, minimap-clear first, a direction that came back short is tried last.
 2. max_steps: S clamped to the leader's screen (isometric step), event pull_clamped.
-3. A whole trip: the ring clean -> straight out, 2 monsters on the way skipped, at S steps 4 within R -> one hit each,
-   3 following -> back, stop ~R px from the leader.
+3. A whole trip (rc13.11.26): every monster seen gets one hit, nearest first, until 3 follow -> back to the stop
+   distance from the leader.
 4. Stuck: the character stands still after the clicks -> pull_stuck + pull_detour, freed by a turn.
 5. Aborts: HP low, a monster in the leader's ring, the far wait K.
 6. Config / UI rows / i18n.
@@ -32,8 +32,10 @@ def check(cond, msg):
 class World:
     """World px; the character shows at CHAR. Speed 4 steps / s along the click (isometric steps)."""
 
-    def __init__(self, mobs=(), hp=100, wall=None, ring_mob_at=None, lead=(-100.0, 0.0), aggro=(), drag_ok=True):
+    def __init__(self, mobs=(), hp=100, wall=None, ring_mob_at=None, lead=(-100.0, 0.0), aggro=(), drag_ok=True,
+                 stop=100.0):
         self.t, self.P = 0.0, [0.0, 0.0]
+        self.stop = stop  # rc13.11.26: leader_stop_px (the crown = the feet in this world)
         self.lead = lead  # feet 100 px W of us
         self.mobs = [{"p": list(m), "follow": False, "aggro": False} for m in mobs]
         self.mobs += [{"p": list(m), "follow": False, "aggro": True} for m in aggro]  # rc13.11.21: chase within 70 px
@@ -91,6 +93,13 @@ class World:
         steps = math.hypot(feet[0] - CHAR[0], 2 * (feet[1] - CHAR[1])) / 20.0
         return feet, steps, ((feet[0] - CHAR[0]) / d, (feet[1] - CHAR[1]) / d) if d else None
 
+    def home(self):
+        """rc13.11.26: (crown, px to it, px off the stop distance, the guard spot) like session._pull_env."""
+        crown = self.scr(self.lead)
+        d = math.hypot(crown[0] - CHAR[0], crown[1] - CHAR[1])
+        ux, uy = ((CHAR[0] - crown[0]) / d, (CHAR[1] - crown[1]) / d) if d >= 1 else (0.0, 1.0)
+        return crown, d, d - self.stop, (crown[0] + ux * self.stop, crown[1] + uy * self.stop)
+
     def leader_moving(self):
         return False
 
@@ -127,7 +136,7 @@ class World:
     def env(self):
         import types
         return types.SimpleNamespace(clock=self.clock, sleep=self.sleep, running=self.running, view=self.view,
-                                     char=self.char, boxes=self.boxes, leader=self.leader,
+                                     char=self.char, boxes=self.boxes, leader=self.leader, home=self.home,
                                      leader_moving=self.leader_moving, hp=self.hp_, following=self.following,
                                      walked=self.walked, drag=self.drag, click=self.click, event=self.event)
 
@@ -182,49 +191,32 @@ def _ev(w, kind):
     return [d for k, d in w.events if k == kind]
 
 
-def test_farthest():
-    """rc13.11.21 (a): monsters N / E / S / SW, the farthest SW; 2 passive ones on the way are never hit; at the
-    farthest, it and the 2 within R of it get one hit each; back."""
-    target = (-280.0, 140.0)
-    around = [(-240.0, 150.0), (-300.0, 100.0)]
-    on_way = [(-90.0, 50.0), (-160.0, 70.0)]
-    others = [(0.0, -150.0), (220.0, 60.0), (0.0, 100.0)]
-    w = World(mobs=[target] + around + on_way + others, lead=EAST_LEAD)
+def test_hits_on_way():
+    """rc13.11.26 (replaces rc13.11.21 "the farthest, the ones on the way skipped"): every monster seen gets ONE hit,
+    the nearest first, until M = 3 follow - then back; the others are never touched."""
+    near = [(-90.0, 50.0), (-160.0, 70.0), (-280.0, 140.0)]
+    others = [(-300.0, 100.0), (0.0, -150.0), (220.0, 60.0)]
+    w = World(mobs=near + others, lead=EAST_LEAD)
     out = trip(w, idx=6)
-    tg = _ev(w, "pull_target")
-    hits = _ev(w, "pull_hit")
     back = _ev(w, "pull_back")[0]
-    exp = math.hypot(target[0], 2 * target[1]) / 20
-    check(tg and abs(tg[0]["steps"] - exp) < 0.6 and tg[0]["point"][0] < CHAR[0] and tg[0]["point"][1] > CHAR[1],
-          f"pull_target = the farthest (SW, {exp:.1f} steps): {tg[:1]}")
-    check(_ev(w, "pull_skip_mob") and not any(m["follow"] for m in w.mobs[3:5]), "the 2 on the way: skipped, never hit")
-    check(len(hits) == 3 and hits[0]["target"], f"the farthest first, then the 2 within R of it ({len(hits)} hits)")
-    check(all(w.mobs[i]["follow"] for i in range(3)), "the farthest and the 2 round it follow")
-    check(back["why"] in ("enough", "hit_far") and out["home"] is not None and out["home"] <= 115,
-          f"back to R px of the leader ({back}, home {out['home']})")
-    check(not any(m["follow"] for m in w.mobs[5:]), "the monsters the other ways never touched")
+    check(not _ev(w, "pull_skip_mob"), "no pull_skip_mob any more")
+    check(len(_ev(w, "pull_hit")) == 3 and w.mobs[0]["follow"] and w.mobs[1]["follow"]
+          and sum(m["follow"] for m in w.mobs) == 3, f"3 hit once each, the nearest first ({_ev(w, 'pull_hit')})")
+    check(back["why"] == "enough" and not out["over_m"], f"M follow: back ({back})")
+    check(not w.mobs[5]["follow"], "the far one never touched (no more than M)")
+    check(out["home"] is not None and abs(out["home_err_px"]) <= pull_trip.HOME_TOL_PX,
+          f"home on the stop distance ({out['home']} px, err {out['home_err_px']})")
 
 
 def test_enough_on_way():
-    """(b): 3 aggressive monsters on the way chase us -> back at once (enough_on_way), the farthest never reached."""
+    """(b): 3 aggressive monsters on the way chase us -> back at once, the farther one never reached."""
     target = (-360.0, 180.0)
     w = World(mobs=[target], aggro=[(-60.0, 30.0), (-120.0, 60.0), (-180.0, 90.0)], lead=EAST_LEAD)
     out = trip(w, idx=6)
     back = _ev(w, "pull_back")[0]
-    check(back["why"] == "enough_on_way" and back["following"] >= 3, f"3 chasing on the way: back enough_on_way ({back})")
-    check(not _ev(w, "pull_hit") and not w.mobs[0]["follow"], "no hit, the farthest left alone")
+    check(back["why"] in ("enough", "enough_on_way") and back["following"] >= 3, f"3 following: back ({back})")
+    check(not w.mobs[0]["follow"], "the farther one left alone")
     check(out["home"] is not None, f"home ({out})")
-
-
-def test_two_on_way():
-    """(c): 2 aggressive monsters on the way -> on to the farthest, one hit -> 3 following -> back."""
-    target = (-360.0, 180.0)
-    w = World(mobs=[target], aggro=[(-60.0, 30.0), (-150.0, 75.0)], lead=EAST_LEAD)
-    trip(w, idx=6)
-    back = _ev(w, "pull_back")[0]
-    hits = _ev(w, "pull_hit")
-    check(len(hits) == 1 and hits[0]["target"] and w.mobs[0]["follow"], f"the farthest hit once ({hits})")
-    check(back["why"] == "enough" and back["following"] >= 3, f"3 following -> back ({back})")
 
 
 def test_free_walk():
@@ -261,10 +253,11 @@ def test_aborts():
     check(out["why"] == "guard" and out["steps"] < 27, f"a monster in the leader's ring: back to guard ({out})")
     w = World(mobs=[(20 * 20, 0)], drag_ok=False)
     out = trip(w, idx=0, far=3.0)
-    check(out["why"] == "far_wait" and out["mobs"] == 0, f"the drag never lands: K s at the far point, then back ({out})")
+    check(out["mobs"] == 0 and len(w.drags) == 1, f"the drag never lands: tried once, walked on, back ({out})")
     w = World(mobs=[(20 * 20, 0)])
     out = trip(w, idx=0, far=3.0)
-    check(out["why"] == "hit_far" and out["mobs"] == 1, f"only 1 at the far point: hit it, back with it ({out})")
+    check(out["hits"] == 1 and out["mobs"] == 1 and len(w.drags) == 1,
+          f"only 1 out there: one hit, back with it ({out})")
     w = World()
     out = trip(w, idx=0, max_sec=4.0)
     check(out["why"] == "timeout", f"the trip past lure_max_sec: back ({out})")

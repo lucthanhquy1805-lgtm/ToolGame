@@ -1,5 +1,6 @@
 """Target scan tuning (AccountSettings.scan, PLAN 0.1)."""
 import math
+import os
 import threading
 import time
 import tkinter as tk
@@ -31,12 +32,17 @@ FIELDS = (
     ("learn_reach", "scan_learn_reach", 0, 1, 1, 1),  # 3.0-L v2 learned reach, off
     # rc13.11.20 "Kéo quái (cận chiến)" box (PULL_FIELDS, sword only); the lure / tank pull rows are gone from the UI
     ("melee_pull", "scan_melee_pull", 0, 1, 1, 1),
-    ("pull_r_px", "scan_pull_r", 50, 300, 10, 1),
+    ("pull_r_px", "scan_pull_r", 50, 300, 10, 1),  # rc13.11.26: the hit radius round us only (no stand distance)
+    ("guard_mult", "scan_guard_mult", 1.0, 5.0, 0.5, 1),  # rc13.11.26 C1: fought within this x leader_stop_px
     ("pull_wait_sec", "scan_pull_wait", 1.0, 60.0, 1.0, 1),
     ("pull_steps", "scan_pull_steps", 0, 60, 1, 1),  # rc13.11.22: 0 = the whole screen
     ("pull_mobs", "scan_pull_mobs", 1, 10, 1, 1),
     ("pull_far_sec", "scan_pull_far", 2.0, 30.0, 1.0, 1),
     ("pull_abort_hp", "scan_pull_abort_hp", 10, 90, 5, 1),
+    ("pull_burst_pct", "scan_pull_burst", 5, 90, 5, 1),  # rc13.11.26 C2
+    ("pull_min_hp", "scan_pull_min_hp", 0, 100, 5, 1),  # rc13.11.26 C3
+    ("pull_party_hp", "scan_pull_party_hp", 0, 100, 5, 1),
+    ("pull_leash_px", "scan_pull_leash", 0, 2000, 50, 1),  # rc13.11.26 C5: 0 = the crown's screen
     ("lure_max_sec", "scan_lure_max", 10, 600, 10, 1),
     ("spell_min_mp_pct", "scan_spell_mp", 0, 100, 5, 1),  # PLAN 1.9
     ("lock_keep", "scan_lock_keep", 0, 1, 1, 1),  # rc13.2: -1 saved = the class default
@@ -70,7 +76,8 @@ def pull_shown(account):
     return account.weapon_kind() == "sword" and account.character_class != "wizard"
 
 
-PULL_FIELDS = ("melee_pull", "pull_r_px", "pull_wait_sec", "pull_steps", "pull_mobs", "pull_far_sec", "pull_abort_hp",
+PULL_FIELDS = ("melee_pull", "pull_r_px", "guard_mult", "pull_wait_sec", "pull_steps", "pull_mobs", "pull_far_sec",
+               "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
@@ -155,6 +162,9 @@ class ScanPanel(Panel):
                 spin.bind("<KeyRelease>", lambda _e: self.pull_label())
             if name in TANK_FIELDS:
                 self._tank_widgets = getattr(self, "_tank_widgets", []) + [self.labels[key], spin]
+        # rc13.11.26 C4: the pull's direction memory (pull_dirs.json next to the config) - forget it
+        self.btn_pull_mem = ttk.Button(self.pull_box, text="", command=self.clear_pull_mem)
+        self.btn_pull_mem.grid(row=rows["pull"], column=0, columnspan=3, sticky="w", pady=(4, 0))
         # PLAN 0.36: which model of this ground (orc_v1 / orc_v2), switchable without a new build
         self.model = tk.StringVar()
         self.labels["scan_model"] = ttk.Label(self.advanced, text="")
@@ -176,6 +186,16 @@ class ScanPanel(Panel):
         # shipped 160 ms) with no way back short of editing the JSON.
         self.btn_reset = ttk.Button(self.advanced, text="", command=self.reset_defaults)
         self.btn_reset.grid(row=rows["adv"] + 2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+    def clear_pull_mem(self):
+        from ...app_paths import data_path
+        try:
+            os.remove(data_path(pull_trip.DIRS_FILE))
+        except OSError:
+            pass
+        sess = getattr(self.tab, "session", None)
+        if sess is not None:
+            sess._pull_mems = None  # a running hunt reloads it (empty) on the next trip
 
     def reset_defaults(self):
         """PLAN 1.10: every tuning value back to the shipped default. The hunting ground, the real zone and
@@ -518,6 +538,7 @@ class ScanPanel(Panel):
     def apply_language(self):
         self.frame.config(text=f" {self.t('sec_scan')} ")
         self.pull_box.config(text=f" {self.t('sec_pull')} ")
+        self.btn_pull_mem.config(text=self.t("pull_mem_clear"))
         for _name, key, *_ in FIELDS:
             self.labels[key].config(text=self.t(key))
         self.labels["scan_model"].config(text=self.t("scan_model"))

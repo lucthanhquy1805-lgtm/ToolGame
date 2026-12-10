@@ -53,9 +53,10 @@ def test_free_walk_edge():
     for idx, edge in ((4, 480.0), (6, 340.0), (2, 230.0)):  # W / N / S: the allowed screen's edge in px
         w = World(lead=(100.0, 0.0) if idx == 4 else (60.0, 0.0))
         out = trip(w, idx=idx, steps=0)
-        far = _ev(w, "pull_far")[0]
-        check(out["why"] == "empty" and edge - 45 <= far["dist_px"] <= edge + 2,
-              f"S 0 dir {idx}: free walk to the edge {edge:.0f} px ({far['dist_px']} px), back ({out['why']})")
+        # rc13.11.26 C5: the crown CROWN_EDGE_PX from our screen's edge stops it first (pull_leash_stop)
+        far = out["dist_px"]
+        check(out["why"] in ("empty", "leash") and edge - 140 <= far <= edge + 2,
+              f"S 0 dir {idx}: free walk to the edge {edge:.0f} px ({far} px), back ({out['why']})")
         check(out["home"] is not None, f"dir {idx}: home ({out['home']})")
         check(not _ev(w, "pull_clamped") and _ev(w, "pull_out")[0]["steps"] == "screen", "no clamp, pull_out screen")
 

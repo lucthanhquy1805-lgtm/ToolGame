@@ -65,7 +65,8 @@ FOLLOW_AFTER_SEC = 0.0  # rc13.11.26: the median of 3 reads is the noise filter 
 STOP_BAND_PX = 15  # rc13.11.26: within +-this of stop_px = on the ring (the crown read wobbles ~10 px)
 FOLLOW_START_SLACK_PX = 0  # rc13.11.26 (user: "that distance at ANY time"): past stop_px = follow; the 0.3 s + the
 # median absorb the read noise, a follow click ends stop_px / 2 short of the crown (the margin back)
-PULL_STAND_SHARE = 1.3
+GUARD_FIGHT_SLACK = 1.25  # rc13.11.26: a pull sword's fight holds the follow while the crown is this x the zone near
+PULL_QUIET_SEC = 10.0  # rc13.11.26: no step out of the ring this long after a pull trip came home (its monsters come)
 
 
 class LeaderHome:
@@ -239,13 +240,21 @@ class LeaderHome:
             self._seg = (self.vec, step) if self.vec is not None and step is not None else None
 
     def stop_px(self, client_w=None):
-        """rc13.11.23: the stand distance from the crown, client px."""
-        scan = self.ctx.account.scan
-        # the melee pull trip comes home to R px of the leader (pull_trip._back stops within R x 1.15): its guard spot is
-        # where it stands - PULL_STAND_SHARE leaves room for that and the read noise
-        px = (max(scan.leader_stop_px, scan.pull_r_px * PULL_STAND_SHARE) if scan.melee_pull and self.sword()
-              else scan.leader_stop_px)
-        return px * (client_w or minimap.BASE_W) / minimap.BASE_W
+        """rc13.11.23: the stand distance from the crown, client px. rc13.11.26: the ONE distance - the pull trip comes
+        home to it too (guard_point), pull_r_px is no stand distance any more."""
+        return self.ctx.account.scan.leader_stop_px * (client_w or minimap.BASE_W) / minimap.BASE_W
+
+    def guard_point(self, char, client_w=None):
+        """rc13.11.26: the guard spot on screen - stop_px from the crown on our side of it (the crown on our own arrow:
+        below it); the follow click and the pull trip's walk back both aim here. None without a crown read."""
+        if self.vec is None:
+            return None
+        k = minimap.SCALE * (client_w or minimap.BASE_W) / minimap.BASE_W
+        vx, vy = self.vec[0] * k, self.vec[1] * k
+        n = math.hypot(vx, vy)
+        ux, uy = (-vx / n, -vy / n) if n >= 1.0 else (0.0, 1.0)  # leader -> us
+        ring = self.stop_px(client_w)
+        return (char[0] + vx + ux * ring, char[1] + vy + uy * ring)
 
     def px(self, client_w=None, vec=None):
         """rc13.11.23: client px from us to the leader (the filtered crown), or None."""
@@ -298,9 +307,36 @@ class LeaderHome:
         if d is None:
             return None
         err = d - self.stop_px(client_w)
-        if err < 0 and self.ctx.account.scan.melee_pull and self.sword():
-            return None  # the pull trip comes home INSIDE its guard ring (pull_trip._back): never stepped out of it
+        if self.ctx.account.scan.melee_pull and self.sword() and self._pull_hold(err, client_w):
+            return None
         return None if abs(err) <= STOP_BAND_PX * (client_w or minimap.BASE_W) / minimap.BASE_W else err
+
+    def guard_dist(self, p, client_w=None):
+        """rc13.11.26: px from ``p`` to the leader's body column (its crown on screen .. its feet bar_dy lower: the stop
+        distance is read from the crown, a monster hitting it stands by its feet); None without a crown on screen."""
+        crown, feet = getattr(self, "point", None), self.body(client_w)
+        if crown is None or feet is None:
+            return None
+        return min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in (crown, feet))
+
+    def in_guard(self, p, client_w=None):
+        """rc13.11.26 C1: within guard_mult x stop_px of the leader = fought there (else pulled)."""
+        d = self.guard_dist(p, client_w)
+        return d is not None and d <= self.ctx.account.scan.guard_mult * self.stop_px(client_w)
+
+    def _pull_hold(self, err, client_w):
+        """rc13.11.26: a pull sword keeps its spot while it fights - a box within guard_mult x stop_px of the leader is
+        fought there (no follow out of it), and no step out of the ring while monsters are on screen or within
+        PULL_QUIET_SEC of a trip's return (the pulled pack is on its way: stepping out = back and forth)."""
+        st, scan = self.ctx.state, self.ctx.account.scan
+        boxes = st.get("mobs_seen") or ()
+        zone = scan.guard_mult * self.stop_px(client_w)
+        if any(self.in_guard(p, client_w) for p in boxes):
+            return True
+        d = self.px(client_w)
+        if st.get("fight_until", 0.0) > self.clock() and d is not None and d <= zone * GUARD_FIGHT_SLACK:
+            return True  # fighting in the zone (the lock on our own sprite is no mobs_seen box): finish it first
+        return err < 0 and (bool(boxes) or self.clock() - st.get("pull_home_t", -1e9) < PULL_QUIET_SEC)
 
     def _speed(self, now):
         """rc13.9: the leader's own speed from two real reads in odometry coordinates -> self.moving."""

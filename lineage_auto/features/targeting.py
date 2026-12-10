@@ -798,22 +798,29 @@ class TargetingFeature(Feature):
         if (self.ctx.state.get("home_fight") and char is not None
                 and math.hypot(local[0] - char[0], local[1] - char[1]) <= HOME_FIGHT_PX):
             return False  # rc12.4: stuck on the way home - what blocks it / hits us is fought wherever the crown is
+        body = self.leader_body() if self.tank() else None
+        lead = getattr(self, "leader", None)
+        if (self.tank() and self.scan.melee_pull and body is not None and hasattr(lead, "stop_px")
+                and not (self.lure is not None and self.lure.active)):
+            # rc13.11.26: the pull on - a box within guard_mult x leader_stop_px of the leader is walked to and fought
+            # to death (what is next to us too); a farther one is pulled (session._tank_pull), never fought out there
+            w = self.ctx.rect().w
+            k = w / 1280.0 * (REACH_KEEP if keep else 1)
+            g = lead.guard_dist(local, w)
+            if char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) <= NEAR_FIRST_PX * k:
+                return False  # next to us (what a trip brought follows us): always fought
+            from .pull_trip import crown_kept
+            return (g is None or g > self.scan.guard_mult * lead.stop_px(w) * (REACH_KEEP if keep else 1)
+                    or (char is not None and not crown_kept(lead.point, local, char, w, self.ctx.rect().h)))
         if standing(self) and not self.ranged():
             # rc13.11.23: a sword standing by the leader hits only what stands next to it / comes to it - never a step
             return not self.in_hand_reach(local, char, keep=keep)
-        body = self.leader_body() if self.tank() else None
         if (self.tank() and (body is not None or not self.scan.move_range)
                 and not (self.lure is not None and self.lure.active)):
             # rc13.10 (004836: 310 skips of boxes 139-293 px with a learned 91 px reach): a sword fighter picks
             # anything within scan.tank_guard_steps of the group centre (the leader on screen; with move_range 0
             # and no crown: us) and walks to it. A move_range without a crown keeps the rules below.
             from . import tank
-            if self.scan.melee_pull and body is not None:
-                # rc13.11.20: with the pull trip on, the guard is R px around the leader's feet + what is next to us
-                # (the monsters a trip brought home follow us there)
-                k = self.ctx.rect().w / 1280.0 * (REACH_KEEP if keep else 1)
-                return (math.hypot(local[0] - body[0], local[1] - body[1]) > self.scan.pull_r_px * k
-                        and (char is None or math.hypot(local[0] - char[0], local[1] - char[1]) > NEAR_FIRST_PX * k))
             mid = tank.center(body, getattr(self, "_team", [])) or char
             if mid is None:
                 return False
@@ -867,10 +874,10 @@ class TargetingFeature(Feature):
         """rc12.3: which rule out_of_range applied, for the skip event ("steps" alone read as the attack range)."""
         if self.in_place():
             return "shot_or_hand_reach" if self.has_spell() else "hand_reach"
+        if self.tank() and self.scan.melee_pull and self.leader_body() is not None:
+            return f"pull guard zone {self.scan.guard_mult:g} x {self.scan.leader_stop_px}px around the leader"
         if standing(self):
             return "hand_reach (standing by the leader)"
-        if self.tank() and self.scan.melee_pull and self.leader_body() is not None:
-            return f"pull ring {self.scan.pull_r_px}px around the leader"
         if self.tank() and (self.leader_body() is not None or not self.scan.move_range):
             return f"guard {self.scan.tank_guard_steps} steps around the group"
         if self.scan.roam:

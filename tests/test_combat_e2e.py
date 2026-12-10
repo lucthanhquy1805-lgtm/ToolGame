@@ -912,29 +912,30 @@ def _pull_run(name, extra=None, weapon="sword", seconds=120.0):
 
 
 def sc_r():
-    """Pull trip: ring clean 5 s -> straight NE, 2 skipped, 1 hit each at 27 steps, 3 follow -> back ~100 px, all die."""
+    """rc13.11.26 pull: the monsters on screen outside the guard zone (2 x 80 px round the leader) -> targeted trips (run,
+    one hit, back to the stop distance), every monster hit once on the way, home within 30 px of 80 px, all die by the
+    leader, no step out of the ring after a return."""
+    from lineage_auto.features import pull_trip
     r, res, seq = _pull_run("r")
     kinds = [e["kind"] for e in seq]
-    first_back = next((e for e in seq if e["kind"] == "pull_back"), {})
-    ok_order = all(k in kinds for k in ("pull_wait", "pull_out", "pull_far", "pull_hit", "pull_back", "pull_home")) and (
-        kinds.index("pull_wait") < kinds.index("pull_out") < kinds.index("pull_far") < kinds.index("pull_hit")
-        < kinds.index("pull_back") < kinds.index("pull_home"))
-    check(ok_order, f"r: wait -> out -> far -> hit -> back -> home ({kinds[:12]})")
-    out = next((e for e in seq if e["kind"] == "pull_out"), {})
-    check(out.get("dir") == 7 and out.get("steps") == 27, f"r: out NE (away from the leader NW, E / SE clamped), 27 steps ({out})")
-    check(res["pull"].get("pull_skip_mob", 0) >= 1, f"r: the monsters on the way skipped ({res['pull']})")
-    first3 = r.game.dragged[:3]
-    check(len(first3) == 3 and not set(first3) & {0, 1}, f"r: the first 3 drags are far monsters ({r.game.dragged[:6]})")
-    check(first_back.get("why") == "enough", f"r: back with 3 following ({first_back})")
-    home = next((e for e in seq if e["kind"] == "pull_home"), {})
-    check(home.get("dist_px") is not None and home["dist_px"] <= 120, f"r: stops ~R px from the leader ({home})")
+    ok_order = all(k in kinds for k in ("pull_out", "pull_hit", "pull_back", "pull_home")) and (
+        kinds.index("pull_out") < kinds.index("pull_hit") < kinds.index("pull_back") < kinds.index("pull_home"))
+    check(ok_order, f"r: out -> hit -> back -> home ({kinds[:12]})")
+    check(not res["pull"].get("pull_skip_mob"), f"r: no monster skipped on the way ({res['pull']})")
+    check(any(e["kind"] == "pull_screen_far" for e in r.events), "r: monsters seen on screen first: a targeted trip")
+    homes = [e for e in seq if e["kind"] == "pull_home"]
+    errs = [e.get("home_err_px") for e in homes]
+    check(homes and all(x is not None and abs(x) <= pull_trip.HOME_TOL_PX for x in errs),
+          f"r: every trip home on the stop distance 80 +- 30 px (err {errs})")
     lx, ly = r.game.leader
-    pulled = [r.game.monsters[i] for i in first3]  # the 3 hit at the far point (27 steps = ~380 px out)
-    by = [round(math.hypot(m.x - lx, m.y - ly)) for m in pulled if m.dead_t is not None]
-    check(len(by) == 3 and max(by) <= 12 * STEP, f"r: the 3 pulled die by the leader (px from it {by}, kills {r.game.kills})")
+    by = [round(math.hypot(m.x - lx, m.y - ly)) for m in r.game.monsters if m.dead_t is not None]
+    check(len(by) == len(r.game.monsters) and max(by) <= 12 * STEP,
+          f"r: every monster dies by the leader (px from it {by}, kills {r.game.kills})")
     pt = (r.summary or {}).get("hunt", r.summary or {}).get("pull_trips") if r.summary else None
     res["summary"] = pt
-    check(bool(pt) and pt.get("on") and pt.get("n", 0) >= 1, f"r: summary pull_trips ({pt})")
+    check(bool(pt) and pt.get("on") and pt.get("n", 0) >= 1 and pt.get("pull_over_m") == 0
+          and pt.get("step_out_after_home") == 0 and (pt.get("fights_near_leader_pct") or 0) >= 80,
+          f"r: summary pull_trips ({pt})")
     return r, res
 
 
@@ -962,7 +963,7 @@ def sc_r2():
     # rc13.11.23: after the trip it stands at its guard spot - that monster is fought only if it comes (no step to it)
     trips, t0 = [], None
     for e in seq:
-        if e["kind"] == "pull_wait":
+        if e["kind"] in ("pull_wait", "pull_screen_far"):  # rc13.11.26: a targeted trip starts without a wait
             t0 = r.rec_t0 + e["t"]
         elif e["kind"] == "pull_trip" and t0 is not None:
             trips.append((t0, r.rec_t0 + e["t"]))
@@ -979,6 +980,7 @@ def sc_r3():
     """Pull trip: a fence ~8 steps out -> stuck, detours, still home; a bow never pulls."""
     def fence(acc, game, run):
         game.wall = 100.0
+        game.monsters.clear()  # rc13.11.26: a monster on screen = a targeted trip; the free trip meets the fence
     r, res, seq = _pull_run("r3", fence, seconds=60.0)
     check(res["pull"].get("pull_stuck", 0) >= 1 and res["pull"].get("pull_detour", 0) >= 1,
           f"r3: stuck + detour ({res['pull']})")
@@ -1013,42 +1015,84 @@ def _sw(steps, side=0.0):
     return ux * d - uy * side, uy * d + ux * side
 
 
+def _pull_ok(name, r, seq, min_kills, near_pct=80):
+    """rc13.11.26: the rules every pull run keeps - no monster skipped, never more than M brought, every arrival within
+    HOME_TOL_PX of the stop distance, the kills by the leader, no step out of the ring after a return."""
+    from lineage_auto.features import pull_trip
+    errs = [e.get("home_err_px") for e in seq if e["kind"] == "pull_home"]
+    pt = (r.summary or {}).get("hunt", r.summary or {}).get("pull_trips") or {}
+    check(not any(e["kind"] == "pull_skip_mob" for e in seq), f"{name}: no monster skipped on the way")
+    check(errs and all(x is not None and abs(x) <= pull_trip.HOME_TOL_PX for x in errs),
+          f"{name}: home on the stop distance (err {errs})")
+    check(pt.get("pull_over_m") == 0 and pt.get("step_out_after_home") in (0, None), f"{name}: summary ({pt})")
+    check(len(r.game.kills) >= min_kills and (pt.get("fights_near_leader_pct") or 0) >= near_pct,
+          f"{name}: >= {min_kills} kills, >= {near_pct} % by the leader ({r.game.kills}, "
+          f"{pt.get('fights_near_leader_pct')})")
+
+
 def sc_s():
-    """(a) monsters N / E / S and a pack SW, the farthest SW: the 2 passive ones on the way are never hit, the
-    farthest and the 2 within R of it get one hit each, then back."""
+    """rc13.11.26: monsters N / E / S and a pack SW, all past the guard zone: each pulled by a targeted trip (nearest
+    first, one hit each, the pack round it within R), fought by the leader."""
     far = _sw(22)
     mobs = [(*far, 0), (far[0] + 60, far[1] - 30, 0), (far[0] - 65, far[1] - 25, 0),  # the pack (R 100, apart)
-            (*_sw(13, 45), 0), (*_sw(17, -45), 0),  # passive, next to the way (past our 150 px guard)
+            (*_sw(13, 45), 0), (*_sw(17, -45), 0),  # passive, next to the way
             (40.0, -180.0, 0), (280.0, 30.0, 0), (60.0, 190.0, 0)]  # N / E / S, nearer than the pack
-    r, res, seq = _far_run("s", mobs)
-    tg = next((e for e in seq if e["kind"] == "pull_target"), {})
-    check(tg and tg["point"][0] < 640 and tg["point"][1] > 395 and tg["steps"] > 18,
-          f"s: pull_target = the farthest, SW ({tg})")
-    first = r.game.dragged[:3]
-    check(len(first) == 3 and set(first) == {0, 1, 2}, f"s: the first 3 drags = the pack SW ({r.game.dragged[:6]})")
-    check(not set(r.game.dragged[:3]) & {3, 4}, "s: the 2 on the way never hit on the way out")
-    back = next((e for e in seq if e["kind"] == "pull_back"), {})
-    check(back.get("why") in ("enough", "hit_far"), f"s: back after the pack ({back})")
+    r, res, seq = _far_run("s", mobs, seconds=90.0)
+    check(any(e["kind"] == "pull_screen_far" for e in seq), "s: targeted trips at the monsters seen")
+    _pull_ok("s", r, seq, 6)
     return r, res
 
 
 def sc_s2():
-    """(b) the farthest 23 steps W; 3 aggressive monsters on the way chase us -> back at once (enough_on_way), the farthest never reached."""
-    r, res, seq = _far_run("s2", [(-23 * STEP, 0, 0), (-8 * STEP, -30, 60), (-11 * STEP, 30, 60), (-14 * STEP, -30, 60)])
-    back = next((e for e in seq if e["kind"] == "pull_back"), {})
-    check(back.get("why") == "enough_on_way", f"s2: 3 chasing on the way -> back enough_on_way ({back})")
-    first_trip = [e for e in seq[:seq.index(back) + 1]] if back else []
-    check(not any(e["kind"] == "pull_hit" for e in first_trip), "s2: no hit on that trip (the farthest left alone)")
+    """rc13.11.26: the farthest 23 steps W, 3 aggressive monsters on the way: never more than M brought, the kills by
+    the leader."""
+    r, res, seq = _far_run("s2", [(-23 * STEP, 0, 0), (-8 * STEP, -30, 60), (-11 * STEP, 30, 60), (-14 * STEP, -30, 60)],
+                           seconds=60.0)
+    _pull_ok("s2", r, seq, 3, near_pct=40)  # aggressive ones catch us mid-fight 160-230 px off (zone 2 x 80)
     return r, res
 
 
 def sc_s3():
-    """(c) the farthest 23 steps W; 2 aggressive monsters on the way -> on to the farthest, one hit -> 3 following -> back."""
-    r, res, seq = _far_run("s3", [(-23 * STEP, 0, 0), (-8 * STEP, -30, 60), (-11 * STEP, 30, 60)])
-    back = next((e for e in seq if e["kind"] == "pull_back"), {})
-    hits = [e for e in seq[:seq.index(back)] if e["kind"] == "pull_hit"] if back else []
-    check(len(hits) >= 1 and r.game.dragged[:1] == [0], f"s3: the farthest hit ({r.game.dragged[:3]})")
-    check(back.get("why") == "enough" and back.get("following", 0) >= 3, f"s3: 3 following -> back ({back})")
+    """rc13.11.26: the farthest 23 steps W, 2 aggressive on the way: every monster pulled and killed by the leader."""
+    r, res, seq = _far_run("s3", [(-23 * STEP, 0, 0), (-8 * STEP, -30, 60), (-11 * STEP, 30, 60)], seconds=60.0)
+    _pull_ok("s3", r, seq, 3, near_pct=40)
+    return r, res
+
+
+def sc_u():
+    """rc13.11.26 tests 1 / 3 / 6: knight, leader_stop_px 200, leader W, pull on. Two monsters 1.5 x 200 px off the
+    leader (inside its guard zone) are fought there first, no trip; one 3 x 200 px off is pulled by a targeted trip
+    after them and dies inside the zone; every return lands 200 +- 30 px from the crown, no step out after it."""
+    from lineage_auto.features import pull_trip
+    holder = {}
+
+    def setup(acc, game, run):
+        acc.scan.melee_pull, acc.scan.leader_stop_px = True, 200
+        lx, ly = game.leader
+        for dx, dy in ((300.0, 60.0), (200.0, -150.0), (600.0, 60.0)):  # A, A2 (1.5 x: in the zone), B (3 x)
+            holder.setdefault("i", []).append(len(game.monsters))
+            game.add(lx + dx, ly + dy, hp_sec=6.0, aggro_px=0)
+    # the leader W: NW at 200 px puts its crown (137 px over the feet) under the screen's top band, off the reader
+    r = Run("knight", "sword", move_range=0, leader_steps=_px_steps(200), leader_dir=(-1, 0), setup=setup, seconds=90.0)
+    res = r.general("u")
+    seq = [e for e in r.events if e["kind"].startswith("pull_") and e["kind"] != "pull_settings"]
+    a, a2, b = holder["i"]
+    mons = r.game.monsters
+    far = [e for e in seq if e["kind"] == "pull_screen_far"]
+    dead_a = max(mons[a].dead_t or 1e9, mons[a2].dead_t or 1e9) - r.rec_t0
+    check(mons[a].dead_t is not None and mons[a2].dead_t is not None, "u: both monsters in the guard zone die")
+    check(far and all(e["t"] >= dead_a - 0.5 for e in far),
+          f"u: no trip while a monster stands in the zone (trips at {[e['t'] for e in far]}, zone clear {dead_a:.1f})")
+    lx, ly = r.game.leader
+    check(mons[b].dead_t is not None and math.hypot(mons[b].x - lx, mons[b].y - ly) <= 400,
+          f"u: the 3 x one pulled, dies in the zone ({round(math.hypot(mons[b].x - lx, mons[b].y - ly))} px)")
+    errs = [e.get("home_err_px") for e in seq if e["kind"] == "pull_home"]
+    check(errs and all(x is not None and abs(x) <= pull_trip.HOME_TOL_PX for x in errs),
+          f"u: home on 200 +- 30 px (err {errs})")
+    pt = (r.summary or {}).get("hunt", r.summary or {}).get("pull_trips") or {}
+    check(pt.get("fights_near_leader_pct") == 100.0 and pt.get("step_out_after_home") in (0, None),
+          f"u: every kill by the leader, no step out after a return ({pt})")
+    res.update(home_err=errs, pulls=len(far))
     return r, res
 
 
@@ -1950,7 +1994,7 @@ def sc_t6():
     r, res, seq = _pull_run("t6", seconds=90.0)
     trips = []
     for e in seq:
-        if e["kind"] == "pull_wait":
+        if e["kind"] in ("pull_wait", "pull_screen_far"):  # rc13.11.26: a targeted trip starts without a wait
             trips.append([r.rec_t0 + e["t"], None])
         elif e["kind"] == "pull_trip" and trips:
             trips[-1][1] = r.rec_t0 + e["t"]
@@ -1969,7 +2013,7 @@ def sc_t6():
 
 
 SCENARIOS = {"t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
-             "j": sc_j, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2,
+             "j": sc_j, "u": sc_u, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2,
              "s": sc_s, "s2": sc_s2, "s3": sc_s3,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5, "t6": sc_t6}
 

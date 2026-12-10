@@ -618,6 +618,26 @@ The dev machine has no game; the bot will run on a separate game PC.
   while standing on the ring -> `session._step_hunt` -> `pull_trip.Trip(step=True)`: no target / hit / chaser / guard
   turn, the free walk of S (Planner direction) all of it, back to the leader_stop_px ring (short last click), then the
   beat fights; events step_wait / step_trip {why walked}, walk_reason step_hunt. e2e t11.
+- rc13.11.26: `python tests/test_rc13_11_26.py` + `tests/test_combat_e2e.py r r2 r3 s s2 s3 t6 u` (build.ps1 runs both; knight
+  mG1RN30H/.../rc131125_1210_1515/20261210_171153_hunt: leader_stop_px 200 but pull_home 81-84 px = R 100, pull_skip_mob x2) - the
+  tank pull has ONE stand distance: `LeaderHome.stop_px` = scan.leader_stop_px (PULL_STAND_SHARE gone), `LeaderHome.guard_point`
+  = the spot the follow click (`session._follow_point`) AND the trip's walk back (`Trip._back` via env.home()) aim at, home
+  within `pull_trip.HOME_TOL_PX` 30 (pull_home home_err_px). `pull_r_px` = only the hit radius round us ("Bán kính gom quanh
+  mình"). Guard zone = `scan.guard_mult` (2) x stop px round the leader's body column (`LeaderHome.guard_dist` / `in_guard`:
+  the crown or its feet) - targeting.out_of_range fights it there (before the standing rule), `session._tank_pull`: a box in
+  it = no trip; boxes only past it = a TARGETED trip (`Trip(target=)`, event pull_screen_far: run, one hit, back "hit"),
+  not within `leader.PULL_QUIET_SEC` 10 s of a return; the screen clean pull_wait_sec + on the guard spot + `_pull_hold`
+  (our HP >= pull_min_hp 80, no non-grey member under pull_party_hp 60 / poisoned; event pull_hold every 10 s, count
+  pull_hold_s) = a free trip. Out: the NEAREST box not hit yet (outside the zone) gets ONE drag (+ the boxes within R of it)
+  until M follow (`_count` = hits + chasers not hit; `_follow` also takes the box next to us); pull_skip_mob / `_far` gone;
+  aborts + `burst` (pull_burst_pct in `BURST_SEC` 3 s) and `leash` (crown within `CROWN_EDGE_PX` 80 of our screen / over the
+  HUD, or pull_leash_px; event pull_leash_stop). `pull_trip.crown_kept`: a box whose fight / pull spot would take the crown
+  off our screen is neither fought nor pulled. `LeaderHome._pull_hold` (pull sword): no follow while a box is in the zone or
+  we fight with the crown within 1.25 x the zone, no step OUT of the ring while boxes are on screen / 10 s after a return.
+  `Planner(mem=)` C4: per direction [monsters, stuck] x `DECAY` 0.9 a trip, `EXPLORE` 15 % random once something is
+  remembered, saved per (hunt map, odometry cell) in `pull_dirs.json` next to the config (Hunt tab "Xoá trí nhớ hướng").
+  Summary pull_trips + pull_home_err_px p50/p90, screen_far_pulls, pull_over_m, hits_p50, mobs_p50, pull_dir_scores,
+  fights_near_leader_pct / screen_kills_before_pull (event pull_kill), step_out_after_home, pull_hold. No Stats-tab on/off line.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

@@ -285,6 +285,26 @@ def _pull_trips(events):
                    empty=sum(1 for b in brought if not b), why=why,
                    dist_px=[e.get("dist_px") for e in trips][-50:],  # rc13.11.22: the real distance out of each trip
                    steps_set=sets[-1].get("steps") if sets else None)
+        # rc13.11.26: one stop distance - how far from it each trip came home, targeted trips, over M, hits, memory
+        err = [abs(e["home_err_px"]) for e in trips if e.get("home_err_px") is not None]
+        hits = [e.get("hits") or 0 for e in trips]
+        out.update(pull_home_err_px={"p50": _pct(err, 50), "p90": _pct(err, 90), "n": len(err)},
+                   screen_far_pulls=sum(1 for e in trips if e.get("targeted")),
+                   pull_over_m=sum(1 for e in trips if e.get("over_m")),
+                   hits_p50=_pct(hits, 50), mobs_p50=_pct(brought, 50),
+                   pull_dir_scores=trips[-1].get("dir_scores"))
+    kills = [e for e in events if e.get("kind") == "pull_kill"]
+    if kills:
+        out.update(fights_near_leader_pct=round(100.0 * sum(1 for e in kills if e.get("near")) / len(kills), 1),
+                   screen_kills_before_pull=sum(1 for e in kills if not e.get("after_trip")))
+    stop = sets[-1].get("stop_px") if sets else None
+    homes = [e.get("t") or 0.0 for e in events if e.get("kind") == "pull_home" and e.get("arrived") is not False]
+    if stop and homes:  # the ring rule stepping OUT within 10 s of a trip's return (back and forth; must be 0)
+        outs = [e.get("t") or 0.0 for e in events if e.get("kind") == "follow_start" and (e.get("px") or 0) < stop]
+        out["step_out_after_home"] = sum(1 for t in outs if any(0 <= t - h <= 10.0 for h in homes))
+    holds = [e for e in events if e.get("kind") == "pull_hold"]
+    if holds:
+        out["pull_hold"] = len(holds)
     return out
 
 
