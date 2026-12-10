@@ -91,7 +91,8 @@ def test_next_to_us_only_in_zone():
 
 def test_lost_search():
     lead, ctx, _t = _knight()
-    lead._last = ((0.0, -40.0), 0.0, None)  # last read: straight up
+    k = lm.minimap.SCALE
+    lead._last = ((0.0, -(CHAR[1] - 60) / k), 0.0, None)  # last read: straight up, 60 px under the top edge
     clicks, events = [], []
     ctx.char_pos = lambda rect: CHAR
     ctx.input = types.SimpleNamespace(click_at=lambda x, y: clicks.append((x, y)))
@@ -105,6 +106,10 @@ def test_lost_search():
     check(len(clicks) == sm.LOST_SEARCH_CLICKS, f"{sm.LOST_SEARCH_CLICKS} clicks, then stand ({len(clicks)})")
     check(all(abs(x - CHAR[0]) < 1 and y < CHAR[1] for x, y in clicks), f"toward the last read: up ({clicks[:1]})")
     check(events and events[0][0] == "leader_search", "event leader_search")
+    me2, clicks[:] = types.SimpleNamespace(ctx=ctx), []
+    lead._last = ((0.0, -80.0 / k), 0.0, None)  # 80 px off, mid screen: hidden, not gone (e2e t4)
+    sm.AccountSession._lost_search(me2, r, lead)
+    check(not clicks, "a crown lost in the middle of the screen: no click")
 
 
 def test_ui_strings():

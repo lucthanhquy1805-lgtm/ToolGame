@@ -651,7 +651,8 @@ The dev machine has no game; the bot will run on a separate game PC.
   cleared when a follow starts), `guard_dist` / `in_guard(p, w, char)`; a box next to us (NEAR_FIRST_PX) is fought only
   while we stand within the zone; Trip `_lead_pts` = the guard spot. The crown lost = `session._lost_search`:
   `LOST_SEARCH_CLICKS` 3 clicks of `LOST_SEARCH_PX` 150 toward its last real read (`LeaderHome._last`), one per
-  `LOST_SEARCH_GAP_SEC` 0.8, not in a fight, again only after a read (event leader_search). Hunt tab: the zone's line
+  `LOST_SEARCH_GAP_SEC` 0.8, not in a fight, again only after a read (event leader_search), only when the last
+  read was within `LOST_EDGE_PX` 120 of the screen edge (000827: y 53; a crown hidden mid-screen = stand, e2e t4). Hunt tab: the zone's line
   "chỗ đứng = cách trưởng nhóm X px", orange past `scan_panel.STOP_WARN_PX` 220.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`

@@ -100,6 +100,7 @@ PULL_CELL_PX = 40  # rc13.11.26 C4: the direction memory's minimap grid (odometr
 LOST_SEARCH_CLICKS = 3  # rc13.11.28: the crown lost = this many clicks toward its last read, then stand
 LOST_SEARCH_GAP_SEC = 0.8
 LOST_SEARCH_PX = 150
+LOST_EDGE_PX = 120  # ... only when its last read was this close to the screen's edge (it walked off the screen)
 HUD_TOP_PX = 770  # no click on the HUD (px at 1280x960)
 LURE_SKIP_SEC = 60.0  # rc13.11.27: a monster lured once is not lured again this long (it stays put if passive) ...
 LURE_SKIP_PX = 60  # ... while its box stands within this of where it stood
@@ -1395,7 +1396,8 @@ class AccountSession:
         return False
 
     def _lost_search(self, rect, lead):
-        """rc13.11.28 (000827: the crown went over the screen's top edge, the knight stood 165 s): the crown lost =
+        """rc13.11.28 (000827: the crown went over the screen's top edge, the knight stood 165 s): the crown lost with
+        its last read within LOST_EDGE_PX of the screen's edge =
         LOST_SEARCH_CLICKS short clicks toward its last real read, one every LOST_SEARCH_GAP_SEC (the beat reads the
         crown in between), then stand. Again only after the crown was seen. -> True when it clicked."""
         last = getattr(lead, "_last", None)
@@ -1410,6 +1412,12 @@ class AccountSession:
             self._lost_n = LOST_SEARCH_CLICKS  # it stood on us: nowhere to look
             return False
         k = rect.w / 1280.0
+        km = minimap.SCALE * rect.w / minimap.BASE_W
+        cx, cy = char[0] + vx * km, char[1] + vy * km  # where the crown was last read on screen
+        edge = LOST_EDGE_PX * k
+        if edge < cx < rect.w - edge and edge < cy < (HUD_TOP_PX * k) - edge:
+            self._lost_n = LOST_SEARCH_CLICKS  # it was well inside the screen: hidden, not gone - stand (e2e t4)
+            return False
         point = (char[0] + vx / d * LOST_SEARCH_PX * k, char[1] + vy / d * LOST_SEARCH_PX * k)
         point = (min(max(point[0], 10.0), rect.w - 10.0), min(max(point[1], 10.0), (HUD_TOP_PX - 10) * k))
         self.ctx.input.click_at(*rect.to_screen(*point))
