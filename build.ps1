@@ -97,9 +97,12 @@ if (-not $SkipE2E) {
     Write-Host "== tank pull: one stop distance / hits on the way / guard zone / hold / memory (tests\test_rc13_11_26.py)"
     & $py -u tests\test_rc13_11_26.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_26 failed - no build" }
-    Write-Host "== pull zone round the stand spot / crown lost search (tests\test_rc13_11_28.py)"
+    Write-Host "== crown lost search (tests\test_rc13_11_28.py)"
     & $py -u tests\test_rc13_11_28.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_28 failed - no build" }
+    Write-Host "== zone round the leader / guard / kill the lock / rescue / intercept / side / leader HP / drawing (tests\test_rc13_11_29.py)"
+    & $py -u tests\test_rc13_11_29.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_29 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

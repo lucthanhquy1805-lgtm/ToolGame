@@ -403,6 +403,10 @@ class ScanSettings:
     pull_min_hp: int = 80
     pull_party_hp: int = 60
     pull_leash_px: int = 0
+    # rc13.11.29 F1: a sword leaves its lock for a monster at the leader's feet while the leader's party bar is under
+    # this %; F6: the guard side, 0 auto (the side memory / opposite another melee in the zone), 1 left 2 right 3 up 4 down
+    rescue_hp_pct: int = 40
+    guard_side: int = 0
     # rc13.11.25 "săn theo bước" (features/pull_trip.Trip(step=True), bow and sword): the whole screen without a
     # monster for STEP_HUNT_WAIT_SEC -> walk step_hunt_steps out (all of it, no fight), back to the leader's ring, then
     # fight what came. Never together with the melee pull / the free hunt (step hunt wins).
@@ -519,6 +523,8 @@ class ScanSettings:
             pull_min_hp=min(100, max(0, int(data.get("pull_min_hp", 80)))),
             pull_party_hp=min(100, max(0, int(data.get("pull_party_hp", 60)))),
             pull_leash_px=min(2000, max(0, int(data.get("pull_leash_px", 0)))),
+            rescue_hp_pct=min(100, max(0, int(data.get("rescue_hp_pct", 40)))),
+            guard_side=min(4, max(0, int(data.get("guard_side", 0)))),
             pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),
@@ -824,6 +830,7 @@ class RecordSettings:
     # PLAN 0.38: records/ never grows past this; the oldest recordings go first (a long run rotates its
     # recording into a new folder every recorder.ROTATE_SEC).
     max_gb: float = 5.0
+    draw_zone: bool = True  # rc13.11.30 F5: a guarding sword saves zone/f_*_zone.jpg with the zone drawn (f_*.jpg stays clean)
 
     def frame_cap(self):
         """Regular frames before the RECORDING stops (PLAN 0.38: a hunt goes on without it). None = no cap."""
@@ -848,6 +855,7 @@ class RecordSettings:
             auto_stop_min=min(600, max(0, int(data.get("auto_stop_min", 0)))),
             stop_key=str(data.get("stop_key", "Pause")) if data.get("stop_key") in STOP_KEYS else "Pause",
             max_gb=min(500.0, max(0.5, float(data.get("max_gb", 5.0)))),
+            draw_zone=bool(data.get("draw_zone", True)),
         )
 
 

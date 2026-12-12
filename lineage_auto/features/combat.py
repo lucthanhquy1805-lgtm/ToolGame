@@ -91,6 +91,17 @@ RING_CHECK_STRIKES = 2
 # fence still ends it as unreachable / cap.
 WALL_MIN_DIST = 250
 NEAR_UNREACH_SEC = 4.0
+# rc13.11.29 D (user: "the one you hit must die"): a sword fighter leaves a LIVING lock only when it cannot reach it
+# (SWORD_UNREACH_SEC without a hit, detours tried) or it stood out of the zone / reach FLED_SEC (not hitting us).
+SWORD_UNREACH_SEC = 6.0
+FLED_SEC = 4.0
+# lock_left reasons (event lock_left, summary switch_while_alive / kill_rate_locked)
+LOCK_LEFT_WHY = {"gone": "dead", "unreachable": "unreachable", "no_progress": "unreachable", "wall": "unreachable",
+                 "no_sword_lock": "unreachable", "ring_gone": "unreachable", "fled": "fled", "town": "town",
+                 "char_dead": "town", "stopped": "town", "pull_danger": "town", "switch": "switch",
+                 "far_stall": "unreachable", "rescue": "rescue"}
+RESCUE_AGAIN_SEC = 5.0  # rc13.11.30 F1: after a rescue, the next one only this much later (no back and forth)
+FAR_STALL_KILL_SEC = 6.0  # rc13.11.30 F: a hand class that kills its lock first - far_stall = 6 s without a hit sign
 # PLAN 1.7 "pull": hits that make a monster follow (counted only with the attack cursor on it and the attack
 # command sent), how close to the start a monster counts as "it followed", how long to wait for that, and how
 # many trips to the same monster before giving up on it.
@@ -983,6 +994,8 @@ class CombatFeature(Feature):
                          if not in_self(p, char) and math.hypot(p[0] - anchor[0], p[1] - anchor[1]) > PROBE_NEAR_PX),
                         key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]))
         was = self._dragged
+        if self._kill_first():
+            others = []  # rc13.11.29 D / F: a hand class drags its own lock again, never another box
         for p in [tuple(anchor)] + others[:2]:
             self._dragged = None
             if self._drag_to_chat(*rect.to_screen(*p), why="refresh"):
@@ -1236,6 +1249,10 @@ class CombatFeature(Feature):
         if drag_d and outcome in KILL_OUTCOMES:
             self._reach_shot(drag_d, getattr(self, "_drag_dir", "h"))  # rc13.10: it died while we stood
         self._end_attack(outcome)
+        if self._kill_first() and anchor is not None:  # rc13.11.29 D
+            why = self.__dict__.pop("_left_why", None) or (
+                "dead" if outcome in KILL_OUTCOMES else LOCK_LEFT_WHY.get(outcome, outcome))
+            self._event("lock_left", why=why, outcome=outcome)
         det = getattr(self.targeting, "detector", None)
         if det is not None and hasattr(det, "kick"):
             det.kick()  # rc13.11.8 B5: the next target's boxes now, not at the next period
@@ -1463,6 +1480,7 @@ class CombatFeature(Feature):
         self._near_scan_t = self._near_ring_t = started
         self._plan_t, self._still_n = 0.0, 0  # rc13.11.10
         self._recast, self._oor, self._stall_t, self._stall_ref, self._gap = None, 0, None, None, None
+        self._oor_t = None  # rc13.11.30 F
         # rc13.4: keep the lock until it dies (wizard unchanged); rc13.6: the weapon picked on the Main tab
         kind = getattr(self.account, "weapon_kind", None)
         bow = kind() == "bow" if callable(kind) else getattr(self.character, "key", None) == "elf"
@@ -1515,6 +1533,7 @@ class CombatFeature(Feature):
                     self._event("lock_move", px=round(px), to=list(anchor))
                     moved_from = anchor
             self._dist = math.hypot(char[0] - anchor[0], char[1] - anchor[1])
+            kf = self._kill_first()
             if not hand and now - damage_t >= LOCK_NO_DAMAGE_SEC:  # rc13.4: spell fights only
                 self.targeting.block(anchor, ttl=NO_DAMAGE_BAN_SEC)
                 return self._finish(target, "no_damage_lock", anchor,
@@ -1549,6 +1568,8 @@ class CombatFeature(Feature):
                                                 f"{ring_strikes} cursor reads without the attack cursor (sword/bow)")
                         anchor, ring_strikes, hand = moved, 0, hand or self._dragged is not None
                         continue
+            elif kf and getattr(self, "_oor_t", None) is not None and updated is None:
+                return self._fled(target, char, anchor, now)  # rc13.11.30 F: out of the reach and its box gone = it left
             elif bow and updated is None and now - box_t >= BOX_GONE_FAST and (
                     self._die_near(anchor) or (now - box_t >= self._gone_sec(keep=True)
                                                and not self._lock_alive(rect))):
@@ -1562,23 +1583,30 @@ class CombatFeature(Feature):
                 gone = self._chat_readable() and self.account.loot.mode == "auto"
                 return self._finish(target, "gone" if gone else "vanished", anchor, f"box gone {now - box_t:.1f}s")
             # PLAN 1.7: the lock left the hunt range or the reach - rc13.7: the KEEP reach (targeting.REACH_KEEP)
+            kf = self._kill_first()
             if self.targeting.out_of_range(anchor, char, keep=True):
+                if kf:  # rc13.11.30 F: out of reach FLED_SEC before it is left
+                    if self._oor_leave(rect, char, now):
+                        return self._fled(target, char, anchor, now)
+                    continue
                 if bow and hand:  # rc13.11.9 A3: the game would walk after it
                     return self._out_of_reach(target, rect, char, anchor, now - started)
                 return self._finish(target, "lost", anchor, f"out of range at {self._dist:.0f}px")
-            if now - switch_t >= SWITCH_CHECK_SEC:
+            if kf and self._hand_reach(anchor, char, rect, ring):
+                self._oor_t = None
+            if not kf and now - switch_t >= SWITCH_CHECK_SEC:
                 switch_t = now  # rc13.9: the only ways off a living lock (plus leader_far above)
                 switched = self._switch(target, rect, char, anchor, now - started)
                 if switched is not None:
                     return switched
-            near = self._near_scan(rect, char, anchor, now) if not ring else None  # rc13.11.9 A1
+            near = self._near_scan(rect, char, anchor, now) if not ring and not kf else None  # rc13.11.9 A1
             if near is not None:
                 return self._leave_for(target, anchor, char, near, "near_threat", now - started)
             in_reach = self._hand_reach(anchor, char, rect, ring)
             self._gap_watch(now, in_reach)  # rc13.11.9 A5
             if in_reach:
                 self._oor = 0
-            if bow and self._dragged is not None and self._far_stall(now):  # rc13.11.9 B2
+            if bow and self._dragged is not None and self._far_stall(now, FAR_STALL_KILL_SEC if kf else FAR_STALL_SEC):
                 return self._finish_far_stall(target, rect, char, anchor, now)
             if in_reach and self._dragged is not None:
                 # rc13.7: dragged - the game follows the monster (it walking sends nothing); standing = walk check
@@ -1635,7 +1663,10 @@ class CombatFeature(Feature):
                 if not bow:
                     return self._finish(target, "lost", anchor, f"left the attack range at {self._dist:.0f}px")
                 self._oor += 1 if updated is not None else 0
-                if self._oor >= OUT_REACH_READS:  # rc13.11.9 A3: two detections out of the keep reach
+                if kf:  # rc13.11.30 F: FLED_SEC out of the reach, not two detections
+                    if self._oor_leave(rect, char, now):
+                        return self._fled(target, char, anchor, now)
+                elif self._oor >= OUT_REACH_READS:  # rc13.11.9 A3: two detections out of the keep reach
                     return self._out_of_reach(target, rect, char, anchor, now - started)
             paused = now < self.ctx.state.get("skill_pause_until", 0.0)
             if paused:
@@ -1736,6 +1767,8 @@ class CombatFeature(Feature):
             self._switch_note(anchor)
         elif why == "near_threat":
             st["hit_switch_t"] = now
+        elif why == "rescue":
+            pass  # rc13.11.30 F1: the old lock is wounded (taken back after), never blocked
         elif why == "approach":  # rc13.11.10: no block - it is wounded and taken back later
             st["approach_left"] = [(p, t) for p, t in st.get("approach_left", ())
                                    if now - t < APPROACH_BACK_SEC] + [(tuple(anchor), now)]
@@ -1864,14 +1897,14 @@ class CombatFeature(Feature):
             self.targeting.preselect_next(anchor, char)
         return self._finish(target, "lost", anchor, f"out of the reach at {self._dist:.0f}px (2 detections)")
 
-    def _far_stall(self, now):
+    def _far_stall(self, now, sec=FAR_STALL_SEC):
         """rc13.11.9 B2: True = a lock FAR_STALL_PX or farther showed no sign of a hit for FAR_STALL_SEC since the first
         drag (coming FAR_STALL_APPROACH_PX nearer is a sign)."""
         if self._stall_t is None:
             self._stall_t, self._stall_ref = self._hold_t, self._dist
         if self._dist <= self._stall_ref - FAR_STALL_APPROACH_PX:
             self._stall_t, self._stall_ref = now, self._dist
-        return self._dist >= FAR_STALL_PX and now - self._stall_t >= FAR_STALL_SEC
+        return self._dist >= FAR_STALL_PX and now - self._stall_t >= sec
 
     def _finish_far_stall(self, target, rect, char, anchor, now):
         self.targeting.block(anchor, ttl=FAR_STALL_BAN_SEC)
@@ -2179,6 +2212,46 @@ class CombatFeature(Feature):
             return "member"
         return None
 
+    def _kill_first(self):
+        """rc13.11.29 D / F (user: "the one you hit must die"): every hand class but the wizard leaves a LIVING lock
+        only when it cannot hurt it, it fled out of reach / the zone FLED_SEC, or we go to town / die."""
+        return getattr(self.account, "character_class", None) != "wizard"
+
+    def _rescue_point(self, char, anchor, now=None):
+        """rc13.11.30 F1 (sword fighters only): the leader's party bar under scan.rescue_hp_pct and a monster at its
+        feet (leader.on_leader) that is not our lock -> that monster, at most once per RESCUE_AGAIN_SEC; else None."""
+        if not self._sword_fighter():
+            return None
+        tg, now = self.targeting, time.time() if now is None else now
+        zl = getattr(tg, "zone_lead", None)
+        lead = zl() if callable(zl) else None
+        hp = getattr(lead, "hp_now", None)
+        if (lead is None or hp is None or hp >= self.account.scan.rescue_hp_pct
+                or now - getattr(self, "_rescue_t", -1e9) < RESCUE_AGAIN_SEC):
+            return None
+        w = self.ctx.rect().w
+        at = [p for p in self.ctx.state.get("mobs_seen") or ()  # every box: F6's other half too
+              if lead.on_leader(p, w) and math.hypot(p[0] - anchor[0], p[1] - anchor[1]) > LOCK_FOLLOW_RADIUS
+              and not in_self(p, char)]
+        return min(at, key=lambda p: lead.guard_dist(p, w)) if at else None
+
+    def _oor_leave(self, rect, char, now):
+        """rc13.11.30 F: a bow lock out of the keep reach - the first read stops the game walking after it (our feet
+        clicked, the lock kept: the hover re-drags it when it comes back), True once it stayed out FLED_SEC."""
+        if getattr(self, "_oor_t", None) is None:
+            self._oor_t = now
+            self._end_attack("out_of_reach")
+            self.input.click_at(*rect.to_screen(*char))
+            self._event("out_of_reach_wait", dist=round(self._dist))
+        return now - self._oor_t >= FLED_SEC
+
+    def _fled(self, target, char, anchor, now):
+        """rc13.11.30 F: the lock stayed out of the reach FLED_SEC - left alive (wounded), the next box at once."""
+        self._wound(anchor)
+        if self.targeting is not None:
+            self.targeting.preselect_next(anchor, char)
+        return self._finish(target, "fled", anchor, f"out of the reach {now - self._oor_t:.1f}s")
+
     def _sword_fighter(self):
         """rc13.10: a sword walks to its monster - no range_walk / brake / reach learning."""
         tg = self.targeting
@@ -2373,6 +2446,7 @@ class CombatFeature(Feature):
         self._dist, self._melee = math.hypot(char[0] - anchor[0], char[1] - anchor[1]), False
         self._box_gone, self._cursor_last, self._signal = 0.0, None, "box"
         melee_seen = False
+        sw, fled_t = self._kill_first(), None  # rc13.11.29 D / F: every hand class kills its lock first
         entry_char, entry_anchor = tuple(char), tuple(anchor)  # PLAN 1.10 B8: where the chase started
         # PLAN 1.7: a pull trip hits the monster PULL_HITS times and goes home; it is not fought to death.
         pull, pull_hits = self.pulling(anchor, char), 0
@@ -2534,7 +2608,15 @@ class CombatFeature(Feature):
                 elif not keep and dist <= MELEE_DIST and now - sword_t >= NO_SWORD_SEC and not ring:
                     return self._finish(target, "lost", anchor, f"no attack cursor for {now - sword_t:.1f}s")
                 if keep and not ring and self.targeting.out_of_range(anchor, char, keep=True):
-                    return self._finish(target, "lost", anchor, f"out of range at {dist:.0f}px")
+                    zl = getattr(self.targeting, "zone_lead", None)
+                    if not sw or not (callable(zl) and zl() is not None):
+                        # a standing sword (no zone) never follows a lock out of its hand reach: the game would walk
+                        return self._finish(target, "lost", anchor, f"out of range at {dist:.0f}px")
+                    fled_t = fled_t if fled_t is not None else now  # rc13.11.29 D: FLED_SEC out of the zone first
+                    if now - fled_t >= FLED_SEC:
+                        return self._finish(target, "fled", anchor, f"out of the zone {now - fled_t:.1f}s")
+                else:
+                    fled_t = None
                 walked = self._hold_walk(rect, now, stand) if stand and dist > MELEE_DIST else None
                 if walked is not None:  # rc13.7: move_range 0 - the hold walked us: let go, stop, ban 5 s
                     self._stop_hold_walk(rect, char, anchor, walked, ring)
@@ -2555,7 +2637,7 @@ class CombatFeature(Feature):
                         anchor, ring_strikes = moved, 0
                         screen_x, screen_y = rect.to_screen(*moved)
                 # rc13.10: the rc13.9 switch rules (near_threat / stall / hit) for melee too, every SWITCH_CHECK_SEC
-                if not pull and not ring and now - getattr(self, "_melee_switch_t", 0.0) >= SWITCH_CHECK_SEC:
+                if not pull and not ring and not sw and now - getattr(self, "_melee_switch_t", 0.0) >= SWITCH_CHECK_SEC:
                     self._melee_switch_t, self._dist = now, dist
                     switched = self._switch(target, rect, char, anchor, now - started)
                     if switched is not None:
@@ -2567,6 +2649,17 @@ class CombatFeature(Feature):
                 closer = (self.targeting.closer_than(anchor, char, hurt=hurt)
                           if self.targeting is not None and dist > MELEE_DIST
                           and not (pull and self.lure is not None) else None)
+                rescue = self._rescue_point(char, anchor) if sw and not pull and not ring else None
+                if rescue is not None:  # rc13.11.30 F1: the leader low + a monster at its feet = go there
+                    self._left_why, self._rescue_t = "rescue", time.time()
+                    return self._leave_for(target, anchor, char, rescue, "rescue", now - started)
+                if closer is not None and sw and not pull:
+                    if not self._kept_said:  # rc13.11.29 D: a sword kills its lock first, whatever comes nearer
+                        self._kept_said = True
+                        self._event("lock_kept", dist=round(dist), closer=round(math.hypot(closer[0] - char[0],
+                                                                                         closer[1] - char[1])),
+                                    hurt=bool(hurt))
+                    closer = None
                 if closer is not None and not pull and not (
                         hurt and math.hypot(closer[0] - char[0], closer[1] - char[1]) <= SWITCH_HURT_SHARE * dist):
                     closer = None  # rc13.7: kill the lock first; switch only when hit by one nearer than half
@@ -2624,10 +2717,10 @@ class CombatFeature(Feature):
                         fight_progress_t = now  # closer = progress
                     if dist <= MELEE_DIST or dist < best - PROGRESS_PX:
                         best, progress_t = min(best, dist), now
-                    elif now - progress_t > UNREACH_SEC and dist > best + 4 * PROGRESS_PX:
-                        return self._finish(target, "lost", anchor, f"ran off to {dist:.0f}px")
-                    elif now - progress_t > (NEAR_UNREACH_SEC if sword and dist <= NEAR_FIGHT_DIST
-                                             else UNREACH_SEC):
+                    elif now - progress_t > (SWORD_UNREACH_SEC if sw else UNREACH_SEC) and dist > best + 4 * PROGRESS_PX:
+                        return self._finish(target, "fled" if sw else "lost", anchor, f"ran off to {dist:.0f}px")
+                    elif now - progress_t > (SWORD_UNREACH_SEC if sw else NEAR_UNREACH_SEC
+                                             if sword and dist <= NEAR_FIGHT_DIST else UNREACH_SEC):
                         if self.targeting is not None:
                             self.targeting.block(anchor)
                         return self._finish(target, "unreachable", anchor,

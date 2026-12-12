@@ -974,7 +974,7 @@ def sc_r2():
         elif e["kind"] == "pull_trip" and t0 is not None:
             trips.append((t0, r.rec_t0 + e["t"]))
             t0 = None
-    fol = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "follow_click"]  # rc13.11.25: back to the ring
+    fol = [r.rec_t0 + e["t"] for e in r.events if e["kind"] in ("follow_click", "intercept")]  # rc13.11.25 / .29 F2
     outside = [round(t, 1) for t, _d, _w in r.game.walk_clicks if not any(a - 0.1 <= t <= b + 0.1 for a, b in trips)
                and not any(abs(t - f) <= 0.1 for f in fol)]
     check(not outside, f"r2: no ground click outside the trips but the follow ({outside[:6]})")
@@ -1559,12 +1559,12 @@ def sc_m():
     res = {}
     # m1: far lock (300 px), at t 6 an orc walks in at 60 px with a box
     def setup1(acc, game, run):
-        far = game.add(300, 0, hp_sec=14.0)
+        far = game.add(300, 0, hp_sec=5.0)  # rc13.11.30: dies before far_stall (6 s without coming = no hit)
         game.far = far
 
         def appear(g):
             far.x, far.y = 300.0, 0.0  # it stays where it was shot (one that comes at us is "near" anyway)
-            if g.t >= 6.0 and not getattr(g, "near_added", False):
+            if g.t >= 2.0 and not getattr(g, "near_added", False):
                 g.near_added = g.t
                 g.add(g.P[0] - 30, g.P[1] + 52, hp_sec=3.0)
         game.tick_fn = appear
@@ -1572,11 +1572,11 @@ def sc_m():
     res.update(r.general("m1"))
     g = r.game
     t0 = g.near_added - r.rec_t0
+    # rc13.11.30 F (user: "the one you hit must die"): no switch - the far orc dies first, then the near one
     sw = [e for e in _at(r, "near_threat_switch") if e["t"] >= t0]
-    res["near_switch_s"] = round(sw[0]["t"] - t0, 2) if sw else None
-    check(sw and sw[0]["t"] - t0 <= 0.6, f"m1: near_threat within 0.6 s of the near orc ({res['near_switch_s']})")
-    check(g.far.id in g.kills and _at(r, "resume_wounded"),
-          f"m1: the far orc taken back (resume_wounded {len(_at(r, 'resume_wounded'))}) and killed ({g.kills})")
+    check(not sw and g.kills[:2] == [g.far.id, g.far.id + 1],
+          f"m1: no near_threat switch, the far lock killed first, then the near orc ({len(sw)}, {g.kills})")
+    check((r.summary or {}).get("switch_while_alive") == 0, f"m1: switch_while_alive 0 ({(r.summary or {}).get('switch_while_alive')})")
     gaps = (r.summary or {}).get("no_attack_gaps")
     res["no_attack_gaps"] = gaps
     check(isinstance(gaps, dict) and "pct_of_fight" in gaps, f"m1: summary no_attack_gaps ({gaps})")
@@ -1598,8 +1598,8 @@ def sc_m():
     r = Run("prince", "bow", move_range=0, reach=360, setup=setup2, seconds=20.0)
     t0 = r.game.near_added - r.rec_t0
     sw = [e for e in _at(r, "near_threat_switch") if e["t"] >= t0]
-    res["ring_switch_s"] = round(sw[0]["t"] - t0, 2) if sw else None
-    check(sw and sw[0]["t"] - t0 <= 1.6, f"m2: ring-only near orc -> near_threat within 1.6 s ({res['ring_switch_s']})")
+    check(not sw and r.game.far.id in r.game.kills,
+          f"m2: ring-only near orc: no switch, the far lock killed ({len(sw)}, {r.game.kills})")
     r.cleanup()
     # m3: every hotbar key stops the attack; HP 40 % falling -> the HP potion goes out in the fight
     def setup3(acc, game, run):
@@ -1630,11 +1630,16 @@ def sc_m():
         game.tick_fn = walk_off
     # the game's reach (600) past the bot's keep bound (sector E 471 x 1.17 = 551): the drop must come first
     r = Run("prince", "bow", move_range=0, reach=600, setup=setup4, seconds=20.0)
-    drop = _at(r, "out_of_reach_drop")
+    # rc13.11.30 F: out of the reach FLED_SEC (4 s, the game stopped by a click on our feet) = fled, never at once
+    drop = [e for e in _at(r, "fight_end") if e["outcome"] == "fled"]
+    wait = _at(r, "out_of_reach_wait")
     res["m4_ends"] = [(e["t"], e["outcome"], e["dist"]) for e in _at(r, "fight_end")][:6]
     nxt = [e for e in _at(r, "drag_chat") if drop and e["t"] > drop[0]["t"]]
     res["drop_to_next_ms"] = round(1000 * (nxt[0]["t"] - drop[0]["t"])) if drop and nxt else None
-    check(drop, f"m4: out_of_reach_drop ({len(drop)})")
+    check(drop and wait and 0 < drop[0]["t"] - wait[0]["t"] <= 4.5
+          and not any(e["outcome"] in ("gone", "vanished") for e in _at(r, "fight_end")),
+          f"m4: left as fled (its box gone / 4 s out of the reach, never counted dead) "
+          f"{round(drop[0]['t'] - wait[0]['t'], 1) if drop and wait else None} s after it left the reach")
     res["m4_walked_px"] = round(math.hypot(*r.game.P))
     check(res["m4_walked_px"] <= 40, f"m4: the character did not walk after it ({res['m4_walked_px']} px, "
                                      f"clicks {r.game.walk_clicks[:3]})")
@@ -1648,9 +1653,135 @@ def sc_m():
     st = _at(r, "far_stall")
     ends = [e for e in _at(r, "fight_end")]
     res["far_stall_s"] = st[0]["seconds"] if st else None
-    check(st and 3.5 <= st[0]["seconds"] <= 5.0 and not any(e["outcome"] == "cap" for e in ends),
-          f"m5: far_stall after ~4 s, no cap ({res['far_stall_s']}, {[e['outcome'] for e in ends][:4]})")
+    check(st and 5.5 <= st[0]["seconds"] <= 7.0 and not any(e["outcome"] == "cap" for e in ends),
+          f"m5: far_stall after ~6 s (rc13.11.30 F: 6 s without a hit sign), no cap ({res['far_stall_s']}, {[e['outcome'] for e in ends][:4]})")
     r.cleanup()
+    return r, res
+
+
+def sc_v():
+    """rc13.11.29 E8: a monster in the leader's zone = no pull trip, it is fought; the zone clean pull_wait_sec -> a trip
+    of the user's S steps (pull_out steps = scan.pull_steps)."""
+    def extra(acc, game, run):
+        lx, ly = game.leader
+        game.zone_mob = game.add(lx + 40, ly + 30, hp_sec=4.0, aggro_px=0)
+    r, res, seq = _pull_run("v", extra, seconds=60.0)
+    m = r.game.zone_mob
+    died = None if m.dead_t is None else m.dead_t - r.rec_t0
+    outs = [e for e in seq if e["kind"] == "pull_out"]
+    res["zone_mob_dead"] = None if died is None else round(died, 1)
+    check(died is not None and outs and outs[0]["t"] > died,
+          f"v: the monster in the zone dies before any trip (dead {res['zone_mob_dead']}, first out "
+          f"{outs[0]['t'] if outs else None})")
+    check(outs and all(e.get("steps") in (r.acc.scan.pull_steps, "screen") or isinstance(e.get("steps"), int)
+                       and e["steps"] <= r.acc.scan.pull_steps for e in outs),
+          f"v: trips of the user's S ({r.acc.scan.pull_steps}) ({[e.get('steps') for e in outs][:4]})")
+    return r, res
+
+
+def _hurt_by(mob, floor=40.0, rate=6.0):
+    """A tick that drops our HP while ``mob`` is alive and within 70 px of us (it hits us)."""
+    def tick(g):
+        if mob["m"] is not None and mob["m"].dead_t is None and math.hypot(mob["m"].x - g.P[0], mob["m"].y - g.P[1]) <= 70:
+            g.hp = max(floor, g.hp - rate * g._dt)
+    return tick
+
+
+def sc_w():
+    """rc13.11.29 E9 (knight, pull zone on): fighting A 150 px off, B comes to 40 px and hits us -> A to death first,
+    then B (switch_while_alive 0); w2: A runs out of the zone and stays -> left after 4 s (fled), B killed."""
+    res = {}
+    def setup(acc, game, run):
+        acc.scan.melee_pull = True
+        game.A = game.add(150, 0, hp_sec=8.0, aggro_px=0)
+        hold = {"m": None}
+
+        def tick(g):
+            if g.target is g.A and getattr(g, "b_t", None) is None and g.t >= 1.0:
+                g.b_t = g.t
+                hold["m"] = g.B = g.add(g.P[0] - 40, g.P[1] + 5, hp_sec=3.0, aggro_px=400)
+            _hurt_by(hold)(g)
+        game.tick_fn = tick
+    r = Run("knight", "sword", move_range=0, leader_steps=_px_steps(80), setup=setup, seconds=40.0)
+    res.update(r.general("w"))
+    g = r.game
+    s = r.summary or {}
+    res["kills"] = list(g.kills)
+    check(getattr(g, "b_t", None) is not None and g.kills[:2] == [g.A.id, g.B.id],
+          f"w: A killed first, then B ({g.kills})")
+    check(s.get("switch_while_alive") == 0, f"w: switch_while_alive 0 ({s.get('switch_while_alive')}, {s.get('lock_left')})")
+    r.cleanup()
+
+    def setup2(acc, game, run):
+        acc.scan.melee_pull = True
+        game.A = game.add(150, 0, hp_sec=60.0, aggro_px=0)
+        game.B = game.add(-60, 60, hp_sec=3.0, aggro_px=0)
+
+        def tick(g):
+            if g.target is g.A and getattr(g, "run_t", None) is None:
+                g.run_t = g.t
+            if getattr(g, "run_t", None) is not None and g.A.x < 900:
+                g.A.x += 200 * g._dt  # out of the zone (400 px round the leader) and it stays there
+        game.tick_fn = tick
+    r = Run("knight", "sword", move_range=0, leader_steps=_px_steps(80), setup=setup2, seconds=40.0)
+    ends = [(e["outcome"], e.get("seconds")) for e in _at(r, "fight_end")]
+    fled = [e for e in _at(r, "lock_left") if e.get("why") == "fled"]
+    res["w2_ends"] = ends[:5]
+    check(fled and r.game.B.id in r.game.kills, f"w2: A fled out of the zone -> left (fled), B killed ({ends[:5]}, "
+                                                f"{r.game.kills})")
+    return r, res
+
+
+def sc_x():
+    """rc13.11.30 F (bow prince): shooting A 350 px off, B comes to 60 px and hits us -> A to death, then B; no
+    switch event, switch_while_alive 0 (A out of the reach 5 s = left: m4)."""
+    def setup(acc, game, run):
+        game.A = game.add(350, 0, hp_sec=5.0, aggro_px=0)  # dies before far_stall (6 s with no sign of a hit)
+        hold = {"m": None}
+
+        def tick(g):
+            g.A.x, g.A.y = 350.0, 0.0
+            if g.target is g.A and getattr(g, "b_t", None) is None and g.t >= 1.5:
+                g.b_t = g.t
+                hold["m"] = g.B = g.add(g.P[0] + 60, g.P[1], hp_sec=3.0, aggro_px=0)
+            _hurt_by(hold)(g)
+        game.tick_fn = tick
+    r = Run("prince", "bow", move_range=0, reach=420, setup=setup, seconds=40.0)
+    res = r.general("x")
+    g = r.game
+    sw = [e for e in r.events if e["kind"].endswith("_switch")]
+    check(getattr(g, "b_t", None) is not None and g.kills[:2] == [g.A.id, g.B.id] and not sw,
+          f"x: A killed first, then B, no switch ({g.kills}, {[e['kind'] for e in sw]})")
+    check((r.summary or {}).get("switch_while_alive") == 0, f"x: switch_while_alive 0 ({(r.summary or {}).get('lock_left')})")
+    return r, res
+
+
+def sc_y():
+    """rc13.11.30 F2 (knight, zone 400): a monster 600 px from the leader walking at it -> met at the zone's edge
+    (intercept), killed before it reaches the leader."""
+    def setup(acc, game, run):
+        acc.scan.melee_pull = True
+        lx, ly = game.leader
+        game.M = game.add(lx + 600, ly + 40, hp_sec=3.0, aggro_px=0)
+
+        def tick(g):
+            m = g.M
+            if m.dead_t is None and not m.aggro:
+                dx, dy = lx - m.x, ly - m.y
+                d = math.hypot(dx, dy)
+                if d > 30:
+                    m.x, m.y = m.x + dx / d * 100 * g._dt, m.y + dy / d * 100 * g._dt
+        game.tick_fn = tick
+    r = Run("knight", "sword", move_range=0, leader_steps=_px_steps(80), setup=setup, seconds=30.0)
+    res = r.general("y")
+    g = r.game
+    lx, ly = g.leader
+    icpt = _at(r, "intercept")
+    res["dead_from_leader"] = round(math.hypot(g.M.x - lx, g.M.y - ly)) if g.M.dead_t is not None else None
+    check(icpt, f"y: intercept ({len(icpt)})")
+    check(res["dead_from_leader"] is not None and res["dead_from_leader"] > 60,
+          f"y: killed before it reaches the leader ({res['dead_from_leader']} px from it)")
+    check(((r.summary or {}).get("intercepts") or 0) >= 1, f"y: summary intercepts ({(r.summary or {}).get('intercepts')})")
     return r, res
 
 
@@ -2007,14 +2138,14 @@ def sc_t6():
         elif e["kind"] == "pull_trip" and trips:
             trips[-1][1] = r.rec_t0 + e["t"]
     # rc13.11.26: a follow click back to the ring (a fight pushed us out of it) is the rule, not a stray click
-    fol = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "follow_click"]
+    fol = [r.rec_t0 + e["t"] for e in r.events if e["kind"] in ("follow_click", "intercept")]  # rc13.11.29 F2: meeting one
     outside = [round(t, 1) for t, _d, _w in r.game.walk_clicks
                if not any(a - 0.1 <= t <= (b if b is not None else 1e9) + 0.1 for a, b in trips)
                and not any(abs(t - f) <= 0.1 for f in fol)]
     check(trips, f"t6: a pull trip ran ({len(trips)})")
     check(not outside, f"t6: no ground click outside the trips but the follow ({outside[:6]})")
     s = r.summary or {}
-    check(s.get("clicks_after_arrive", 0) == 0 and set(s.get("walk_reason") or {}) <= {"pull_trip", "follow", "brake"},
+    check(s.get("clicks_after_arrive", 0) == 0 and set(s.get("walk_reason") or {}) <= {"pull_trip", "follow", "brake", "intercept"},
           f"t6: walk_reason {s.get('walk_reason')}, clicks_after_arrive {s.get('clicks_after_arrive')}")
     res["walk_reason"] = s.get("walk_reason")
     return r, res
@@ -2023,7 +2154,8 @@ def sc_t6():
 SCENARIOS = {"t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "u": sc_u, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2,
              "s": sc_s, "s2": sc_s2, "s3": sc_s3,
-             "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5, "t6": sc_t6}
+             "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5, "t6": sc_t6,
+             "v": sc_v, "w": sc_w, "x": sc_x, "y": sc_y}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

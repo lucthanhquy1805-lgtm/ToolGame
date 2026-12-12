@@ -41,6 +41,8 @@ FIELDS = (
     ("pull_min_hp", "scan_pull_min_hp", 0, 100, 5, 1),  # rc13.11.26 C3
     ("pull_party_hp", "scan_pull_party_hp", 0, 100, 5, 1),
     ("pull_leash_px", "scan_pull_leash", 0, 2000, 50, 1),  # rc13.11.26 C5: 0 = the crown's screen
+    ("rescue_hp_pct", "scan_rescue_hp", 0, 100, 5, 1),  # rc13.11.29 F1
+    ("guard_side", "scan_guard_side", 0, 4, 1, 1),  # rc13.11.29 F6: 0 auto 1 left 2 right 3 up 4 down
     ("lure_max_sec", "scan_lure_max", 10, 600, 10, 1),
     ("spell_min_mp_pct", "scan_spell_mp", 0, 100, 5, 1),  # PLAN 1.9
     ("lock_keep", "scan_lock_keep", 0, 1, 1, 1),  # rc13.2: -1 saved = the class default
@@ -76,6 +78,7 @@ def pull_shown(account):
 
 STOP_WARN_PX = 220  # rc13.11.28: a stop distance past this loses the crown over the top edge (leader above us)
 PULL_FIELDS = ("melee_pull", "pull_zone_px", "pull_back_px", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
+               "rescue_hp_pct", "guard_side",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
@@ -156,10 +159,13 @@ class ScanPanel(Panel):
             if name == "pull_steps":  # rc13.11.21: S in px and what the screen lets through, next to the box
                 self.lbl_pull_px = ttk.Label(parent, text="", foreground="#555")
                 self.lbl_pull_px.grid(row=row, column=2, sticky="w", padx=(6, 0))
-            if name == "pull_zone_px":  # rc13.11.28: round our stand spot + the stop distance warning
+            if name == "pull_zone_px":  # rc13.11.29: the radius round the leader + the stop distance
                 self.lbl_pull_zone = ttk.Label(parent, text="", foreground="#555")
                 self.lbl_pull_zone.grid(row=row, column=2, sticky="w", padx=(6, 0))
-            if name in ("pull_steps", "pull_zone_px", "leader_stop_px"):
+            if name == "guard_side":  # rc13.11.29 F6: the number's name next to it
+                self.lbl_guard_side = ttk.Label(parent, text="", foreground="#555")
+                self.lbl_guard_side.grid(row=row, column=2, sticky="w", padx=(6, 0))
+            if name in ("pull_steps", "pull_zone_px", "leader_stop_px", "guard_side"):
                 spin.config(command=lambda: (self.tab.request_save(), self.pull_label()))
                 spin.bind("<KeyRelease>", lambda _e: self.pull_label())
             if name in TANK_FIELDS:
@@ -586,7 +592,18 @@ class ScanPanel(Panel):
             stop = int(self.vars["leader_stop_px"].get()) if "leader_stop_px" in self.vars else                 self.account.scan.leader_stop_px
         except (tk.TclError, ValueError):
             return
-        text = self.t("pull_zone_hint", stop=stop)
+        try:
+            zone = int(self.vars["pull_zone_px"].get())
+        except (tk.TclError, ValueError, KeyError):
+            zone = self.account.scan.pull_zone_px
+        text = self.t("pull_zone_hint", stop=stop, zone=zone)
+        side = getattr(self, "lbl_guard_side", None)
+        if side is not None:
+            try:
+                n = min(4, max(0, int(self.vars["guard_side"].get())))
+            except (tk.TclError, ValueError):
+                n = 0
+            side.config(text=self.t("guard_sides").split("|")[n])
         if stop > STOP_WARN_PX:
             text += "  " + self.t("warn_stop_far", px=STOP_WARN_PX)
         lbl.config(text=text, foreground="#e65100" if stop > STOP_WARN_PX else "#555")

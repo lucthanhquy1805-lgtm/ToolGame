@@ -419,11 +419,11 @@ cb.BOX_GONE_SEC=1.0; cb.NO_SWORD_SEC=0
 # PLAN 0.32: lock inside melee range, box still detected, but no attack cursor -> hitting nothing, leave
 assert fight('ground',[(700,400)]*500,dies=[(712,418)])[0]=='lost'
 cb.NO_SWORD_SEC=1.0
-cb.UNREACH_SEC=0; cb.DETOUR_AFTER=10
+cb.UNREACH_SEC=0; cb.DETOUR_AFTER=10; cb.SWORD_UNREACH_SEC=0  # rc13.11.29: a hand class waits 6 s (here 0)
 far=FakeTg([(720,400)]*400,[]); o=fight('ground',[],tgo=far)
 assert o[:2]==('unreachable',0) and far.blocked==[(720,400)], o                    # 80 px (beyond melee), never closer
-assert fight('ground',[(900,400)]*400,start=(720,400))[0]=='lost'     # 80 px -> 260 px: ran off, lost (no blacklist)
-cb.UNREACH_SEC=1.5; cb.DETOUR_AFTER=0.8
+assert fight('ground',[(900,400)]*400,start=(720,400))[0] in ('lost','fled')  # 80 -> 260 px: ran off (no blacklist)
+cb.UNREACH_SEC=1.5; cb.DETOUR_AFTER=0.8; cb.SWORD_UNREACH_SEC=6.0
 # PLAN 0.31: MELEE (lock < 70 px + sword) never side steps / gives up / blacklists; only the melee cap ends it
 cb.SIDESTEP_AFTER=0; cb.NO_PROGRESS_SEC=0
 mel=FakeTg([(700,400)]*400,[]); o=fight('attack',[],tgo=mel)
@@ -439,7 +439,7 @@ cb.UNREACH_SEC=1.5; cb.SIDESTEP_AFTER=5.0; cb.NO_PROGRESS_SEC=8.0
 # rc13.7: a monster much closer than the lock but HP not falling -> the lock is killed first (event lock_keep once);
 # the switch itself (HP falling + nearer than half) is tests/test_rc13_4.test_hurt_keep
 sw=FakeTg([(760,400)]*500,[]); sw.closer=(660,392); o=fight('attack',[],tgo=sw,start=(760,400))
-assert o[0]=='cap' and sw.locks[-1]==(760,400) and o[2].get('lock_keep')==1, (o,sw.locks)
+assert o[0]=='cap' and sw.locks[-1]==(760,400) and (o[2].get('lock_keep') or o[2].get('lock_kept'))==1, (o[:2],sw.locks[-1])  # rc13.11.29: lock_kept
 # PLAN 0.32: the same box with no attack cursor on it (own sprite / pet / another player) -> stay on the lock
 sw=FakeTg([(760,400)]*500,[]); sw.closer=(660,392); sw.probe_ok=False; o=fight('attack',[],tgo=sw,start=(760,400))
 assert o[0]=='cap' and sw.locks[-1]==(760,400), (o,sw.locks)

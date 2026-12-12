@@ -24,6 +24,8 @@ class StatsPanel(Panel):
         self.lbl_runtime.pack(anchor="w")
         self.lbl_kills = ttk.Label(self.frame, text="", font=("Segoe UI", 10, "bold"))
         self.lbl_kills.pack(anchor="w")
+        self.lbl_leader = ttk.Label(self.frame, text="")  # rc13.11.30 F4
+        self.lbl_leader.pack(anchor="w")
 
         self.lbl_monsters_title = ttk.Label(self.frame, text="")
         self.lbl_monsters_title.pack(anchor="w", pady=(6, 0))
@@ -51,6 +53,8 @@ class StatsPanel(Panel):
             snap = self.tab.session.ctx.stats.snapshot()
             self.lbl_runtime.config(text=self.t("stats_runtime", time=format_runtime(snap["runtime_sec"])))
             self.lbl_kills.config(text=self.t("stats_kills", kills=snap["kills"], per_hour=snap["kills_per_hour"]))
+            loss = snap.get("leader_hp_loss_per_min")
+            self.lbl_leader.config(text="" if loss is None else f"{self.t('stats_leader_loss')}: {loss}")
             by_name = snap["kills_by_name"]
             self._set(self.monsters, "\n".join(f"{n}  {c}" for n, c in by_name.items()) or "-")
             counts = snap["counts"]

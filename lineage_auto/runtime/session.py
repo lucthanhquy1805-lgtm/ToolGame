@@ -105,6 +105,10 @@ HUD_TOP_PX = 770  # no click on the HUD (px at 1280x960)
 LURE_SKIP_SEC = 60.0  # rc13.11.27: a monster lured once is not lured again this long (it stays put if passive) ...
 LURE_SKIP_PX = 60  # ... while its box stands within this of where it stood
 PULL_KILL_AFTER_SEC = 30.0  # a kill this soon after a trip came home = a pulled monster (else one seen on screen)
+INTERCEPT_CLICK_SEC = 0.5  # rc13.11.30 F2: one walk click toward the meeting spot this often ...
+INTERCEPT_STOP_PX = 30  # ... none once we stand this close to it
+INTERCEPT_NEW_SEC = 3.0  # an intercept click this long after the last one = a new monster met (summary intercepts)
+SIDE_SAVE_SEC = 60.0  # rc13.11.30 F3: the guard side memory written to pull_dirs.json at most this often
 STEP_HUNT_WAIT_SEC = 2.0  # rc13.11.25: the screen empty this long (not one detection gap) = a step-hunt walk
 SUPPORT_LOOK_SEC = 0.5  # rc13.11.25: 1 s lagged the follow 3 s, 0.25 s cost the buff queue (e2e h3 22.9 s late)  # rc13.11.15
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
@@ -997,6 +1001,9 @@ class AccountSession:
         if feet is None or getattr(lead, "moving", False) or getattr(lead, "mode", "stand") == "follow" or clean is None:
             self._pull_clean_t = now  # no crown on screen / the leader walks: nothing to guard, the clock starts over
             return False
+        if lead.protect(rect.w):  # rc13.11.29 C: a monster in the zone / the leader hit = guard, no trip
+            self._pull_clean_t = now
+            return False
         k = rect.w / 1280.0
         zone = lead.zone_px(rect.w)
         r_px = scan.pull_back_px * k  # rc13.11.27: a lure trip turns this far short of it
@@ -1006,7 +1013,7 @@ class AccountSession:
             at = (p[0] - (p[0] - char[0]) / d * min(d, r_px), p[1] - (p[1] - char[1]) / d * min(d, r_px))
             return pull_trip.crown_kept(lead.point, at, char, rect.w, rect.h)
         def here(p):  # fought where it stands (targeting.out_of_range's own rule)
-            return lead.in_guard(p, rect.w, char) and pull_trip.crown_kept(lead.point, p, char, rect.w, rect.h)
+            return lead.in_guard(p, rect.w) and pull_trip.crown_kept(lead.point, p, char, rect.w, rect.h)
         skip = [(q, u) for q, u in getattr(self, "_lure_skip", []) if u > now]  # lured, never came (passive)
         self._lure_skip = skip
         boxes = [p for p in self.ctx.state.get("mobs_seen") or ()  # banned / village (name ban) / a member / us /
@@ -1024,6 +1031,10 @@ class AccountSession:
             if now - self.ctx.state.get("pull_home_t", -1e9) < leader_mod.PULL_QUIET_SEC:
                 return False  # a trip just came home: what it hit is on its way here - no new trip at it
             target = min(boxes, key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]))
+            if hasattr(lead, "approaching") and (not lead.watched(target, rect.w) or lead.approaching(target, rect.w)):
+                # rc13.11.30 F2: watched INTERCEPT_READS reads first - one coming at the leader by itself is met at the
+                # zone's edge (session._intercept), never lured
+                return False
         else:
             if now - clean < scan.pull_wait_sec:
                 return False
@@ -1046,7 +1057,7 @@ class AccountSession:
             dx, dy = target[0] - char[0], target[1] - char[1]
             idx = pull_trip.nearest_dir(dx, dy) if math.hypot(dx, dy) >= 1 else 0
             event("pull_screen_far", point=[round(target[0]), round(target[1])],
-                  leader_px=round(lead.guard_dist(target, rect.w, char) or 0), zone_px=round(zone))
+                  leader_px=round(lead.guard_dist(target, rect.w) or 0), zone_px=round(zone))
         else:
             event("pull_wait", clean_s=round(now - clean, 1))
             d = math.hypot(feet[0] - char[0], feet[1] - char[1])
@@ -1123,6 +1134,51 @@ class AccountSession:
         else:
             self._pull_hold_t = (now, last[1])
         return why
+
+    def _intercept(self, rect, char, now=None):
+        """rc13.11.30 F2 (sword, melee pull, idle - never off a living lock): a monster outside the zone coming at the
+        leader (LeaderHome.coming) is met at the zone's edge: a walk click to the meeting spot every
+        INTERCEPT_CLICK_SEC; the beat fights it once it is in the zone. Also keeps the F3 side memory in pull_dirs.json.
+        -> True when it clicked."""
+        tg = self.targeting
+        zl = getattr(tg, "zone_lead", None)
+        lead = zl() if callable(zl) else None
+        if lead is None or not hasattr(lead, "coming"):
+            return False
+        now = time.monotonic() if now is None else now
+        self._side_mem_sync(lead, now)
+        lead.protect(rect.w)  # the newest detection into its tracks
+        got = lead.coming(rect.w)
+        k = rect.w / 1280.0
+        if (got is None or math.hypot(got[1][0] - char[0], got[1][1] - char[1]) <= INTERCEPT_STOP_PX * k
+                or now - getattr(self, "_icpt_t", -1e9) < INTERCEPT_CLICK_SEC):
+            return False
+        p, spot, eta = got
+        first = now - getattr(self, "_icpt_t", -1e9) >= INTERCEPT_NEW_SEC
+        self._icpt_t = now
+        self.ctx.input.click_at(*rect.to_screen(*spot))
+        self.ctx.note_walk(char, spot, rect, reason="intercept")
+        rec = self.ctx.recorder
+        if rec:
+            if first:
+                rec.count("intercepts")
+            rec.event("intercept", first=first, eta=round(eta, 2), mob_px=round(lead.guard_dist(p, rect.w) or 0),
+                      spot_px=round(math.hypot(spot[0] - char[0], spot[1] - char[1])))
+        return True
+
+    def _side_mem_sync(self, lead, now):
+        """rc13.11.30 F3: the guard side memory per hunt map, kept with the pull directions (key "guard|<map>")."""
+        self._pull_planner_for(self.ctx.rect())  # loads self._pull_mems once
+        key = f"guard|{self.account.hunt_map}"
+        if getattr(self, "_side_key", None) != key:
+            self._side_key = key
+            saved = self._pull_mems.get(key)
+            lead.side_mem = [float(a) for a, _b in saved] if saved else [0.0] * 8
+            self._side_saved, self._side_save_t = list(lead.side_mem), now
+        elif lead.side_mem != getattr(self, "_side_saved", None) and now - self._side_save_t >= SIDE_SAVE_SEC:
+            self._pull_mems[key] = [[round(v, 3), 0.0] for v in lead.side_mem]
+            self._side_saved, self._side_save_t = list(lead.side_mem), now
+            self._pull_mem_save()
 
     def _pull_mem_key(self, rect):
         pos = getattr(getattr(self.targeting, "odo", None), "pos", None)
@@ -1277,7 +1333,7 @@ class AccountSession:
             clock=time.monotonic, sleep=ctx.sleep, running=running, view=lambda: (fresh()[0].w, fresh()[0].h),
             char=lambda: fresh()[1], boxes=boxes, leader=leader, home=home, leader_moving=lambda: bool(lead.moving),
             hp=lambda: ctx.read_hp(ctx.rect()), following=following, walked=walked, drag=drag, click=click,
-            event=event)
+            event=event, in_zone=lambda p: lead.in_guard(p, ctx.rect().w))  # rc13.11.29: THE zone test
 
     def _reach_step(self, rect, char, last_target, now=None):
         """rc13.7: see REACH_STEP_IDLE. -> True when it stepped."""
@@ -1709,6 +1765,8 @@ class AccountSession:
                             self.ctx.state.pop("home_fight", None)  # rc12.4: the blocker / attacker fought
                             self._walk_home(rect)  # PLAN 1.7: a fight in the field ends at the start point
                             mark("walk_home")
+                        elif self._intercept(rect, char):
+                            mark("intercept")
                         elif self._step_hunt(rect, char):
                             mark("step_hunt")
                         elif self._tank_pull(rect, char):

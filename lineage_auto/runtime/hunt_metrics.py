@@ -175,6 +175,8 @@ def metrics(events, duration, kills=None, frames=None):
         "spell_fail_n": sum(1 for e in events if e.get("kind") == "spell_fail"),
         # rc13.10 knight: pull trips and how many came back with a monster hit
         "pull_trips": _pull_trips(events),  # rc13.11.20
+        **_locks(events),  # rc13.11.29: switch_while_alive / kill_rate_locked / lock_left / guard_s
+        **leader_hp(events, duration),  # rc13.11.30 F4
         "pulls_n": (pulls := sum(1 for e in events if e.get("kind") == "pull_start")),
         "pull_success_pct": (round(100.0 * sum(1 for e in events if e.get("kind") == "pull_hit") / pulls, 1)
                              if pulls else None),
@@ -305,6 +307,45 @@ def _pull_trips(events):
     holds = [e for e in events if e.get("kind") == "pull_hold"]
     if holds:
         out["pull_hold"] = len(holds)
+    return out
+
+
+LEADER_LOW_PCT = 50
+LEADER_HIT_DROP = 5
+
+
+def leader_hp(events, duration):
+    """rc13.11.30 F4 (the main guard number): from the leader's party bar (event leader_hp {hp, drop}) - % lost per
+    minute, seconds under LEADER_LOW_PCT, drops of LEADER_HIT_DROP % or more; {} when the bar was never read."""
+    reads = [e for e in events if e.get("kind") == "leader_hp" and e.get("hp") is not None]
+    if not reads:
+        return {}
+    low = sum(min(b["t"], duration) - a["t"] for a, b in zip(reads, reads[1:] + [{"t": duration}])
+              if a["hp"] < LEADER_LOW_PCT and b["t"] > a["t"])
+    loss = sum(e.get("drop") or 0 for e in reads)
+    return {"leader_hp_loss_per_min": round(60.0 * loss / max(duration, 1e-6), 2), "leader_low_s": round(max(0.0, low), 1),
+            "leader_hits_n": sum(1 for e in reads if (e.get("drop") or 0) >= LEADER_HIT_DROP)}
+
+
+def _locks(events):
+    """rc13.11.29 D: a sword fighter's locks (lock_left) - switch_while_alive (left alive for another box: must be 0;
+    unreachable / fled / town are no switch), kill_rate_locked (% killed), the guard time (guard_off seconds)."""
+    left = [e for e in events if e.get("kind") == "lock_left"]
+    out = {}
+    if left:
+        why = {}
+        for e in left:
+            why[str(e.get("why"))] = why.get(str(e.get("why")), 0) + 1
+        out.update(switch_while_alive=why.get("switch", 0), lock_left=why,
+                   kill_rate_locked=round(100.0 * why.get("dead", 0) / len(left), 1))
+    icpt = [e["t"] for e in events if e.get("kind") == "intercept" and e.get("first")]
+    if icpt:  # rc13.11.30 F2: monsters met at the zone's edge, the leader's bar falling within 5 s after one
+        hits = [e["t"] for e in events if e.get("kind") == "leader_hp" and (e.get("drop") or 0) > 0]
+        out.update(intercepts=len(icpt),
+                   hits_on_leader_after_intercept=sum(1 for t in hits if any(0 <= t - i <= 5.0 for i in icpt)))
+    guard = [e for e in events if e.get("kind") == "guard_off"]
+    if guard or any(e.get("kind") == "guard_on" for e in events):
+        out["guard_s"] = round(sum(e.get("seconds") or 0.0 for e in guard), 1)
     return out
 
 

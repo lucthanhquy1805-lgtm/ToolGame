@@ -93,6 +93,12 @@ PANEL_BOTTOM = 730  # rc13.11.21: as party_bars.PANEL_BOTTOM - no row cap (9 row
 def self_is_leader(frame):
     """True = the small crown is on our own row of the party panel, False = on another row, None = no crown
     found (no party, panel moved / hidden)."""
+    row = leader_row(frame)
+    return None if row is None else row == 0
+
+
+def leader_row(frame):
+    """rc13.11.29: the party panel row (0 = us) holding the small crown, None = no crown found."""
     if frame is None:
         return None
     w = frame.shape[1]
@@ -108,7 +114,7 @@ def self_is_leader(frame):
                 and PANEL_CROWN_PX[0] * f * f <= area <= PANEL_CROWN_PX[1] * f * f):
             row = round((y / f - PANEL_Y0) / PANEL_ROW)
             if row >= 0:
-                return row == 0
+                return row
     return None
 
 

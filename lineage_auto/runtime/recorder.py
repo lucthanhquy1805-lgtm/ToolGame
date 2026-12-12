@@ -16,6 +16,7 @@ Hovers are free labels: "attack" = real monster, anything else = false detection
 """
 
 import json
+import math
 import platform
 import os
 import shutil
@@ -39,6 +40,33 @@ CURSOR_CLASSIFIER = 2
 SUMMARY_SEC = 60.0  # rc13.10.1: a partial summary.json this often (session._recording_tick)
 STORM_RATE = 20  # rc13.10.1: one event kind more often than this per second = a stuck loop (session._storm_check)
 ROTATE_SEC = 15 * 60
+
+
+def draw_zone(frame_bgr, zone, hits):
+    """rc13.11.30 F5: a COPY of the frame with the guard zone (circle R round the leader's feet), the stop ring (dashed,
+    round the crown), every monster's feet (green in the zone, red out), the lock's box and a line of text."""
+    img = frame_bgr.copy()
+    c = (int(round(zone["c"][0])), int(round(zone["c"][1])))
+    r = int(round(zone["r"]))
+    cv2.circle(img, c, r, (0, 255, 255), 1, cv2.LINE_AA)
+    cv2.drawMarker(img, c, (0, 255, 255), cv2.MARKER_CROSS, 12, 1)
+    crown = zone.get("crown")
+    if crown and zone.get("stop"):
+        for a in range(0, 360, 20):  # dashed: 10 deg drawn, 10 deg not
+            cv2.ellipse(img, (int(crown[0]), int(crown[1])), (int(zone["stop"]), int(zone["stop"])), 0, a, a + 10,
+                        (255, 200, 0), 1, cv2.LINE_AA)
+    dy = zone.get("foot_dy") or 0
+    for x, y in hits or ():
+        f = (int(round(x)), int(round(y + dy)))
+        inside = math.hypot(f[0] - zone["c"][0], f[1] - zone["c"][1]) <= zone["r"]
+        cv2.circle(img, f, 4, (0, 200, 0) if inside else (0, 0, 255), -1)
+    lock = zone.get("lock")
+    text = f"R {r}px  guard {'on' if zone.get('guard') else 'off'}"
+    if lock:
+        cv2.rectangle(img, (int(lock[0]) - 30, int(lock[1]) - 40), (int(lock[0]) + 30, int(lock[1]) + 40), (255, 0, 255), 1)
+        text += f"  lock-leader {math.hypot(lock[0] - zone['c'][0], lock[1] + dy - zone['c'][1]):.0f}px"
+    cv2.putText(img, text, (140, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1, cv2.LINE_AA)
+    return img
 
 
 def records_root():
@@ -110,6 +138,7 @@ class Recorder:
         self.prior_frames = prior_frames  # PLAN 0.38: regular frames of the earlier folders of this run
         self.event_frames = 0  # corpse / kill / HP 0 frames: outside the regular cap (PLAN 0.19)
         self.real_map = account.record.real_map
+        self.draw_zone = bool(getattr(account.record, "draw_zone", False))  # rc13.11.30 F5
         self.real_map_hud = None  # the map name read on the HUD (session._watch_map), None until read
         self.started = clock()
         stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(self.started))
@@ -236,6 +265,11 @@ class Recorder:
         name = f"f_{self.frames:05d}.jpg"
         cv2.imwrite(os.path.join(self.path, name), frame_bgr, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
         self._scan_frame = name
+        zone = (extra or {}).get("zone")
+        if zone and getattr(self, "draw_zone", False):
+            os.makedirs(os.path.join(self.path, "zone"), exist_ok=True)  # never next to f_*.jpg: training globs them
+            cv2.imwrite(os.path.join(self.path, "zone", name[:-4] + "_zone.jpg"), draw_zone(frame_bgr, zone, hits),
+                        [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
         self._save_cursor((extra or {}).get("hash"))
         brightness = round(float(frame_bgr.mean()), 1)
         self._append("frames.jsonl", {

@@ -654,6 +654,33 @@ The dev machine has no game; the bot will run on a separate game PC.
   `LOST_SEARCH_GAP_SEC` 0.8, not in a fight, again only after a read (event leader_search), only when the last
   read was within `LOST_EDGE_PX` 120 of the screen edge (000827: y 53; a crown hidden mid-screen = stand, e2e t4). Hunt tab: the zone's line
   "chỗ đứng = cách trưởng nhóm X px", orange past `scan_panel.STOP_WARN_PX` 220.
+- rc13.11.29 (+ the addendum F-F6; user: "melee PROTECTS the leader, the zone is a radius from the leader, no error; the one
+  you hit must die"): `python tests/test_rc13_11_29.py` (E1-E8 + F-F6 units) + `tests/test_combat_e2e.py v w x y m`
+  (build.ps1 runs both); `python tests/rc13_11_29_report.py [<rec>]` = before / after on 20261211_000827_hunt. The rc13.11.28
+  zone round our stand spot is UNDONE: `LeaderHome.zone_center` = the leader's feet from the FILTERED screen crown read
+  (`_feet_t`, a leader_jump never moves it; hidden <= `leader.ZONE_HOLD_SEC` 3 s = held, then no zone), a monster's point =
+  `leader.mob_foot` (box bottom, else centre + `MOB_FOOT_DY` 30: the detector gives no box height), ONE test `in_guard(p)`
+  (targeting.out_of_range via `zone_lead()`, session._tank_pull / _pull_kill_note, pull_trip via `env.in_zone`, _pull_hold).
+  A box hitting us (`targeting.hitting_us`: hp_falling + NEAR_FIRST_PX) is always fought. B: `LeaderHome.protect` (a box in
+  the zone / at the leader's feet `LEADER_HIT_PX` 60 / the leader's party bar down `LEADER_HIT_PCT` 3 in 2 s, crown row =
+  `party_minimap.leader_row`) = the stop ring off (`off_ring` None) until `GUARD_CLEAR_SEC` 2 s clean, events guard_on /
+  guard_off {why zone / leader_hit / intercept}, summary guard_s; no pull trip while it holds. D / F: every hand class but the
+  wizard (`combat._kill_first`) never leaves a LIVING lock for another box (no _switch / near scan / closer / attack_refresh
+  to another box; event lock_kept): only dead, unreachable `SWORD_UNREACH_SEC` 6 s / far_stall `FAR_STALL_KILL_SEC` 6 s,
+  fled = out of the zone (melee with the pull) or the reach (bow: feet clicked, lock kept, `_oor_leave`) `FLED_SEC` 4 s or its
+  box gone meanwhile, town / death; event lock_left {why dead / unreachable / fled / town / switch / rescue}, summary
+  switch_while_alive / kill_rate_locked / lock_left. Next lock of a guarding sword: at the leader's feet, hitting us, nearest
+  the leader (`targeting.protect_key`). F1 rescue (sword): the leader's bar < `scan.rescue_hp_pct` 40 + a box at its feet =
+  that box (`combat._rescue_point`, again only after `RESCUE_AGAIN_SEC` 5). F2 `LeaderHome.coming` (box chains
+  `TRACK_MATCH_PX`, 40 px nearer within 1.5 s, in the zone <= 2 s) -> `session._intercept` walks to `meet_point` (R - 40 on its
+  line, event intercept, summary intercepts / hits_on_leader_after_intercept); `_tank_pull` watches a box
+  `INTERCEPT_WATCH_SEC` 0.6 s first and never lures one coming by itself. F3 side memory (8 directions, entries into the zone,
+  half life `SIDE_HALF_SEC` 600, pull_dirs.json key "guard|<map>", `session._side_mem_sync`) turns the guard spot
+  (`_side`, <= once per `SIDE_TURN_SEC` 60, zone clean, event guard_side); F6 `scan.guard_side` 0 auto (another member in the
+  zone = the opposite side + `split`: the other half is theirs unless it hits us / a rescue) 1-4 left/right/up/down. F4
+  event leader_hp {hp, drop} (every class, `LEADER_HP_EVERY` 0.5 s), summary leader_hp_loss_per_min / leader_low_s /
+  leader_hits_n, Stats tab line. F5 `record.draw_zone` (Data tab, default on): `recorder.draw_zone` writes
+  zone/f_*_zone.jpg (a subfolder: tools glob f_*.jpg), f_*.jpg stays clean; frames.jsonl `zone`.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

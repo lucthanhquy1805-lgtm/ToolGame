@@ -153,12 +153,13 @@ def test_ring_hold():
     lead.vec = _vec(18.0, -1.0, 0.0)  # too far (~250 px)
     lead.point = (CHAR[0] + lead.vec[0] * lm_scale(), CHAR[1])
     ctx.state["char"] = CHAR
-    g = lead.guard_point(CHAR, 1280)
-    ctx.state["mobs_seen"] = [(g[0] + 120, g[1] + 100)]  # rc13.11.28: the zone is round our stand spot
+    feet = lead.body(1280)
+    ctx.state["mobs_seen"] = [(feet[0] - 150, feet[1] + 100)]  # rc13.11.29: the zone is round the leader's feet
     check(lead.off_ring(1280) is None, "a box in the guard zone: fight it there, no follow")
-    ctx.state["mobs_seen"] = [(lead.point[0] - 220, lead.point[1] - 120)]  # the leader's far side: not ours
-    check(not lead.in_guard(ctx.state["mobs_seen"][0], 1280), "rc13.11.28: the leader's far side is out of the zone")
+    ctx.state["mobs_seen"] = [(feet[0] - 400, feet[1] - 150)]  # past pull_zone_px of the leader's feet
+    check(not lead.in_guard(ctx.state["mobs_seen"][0], 1280), "rc13.11.29: past R from the leader's feet = out of the zone")
     ctx.state["mobs_seen"] = []
+    t[0] += lm.GUARD_CLEAR_SEC + 0.1  # rc13.11.29 B: the guard ends GUARD_CLEAR_SEC after the zone went clean
     check(lead.off_ring(1280) is not None and lead.off_ring(1280) > 0, "nothing in the zone: walk back to the ring")
     sc.melee_pull = False
     ctx.state["mobs_seen"] = [(lead.point[0] + 150, lead.point[1] + 120)]

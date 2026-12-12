@@ -57,6 +57,9 @@ class Stats:
                 "kills": kills,
                 "kills_per_hour": round(3600 * kills / secs, 1) if secs >= 1 else 0.0,
                 "kills_by_name": dict(self.kills_by_name.most_common()),
+                # rc13.11.30 F4: the leader's party bar lost per minute (leader.note_leader_hp bumps leader_hp_loss)
+                "leader_hp_loss_per_min": (round(60 * self.counts["leader_hp_loss"] / secs, 2)
+                                           if secs >= 1 and "leader_hp_loss" in self.counts else None),
                 "counts": {k: v for k, v in sorted(self.counts.items()) if v}}
 
     def save(self, root=None, account=""):

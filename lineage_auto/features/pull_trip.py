@@ -211,7 +211,7 @@ class Trip:
             return "timeout"
         feet, _steps, _dir = e.leader()
         crown, d, _err, _goal = e.home()
-        self._lead_pts = [_goal] if _goal is not None else []  # rc13.11.28: the zone is round our stand spot
+        self._lead_pts = [feet] if feet is not None else []  # fallback zone of envs without in_zone (test doubles)
         if feet is not None:
             self._seen_t = now
             char = e.char()
@@ -261,7 +261,11 @@ class Trip:
         return None if best is None else (float(best[1][0]), float(best[1][1]))
 
     def _in_guard(self, p):
-        """rc13.11.28: within guard_px of our stand spot (LeaderHome.in_guard), as last read by _abort."""
+        """rc13.11.29: in the leader's guard zone - env.in_zone = LeaderHome.in_guard (the one zone test); doubles
+        without it: guard_px round the leader's feet as last read by _abort."""
+        zone = getattr(self.env, "in_zone", None)
+        if zone is not None:
+            return zone(p)
         return any(math.hypot(p[0] - q[0], p[1] - q[1]) <= self.guard_px * self._k() for q in self._lead_pts)
 
     def _ours(self, p):

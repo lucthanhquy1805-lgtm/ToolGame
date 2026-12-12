@@ -14,6 +14,7 @@ from .base import Panel
 class RecordPanel(Panel):
     def build(self):
         self.while_hunting = tk.BooleanVar(value=False)
+        self.draw_zone = tk.BooleanVar(value=True)  # rc13.11.29 F5
         self.interval = tk.IntVar(value=3)
         self.max_frames = tk.IntVar(value=0)
         self.no_model = tk.BooleanVar(value=False)
@@ -27,6 +28,8 @@ class RecordPanel(Panel):
 
         self.chk_hunt = ttk.Checkbutton(self.frame, text="", variable=self.while_hunting, command=save)
         self.chk_hunt.pack(anchor="w")
+        self.chk_zone = ttk.Checkbutton(self.frame, text="", variable=self.draw_zone, command=save)
+        self.chk_zone.pack(anchor="w")
         top = ttk.Frame(self.frame)
         top.pack(fill="x", pady=(4, 0))
         self.lbl_interval = ttk.Label(top, text="")
@@ -98,6 +101,7 @@ class RecordPanel(Panel):
     def load(self):
         rec = self.account.record
         self.while_hunting.set(rec.while_hunting)
+        self.draw_zone.set(rec.draw_zone)
         self.interval.set(int(rec.interval_sec))
         self.max_frames.set(rec.max_frames)
         self._show_cap()
@@ -111,6 +115,7 @@ class RecordPanel(Panel):
     def store(self):
         rec = self.account.record
         rec.while_hunting = bool(self.while_hunting.get())
+        rec.draw_zone = bool(self.draw_zone.get())
         rec.no_model = bool(self.no_model.get())
         if self.stop_key.get() in STOP_KEYS:
             rec.stop_key = self.stop_key.get()
@@ -199,6 +204,7 @@ class RecordPanel(Panel):
         self.stop_frame.config(text=f" {self.t('sec_stop')} ")
         self.files_frame.config(text=f" {self.t('sec_files')} ")
         self.chk_hunt.config(text=self.t("rec_while_hunting"))
+        self.chk_zone.config(text=self.t("rec_draw_zone"))
         self.lbl_interval.config(text=self.t("rec_interval"))
         self.lbl_max.config(text=self.t("rec_max_frames"))
         self.lbl_max_gb.config(text=self.t("rec_max_gb"))
@@ -222,7 +228,7 @@ class RecordPanel(Panel):
             state="normal" if observing or not running else "disabled",
         )
         state = "disabled" if running else "normal"
-        for widget in (self.chk_hunt, self.spin_interval, self.spin_max, self.btn_zip, self.btn_hard_clean,
+        for widget in (self.chk_hunt, self.chk_zone, self.spin_interval, self.spin_max, self.btn_zip, self.btn_hard_clean,
                        self.chk_no_model, self.spin_auto_stop, self.spin_max_gb):
             widget.config(state=state)
         self.combo_stop_key.config(state="disabled" if running else "readonly")

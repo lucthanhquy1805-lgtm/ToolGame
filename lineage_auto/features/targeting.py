@@ -25,7 +25,7 @@ from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
 from . import weapon
 from .base import Feature
-from .leader import LeaderHome, standing
+from .leader import MOB_FOOT_DY, LeaderHome, standing
 
 MOTION_SETTLE = 0.05
 # Gap between the two frames of the (legacy) motion grab.
@@ -799,23 +799,21 @@ class TargetingFeature(Feature):
                 and math.hypot(local[0] - char[0], local[1] - char[1]) <= HOME_FIGHT_PX):
             return False  # rc12.4: stuck on the way home - what blocks it / hits us is fought wherever the crown is
         body = self.leader_body() if self.tank() else None
-        lead = getattr(self, "leader", None)
-        if (self.tank() and self.scan.melee_pull and body is not None and hasattr(lead, "stop_px")
-                and not (self.lure is not None and self.lure.active)):
-            # rc13.11.26: the pull on - a box within scan.pull_zone_px of the leader is walked to and fought
-            # to death (what is next to us too); a farther one is pulled (session._tank_pull), never fought out there
-            w = self.ctx.rect().w
-            k = w / 1280.0 * (REACH_KEEP if keep else 1)
-            g = lead.guard_dist(local, w, char)
-            gc = lead.guard_dist(char, w, char) if char is not None else None
-            if (char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) <= NEAR_FIRST_PX * k
-                    and gc is not None and gc <= lead.zone_px(w)):
-                # next to us (what a trip brought follows us) while WE stand in the zone; out of it we walk home first
-                # (rc13.11.28, 000827: next-to-us fights walked the knight 300-500 px off its spot)
+        zl = getattr(self, "zone_lead", None)  # test doubles borrow this method without zone_lead
+        lead = zl() if callable(zl) else None
+        if lead is not None:
+            # rc13.11.29 (user: "the zone is a radius from the LEADER"): a monster whose feet stand within
+            # scan.pull_zone_px of the leader's feet is walked to and fought to death; one hitting us is always fought
+            # back (what follows us home from a trip); the rest is lured (session._tank_pull), never fought out there.
+            # No keep margin: combat gives a lock that left the zone FLED_SEC before it lets go.
+            if self.hitting_us(local, char):
                 return False
+            w, h = self.ctx.rect().w, self.ctx.rect().h
+            if not lead.mine(local, w):
+                return True  # rc13.11.30 F6: the other melee's half of the zone
             from .pull_trip import crown_kept
-            return (g is None or g > lead.zone_px(w) * (REACH_KEEP if keep else 1)
-                    or (char is not None and not crown_kept(lead.point, local, char, w, self.ctx.rect().h)))
+            return (not lead.in_guard(local, w)
+                    or (char is not None and lead.point is not None and not crown_kept(lead.point, local, char, w, h)))
         if standing(self) and not self.ranged():
             # rc13.11.23: a sword standing by the leader hits only what stands next to it / comes to it - never a step
             return not self.in_hand_reach(local, char, keep=keep)
@@ -878,8 +876,8 @@ class TargetingFeature(Feature):
         """rc12.3: which rule out_of_range applied, for the skip event ("steps" alone read as the attack range)."""
         if self.in_place():
             return "shot_or_hand_reach" if self.has_spell() else "hand_reach"
-        if self.tank() and self.scan.melee_pull and self.leader_body() is not None:
-            return f"pull zone {self.scan.pull_zone_px}px around our stand spot"
+        if self.zone_lead() is not None:
+            return f"pull zone {self.scan.pull_zone_px}px around the leader"
         if standing(self):
             return "hand_reach (standing by the leader)"
         if self.tank() and (self.leader_body() is not None or not self.scan.move_range):
@@ -939,8 +937,19 @@ class TargetingFeature(Feature):
     def _rec_extra(self):
         """hp/mp [cur, max] of the last HUD read for frames.jsonl (PLAN 0.27c)."""
         hp, mp = self.ctx.state.get("hp_abs"), self.ctx.state.get("mp_abs")
-        return {"hp": list(hp) if hp else None, "mp": list(mp) if mp else None,
-                "minimap": self.minimap is not None}
+        out = {"hp": list(hp) if hp else None, "mp": list(mp) if mp else None,
+               "minimap": self.minimap is not None}
+        zl = getattr(self, "zone_lead", None)
+        lead = zl() if callable(zl) else None
+        if lead is not None:  # rc13.11.30 F5: what recorder.draw_zone draws (and frames.jsonl keeps)
+            w = self.ctx.rect().w
+            c = lead.zone_center(w)
+            lock = getattr(self, "_last_lock", None)
+            out["zone"] = {"c": [round(c[0], 1), round(c[1], 1)], "r": round(lead.zone_px(w), 1),
+                           "stop": round(lead.stop_px(w), 1), "crown": list(lead.point) if lead.point else None,
+                           "foot_dy": round(MOB_FOOT_DY * w / 1280.0, 1), "guard": bool(lead.guard_on),
+                           "lock": list(lock) if lock else None}
+        return out
 
     def note_lock(self, local_xy):
         """Remember the hover we are following (name + body drop)."""
@@ -1183,7 +1192,9 @@ class TargetingFeature(Feature):
         if self.tank():
             # rc13.10: a knight takes what threatens the group first (features/tank.order) - kept by the sorts below
             from . import tank  # here: tank imports this module
-            unique = tank.order(unique, self.group(), char)
+            lead = self.zone_lead()
+            unique = (sorted(unique, key=lambda p: self.protect_key(lead, p, char)) if lead is not None  # rc13.11.29 D
+                      else tank.order(unique, self.group(), char))
         unique = self._member_split(unique)
         # rc13.5: nearest the CHARACTER first (the Giai đoạn A "nearest the leader" order is gone), and nothing beyond
         # NEAR_FIRST_PX ahead of a box within it
@@ -1398,6 +1409,7 @@ class TargetingFeature(Feature):
         if self.ranged():
             return
         self._team = team
+        self.ctx.state["team"] = list(team)  # rc13.11.30 F6: LeaderHome sees the other melee in the zone
         now, team = time.time(), self._team
         bans = [(p, u) for p, u in getattr(self, "_member_bans", []) if u > now]
         self._member_bans = [(min(team, key=lambda m: math.hypot(m[0] - p[0], m[1] - p[1]))
@@ -1681,6 +1693,30 @@ class TargetingFeature(Feature):
         from . import tank
         return tank.group_points(self.leader_body(), getattr(self, "_team", []))
 
+    def zone_lead(self):
+        """rc13.11.29: the LeaderHome whose guard zone rules this sword fighter (melee pull on, a zone centre known -
+        the crown on screen or read within leader.ZONE_HOLD_SEC), else None."""
+        lead = getattr(self, "leader", None)
+        tank = getattr(self, "tank", None)
+        if (not callable(tank) or not tank() or not self.scan.melee_pull or not hasattr(lead, "zone_center")
+                or (getattr(self, "lure", None) is not None and self.lure.active)):
+            return None
+        return lead if lead.zone_center(self.ctx.rect().w) is not None else None
+
+    def hitting_us(self, p, char):
+        """rc13.11.29: a monster hitting us = our HP falling and it within NEAR_FIRST_PX of us."""
+        if char is None or not self.ctx.state.get("hp_falling"):
+            return False
+        return math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_FIRST_PX * self.ctx.rect().w / 1280.0
+
+    def protect_key(self, lead, p, char):
+        """rc13.11.29 D: the NEXT lock of a guarding sword - (a) at the leader's feet, (b) hitting us, (c) the rest of the
+        zone, nearest the leader first."""
+        w = self.ctx.rect().w
+        rank = 0 if lead.on_leader(p, w) else 1 if self.hitting_us(p, char) else 2
+        d = lead.guard_dist(p, w)
+        return (rank, d if d is not None else 1e9)
+
     def leader_body(self):
         """rc13.10: the leader's feet on screen (the crown sits over its HP bar), or None."""
         lead = getattr(self, "leader", None)
@@ -1692,6 +1728,10 @@ class TargetingFeature(Feature):
         rc13.11.8 B2: by group (pick_group), nearest first in each."""
         if char is None:
             return list(pts)
+        zl = getattr(self, "zone_lead", None)
+        lead = zl() if callable(zl) else None
+        if lead is not None:  # rc13.11.29 D: a guarding sword - the leader's threats first
+            return sorted(pts, key=lambda p: self.protect_key(lead, p, char))
         return sorted(pts, key=lambda p: (self.pick_group(p, char), math.hypot(p[0] - char[0], p[1] - char[1])))
 
     def pick_group(self, p, char):
