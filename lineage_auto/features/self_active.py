@@ -27,6 +27,7 @@ class SelfActive:
         self.prev = None
         self.attack, self.all = [], []
         self.last_active = None
+        self.last_swing = None  # rc13.11.30: a REAL swing read (reset() by a drag does not count): the damage sign
         self.reads = self.active_reads = 0
 
     @staticmethod
@@ -71,7 +72,7 @@ class SelfActive:
         self.reads += 1
         if change >= self.threshold():
             self.active_reads += 1
-            self.last_active = now
+            self.last_active = self.last_swing = now
         return change
 
     def idle_s(self, now):

@@ -8,7 +8,7 @@ from tkinter import messagebox, ttk
 from ...config.models import MIN_FRAMES, PROVIDERS, STOP_KEYS
 from ...runtime import hard_cases, recorder
 from ...runtime.session import SessionState
-from .base import Panel
+from .base import Panel, Tooltip
 
 
 class RecordPanel(Panel):
@@ -20,6 +20,8 @@ class RecordPanel(Panel):
         self.no_model = tk.BooleanVar(value=False)
         self.auto_stop = tk.IntVar(value=0)
         self.max_gb = tk.IntVar(value=5)
+        self.light_days = tk.IntVar(value=7)  # rc13.11.30 (9): light records (events / summary / meta only)
+        self.light_mb = tk.IntVar(value=200)
         self.stop_key = tk.StringVar(value="Pause")
         save = self.tab.request_save
 
@@ -49,6 +51,20 @@ class RecordPanel(Panel):
         self.lbl_max_gb.pack(side="left")
         self.spin_max_gb = ttk.Spinbox(row_gb, from_=1, to=500, width=4, textvariable=self.max_gb, command=save)
         self.spin_max_gb.pack(side="left", padx=4)
+        row_light = ttk.Frame(self.frame)  # rc13.11.30 (9): every hunt writes a light record; these clean them
+        row_light.pack(fill="x", pady=(4, 0))
+        self.lbl_light = ttk.Label(row_light, text="")
+        self.lbl_light.pack(side="left")
+        self.spin_light_days = ttk.Spinbox(row_light, from_=1, to=365, width=4, textvariable=self.light_days,
+                                           command=save)
+        self.spin_light_days.pack(side="left", padx=4)
+        self.lbl_light_mb = ttk.Label(row_light, text="")
+        self.lbl_light_mb.pack(side="left")
+        self.spin_light_mb = ttk.Spinbox(row_light, from_=10, to=10000, increment=50, width=6,
+                                         textvariable=self.light_mb, command=save)
+        self.spin_light_mb.pack(side="left", padx=4)
+        Tooltip(self.lbl_light, lambda: self.t("rec_light_tip"))
+        Tooltip(self.lbl_light_mb, lambda: self.t("rec_light_tip"))
         self.chk_no_model = ttk.Checkbutton(self.frame, text="", variable=self.no_model, command=save)
         self.chk_no_model.pack(anchor="w", pady=(4, 0))
 
@@ -108,6 +124,8 @@ class RecordPanel(Panel):
         self.no_model.set(rec.no_model)
         self.auto_stop.set(rec.auto_stop_min)
         self.max_gb.set(int(round(rec.max_gb)))
+        self.light_days.set(rec.light_keep_days)
+        self.light_mb.set(rec.light_keep_mb)
         self.stop_key.set(rec.stop_key)
         self.combo_provider["values"] = [self.t(f"provider_{p}") for p in PROVIDERS]
         self.combo_provider.current(PROVIDERS.index(self.account.scan.detect_provider))
@@ -127,6 +145,8 @@ class RecordPanel(Panel):
             rec.max_frames = 0 if frames < MIN_FRAMES else min(5000, frames)
             rec.auto_stop_min = max(0, min(600, int(self.auto_stop.get())))
             rec.max_gb = float(max(1, min(500, int(self.max_gb.get()))))
+            rec.light_keep_days = max(1, min(365, int(self.light_days.get())))
+            rec.light_keep_mb = max(10, min(10000, int(self.light_mb.get())))
         except (tk.TclError, ValueError):
             pass  # half-typed box: keep the saved value
         self._show_cap()
@@ -208,6 +228,8 @@ class RecordPanel(Panel):
         self.lbl_interval.config(text=self.t("rec_interval"))
         self.lbl_max.config(text=self.t("rec_max_frames"))
         self.lbl_max_gb.config(text=self.t("rec_max_gb"))
+        self.lbl_light.config(text=self.t("rec_light_days"))
+        self.lbl_light_mb.config(text=self.t("rec_light_mb"))
         self.btn_zip.config(text=self.t("rec_zip"))
         self.btn_hard.config(text=self.t("hard_export"))
         self.btn_hard_clean.config(text=self.t("hard_clean"))

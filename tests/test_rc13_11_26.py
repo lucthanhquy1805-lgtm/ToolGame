@@ -248,9 +248,9 @@ def test_config_ui():
           == (400, 150, 30, 80, 60, 0), "defaults: zone 400 px, back at 150 px, burst 30 %, HP 80 / party 60 %, leash 0")
     b = ScanSettings.from_dict({"pull_zone_px": 5000, "pull_back_px": 1, "pull_burst_pct": 1, "pull_leash_px": -5})
     check((b.pull_zone_px, b.pull_back_px, b.pull_burst_pct, b.pull_leash_px) == (1000, 50, 5, 0), "typed values clamped")
-    for f in ("pull_zone_px", "pull_back_px", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px"):
+    for f in ("pull_zone_px", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px"):  # rc13.11.30: no back_px row
         check(f in scan_panel.PULL_FIELDS and f in [x[0] for x in scan_panel.FIELDS], f"Hunt tab row {f}")
-    for f in ("pull_r_px", "pull_mobs", "pull_far_sec"):
+    for f in ("pull_r_px", "pull_far_sec"):  # rc13.11.30: pull_mobs is a row again (followers to bring back)
         check(f not in scan_panel.PULL_FIELDS, f"{f}: no row (a lure trip hits nothing)")
     for lang, t in I18N.items():
         check(all(k in t for k in ("scan_pull_zone", "scan_pull_back", "scan_pull_burst", "scan_pull_min_hp",

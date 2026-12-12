@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import random
 import threading
 import time
 import traceback
@@ -31,14 +32,14 @@ from ..vision.party_bars import icon_fits, own_class, read_panel
 from ..vision.hud_numbers import percent
 from ..vision.map_name import MapNameReader
 from ..vision.name_reader import KillWatcher, NameReader, save_crop
-from ..vision import drift, minimap, yolox_mobs
+from ..vision import drift, minimap, party_bars, yolox_mobs
 from ..vision.yolox_mobs import detect_centers, ensure_session, session_device
 from ..winapi.cursor import CursorProbe, save_png
 from ..winapi.hotkeys import poll_escape
 from .context import BotContext
 from . import detect_proc
 from .detector import DetectorThread
-from .recorder import SUMMARY_SEC, Recorder, prune_records
+from .recorder import SUMMARY_SEC, Recorder, prune_light, prune_records
 
 # Seconds a session waits for the shared mouse before skipping its turn.
 MOUSE_WAIT = 8.0
@@ -112,6 +113,7 @@ SIDE_SAVE_SEC = 60.0  # rc13.11.30 F3: the guard side memory written to pull_dir
 STEP_HUNT_WAIT_SEC = 2.0  # rc13.11.25: the screen empty this long (not one detection gap) = a step-hunt walk
 SUPPORT_LOOK_SEC = 0.5  # rc13.11.25: 1 s lagged the follow 3 s, 0.25 s cost the buff queue (e2e h3 22.9 s late)  # rc13.11.15
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
+STOP_JOIN_SEC = 3.0  # rc13.11.30: stop() waits this long for the loop thread to end
 STALL_FREE = ("engage", "walk_home", "wander", "support", "tank_pull", "step_hunt")  # support waits the shared countdown; a pull walks
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
 # rc13.10.1 (20261204_031912 / 052106: 126k leader_return a run, 1 frame, 0 kills): a follow decision always clicks
@@ -408,12 +410,16 @@ class AccountSession:
         self.targeting.kill_watch = KillWatcher(reader) if reader.available else None
         self.targeting.name_reader = NameReader(catalog)
         self.ctx.log(f"chat kill lines: {'on' if reader.available else 'off (no chat pictures for this zone)'}")
-        if self.account.record.while_hunting:
-            try:
-                self.ctx.recorder = Recorder(self.account, "hunt", rect=self.ctx.rect())
-                self.ctx.log(f"recording -> {self.ctx.recorder.path}")
-            except Exception as exc:
-                self.ctx.log(f"record start error: {exc}")
+        try:  # rc13.11.30 (9): every hunt keeps events + summary + meta; pictures only with the box on
+            light = not self.account.record.while_hunting
+            self.ctx.recorder = Recorder(self.account, "hunt", rect=self.ctx.rect(), light=light)
+            self.ctx.log(f"recording{' (light: no pictures)' if light else ''} -> {self.ctx.recorder.path}")
+            for path in prune_light(self.account.record.light_keep_days, self.account.record.light_keep_mb,
+                                    keep=self.ctx.recorder.path):
+                self.ctx.log(f"light record past {self.account.record.light_keep_days} days / "
+                             f"{self.account.record.light_keep_mb} MB: deleted {path}")
+        except Exception as exc:
+            self.ctx.log(f"record start error: {exc}")
         self._pull_clean_t = None  # rc13.11.20: the pull ring clock starts on the first beat
         self.ctx.state.pop("pull_home_t", None)
         sc = self.account.scan
@@ -422,8 +428,11 @@ class AccountSession:
             self.ctx.recorder.event("pull_settings", on=on, r_px=sc.pull_r_px, wait_s=sc.pull_wait_sec,
                                     steps=sc.pull_steps or "screen", mobs=sc.pull_mobs, far_s=sc.pull_far_sec,
                                     abort_hp=sc.pull_abort_hp, max_s=sc.lure_max_sec, stop_px=sc.leader_stop_px,
-                                    zone_px=sc.pull_zone_px, back_px=sc.pull_back_px, burst_pct=sc.pull_burst_pct, min_hp=sc.pull_min_hp,
-                                    party_hp=sc.pull_party_hp, leash_px=sc.pull_leash_px)
+                                    zone_px=sc.pull_zone_px, burst_pct=sc.pull_burst_pct, min_hp=sc.pull_min_hp,
+                                    party_hp=sc.pull_party_hp, leash_px=sc.pull_leash_px, view_pct=sc.pull_view_pct,
+                                    min_gap_px=sc.pull_min_gap_px, empty_stop=sc.pull_empty_stop,
+                                    pause_s=sc.pull_pause_sec, role=sc.pull_role, follow_wait_s=sc.pull_follow_wait_sec)
+        self._pull_empty, self._pull_pause_until = 0, 0.0  # rc13.11.30: empty trips in a row / no trip until
         if resized and self.ctx.recorder is not None:
             self.ctx.recorder.event("window_resize", was=list(resized[:2]), now=list(CLIENT_SIZE), ok=True)
         notes = getattr(self.account.support, "migrated", None)
@@ -439,6 +448,14 @@ class AccountSession:
             self.ctx.log(f"detector thread off ({exc}), detecting in the loop")
         if self.targeting.detector is not None:
             self.targeting.detector.start()
+        unblock = getattr(self.ctx.input, "unblock", None)
+        if callable(unblock):
+            unblock()  # rc13.11.30: the last stop blocked clicks
+        self._walk_cancelled = False
+        if not getattr(self, "_atexit", False):  # rc13.11.30: closing the app any way = the stop click too
+            import atexit
+            atexit.register(lambda: self.stop() if self.running else None)
+            self._atexit = True
         self._thread = threading.Thread(target=self._run, daemon=True, name=f"session-{self.account.id}")
         self._thread.start()
         self._set_state(SessionState.RUNNING)
@@ -593,7 +610,10 @@ class AccountSession:
     def _close_recorder(self):
         rec, self.ctx.recorder = self.ctx.recorder, None
         if rec is not None:
-            self.ctx.log(f"record saved: {rec.path} {rec.close()}")
+            summary = rec.close()
+            if rec.mode == "hunt":
+                self.last_summary = summary  # rc13.11.30 (10): the Stats tab's report of this run
+            self.ctx.log(f"record saved: {rec.path} {summary}")
             self._prune_records()
 
     def _prune_records(self):
@@ -621,9 +641,11 @@ class AccountSession:
             self.ctx.log("recording cap reached: no more pictures, events and hunting continue")
         if rec.due_rotation:
             mode, prior = rec.mode, rec.regular_frames
+            self._light_rec = getattr(rec, "light", False)
             self._close_recorder()
             try:
-                self.ctx.recorder = Recorder(self.account, mode, rect=self.ctx.rect(), prior_frames=prior)
+                self.ctx.recorder = Recorder(self.account, mode, rect=self.ctx.rect(), prior_frames=prior,
+                                             light=getattr(self, "_light_rec", False))
                 self.ctx.log(f"recording -> {self.ctx.recorder.path} (rotated)")
             except Exception as exc:
                 self.ctx.log(f"record rotate error: {exc}")
@@ -1004,14 +1026,17 @@ class AccountSession:
         if lead.protect(rect.w):  # rc13.11.29 C: a monster in the zone / the leader hit = guard, no trip
             self._pull_clean_t = now
             return False
+        if now < getattr(self, "_pull_pause_until", 0.0):
+            self.ctx.state["idle_why"] = "pull_paused"
+            return False  # rc13.11.30: pull_empty_stop empty trips in a row - fight in the zone only for a while
         k = rect.w / 1280.0
         zone = lead.zone_px(rect.w)
-        r_px = scan.pull_back_px * k  # rc13.11.27: a lure trip turns this far short of it
+        gap = scan.pull_min_gap_px * k
 
-        def reach(p):  # C5: where a trip stands to hit it (R short of it) keeps the crown on our screen
-            d = math.hypot(p[0] - char[0], p[1] - char[1]) or 1.0
-            at = (p[0] - (p[0] - char[0]) / d * min(d, r_px), p[1] - (p[1] - char[1]) / d * min(d, r_px))
-            return pull_trip.crown_kept(lead.point, at, char, rect.w, rect.h)
+        def reach(p):  # rc13.11.30: inside the leader's view frame and clearly past the zone (not just out of it)
+            d = lead.guard_dist(p, rect.w)
+            return (d is not None and d > zone + gap
+                    and pull_trip.in_lead_view(leader_mod.mob_foot(p, None, rect.w), feet, rect.w, scan.pull_view_pct))
         def here(p):  # fought where it stands (targeting.out_of_range's own rule)
             return lead.in_guard(p, rect.w) and pull_trip.crown_kept(lead.point, p, char, rect.w, rect.h)
         skip = [(q, u) for q, u in getattr(self, "_lure_skip", []) if u > now]  # lured, never came (passive)
@@ -1044,6 +1069,8 @@ class AccountSession:
             why = self._pull_hold(rect, hp, now)
             if why:
                 return False
+        if not self._pull_turn(rect, char, lead, now):
+            return False
         ctx, rec = self.ctx, self.ctx.recorder
 
         def event(kind, **data):
@@ -1066,8 +1093,23 @@ class AccountSession:
         trip = pull_trip.Trip(self._pull_env(event), scan.pull_r_px, scan.pull_steps, scan.pull_mobs,
                               scan.pull_far_sec, scan.pull_abort_hp, scan.lure_max_sec, guard_px=zone / k,
                               target=target, burst_pct=scan.pull_burst_pct, leash_px=scan.pull_leash_px,
-                              back_px=scan.pull_back_px)
-        out = trip.run(idx)
+                              lure=True, view_pct=scan.pull_view_pct, follow_wait_sec=scan.pull_follow_wait_sec,
+                              cluster_px=scan.pull_cluster_px, wall_penalty=scan.walk_wall_penalty,
+                              reaim_sec=scan.walk_reaim_sec)
+        self.ctx.state["pull_trip"] = True  # targeting.out_of_range: no hitting_us exception out there
+        self.ctx.state["pull_trip_obj"] = trip  # recorder.draw_zone: the target / followers
+        self.ctx.state["detect_boost_until"] = time.monotonic() + 3600.0  # detector at detect_fps_max on the way
+        try:
+            out = trip.run(idx)
+        finally:
+            self.ctx.state["pull_trip"] = False
+            self.ctx.state.pop("pull_trip_obj", None)
+            self.ctx.state["detect_boost_until"] = time.monotonic() + 2.0
+        self._pull_empty = 0 if out["following_out"] else getattr(self, "_pull_empty", 0) + 1
+        if self._pull_empty >= scan.pull_empty_stop:  # rc13.11.30 safety net: the ground is empty or nothing aggroes
+            self._pull_pause_until = time.monotonic() + scan.pull_pause_sec
+            event("pull_paused", empty=self._pull_empty, seconds=scan.pull_pause_sec)
+            self._pull_empty = 0
         if trip.clamped:  # rc13.11.21: the Hunt tab says S was cut by the screen
             self.ctx.state["pull_clamped"] = list(trip.clamped)
         if target is None:  # C4: what this way gave (monsters met, stuck) - remembered per map / minimap cell
@@ -1134,6 +1176,48 @@ class AccountSession:
         else:
             self._pull_hold_t = (now, last[1])
         return why
+
+    def _pull_turn(self, rect, char, lead, now):
+        """rc13.11.30 (11): scan.pull_role - "guard" never pulls, "always" pulls, "rotate" pulls only while another melee
+        guards the zone (a party panel melee icon; a party with no other melee = always). Before a rotate trip a random
+        0..pull_jitter_sec wait, then a second look: fewer members in the zone than before = the other one went out.
+        shortcut: a member body on screen inside the zone counts as the guard (no icon <-> sprite match) and every
+        non-melee member is taken to stand in the zone - a ranged one outside makes us stay (safe side); upgrade by
+        matching the panel names to the screen names."""
+        scan, rec = self.account.scan, self.ctx.recorder
+        role = getattr(scan, "pull_role", "always")
+        if role == "guard":
+            return False
+        if role != "rotate":
+            return True
+        frame = self.ctx.grabber.grab_bgr(rect)
+        rows = [r for r in read_panel(frame)[1:] if not r.get("grey")]
+        melee = sum(1 for r in rows if party_bars.row_class(frame, r["row"]) in party_bars.MELEE_ICONS)
+        if not melee:
+            return True  # the only melee of the group: pull as "always"
+
+        def in_zone():
+            return [m for m in party_bars.members(self.ctx.grabber.grab_bgr(rect), char) if lead.in_guard(
+                (m[0], m[1] - leader_mod.MOB_FOOT_DY * rect.w / 1280.0), rect.w)]
+        guards = in_zone()
+        self.ctx.state["pull_guards"] = guards  # recorder.draw_zone
+        before = len(guards)
+        if before < len(rows) - melee + 1:
+            if rec is not None and now - getattr(self, "_skip_guard_t", -1e9) >= PULL_HOLD_LOG_SEC:
+                self._skip_guard_t = now
+                rec.event("pull_skip_no_guard", melee=melee, in_zone=before, members=len(rows))
+                rec.count("pull_skip_no_guard")
+            self.ctx.state["idle_why"] = "pull_no_guard"
+            return False
+        if scan.pull_jitter_sec and not self.ctx.sleep(random.uniform(0.0, scan.pull_jitter_sec)):
+            return False
+        after = len(in_zone())
+        if after < before:
+            if rec is not None:
+                rec.event("pull_skip_other_out", before=before, after=after)
+                rec.count("pull_skip_other_out")
+            return False
+        return True
 
     def _intercept(self, rect, char, now=None):
         """rc13.11.30 F2 (sword, melee pull, idle - never off a living lock): a monster outside the zone coming at the
@@ -1333,7 +1417,9 @@ class AccountSession:
             clock=time.monotonic, sleep=ctx.sleep, running=running, view=lambda: (fresh()[0].w, fresh()[0].h),
             char=lambda: fresh()[1], boxes=boxes, leader=leader, home=home, leader_moving=lambda: bool(lead.moving),
             hp=lambda: ctx.read_hp(ctx.rect()), following=following, walked=walked, drag=drag, click=click,
-            event=event, in_zone=lambda p: lead.in_guard(p, ctx.rect().w))  # rc13.11.29: THE zone test
+            event=event, in_zone=lambda p: lead.in_guard(p, ctx.rect().w),  # rc13.11.29: THE zone test
+            banned=lambda p: tg.is_banned(p),  # rc13.11.30: no lure at a spot already banned (wall / no way)
+            blocked=lambda p: tg.route(p)[0] == "blocked")  # ... a fence on the minimap costs scan.walk_wall_penalty
 
     def _reach_step(self, rect, char, last_target, now=None):
         """rc13.7: see REACH_STEP_IDLE. -> True when it stepped."""
@@ -1388,6 +1474,41 @@ class AccountSession:
                       nearest=min([px for px, _r in reasons], default=None), limit=self.targeting._limit_name()
                       if hasattr(self.targeting, "_limit_name") else None)
 
+    def _idle_warn(self, idle, now=None):
+        """rc13.11.30 (7): standing with boxes on screen for scan.idle_warn_sec = state["idle_warn"] (red UI line with
+        the reason most boxes were skipped for) + event idle_warn once per stretch."""
+        now = time.monotonic() if now is None else now
+        tg, st = self.targeting, self.ctx.state
+        reasons = list(getattr(tg, "last_reasons", None) or ())
+        boxes = reasons or list(getattr(tg, "last_monsters", None) or ())
+        if not idle or not boxes:
+            self._idle_box_t = None
+            st.pop("idle_warn", None)
+            return
+        t0 = getattr(self, "_idle_box_t", None)
+        if t0 is None:
+            self._idle_box_t = now
+            return
+        if now - t0 < self.account.scan.idle_warn_sec:
+            return
+        why = {}
+        for _px, r in reasons:
+            why[r] = why.get(r, 0) + 1
+        top = max(why, key=why.get) if why else None
+        if st.get("idle_why") and (top is None or top == "out_of_range"):
+            top = st["idle_why"]  # pull_paused / pull_no_guard: the trip side's own reason
+        lead = getattr(tg, "leader", None)
+        if lead is not None and lead.active() and hasattr(tg, "leader_body") and tg.leader_body() is None:
+            top = "no_crown"
+        first = "idle_warn" not in st
+        st["idle_warn"] = {"s": round(now - t0), "why": top, "boxes": len(boxes)}
+        rec = self.ctx.recorder
+        if first:
+            self.ctx.log(f"idle_warn: {now - t0:.0f} s standing with {len(boxes)} boxes on screen ({top})")
+            if rec:
+                rec.event("idle_warn", s=round(now - t0, 1), why=top, boxes=len(boxes), reasons=why)
+                rec.count("idle_warn")
+
     def _support_follow(self, rect, char):
         """rc13.11.15: a wizard is not always the leader: nothing to cast -> every SUPPORT_LOOK_SEC read the minimap / the
         crown and walk after the leader (the same rule as everybody, _leader_return). The party panel's crown on our own
@@ -1433,6 +1554,11 @@ class AccountSession:
                 or (hold is not None and now < hold[1] and steps is not None and abs(steps - hold[0]) < FOLLOW_MOVED_STEPS)):
             return False  # follow_blocked: stand here until the pause is over / the leader moved
         was = lead.mode
+        zl = getattr(tg, "zone_lead", None)
+        zone = zl() if callable(zl) else None
+        if zone is not None and any(zone.in_guard(p, rect.w) for p in st.get("mobs_seen") or ()):
+            self._follow_log(rec, None, now)  # rc13.11.30 (6): the zone walks with the leader - fight in it first
+            return False
         if not lead.want_follow(rect.w, now):
             self._follow_log(rec, None, now)
             if lead.mode == "stand" and was == "follow":
@@ -1616,7 +1742,15 @@ class AccountSession:
             return
         was_active = self.state == SessionState.RUNNING or self.running
         self.ctx.request_stop()
+        block = getattr(self.ctx.input, "block", None)
+        if was_active and callable(block):
+            block()  # rc13.11.30: no click / button down from any thread from here on
+        t = self._thread
+        if was_active and t is not None and t.is_alive() and t is not threading.current_thread():
+            t.join(STOP_JOIN_SEC)  # the loop's finally releases + clicks our feet once
         self.ctx.input.release_all()
+        if was_active:
+            self._cancel_walk("stop")
         if was_active:  # PLAN 4.1: the totals of this run are on disk even if the tool is closed next
             self.ctx.stats.stop()
             self.ctx.log(f"statistics saved: {self.ctx.stats.save(account=self.account.name)}")
@@ -1624,6 +1758,26 @@ class AccountSession:
             self._set_state(SessionState.STOPPED)
         if was_active:
             self.ctx.log("stopped")
+
+    def _cancel_walk(self, why):
+        """rc13.11.30 (5): once per run - one left click on our own feet cancels a walk the game still carries out
+        (wander go_home clicked 8 steps at t=146 of 211942, then the stop), event stop_cancel_walk."""
+        if getattr(self, "_walk_cancelled", True) or not getattr(self.account.scan, "stop_cancel_walk", True):
+            return
+        self._walk_cancelled = True
+        cancel = getattr(self.ctx.input, "cancel_walk", None)
+        try:
+            rect = self.ctx.rect()
+            char = self.ctx.char_pos(rect)
+            if callable(cancel):
+                cancel(*rect.to_screen(*char))
+        except Exception as exc:
+            self.ctx.log(f"stop_cancel_walk failed: {exc!r}")
+            return
+        self.ctx.log(f"stop_cancel_walk ({why}): one click on our feet")
+        rec = self.ctx.recorder
+        if rec is not None:
+            rec.event("stop_cancel_walk", why=why, char=[round(char[0]), round(char[1])])
 
     def _run(self):
         last_target = time.monotonic()  # PLAN 0.35: when the hotbar goes back to the home page
@@ -1743,6 +1897,7 @@ class AccountSession:
                         self._hurt_t = beat_t
                         if target is None:
                             self._idle_reason()
+                        self._idle_warn(target is None)
 
                         rec = self.ctx.recorder
                         if target is not None:
@@ -1812,7 +1967,11 @@ class AccountSession:
             self.ctx.log(f"loop error: {exc}")
             self._set_state(SessionState.ERROR)
         finally:
+            block = getattr(self.ctx.input, "block", None)
+            if callable(block):
+                block()
             self.ctx.input.release_all()
+            self._cancel_walk("loop_end")
             if self.targeting.detector is not None:
                 self.targeting.detector.stop()
                 self.targeting.detector = None
@@ -1890,7 +2049,10 @@ def _follow_point(rect, char, lead, d, mm, turned=False, n=0):
     k = minimap.SCALE * rect.w / minimap.BASE_W
     leader = (char[0] + lead.vec[0] * k, char[1] + lead.vec[1] * k)
     ring = lead.stop_px(rect.w)
-    goal = lead.guard_point(char, rect.w)  # rc13.11.26: the same spot the pull trip walks back to
+    # rc13.11.26: the same spot the pull trip walks back to; rc13.11.30 (6): a walking leader = where it will be in
+    # scan.follow_lead_sec, on the monster side (F3) - we walk beside it, not after it
+    ahead = getattr(getattr(getattr(lead, "ctx", None), "account", None), "scan", None)
+    goal = lead.guard_point(char, rect.w, ahead=getattr(ahead, "follow_lead_sec", 0.0) or 0.0)
     err = abs(d - ring)
     r = max(FOLLOW_MIN_PX * rect.w / 1280.0, min(FOLLOW_MAX_PX * rect.w / 1280.0,
                                                  math.hypot(goal[0] - char[0], goal[1] - char[1])))

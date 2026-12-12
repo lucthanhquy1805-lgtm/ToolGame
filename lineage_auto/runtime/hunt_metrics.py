@@ -127,6 +127,12 @@ def metrics(events, duration, kills=None, frames=None):
         "kills_per_15min": round(900.0 * kills / duration, 1),
         "fight_time_pct": round(100.0 * fight_s / duration, 1),
         "idle_with_boxes_s": round(sum(b - a for a, b, _o in gs if has_box(a, b)), 1),
+        "idle_no_box_s": round(sum(b - a for a, b, _o in gs if not has_box(a, b)), 1),  # rc13.11.30 (10)
+        # rc13.11.30 (4): a melee lock left at the cap with the attack cursor still on it (a living monster dropped)
+        "cap_with_attack_cursor": sum(1 for e in ends if e.get("outcome") == "cap" and e.get("cursor_last") == "attack"),
+        "leader_follow": _leader_follow(events),  # rc13.11.30 (6)
+        "idle_warn_n": sum(1 for e in events if e.get("kind") == "idle_warn"),  # rc13.11.30 (7)
+        "stop_cancel_walk": sum(1 for e in events if e.get("kind") == "stop_cancel_walk"),  # rc13.11.30 (5)
         "gaps_over_8s": {"n": len(long_), "s": round(sum(long_), 1), "max": round(max(long_, default=0.0), 1)},
         "gap_after_kill_avg_s": round(sum(after_kill) / len(after_kill), 2) if after_kill else None,
         "buff_casts": buffs,
@@ -307,7 +313,40 @@ def _pull_trips(events):
     holds = [e for e in events if e.get("kind") == "pull_hold"]
     if holds:
         out["pull_hold"] = len(holds)
+    # rc13.11.30 (13): the lure trip - followers per trip, why it turned, empty streaks / pauses, rotation skips
+    hist, streak, best = {}, 0, 0
+    for e in trips:
+        n = int(e.get("following_out") or 0)
+        hist[str(n)] = hist.get(str(n), 0) + 1
+        streak = 0 if n else streak + 1
+        best = max(best, streak)
+    homes_t = [e.get("t") or 0.0 for e in events if e.get("kind") == "pull_home"]
+    out.update(mobs_hist=hist, empty_streak_max=best,
+               paused_n=sum(1 for e in events if e.get("kind") == "pull_paused"),
+               aborted_guard_0_steps=sum(1 for e in trips if e.get("why") == "guard" and not (e.get("steps") or 0)),
+               avg_trip_s=round(sum(secs) / len(secs), 1) if secs else None,
+               kills_after_trip=sum(1 for e in kills if e.get("after_trip")),
+               skip_no_guard=sum(1 for e in events if e.get("kind") == "pull_skip_no_guard"),
+               skip_other_out=sum(1 for e in events if e.get("kind") == "pull_skip_other_out"),
+               leash=sum(1 for e in events if e.get("kind") == "pull_leash"),
+               homes=len(homes_t))
     return out
+
+
+def _leader_follow(events):
+    """rc13.11.30 (6): follows started, fights broken off for one, seconds following, the stop px p50 / p90."""
+    starts = [e for e in events if e.get("kind") == "follow_start"]
+    stops = [e for e in events if e.get("kind") == "follow_stop"]
+    secs, i = 0.0, 0
+    for a in starts:
+        b = next((e for e in stops[i:] if e.get("t", 0) >= a.get("t", 0)), None)
+        if b is not None:
+            secs += b["t"] - a["t"]
+            i = stops.index(b) + 1
+    px = [e["px"] for e in stops if e.get("px") is not None]
+    return {"n": len(starts), "fight_breaks": sum(1 for e in events if e.get("kind") == "leader_follow"
+                                                  and e.get("during_fight")),
+            "follow_s": round(secs, 1), "px_p50": _pct(px, 50), "px_p90": _pct(px, 90)}
 
 
 LEADER_LOW_PCT = 50
@@ -355,3 +394,40 @@ def _pct(values, q):
         return None
     v = sorted(values)
     return v[min(len(v) - 1, max(0, math.ceil(q / 100.0 * len(v)) - 1))]
+
+
+# rc13.11.30 (10): the Stats tab's report of the run just stopped - thresholds of the automatic hints (internal)
+HINT_CAP_SHARE = 0.2
+HINT_EMPTY_SHARE = 0.5
+HINT_IDLE_SHARE = 0.2
+
+
+def report(summary, t):
+    """-> (lines, hints) for the Stats tab from a run's summary.json dict; ``t(key, **kw)`` = the UI's strings."""
+    s = summary or {}
+    dur = max(1e-6, float(s.get("duration_sec") or 0.0))
+    nxt = s.get("next_target_ms") or {}
+    pt = s.get("pull_trips") or {}
+    fol = s.get("leader_follow") or {}
+    groups = s.get("fights") if isinstance(s.get("fights"), dict) else {}
+    ends = sum((g.get("n") or 0) for g in groups.values() if isinstance(g, dict))
+    hist = pt.get("mobs_hist") or {}
+    idle = (s.get("idle_no_box_s") or 0.0) + (s.get("idle_with_boxes_s") or 0.0)
+    lines = [
+        t("rep_kpm", v=s.get("kills_per_min", "-"), kills=s.get("kills_total", "-")),
+        t("rep_next", p50=nxt.get("p50", "-"), p90=nxt.get("p90", "-")),
+        t("rep_trips", n=pt.get("n", 0), hist=", ".join(f"{k}:{v}" for k, v in sorted(hist.items(), key=lambda kv: int(kv[0])))
+          or "-"),
+        t("rep_cap", n=s.get("cap_with_attack_cursor", 0)),
+        t("rep_idle", none=s.get("idle_no_box_s", 0), boxes=s.get("idle_with_boxes_s", 0)),
+        t("rep_follow", n=fol.get("fight_breaks", 0), follows=fol.get("n", 0)),
+    ]
+    hints = []
+    fights = ends
+    if fights and (s.get("cap_with_attack_cursor") or 0) / fights > HINT_CAP_SHARE:
+        hints.append(t("hint_cap"))
+    if pt.get("n") and int(hist.get("0", 0)) / pt["n"] > HINT_EMPTY_SHARE:
+        hints.append(t("hint_empty"))
+    if idle / dur > HINT_IDLE_SHARE:
+        hints.append(t("hint_idle"))
+    return lines, hints

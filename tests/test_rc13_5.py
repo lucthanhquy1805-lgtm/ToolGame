@@ -198,14 +198,9 @@ def test_keep_lock():
     tg = MeleeTg(ctx, p, alive=True)
     cf = cb.CombatFeature(ctx, targeting=tg)
     t0 = cb.time.time()
-    old_cap = cb.MELEE_CAP_KEEP_SEC
-    cb.MELEE_CAP_KEEP_SEC = 2.0  # 20 s in the product; 2 here
-    try:
-        cf.engage(types.SimpleNamespace(local=p, screen=ctx.rect().to_screen(*p)), ctx.rect(), CHAR,
-                  force_melee=True)
-    finally:
-        cb.MELEE_CAP_KEEP_SEC = old_cap
-    check(old_cap == 20.0 and 1.9 <= cb.time.time() - t0 < 3.5, "melee keep cap MELEE_CAP_KEEP_SEC (20 s)")
+    ctx.account.scan.melee_hard_cap_sec = 2.0  # rc13.11.30: 40 s in the product; damage (cursor) keeps it to the cap
+    cf.engage(types.SimpleNamespace(local=p, screen=ctx.rect().to_screen(*p)), ctx.rect(), CHAR, force_melee=True)
+    check(1.9 <= cb.time.time() - t0 < 3.5, "rc13.11.30: a damaged lock is kept to scan.melee_hard_cap_sec")
     old_ns = cb.NO_SWORD_KEEP_SEC
     cb.NO_SWORD_KEEP_SEC = 0.5
     try:

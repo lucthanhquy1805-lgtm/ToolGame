@@ -84,8 +84,11 @@ def _marker_look(ss, vv, cx, cy, f):
 # The party panel under the minimap (rc10 records, 1280): row 1 is always our own character (the only row with an
 # MP bar), rows 49 px apart, class icons from y ~299; the leader's row has a small crown (~15x14 px, ~110 px of
 # pale yellow) at x ~22, its top 10 px above the row's icon -> row 1's crown top would be at y ~289.
-PANEL_X = (14, 32)  # crown's left edge
+PANEL_X = (18, 27)  # crown's left edge (real 22; rc13.11.30: scenery at x 15 next to the prince's crown icon read as one)
 PANEL_Y0, PANEL_ROW = 289, 49
+# rc13.11.30 (mG1RN30H/rc131129_1212_2117/20261212_211942 f_00001): the crown's top sits ~10 px over its row's class
+# icon; a gold blob off that phase (yellow leaves at y 306 next to row 1's crown-shaped prince icon) is no crown.
+PANEL_PHASE_PX = 5
 PANEL_CROWN_PX = (60, 180)
 PANEL_BOTTOM = 730  # rc13.11.21: as party_bars.PANEL_BOTTOM - no row cap (9 rows fit at 1280x960)
 
@@ -113,7 +116,7 @@ def leader_row(frame):
         if (PANEL_X[0] * f <= x <= PANEL_X[1] * f and 10 * f <= cw <= 19 * f and 10 * f <= ch <= 19 * f
                 and PANEL_CROWN_PX[0] * f * f <= area <= PANEL_CROWN_PX[1] * f * f):
             row = round((y / f - PANEL_Y0) / PANEL_ROW)
-            if row >= 0:
+            if row >= 0 and abs(y / f - PANEL_Y0 - row * PANEL_ROW) <= PANEL_PHASE_PX:
                 return row
     return None
 

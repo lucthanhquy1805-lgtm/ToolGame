@@ -346,6 +346,12 @@ def probe_kind(cursors, cursor_hash):
 
 
 SIGN_CHECK_SEC = 0.5  # ranged: the body at the lock is compared this often (crop motion)
+# rc13.11.30 (211942: 15 of 32 fights "cap" at 5-6 s on a living orc under the attack cursor): scan.melee_max_sec is
+# the seconds WITHOUT a damage sign (MELEE_NO_DAMAGE_SEC when 0), scan.melee_hard_cap_sec the fight's ceiling. A sign =
+# the attack cursor on the lock in melee + our sprite swinging (self_active) within DAMAGE_ACTIVE_SEC (uncalibrated:
+# the cursor alone), or a kill line (internal constants).
+MELEE_NO_DAMAGE_SEC = 8.0
+DAMAGE_ACTIVE_SEC = 1.5
 MELEE_CAP_KEEP_SEC = 20.0  # rc13.5: a melee fight that keeps its lock ends at 20 s (ranged: RANGED_CAP_BOW_SEC)
 NO_SWORD_KEEP_SEC = 3.0  # rc13.5: melee keep - no attack cursor on the lock this long = no_sword_lock (6 reads x 0.5 s)
 HOVER_RETRY_SEC = 0.6  # hovers for the attack cursor at most this often before the drag
@@ -962,6 +968,15 @@ class CombatFeature(Feature):
         pts = [p for p in (getattr(self.targeting, "last_monsters", None) or ())]
         return sum(1 for p in pts if math.hypot(p[0] - char[0], p[1] - char[1]) <= CLUSTER_PX
                    or (crown and math.hypot(p[0] - crown[0], p[1] - crown[1]) <= CLUSTER_PX))
+
+    def _damage_sign(self, now):
+        """rc13.11.30: in melee under the attack cursor - our sprite swung within DAMAGE_ACTIVE_SEC (the cursor alone while
+        SelfActive is not calibrated)."""
+        sa = self.ctx.state.get("self_active")
+        if not isinstance(sa, SelfActive) or not sa.calibrated():
+            return True
+        swing = getattr(sa, "last_swing", None)  # a re-drag resets last_active: only a read swing is damage
+        return swing is not None and now - swing <= DAMAGE_ACTIVE_SEC
 
     def _keep_attacking(self, rect, char, anchor, now):
         """rc13.10: after the drag - our sprite still SELF_IDLE_SEC, or CLUSTER_CAP_SEC in a crowd without a kill =
@@ -1709,7 +1724,7 @@ class CombatFeature(Feature):
             return gone, anchor, f"box gone {now - box_t:.1f}s, no attack cursor since"
         return None
 
-    def _leader_far(self, now, started):
+    def _leader_far(self, now, started, anchor=None):
         """rc13.11.25 (user: "while fighting follow the leader at once too"): the fight ends as soon as the follow rule
         says FOLLOW (LeaderHome.want_follow: the crown past leader_stop_px + 20 px for 0.3 s; the crown is read on every
         fight detection) - no grace, no move_range slack; the beat then walks after the crown (event leader_follow
@@ -1717,6 +1732,10 @@ class CombatFeature(Feature):
         lead = getattr(self.targeting, "leader", None)
         if lead is None or not callable(getattr(lead, "want_follow", None)) or not lead.wanted():
             return False
+        zl = getattr(self.targeting, "zone_lead", None)
+        zone = zl() if callable(zl) and anchor is not None else None
+        if zone is not None and zone.in_guard(anchor):
+            return False  # rc13.11.30 (6): a lock in the (walking) zone is killed first - it dies or flees, then we follow
         blocked = self.ctx.state.get("follow_blocked_until")
         if blocked is not None:  # session._follow_blocked: the follow is paused / held - the fight goes on
             mono, (steps0, hold_until) = time.monotonic(), blocked[1]
@@ -2453,12 +2472,11 @@ class CombatFeature(Feature):
         if pull:
             self._event("pull_start", anchor=list(anchor), dist=round(self._dist),
                         steps=round((self.targeting.from_home(anchor, char) or 0) / self.targeting.step_px(), 1))
-        melee_max = self.account.melee_cap()
+        melee_max = self.account.scan.melee_max_sec or MELEE_NO_DAMAGE_SEC  # rc13.11.30: seconds without damage
+        hard_cap = getattr(self.account.scan, "melee_hard_cap_sec", 40.0) or 40.0
         # rc13.7: a hold must not walk - rc13.10: a sword fighter walks to its monster (004836: 2 fights let go)
         stand = not self.account.scan.move_range and not self.account.scan.roam and not self._sword_fighter()
         keep = self._keeping() and not pull  # rc13.5: every hand class keeps its lock until it dies
-        if keep and not self.account.scan.melee_max_sec:
-            melee_max = MELEE_CAP_KEEP_SEC
         # PLAN 0.29 / 1: the chat kill line names the monster; compare with the one we lock (when readable).
         locked_name = self.targeting.read_name(anchor) if self.targeting is not None else None
         # PLAN 0.40: the minimap says there is no way to this monster (behind a fence / hut / watchtower) ->
@@ -2487,9 +2505,13 @@ class CombatFeature(Feature):
         self._cluster, self._refresh_t = False, started  # rc13.10: self_active / crowd, melee too
         sidestepped = False
         ring_t, ring_strikes = self._fight_start, 0
+        dmg_t = started  # rc13.11.30: the last damage sign
         try:
             while self.ctx.running and bursts < MAX_COMBAT_BURSTS:
-                if time.time() - started >= (melee_max if melee_seen else MAX_FIGHT_SEC):
+                if time.time() - started >= (hard_cap if melee_seen else MAX_FIGHT_SEC):
+                    break
+                if melee_seen and time.time() - dmg_t >= melee_max:
+                    self._no_dmg_cap = True
                     break
                 poll_escape(self.ctx)
                 if not self.ctx.running:
@@ -2570,6 +2592,10 @@ class CombatFeature(Feature):
                         self._learn_reach(reach_dist, point=entry_anchor, char=entry_char, attack=True)
                 melee_seen = melee_seen or melee
                 self._dist, self._melee = dist, melee
+                if not melee and dist > MELEE_DIST:  # rc13.11.30 (3 / 8): walking to it - detect at detect_fps_max
+                    self.ctx.state["detect_boost_until"] = time.monotonic() + 0.6
+                if melee and self._damage_sign(time.time()):
+                    dmg_t = time.time()
 
                 kills = self._kill_lines()
                 if kills:
@@ -2586,7 +2612,7 @@ class CombatFeature(Feature):
                 if self._probe_to is not None:  # rc13.8: the probe followed the monster that walked
                     anchor, box_t, self._probe_to = self._probe_to, now_d, None
                     self._note_lock(anchor)
-                if not dead and self._leader_far(now_d, started):
+                if not dead and self._leader_far(now_d, started, anchor):
                     return self._finish(target, "leader_far", anchor, "the leader walked out of the move range")
                 if dead:
                     return self._finish(target, *dead)
@@ -2784,8 +2810,11 @@ class CombatFeature(Feature):
 
             if self.ctx.running and not melee_seen and self.targeting is not None:
                 self.targeting.block(anchor)  # PLAN 0.40: 10 s next to it without ever touching it = a wall
+            why = (f"no damage sign for {melee_max:.0f}s" if getattr(self, "_no_dmg_cap", False) else
+                   f"hard cap {hard_cap:.0f}s" if melee_seen else None)
+            self._no_dmg_cap = False
             return self._finish(target, "cap" if self.ctx.running else "stopped",
-                                anchor if self.ctx.running else None)
+                                anchor if self.ctx.running else None, *((why,) if why and self.ctx.running else ()))
         finally:
             self.input.release_left()
         return target

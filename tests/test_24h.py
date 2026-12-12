@@ -44,7 +44,7 @@ def fake_session(account, root, clock):
     for name in ("_recording_tick", "_close_recorder", "_prune_records", "_watch_memory", "_hud_lost"):
         setattr(sess, name, types.MethodType(getattr(sessmod.AccountSession, name), sess))
     real = recmod.Recorder
-    sessmod.Recorder = lambda acc, mode, rect=None, prior_frames=0: real(acc, mode, rect=rect, root=root,
+    sessmod.Recorder = lambda acc, mode, rect=None, prior_frames=0, light=False: real(acc, mode, rect=rect, root=root, light=light,
                                                                        clock=clock, prior_frames=prior_frames)
     return sess, logs
 

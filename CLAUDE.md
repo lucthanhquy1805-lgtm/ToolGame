@@ -681,6 +681,32 @@ The dev machine has no game; the bot will run on a separate game PC.
   event leader_hp {hp, drop} (every class, `LEADER_HP_EVERY` 0.5 s), summary leader_hp_loss_per_min / leader_low_s /
   leader_hits_n, Stats tab line. F5 `record.draw_zone` (Data tab, default on): `recorder.draw_zone` writes
   zone/f_*_zone.jpg (a subfolder: tools glob f_*.jpg), f_*.jpg stays clean; frames.jsonl `zone`.
+- rc13.11.30: `python tests/test_rc13_11_30.py` + `tests/test_combat_e2e.py` (build.ps1 runs both; prince
+  mG1RN30H/rc131129_1212_2117/20261212_211942_hunt) - 0 the party leader = the small crown LEFT of the class icon
+  (`party_minimap.PANEL_X` 18-27, `PANEL_PHASE_PX` 5 off a row's phase; the prince's class icon read as row 1's crown);
+  the panel says "we lead" while `party_screen.find` sees a crown over another character = trust the screen, event
+  leader_conflict. 1 the trip is a LURE (`Trip(lure=True)`, `_pick_lure`): no drag / hit, out_of_range outside the zone,
+  no hitting_us exception (`state["pull_trip"]`); followers counted every read (event pull_follow), back at `pull_mobs`
+  (enough) / frame edge / lure_max_sec / hp / leash / leader_moving, the walk back waits for laggers
+  `scan.pull_follow_wait_sec`; no trip unless a box lies past zone + `pull_min_gap_px`; `pull_empty_stop` empty trips =
+  pause `pull_pause_sec` (event pull_paused); the pull_back_px box and pull_near are gone (the field still loads). 2
+  `pull_trip.in_lead_view`: VIEW_* round the LEADER's feet x `pull_view_pct`, clicks clipped, pull_leash crown_lost /
+  out_of_view. 3 re-aim `walk_reaim_sec`, cost + `walk_wall_penalty` (minimap blocked), packs within `pull_cluster_px`
+  first, banned spots skipped. 4 melee `melee_max_sec` = seconds WITHOUT damage (`combat._damage_sign`:
+  `SelfActive.last_swing`, a re-drag does not count), `melee_hard_cap_sec` 40 the ceiling; a lock in the zone is never
+  left for a follow; summary cap_with_attack_cursor. 5 stop / loop end / atexit: `InputController.block()` + release_all
+  + ONE click on our feet (`session._cancel_walk`, `scan.stop_cancel_walk`, event stop_cancel_walk), later clicks /
+  holds dropped + logged; e2e general rule. 6 `LeaderHome.velocity`, follow spot = guard_point(ahead=
+  `scan.follow_lead_sec`); `_leader_return` fights a box in the zone first. 7 `scan.idle_warn_sec` -> red
+  `warn_idle_boxes` + top reason (event idle_warn). 8 detector `detect_fps_min` / `detect_fps_max` (seeded from
+  detect_fps). 9 every hunt = a light record (events / summary / meta, `Recorder(light=True)`), `recorder.prune_light`
+  `record.light_keep_days` 7 / `light_keep_mb` 200 (never a record with pictures / hard_cases). 10 Stats tab report
+  (`hunt_metrics.report`, hints, copy). 11 `scan.pull_role` rotate / always / guard + `pull_jitter_sec`
+  (`session._pull_turn`, `party_bars.row_class`, MELEE_ICONS prince / knight; events pull_skip_no_guard /
+  pull_skip_other_out). 12 `yolox_mobs.Pt.foot` = box bottom for `leader.mob_foot`; F6 counts melee members only.
+  13 summary pull_trips mobs_hist / empty_streak_max / paused_n / avg_trip_s / kills_after_trip / skip_no_guard; zone/
+  pictures draw the leader frame, target, numbered followers, other guards. Hunt tab rows with VI/EN/KR tooltips
+  (`scan_*_tip`, `panels.base.Tooltip`).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

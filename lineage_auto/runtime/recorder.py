@@ -65,6 +65,16 @@ def draw_zone(frame_bgr, zone, hits):
     if lock:
         cv2.rectangle(img, (int(lock[0]) - 30, int(lock[1]) - 40), (int(lock[0]) + 30, int(lock[1]) + 40), (255, 0, 255), 1)
         text += f"  lock-leader {math.hypot(lock[0] - zone['c'][0], lock[1] + dy - zone['c'][1]):.0f}px"
+    view = zone.get("view")  # rc13.11.30 (13): the leader's screen x pull_view_pct round its feet
+    if view:
+        cv2.rectangle(img, (c[0] - view[0], c[1] - view[1]), (c[0] + view[0], c[1] + view[2]), (200, 200, 200), 1)
+    tgt = zone.get("pull_target")
+    if tgt:
+        cv2.drawMarker(img, (int(tgt[0]), int(tgt[1])), (255, 0, 255), cv2.MARKER_TILTED_CROSS, 18, 2)
+    for i, p in enumerate(zone.get("followers") or (), 1):
+        cv2.putText(img, str(i), (int(p[0]) + 6, int(p[1]) - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 165, 255), 2)
+    for p in zone.get("guards") or ():
+        cv2.circle(img, (int(p[0]), int(p[1])), 14, (255, 128, 0), 2)
     cv2.putText(img, text, (140, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1, cv2.LINE_AA)
     return img
 
@@ -124,14 +134,52 @@ def prune_records(max_bytes, keep=None, root=None):
     return deleted
 
 
+def prune_light(days, max_mb, keep=None, root=None, now=None):
+    """rc13.11.30 (9): delete LIGHT recordings (meta.json "light": true, no f_*.jpg) older than ``days`` or, oldest
+    first, past ``max_mb`` in all. A record with pictures, hard_cases or ``keep`` is never touched. -> deleted paths."""
+    root = root or records_root()
+    if not os.path.isdir(root):
+        return []
+    now = time.time() if now is None else now
+    keep = os.path.normcase(os.path.abspath(keep)) if keep else None
+    light = []
+    for d in sorted(os.listdir(root)):  # stamp order = age
+        path = os.path.join(root, d)
+        if not (d[:1].isdigit() and os.path.isdir(path)) or os.path.normcase(os.path.abspath(path)) == keep:
+            continue
+        try:
+            with open(os.path.join(path, "meta.json"), encoding="utf-8") as fh:
+                if not json.load(fh).get("light"):
+                    continue
+            if any(n.endswith(".jpg") or n.endswith(".png") for n in os.listdir(path)) or "hard_cases" in path:
+                continue
+        except (OSError, ValueError):
+            continue
+        light.append((path, _size(path), os.path.getmtime(path)))
+    total, deleted = sum(sz for _p, sz, _t in light), []
+    for path, sz, mtime in light:
+        if now - mtime <= days * 86400 and total <= max_mb * 1024 ** 2:
+            continue
+        try:
+            shutil.rmtree(path)
+        except OSError:
+            continue
+        total -= sz
+        deleted.append(path)
+    return deleted
+
+
 def zip_record(path):
     """Zip one recording next to it; returns the .zip path."""
     return shutil.make_archive(path, "zip", root_dir=path)
 
 
 class Recorder:
-    def __init__(self, account, mode, rect=None, root=None, clock=time.time, prior_frames=0):
+    def __init__(self, account, mode, rect=None, root=None, clock=time.time, prior_frames=0, light=False):
         self.clock = clock
+        # rc13.11.30 (9): light = events.jsonl + summary.json + meta.json only, no picture (the "record while hunting"
+        # box off) - prune_light deletes them by age / size, never a record with pictures
+        self.light = light
         self.mode = mode
         self.interval = account.record.interval_sec
         self.max_frames = account.record.frame_cap()
@@ -156,6 +204,7 @@ class Recorder:
         hunt = hunt_maps.get(account.hunt_map)
         self._write_json("meta.json", {
             "mode": mode,
+            "light": light,
             "started": stamp,
             "account": account.name,
             "class": account.character_class,
@@ -255,7 +304,7 @@ class Recorder:
         self.count("det_frames")  # rc13.2: boxes per detection, saved or not
         self.count("det_boxes", len(hits or ()))
         now = self.clock()
-        if self.full or frame_bgr is None:
+        if self.full or frame_bgr is None or self.light:
             return None
         if not force and self._last_frame_t is not None and now - self._last_frame_t < self.interval:
             return None
@@ -289,6 +338,8 @@ class Recorder:
 
     def snap(self, frame_bgr, why):
         """rc13.11.5: a picture a feature needs whatever the cap / interval (an event frame: outside the cap)."""
+        if self.light:
+            return None
         self.frames += 1
         self.event_frames += 1
         name = f"f_{self.frames:05d}.jpg"

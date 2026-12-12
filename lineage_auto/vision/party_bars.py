@@ -431,14 +431,24 @@ def _class_icons():
     return _CLASS_ICONS
 
 
+# rc13.11.30 (11 / 12): icons of the classes that fight in melee (the F6 split / the pull rotation count only these).
+# No knight picture exists yet: a knight's icon reads None and is not counted (the safe side: we stay and guard).
+MELEE_ICONS = ("prince", "knight")
+
+
 def own_class(frame):
     """"prince" / "elf" / "wizard" from the class icon on OUR row of the party panel, or None (no panel / grey /
     no picture is close enough)."""
+    return row_class(frame, 0)
+
+
+def row_class(frame, row):
+    """rc13.11.30: the class icon of party panel row ``row`` (0 = us) - own_class for any row."""
     if frame is None:
         return None
     f = frame.shape[1] / BASE_W
     x0, x1, dy0, dy1 = (round(v * f) for v in ICON_BOX)
-    top = row_top(0, f)
+    top = row_top(row, f)
     icon = frame[top + dy0:top + dy1, x0:x1]
     if icon.size == 0:
         return None

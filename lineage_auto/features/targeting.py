@@ -540,7 +540,7 @@ class TargetingFeature(Feature):
             return
         self._chat_fail_t = now
         self.log(f"chat not read: {reason}")
-        if rec and self._chat_fail_pngs < CHAT_FAIL_PNGS:
+        if rec and not getattr(rec, "light", False) and self._chat_fail_pngs < CHAT_FAIL_PNGS:
             from ..winapi.cursor import save_png
 
             self._chat_fail_pngs += 1
@@ -806,8 +806,8 @@ class TargetingFeature(Feature):
             # scan.pull_zone_px of the leader's feet is walked to and fought to death; one hitting us is always fought
             # back (what follows us home from a trip); the rest is lured (session._tank_pull), never fought out there.
             # No keep margin: combat gives a lock that left the zone FLED_SEC before it lets go.
-            if self.hitting_us(local, char):
-                return False
+            if self.hitting_us(local, char) and not self.ctx.state.get("pull_trip"):
+                return False  # rc13.11.30: never out on a lure trip - it follows us into the zone
             w, h = self.ctx.rect().w, self.ctx.rect().h
             if not lead.mine(local, w):
                 return True  # rc13.11.30 F6: the other melee's half of the zone
@@ -949,6 +949,15 @@ class TargetingFeature(Feature):
                            "stop": round(lead.stop_px(w), 1), "crown": list(lead.point) if lead.point else None,
                            "foot_dy": round(MOB_FOOT_DY * w / 1280.0, 1), "guard": bool(lead.guard_on),
                            "lock": list(lock) if lock else None}
+            # rc13.11.30 (13): the leader's view frame (pull_view_pct), the lure target, the followers, other guards
+            from .pull_trip import CHASE_READS, VIEW_DOWN, VIEW_HALF_W, VIEW_UP
+            k = w / 1280.0 * self.scan.pull_view_pct / 100.0
+            out["zone"]["view"] = [round(VIEW_HALF_W * k), round(VIEW_UP * k), round(VIEW_DOWN * k)]
+            trip = self.ctx.state.get("pull_trip_obj")
+            if trip is not None:
+                out["zone"]["pull_target"] = [round(v) for v in trip.target] if trip.target else None
+                out["zone"]["followers"] = [[round(b[0]), round(b[1])] for b, st in trip._prev if st >= CHASE_READS]
+            out["zone"]["guards"] = [list(m) for m in self.ctx.state.get("pull_guards") or ()]
         return out
 
     def note_lock(self, local_xy):

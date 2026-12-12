@@ -19,6 +19,29 @@ class InputController:
         self.last_move_t = None  # monotonic; the stop watch tells the bot's moves from a person's (PLAN 0.30)
         self.last_key = None  # (key, monotonic) of the last press: which key a "마법 사용: 실패" line follows
         self.last_action_t = None  # PLAN 0.39: monotonic of the last click / hold / key = the character did something
+        # rc13.11.30 (user: "stopped, the character walked on to the map's end"): after a stop every click / button down
+        # from any thread (pull, follow, combat, survival) is dropped and logged; only cancel_walk gets through
+        self.blocked = False
+        self.dropped = 0
+
+    def block(self):
+        self.blocked = True
+
+    def unblock(self):
+        self.blocked, self.dropped = False, 0
+
+    def _drop(self, what):
+        if self.blocked:
+            self.dropped += 1
+            if self.dropped <= 3 or self.dropped % 50 == 0:
+                print(f"[INPUT] {what} dropped after stop ({self.dropped})")
+        return self.blocked
+
+    def cancel_walk(self, sx, sy):
+        """rc13.11.30: ONE left click on our own feet - the game drops the walk in progress. Goes through the block."""
+        self.backend.move(sx, sy)
+        time.sleep(0.02)
+        self.backend.click("left")
 
     @property
     def backend_name(self):
@@ -34,6 +57,8 @@ class InputController:
         self.last_move_t = time.monotonic()
 
     def click_at(self, sx, sy, settle=0.02):
+        if self._drop("click"):
+            return
         self.move(sx, sy)
         time.sleep(settle)
         self.backend.click("left")
@@ -42,9 +67,13 @@ class InputController:
     def click_right(self):
         """Right button where the mouse already is. PLAN 0.35: cancels an armed spell (ESC is the bot's
         own stop hotkey, so it can never be used for that)."""
+        if self._drop("right click"):
+            return
         self.backend.click("right")
 
     def hold_left(self):
+        if self._drop("mouse_down"):
+            return
         self._held_buttons.add("left")
         self.backend.mouse_down("left")
         self._holding = True

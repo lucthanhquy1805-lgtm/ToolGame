@@ -67,6 +67,21 @@ CHASE_KEEP = 0.5  # a chaser's screen spot moved less than this share of our wal
 HURT_PX = 80  # HP fell since the last read: boxes this close are attacking us
 TRACK_PX = 70  # the target's next box is within this of where it should be after our walk
 TRACK_LOST = 3  # reads without the target's box = it is gone, pick again
+# rc13.11.30 lure trip (internal constants): a follower's distance to us grew less than this over a walk read ...
+FOLLOW_TOL_PX = 15
+LAG_PX = 220  # ... on the way back one farther than this lags (we wait scan.pull_follow_wait_sec at most)
+LAG_TICK = 0.25
+CROWN_LOST_READS = 2  # the crown missing on this many reads in a row = back (pull_leash crown_lost)
+PASS_PX = 40  # a walk click lands this far past the target's feet (through it, never on it)
+MIN_CLICK_PX = 20  # a frame-clipped click shorter than this = we stand at the frame's edge
+LURE_WHY = {"hp": "hp", "burst": "hp", "timeout": "time", "guard": "guard"}
+
+
+def in_lead_view(p, feet, client_w=1280, pct=100):
+    """rc13.11.30: screen point ``p`` inside the leader's own screen (VIEW_* round its FEET x pct %)."""
+    k = client_w / 1280.0 * pct / 100.0
+    dx, dy = p[0] - feet[0], p[1] - feet[1]
+    return abs(dx) <= VIEW_HALF_W * k and (dy <= VIEW_DOWN * k if dy > 0 else -dy <= VIEW_UP * k)
 
 
 def unit(idx):
@@ -162,8 +177,15 @@ class Planner:
 
 class Trip:
     def __init__(self, env, r_px, steps, mobs, far_sec, abort_hp, max_sec, step=False, guard_px=None, target=None,
-                 burst_pct=0, leash_px=0, back_px=0):
+                 burst_pct=0, leash_px=0, back_px=0, lure=False, view_pct=0, follow_wait_sec=0.0, cluster_px=0,
+                 wall_penalty=0.0, reaim_sec=None):
         self.env = env
+        # rc13.11.30 (user: "walk close and they attack and follow - no hit needed"): lure = never a drag, count the
+        # monsters following us, back once ``mobs`` follow / at the leader's view frame (view_pct % of VIEW_* round
+        # its feet) / the time cap / HP / the crown lost / the leader moving; wait follow_wait_sec for a lagging one
+        self.lure, self.view_pct, self.follow_wait = lure, view_pct, follow_wait_sec
+        self.cluster_px, self.wall_penalty, self.reaim_sec = cluster_px, wall_penalty, reaim_sec
+        self._feet, self._crown_miss, self.following_now = None, 0, 0
         # rc13.11.27 (user: "walk to find monsters, hit nothing, a monster coming near = back to the leader"): back_px > 0
         # = a lure trip - no drag at all, a box within back_px of us (outside the guard zone) turns it home ("near")
         self.back_px = back_px
@@ -212,6 +234,18 @@ class Trip:
         feet, _steps, _dir = e.leader()
         crown, d, _err, _goal = e.home()
         self._lead_pts = [feet] if feet is not None else []  # fallback zone of envs without in_zone (test doubles)
+        self._crown_miss = 0 if feet is not None else self._crown_miss + 1
+        if feet is not None:
+            self._feet = feet
+        if self.lure and self.view_pct:
+            if self._crown_miss >= CROWN_LOST_READS:
+                self.detail = "crown_lost"
+                self._event("pull_leash", why="crown_lost")
+                return "leash"
+            if feet is not None and not in_lead_view(e.char(), feet, e.view()[0], self.view_pct):
+                self.detail = "out_of_view"
+                self._event("pull_leash", why="out_of_view")
+                return "leash"
         if feet is not None:
             self._seen_t = now
             char = e.char()
@@ -236,6 +270,41 @@ class Trip:
                         detail=self.detail)
             return "leash"
         return None
+
+    def _pick_lure(self, boxes, char):
+        """rc13.11.30: the cheapest box to walk to - iso steps + ``wall_penalty`` when the minimap says the way is
+        blocked (env.blocked), a cluster (2+ within cluster_px) first; never banned (env.banned), in the zone, passed
+        or following, nor outside the leader's view frame."""
+        w = self.env.view()[0]
+        blocked = getattr(self.env, "blocked", None)
+        banned = getattr(self.env, "banned", None)
+        best = None
+        for p in boxes:
+            if self._in_guard(p) or self._ours(p) or (banned is not None and banned(p)):
+                continue
+            if self._feet is not None and self.view_pct and not in_lead_view(p, self._feet, w, self.view_pct):
+                continue
+            dx, dy = p[0] - char[0], p[1] - char[1]
+            if math.hypot(dx, dy) < 1:
+                continue
+            cost = iso_steps(dx, dy, w) + (self.wall_penalty if blocked is not None and blocked(p) else 0.0)
+            lone = not (self.cluster_px and any(q is not p and math.hypot(q[0] - p[0], q[1] - p[1]) <= self.cluster_px
+                                                * self._k() for q in boxes))
+            key = (lone, cost)
+            if best is None or key < best[0]:
+                best = (key, p)
+        return None if best is None else (float(best[1][0]), float(best[1][1]))
+
+    def _clip(self, char, vec, px):
+        """rc13.11.30: px cut so the click point stays inside the leader's view frame (None without a frame)."""
+        if self._feet is None or not self.view_pct:
+            return px
+        w = self.env.view()[0]
+        while px >= MIN_CLICK_PX * self._k():
+            if in_lead_view((char[0] + vec[0] * px, char[1] + vec[1] * px), self._feet, w, self.view_pct):
+                return px
+            px *= 0.8
+        return 0.0
 
     def _pick(self, boxes, char):
         """rc13.11.26: the NEAREST box not hit yet (not tried, not one of ours), outside the leader's guard zone, within
@@ -298,7 +367,11 @@ class Trip:
                 streak = p[1]
                 if moving:  # kept up with us (a standing monster slides back by the whole walk)
                     stay = math.hypot(p[0][0] - b[0], p[0][1] - b[1])
-                    streak = p[1] + 1 if stay <= CHASE_KEEP * mv else 0
+                    # rc13.11.30: or its distance to us did not grow while a standing one's would have
+                    d0 = math.hypot(p[0][0] - char[0], p[0][1] - char[1])
+                    d_stand = math.hypot(p[0][0] - vec[0] - char[0], p[0][1] - vec[1] - char[1])
+                    closing = d <= d0 + FOLLOW_TOL_PX * self._k() < d_stand
+                    streak = p[1] + 1 if stay <= CHASE_KEEP * mv or closing else 0
             self._prev.append((b, streak))
             n += streak >= CHASE_READS
         self._last_vec = None
@@ -309,13 +382,15 @@ class Trip:
         self.chasers = max(self.chasers, n)
         return n
 
-    def _walk(self, vec, px, boxes=()):
+    def _walk(self, vec, px, boxes=(), sec=None):
         """One click ``px`` screen px along the unit vector ``vec``; -> (steps walked, (dx, dy) or None) or None on a
         stop. A click on a monster attacks it: the point moves along the line off every box (BOX_CLEAR_PX)."""
         e = self.env
         char = e.char()
         ux, uy = vec
-        for n in (px, CLICK_PX * self._k(), px * 0.5, CLICK_PX * self._k() * 1.5):
+        tries = (px, px * 0.75, px * 0.5) if sec is not None else (px, CLICK_PX * self._k(), px * 0.5,
+                                                                      CLICK_PX * self._k() * 1.5)
+        for n in tries:
             pt = (round(char[0] + ux * n), round(char[1] + uy * n))
             if all(math.hypot(pt[0] - b[0], pt[1] - b[1]) > BOX_CLEAR_PX * self._k() for b in boxes):
                 break
@@ -323,11 +398,11 @@ class Trip:
             pt = (round(char[0] + ux * px), round(char[1] + uy * px))
         e.walked()  # zero the counter: only this click is measured
         e.click(pt)
-        if not e.sleep(CLICK_SEC):
+        if not e.sleep(CLICK_SEC if sec is None else sec):
             return None
         w = e.walked()
         if w is None:
-            w = CLICK_STEPS * min(1.0, px / CLICK_PX)
+            w = CLICK_STEPS * min(1.0, px / CLICK_PX) * (1.0 if sec is None else min(1.0, sec / CLICK_SEC))
         steps, vec = w if isinstance(w, tuple) else (w, None)
         if vec is None:  # no ground shift read: we moved along the click by what the steps say
             d = steps_px(steps, ux, uy, e.view()[0])
@@ -407,10 +482,66 @@ class Trip:
         announced = self.target is None
         while e.running():
             why = self._abort()
+            if why and self.lure:
+                why = LURE_WHY.get(why) or ("leash" if self.detail in ("lost", "crown_lost", "out_of_view", "edge",
+                                                                         "leash_px") else "leader_moving")
             if why:
                 return why, walked
             char = e.char()
             boxes = e.boxes()
+            if self.lure:  # rc13.11.30: no hit at all - count who follows, back once enough do
+                n = self._chase(boxes, char)
+                if n != self.following_now:
+                    self.following_now = n
+                    self._event("pull_follow", following=n, walked=round(walked, 1))
+                if n >= self.mobs:
+                    return "enough", walked
+                self._track(boxes)
+                if self.target is not None and self._feet is not None and self.view_pct and not in_lead_view(
+                        self.target, self._feet, w, self.view_pct):
+                    return "edge", walked  # the leader walked: the target left its view frame
+                if self.target is None:
+                    self.target = self._pick_lure(boxes, char)
+                    if self.target is not None:
+                        self._event("pull_target", point=[round(self.target[0]), round(self.target[1])],
+                                    steps=round(iso_steps(self.target[0] - char[0], self.target[1] - char[1], w), 1),
+                                    walked=round(walked, 1))
+                if self.target is not None:
+                    d = math.hypot(self.target[0] - char[0], self.target[1] - char[1])
+                    if d <= self._r():  # walked through it: it follows or not, the next one
+                        self.tried.append(self.target)
+                        self.target = None
+                        continue
+                    vec = ((self.target[0] - char[0]) / d, (self.target[1] - char[1]) / d)
+                    px = d + PASS_PX * self._k()
+                else:
+                    vec = unit(idx)
+                    if s_free is not None and walked >= s_free:
+                        return "edge", walked
+                    px = CLICK_PX * self._k()
+                    if not self.view_pct:
+                        left = lim_px - math.hypot(*self.out_vec)
+                        if left <= EDGE_SLACK_PX * self._k():
+                            return "edge", walked
+                        px = min(px, left)
+                px = self._clip(char, vec, px)
+                if px < MIN_CLICK_PX * self._k():
+                    return "edge", walked
+                step = self._walk(vec, px, boxes, sec=self.reaim_sec)
+                if step is None:
+                    break
+                walked += step[0]
+                self._shift(step[1])
+                if step[1] is not None:
+                    self.out_vec = (self.out_vec[0] + step[1][0], self.out_vec[1] + step[1][1])
+                short = min(1.0, self.reaim_sec / CLICK_SEC) if self.reaim_sec else 1.0
+                still = still + 1 if step[0] < MOVED_STEPS * short else 0
+                if still >= STUCK_CLICKS * 2:
+                    still = 0
+                    stuck_n += 1
+                    if not self._ladder(nearest_dir(*vec), "out", walked) or stuck_n >= OUT_STUCK_MAX:
+                        return "edge", walked
+                continue
             if self.back_px:
                 near = [p for p in boxes if not self._in_guard(p)
                         and math.hypot(p[0] - char[0], p[1] - char[1]) <= self.back_px * self._k()]
@@ -477,6 +608,7 @@ class Trip:
         """ONE drag on the box at ``spot``, then on every other box within R of it not hit yet, while fewer than M
         follow, at most far_sec (a drag that never lands is not tried again)."""
         e = self.env
+        assert not self.lure, "rc13.11.30: a lure trip never drags"
         t0 = e.clock()
         while e.running() and self._count() < self.mobs and e.clock() - t0 < self.far_sec:
             char = e.char()
@@ -544,9 +676,17 @@ class Trip:
         t0, still, last = e.clock(), 0, None
         home_dir = (idx + 4) % 8  # until the crown says where it is: the way we came
         k = self._k()
+        waited, bring = 0.0, self.chasers if self.lure else 0
         while e.running() and e.clock() - t0 < BACK_MAX_SEC:
             crown, d, err, goal = e.home()
             char = e.char()
+            if bring and waited < self.follow_wait:  # rc13.11.30: one of ours lags - let it catch up (at most this)
+                near = sum(1 for p in e.boxes() if math.hypot(p[0] - char[0], p[1] - char[1]) <= LAG_PX * k)
+                if near < bring:
+                    waited += LAG_TICK
+                    if not e.sleep(LAG_TICK):
+                        break
+                    continue
             to = e.leader()[2]
             if goal is not None and err is not None:
                 last = (d, err)

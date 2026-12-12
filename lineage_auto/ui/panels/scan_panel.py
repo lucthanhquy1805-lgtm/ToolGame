@@ -9,7 +9,9 @@ from tkinter import ttk
 
 from ... import hunt_maps
 from ...config.models import (ATTACK_RANGE_MAX, CHAT_X, CHAT_Y, GUARD_PX_MAX, GUARD_PX_MIN, INPUT_SIZES,
-                              MAX_PROBE_POINTS, MOVE_RANGES, SEARCH_RANGE_MAX)
+                              MAX_PROBE_POINTS, MOVE_RANGES, PULL_ROLES, SEARCH_RANGE_MAX)
+from ...features.combat import MELEE_NO_DAMAGE_SEC
+from .base import Tooltip
 from ...features import pull_trip, range_probe
 from ...features.targeting import REMEASURE_PX, SWORD_MAX_PX, hand_reach_px, set_reach_px
 from ...vision import drift
@@ -33,7 +35,16 @@ FIELDS = (
     # rc13.11.20 "Kéo quái (cận chiến)" box (PULL_FIELDS, sword only); the lure / tank pull rows are gone from the UI
     ("melee_pull", "scan_melee_pull", 0, 1, 1, 1),
     ("pull_zone_px", "scan_pull_zone", 100, 1000, 25, 1),  # rc13.11.27: monsters this close to the leader are fought
-    ("pull_back_px", "scan_pull_back", 50, 400, 10, 1),  # rc13.11.27: a lure trip turns home at a monster this close
+    # rc13.11.30: pull_back_px is gone from the UI (a lure trip counts followers); the rows below are new
+    ("pull_mobs", "scan_pull_mobs", 1, 10, 1, 1),  # back once this many follow
+    ("pull_view_pct", "scan_pull_view", 40, 100, 5, 1),
+    ("pull_min_gap_px", "scan_pull_gap", 0, 400, 10, 1),
+    ("pull_cluster_px", "scan_pull_cluster", 0, 400, 10, 1),
+    ("pull_follow_wait_sec", "scan_pull_follow_wait", 0.0, 10.0, 0.5, 1),
+    ("pull_empty_stop", "scan_pull_empty", 1, 20, 1, 1),
+    ("pull_pause_sec", "scan_pull_pause", 5.0, 600.0, 5.0, 1),
+    ("pull_role", "scan_pull_role", 0, 2, 1, 1),  # index of config.PULL_ROLES (rotate / always / guard)
+    ("pull_jitter_sec", "scan_pull_jitter", 0.0, 10.0, 0.5, 1),
     ("pull_wait_sec", "scan_pull_wait", 1.0, 60.0, 1.0, 1),
     ("pull_steps", "scan_pull_steps", 0, 60, 1, 1),  # rc13.11.22: 0 = the whole screen
     ("pull_abort_hp", "scan_pull_abort_hp", 10, 90, 5, 1),
@@ -62,14 +73,23 @@ FIELDS = (
     ("detect_threads", "scan_threads", 1, 8, 1, 1),  # PLAN 0.33: onnxruntime intra_op threads
     ("search_threads", "scan_search_threads", 1, 8, 1, 1),  # PLAN 0.34
     ("adaptive_detect", "scan_adaptive", 0, 1, 1, 1),
-    ("melee_max_sec", "scan_melee_max", 5, 120, 1, 1),  # PLAN 1.10: 0 saved = the class default
+    ("melee_max_sec", "scan_melee_max", 3, 120, 1, 1),  # rc13.11.30: seconds WITHOUT damage (0 saved = 8)
+    ("melee_hard_cap_sec", "scan_melee_hard", 10.0, 300.0, 5.0, 1),
+    ("stop_cancel_walk", "scan_stop_cancel", 0, 1, 1, 1),
+    ("follow_lead_sec", "scan_follow_lead", 0.0, 3.0, 0.1, 1),
+    ("walk_reaim_sec", "scan_walk_reaim", 0.2, 1.5, 0.1, 1),
+    ("walk_wall_penalty", "scan_wall_penalty", 0.0, 30.0, 1.0, 1),
+    ("idle_warn_sec", "scan_idle_warn", 3.0, 120.0, 1.0, 1),
+    ("detect_fps_min", "scan_fps_min", 1, 15, 1, 1),
+    ("detect_fps_max", "scan_fps_max", 1, 15, 1, 1),
 )
 
 
 # Shown at once; the rest (timings, threshold) sits in the collapsed "Advanced" box (UI v7).
 # Giai đoạn A: the gather trip (pull_mode, lure_*, guard_steps) is Advanced and off.
 BASIC = ("search_range", "move_range", "leader_stop_px", "step_hunt", "step_hunt_steps", "attack_range", "misses_before_wander", "max_probe_points",
-         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px", "tank_guard_steps", "drag_fast")
+         "spell_min_mp_pct", "lock_keep", "lock_keep_hp", "guard_px", "tank_guard_steps", "drag_fast",
+         "stop_cancel_walk", "follow_lead_sec")  # rc13.11.30
 TANK_FIELDS = ("tank_guard_steps",)  # rc13.10: shown for a knight only
 def pull_shown(account):
     """The pull box shows for a sword fighter that is no wizard (targeting.tank())."""
@@ -77,7 +97,8 @@ def pull_shown(account):
 
 
 STOP_WARN_PX = 220  # rc13.11.28: a stop distance past this loses the crown over the top edge (leader above us)
-PULL_FIELDS = ("melee_pull", "pull_zone_px", "pull_back_px", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
+PULL_FIELDS = ("melee_pull", "pull_zone_px", "pull_mobs", "pull_view_pct", "pull_min_gap_px", "pull_cluster_px",
+               "pull_follow_wait_sec", "pull_empty_stop", "pull_pause_sec", "pull_role", "pull_jitter_sec", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
                "rescue_hp_pct", "guard_side",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
@@ -165,7 +186,14 @@ class ScanPanel(Panel):
             if name == "guard_side":  # rc13.11.29 F6: the number's name next to it
                 self.lbl_guard_side = ttk.Label(parent, text="", foreground="#555")
                 self.lbl_guard_side.grid(row=row, column=2, sticky="w", padx=(6, 0))
-            if name in ("pull_steps", "pull_zone_px", "leader_stop_px", "guard_side"):
+            if name == "pull_role":  # rc13.11.30 (11)
+                self.lbl_pull_role = ttk.Label(parent, text="", foreground="#555")
+                self.lbl_pull_role.grid(row=row, column=2, sticky="w", padx=(6, 0))
+            tip = f"{key}_tip"  # rc13.11.30: a tooltip for every row that has one (vi / en / ko)
+            if self.t(tip) != tip:
+                Tooltip(self.labels[key], lambda tip=tip: self.t(tip))
+                Tooltip(spin, lambda tip=tip: self.t(tip))
+            if name in ("pull_steps", "pull_zone_px", "leader_stop_px", "guard_side", "pull_role"):
                 spin.config(command=lambda: (self.tab.request_save(), self.pull_label()))
                 spin.bind("<KeyRelease>", lambda _e: self.pull_label())
             if name in TANK_FIELDS:
@@ -460,7 +488,9 @@ class ScanPanel(Panel):
             if name == "attack_range":
                 value = value or self.account.character.attack_range  # PLAN 1.9: what the bot will use
             elif name == "melee_max_sec":
-                value = value or self.account.character.melee_max_sec  # PLAN 1.10: what the bot will use
+                value = value or MELEE_NO_DAMAGE_SEC  # rc13.11.30: what the bot will use (no damage for N s)
+            elif name == "pull_role":
+                value = PULL_ROLES.index(value) if value in PULL_ROLES else 0
             elif name == "lock_keep":
                 value = int(self.account.lock_keep_on())  # rc13.2: what the bot will use
             self.vars[name].set(round(value, 2) if isinstance(_lo, float) else int(round(value * scale)))
@@ -505,9 +535,10 @@ class ScanPanel(Panel):
                 scan.conf_map = self.account.hunt_map  # PLAN 0.27: typed for this hunting ground only
             if name == "attack_range" and not scan.attack_range and value == self.account.character.attack_range:
                 continue  # PLAN 1.9: untouched class default stays 0, so a class change still follows it
-            if (name == "melee_max_sec" and not scan.melee_max_sec
-                    and value == self.account.character.melee_max_sec):
+            if name == "melee_max_sec" and not scan.melee_max_sec and value == MELEE_NO_DAMAGE_SEC:
                 continue  # PLAN 1.10: same, for the fight cap
+            if name == "pull_role":
+                value = PULL_ROLES[min(len(PULL_ROLES) - 1, max(0, int(value)))]
             if name == "lock_keep" and scan.lock_keep < 0 and value == int(self.account.lock_keep_on()):
                 continue  # rc13.2: untouched class default stays -1
             setattr(scan, name, value)
@@ -604,6 +635,13 @@ class ScanPanel(Panel):
             except (tk.TclError, ValueError):
                 n = 0
             side.config(text=self.t("guard_sides").split("|")[n])
+        role = getattr(self, "lbl_pull_role", None)
+        if role is not None:
+            try:
+                n = min(2, max(0, int(self.vars["pull_role"].get())))
+            except (tk.TclError, ValueError):
+                n = 0
+            role.config(text=self.t("pull_roles").split("|")[n])
         if stop > STOP_WARN_PX:
             text += "  " + self.t("warn_stop_far", px=STOP_WARN_PX)
         lbl.config(text=text, foreground="#e65100" if stop > STOP_WARN_PX else "#555")

@@ -118,6 +118,7 @@ class LeaderHome:
         self._same = None  # (steps, since when, odometry position then)
         self.world = None  # (odometry epoch, leader position in odometry minimap px) at the last real read
         self.moving = False  # rc13.9: the leader walks > MOVING_STEPS_S steps/s
+        self.velocity = None  # rc13.11.30 (6): its walk, minimap px / s (odometry), None = unknown
         self._walk = None  # (time, epoch, leader world position) of the read the speed is measured from
         self.bar_dy = party_screen.BAR_DY
         self._bar = []
@@ -282,15 +283,18 @@ class LeaderHome:
         home to it too (guard_point), pull_r_px is no stand distance any more."""
         return self.ctx.account.scan.leader_stop_px * (client_w or minimap.BASE_W) / minimap.BASE_W
 
-    def guard_point(self, char, client_w=None):
+    def guard_point(self, char, client_w=None, ahead=0.0):
         """rc13.11.26: the guard spot on screen - stop_px from the crown on our side of it (the crown on our own arrow:
-        below it); the follow click and the pull trip's walk back both aim here. None without a crown read."""
+        below it); the follow click and the pull trip's walk back both aim here. None without a crown read.
+        rc13.11.30 (6): ``ahead`` s = the spot round where a walking leader will be then (its odometry velocity)."""
         if self.vec is None:
             return None
         k = minimap.SCALE * (client_w or minimap.BASE_W) / minimap.BASE_W
         vx, vy = self.vec[0] * k, self.vec[1] * k
         n = math.hypot(vx, vy)
         ux, uy = (-vx / n, -vy / n) if n >= 1.0 else (0.0, 1.0)  # leader -> us
+        if ahead and self.moving and self.velocity is not None:  # the same side, shifted along its walk
+            vx, vy = vx + self.velocity[0] * k * ahead, vy + self.velocity[1] * k * ahead
         if self._stand_dir is not None:  # rc13.11.28: the spot we stood on
             ux, uy = self._stand_dir
         if self._side is not None:  # rc13.11.30 F3 / F6: the side monsters come from / opposite the other melee
@@ -536,8 +540,8 @@ class LeaderHome:
         (shortcut: the class of a member on screen is unknown; a ranged one stands off the leader as a rule)."""
         c = self.zone_center(client_w)
         team = self.ctx.state.get("team") or ()
-        if c is None:
-            return []
+        if c is None or not self.ctx.state.get("party_melee", 1):
+            return []  # rc13.11.30 (12): no other melee icon on the party panel = no split (bows / wizards never count)
         return [m for m in team if math.hypot(m[0] - c[0], m[1] - c[1]) <= self.zone_px(client_w)]
 
     def update_side(self, client_w=None, now=None):
@@ -598,8 +602,12 @@ class LeaderHome:
         """rc13.11.29 B: the leader's party bar (the panel crown's row; a green poisoned bar reads too) -> note_leader_hp."""
         row = party_minimap.leader_row(frame)
         hp = None
+        rows = party_bars.read_panel(frame)
         if row:
-            hp = next((r["hp"] for r in party_bars.read_panel(frame) if r["row"] == row and not r["grey"]), None)
+            hp = next((r["hp"] for r in rows if r["row"] == row and not r["grey"]), None)
+        if rows:  # rc13.11.30 (12): other melee members by their class icon (F6 split / the pull rotation)
+            self.ctx.state["party_melee"] = sum(1 for r in rows[1:] if not r["grey"]
+                                                and party_bars.row_class(frame, r["row"]) in party_bars.MELEE_ICONS)
         self.note_leader_hp(hp, now)
 
     def _speed(self, now):
@@ -613,7 +621,10 @@ class LeaderHome:
             return
         if now - w[0] < MOVING_GAP_SEC:
             return
-        self.moving = self.steps((pos[0] - w[2][0], pos[1] - w[2][1])) / (now - w[0]) > MOVING_STEPS_S
+        dt = now - w[0]
+        self.velocity = ((pos[0] - w[2][0]) / dt, (pos[1] - w[2][1]) / dt)  # rc13.11.30 (6): minimap px / s
+        self.moving = self.steps((pos[0] - w[2][0], pos[1] - w[2][1])) / dt > MOVING_STEPS_S
+        self.ctx.state["leader_moving"] = self.moving  # rc13.11.30 (8): the detector runs at detect_fps_max
         self._walk = (now, epoch, pos)
 
     def _near_snap(self, odo, now):
@@ -635,6 +646,11 @@ class LeaderHome:
         if not self.wanted():
             return
         mine = party_minimap.self_is_leader(frame) if frame is not None else None
+        if mine and char is not None and party_screen.find(frame, char) is not None:
+            mine = False  # rc13.11.30: a crown over ANOTHER character on screen beats the panel
+            if self.clock() - getattr(self, "_conflict_t", -1e9) >= LOG_SEC:
+                self._conflict_t = self.clock()
+                self._event("leader_conflict", source="screen")
         self._panel = self._panel + 1 if mine else 0
         if self._panel >= LEADER_PANEL_READS:
             self.self_leader = True
@@ -701,6 +717,8 @@ def mob_foot(p, box=None, client_w=None):
     """rc13.11.29: a monster's feet on screen - the bottom middle of its box (x1, y1, x2, y2), else centre + MOB_FOOT_DY."""
     if box is not None:
         return ((box[0] + box[2]) / 2.0, float(box[3]))
+    if getattr(p, "foot", None) is not None:  # rc13.11.30: a detection carries its box bottom (yolox_mobs.Pt)
+        return (p[0], float(p.foot))
     return (p[0], p[1] + MOB_FOOT_DY * (client_w or minimap.BASE_W) / minimap.BASE_W)
 
 

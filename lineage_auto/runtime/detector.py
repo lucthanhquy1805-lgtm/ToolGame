@@ -37,6 +37,11 @@ FIGHT_FPS_KEEP = 4
 # rc13.10 (m6TSP63T/20261203_225311, DML: fight max_fps 1 from the game PC's old scan.detect_fps 1, a fight detect
 # costs ~50 ms of GPU): on the GPU a fight detects at least this often, whatever the config says
 FIGHT_FPS_GPU = 6
+# rc13.11.30 (8, internal): scan.detect_fps_max for this long after a kill / while a trip or a walk to a monster runs
+# (state detect_boost_until) / the leader walks; detect_fps_min when searching saw no box QUIET_SEC or the CPU is busy
+BOOST_AFTER_KILL_SEC = 3.0
+QUIET_SEC = 10.0
+CPU_HIGH = 85
 # PLAN 0.43: a fight must still see the WHOLE screen at least this often, whatever the rate has fallen to
 # (seq % 2 gave ~1/s at 2/s, but nothing at all once the CPU guard dropped a fight to 1/s).
 FULL_EVERY = 1.0
@@ -258,10 +263,28 @@ class DetectorThread:
     def period(self, mode):
         fps = self.fps[mode]
         cpu = self.ctx.state.get("cpu_pct")
+        throttled = str(self.fps_why.get(mode, "")).startswith("process cpu") or (
+            not self.gpu and cpu is not None and cpu >= CPU_HIGH)  # rc13.11.15: no CPU rule slows a GPU detector
         if (mode == "search" and (self.gpu or (cpu is not None and cpu < FAST_CPU_MAX))
                 and not str(self.fps_why.get("search", "")).startswith("process cpu")):
             fps = max(fps, SEARCH_FPS_FAST)  # rc13.11.8 B5
-        return 1.0 / fps
+        lo, hi = self._fps_range()
+        if lo is not None:  # rc13.11.30 (8): scan.detect_fps_min .. detect_fps_max by what the bot is doing
+            now = time.monotonic()
+            st = self.ctx.state
+            busy = (st.get("detect_boost_until", 0.0) > now or bool(st.get("leader_moving"))
+                    or (mode == "search" and now - st.get("fight_end_t", -1e9) <= BOOST_AFTER_KILL_SEC))
+            quiet = mode == "search" and now - getattr(self, "_box_t", now) >= QUIET_SEC
+            fps = hi if busy and not throttled else lo if quiet or throttled else min(max(fps, lo), hi)
+            self.fps_why["range"] = "max" if busy and not throttled else "min" if quiet or throttled else "mid"
+        return 1.0 / max(1, fps)
+
+    def _fps_range(self):
+        scan = getattr(getattr(self.ctx, "account", None), "scan", None)
+        lo, hi = getattr(scan, "detect_fps_min", None), getattr(scan, "detect_fps_max", None)
+        if not isinstance(lo, int) or not isinstance(hi, int):
+            return None, None
+        return min(lo, hi), max(lo, hi)
 
     def _to_cpu(self):
         """rc13.11.11 A1: the detector process fell back to the CPU after driver crashes - drop the GPU fight rate."""
@@ -373,7 +396,8 @@ class DetectorThread:
                         frame, char[0], char[1], play_max_radius(rect.w, rect.h, char[0], char[1]),
                         map_key=self.map_key, conf=self.conf, size=size, roi=roi, threads=threads)
                     ms = 1000 * (time.perf_counter() - t0)
-                    # PLAN 0.46 B2.1: second pass on the native-resolution crop around the character, on the
+                    if hits or not hasattr(self, "_box_t"):
+                        self._box_t = time.monotonic()  # rc13.11.30 (8): the last detect that saw a box                    # PLAN 0.46 B2.1: second pass on the native-resolution crop around the character, on the
                     # SAME frame (no extra grab). Its ms are counted into this mode so the CPU guard sees them.
                     near, near_ms = (), 0.0
                     if self.near_due(mode):

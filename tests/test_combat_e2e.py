@@ -653,9 +653,13 @@ class Run:
             tick = s._recording_tick  # called once at the top of every beat
             end = clock.now + seconds
 
+            self._stop_n = None
+
             def counted():
                 self.beats.append(game.t)
                 if clock.now >= end:
+                    if self._stop_n is None:
+                        self._stop_n = len(game.walk_clicks)
                     s.ctx.request_stop()
                 return tick()
             s._recording_tick = counted
@@ -664,6 +668,10 @@ class Run:
                 if real_frames is None:
                     s.targeting.kill_watch = FakeKills(game)
                 s._run()
+                # rc13.11.30 (5): the stop's one click on our feet is not a walk of the hunt
+                n = self._stop_n if self._stop_n is not None else len(game.walk_clicks)
+                self.stop_clicks = game.walk_clicks[n:]
+                del game.walk_clicks[n:]
         finally:
             unpatch_time()
             restore(self.saved)
@@ -717,6 +725,9 @@ class Run:
         check(res["beats"] <= 50, f"{name}: <= 50 beats/s ({res['beats']})")
         check(res["frame_gap"] <= 1.5, f"{name}: a frame every second (longest gap {res['frame_gap']} s)")
         check(res["summary"], f"{name}: summary.json written")
+        stops = self.kinds.get("stop_cancel_walk", 0)  # rc13.11.30 (5): one click on our feet at the stop, then none
+        check(stops == 1 and len(getattr(self, "stop_clicks", ())) <= 1,
+              f"{name}: stop = exactly one cancel click ({stops} events, {len(getattr(self, 'stop_clicks', ()))} clicks)")
         return res
 
     def cleanup(self):
@@ -922,10 +933,11 @@ def sc_r():
     from lineage_auto.features import pull_trip
     r, res, seq = _pull_run("r")
     kinds = [e["kind"] for e in seq]
-    i = kinds.index("pull_near") if "pull_near" in kinds else -1  # rc13.11.28: an earlier trip may end "guard"
+    # rc13.11.30: no pull_near - the monster that follows (pull_follow) sends us back
+    i = kinds.index("pull_follow") if "pull_follow" in kinds else -1
     ok_order = i > 0 and "pull_out" in kinds[:i] and "pull_back" in kinds[i:] and "pull_home" in kinds[i:] and (
         kinds.index("pull_back", i) < kinds.index("pull_home", i))
-    check(ok_order, f"r: out -> a monster near -> back -> home ({kinds[:12]})")
+    check(ok_order, f"r: out -> a monster follows -> back -> home ({kinds[:12]})")
     check("pull_hit" not in kinds, "r: a lure trip hits nothing")
     check(not res["pull"].get("pull_skip_mob"), f"r: no monster skipped on the way ({res['pull']})")
     check(any(e["kind"] == "pull_screen_far" for e in r.events), "r: monsters seen on screen first: a targeted trip")
@@ -1046,7 +1058,8 @@ def sc_s():
             (40.0, -180.0, 0), (280.0, 30.0, 0), (60.0, 190.0, 0)]  # N / E / S, nearer than the pack
     r, res, seq = _far_run("s", mobs, seconds=90.0)
     check(any(e["kind"] == "pull_screen_far" for e in seq), "s: targeted trips at the monsters seen")
-    _pull_ok("s", r, seq, 6)
+    # rc13.11.30: a lure never hits - passive monsters past the zone do not follow; 4 empty trips = pull_paused
+    _pull_ok("s", r, seq, 5)
     return r, res
 
 
@@ -1077,9 +1090,11 @@ def sc_u():
         acc.scan.melee_pull, acc.scan.leader_stop_px = True, 200
         acc.scan.pull_back_px = LURE_BACK_PX
         lx, ly = game.leader
-        for dx, dy in ((300.0, 60.0), (200.0, -150.0), (600.0, 60.0)):  # A, A2 (1.5 x: in the zone), B (3 x)
+        # rc13.11.30 (2): B inside the leader's 85 % frame (480 x 0.85 = 408 px across), past zone 340 + gap 40
+        acc.scan.pull_zone_px, acc.scan.pull_min_gap_px = 340, 40
+        for dx, dy in ((300.0, 60.0), (200.0, -150.0), (400.0, -120.0)):  # A, A2 (in the zone), B (past it)
             holder.setdefault("i", []).append(len(game.monsters))
-            game.add(lx + dx, ly + dy, hp_sec=6.0, aggro_px=LURE_AGGRO_PX if dx > 500 else 0)
+            game.add(lx + dx, ly + dy, hp_sec=6.0, aggro_px=LURE_AGGRO_PX if dx > 350 else 0)
     # the leader W: NW at 200 px puts its crown (137 px over the feet) under the screen's top band, off the reader
     r = Run("knight", "sword", move_range=0, leader_steps=_px_steps(200), leader_dir=(-1, 0), setup=setup, seconds=90.0)
     res = r.general("u")

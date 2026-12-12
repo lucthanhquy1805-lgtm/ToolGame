@@ -126,6 +126,12 @@ class ControlPanel(Panel):
                 red.append(self.t("warn_town_failed", slot=st["town_failed"]))
             if st.get("town_slot_empty"):
                 warnings.append(self.t("warn_town_slot_empty", slot=st["town_slot_empty"]))
+            if running and st.get("idle_warn"):  # rc13.11.30 (7): standing with monsters on screen
+                iw = st["idle_warn"]
+                why = iw.get("why") or "other"
+                key = f"idle_why_{why}"
+                red.append(self.t("warn_idle_boxes", s=iw.get("s"), boxes=iw.get("boxes"),
+                                  why=self.t(key) if self.t(key) != key else why))
             if st.get("mana_wait"):  # rc13.10: spells held back until the MP pays for them (features/mana.py)
                 red.append(self.t("warn_mana_wait", keys=", ".join(st["mana_wait"])))
             if st.get("buff_needs_target"):  # rc13.11.12: a key-only Buff tab row that brought up the target picker

@@ -103,6 +103,9 @@ if (-not $SkipE2E) {
     Write-Host "== zone round the leader / guard / kill the lock / rescue / intercept / side / leader HP / drawing (tests\test_rc13_11_29.py)"
     & $py -u tests\test_rc13_11_29.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_29 failed - no build" }
+    Write-Host "== leader row / lure trip / leader frame / kill first / stop click / light records / pull rotation (tests\test_rc13_11_30.py)"
+    & $py -u tests\test_rc13_11_30.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_30 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

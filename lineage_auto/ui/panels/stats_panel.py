@@ -6,6 +6,7 @@ The same numbers are written to records/stats_<date>.json every 10 minutes by th
 import tkinter as tk
 from tkinter import ttk
 
+from ...runtime import hunt_metrics
 from ...runtime.stats import KEYS
 from .base import Panel
 
@@ -37,6 +38,15 @@ class StatsPanel(Panel):
         self.counts = tk.Text(self.frame, height=6, width=46, state="disabled", wrap="none")
         self.counts.pack(anchor="w", fill="x")
 
+        # rc13.11.30 (10): the run just stopped - its summary + hints, copied with one button
+        self.lbl_report = ttk.Label(self.frame, text="", font=("Segoe UI", 10, "bold"))
+        self.lbl_report.pack(anchor="w", pady=(6, 0))
+        self.report = tk.Text(self.frame, height=9, width=60, state="disabled", wrap="word")
+        self.report.pack(anchor="w", fill="x")
+        self.btn_copy = ttk.Button(self.frame, text="", command=self.copy_report)
+        self.btn_copy.pack(anchor="w", pady=(2, 0))
+        self._report_of = None
+
         self.lbl_file = ttk.Label(self.frame, text="", foreground="gray", wraplength=420)
         self.lbl_file.pack(anchor="w", pady=(6, 0))
         self.refresh()
@@ -63,12 +73,29 @@ class StatsPanel(Panel):
             # t() falls back to the key itself, so a counter nobody translated still shows up.
             text = "\n".join(f"{self.t('stats_' + k)}  {v}" for k, v in rows)
             self._set(self.counts, text or "-")
+            last = getattr(self.tab.session, "last_summary", None)
+            if last is not None and last is not self._report_of:
+                self._report_of = last
+                self._set(self.report, self.report_text(last))
         except tk.TclError:
             return
+
+    def report_text(self, summary):
+        lines, hints = hunt_metrics.report(summary, self.t)
+        return "\n".join(lines + ([""] + [f"! {h}" for h in hints] if hints else []))
+
+    def copy_report(self):
+        text = self.report.get("1.0", "end").strip()
+        if text:
+            self.frame.clipboard_clear()
+            self.frame.clipboard_append(text)
 
     def apply_language(self):
         self.frame.config(text=f" {self.t('tab_stats')} ")
         self.lbl_monsters_title.config(text=self.t("stats_by_monster"))
         self.lbl_counts_title.config(text=self.t("stats_counts"))
         self.lbl_file.config(text=self.t("stats_file"))
+        self.lbl_report.config(text=self.t("rep_title"))
+        self.btn_copy.config(text=self.t("rep_copy"))
+        self._report_of = None
         self.refresh()

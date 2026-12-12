@@ -41,6 +41,26 @@ NEAR_SIZE = 320  # 320 scored the same as 416 on the records and costs a third l
 NEAR_R = 150
 
 _LAST_FIGURES = []
+
+
+class Pt(tuple):
+    """rc13.11.30: a box centre (x, y) that also carries ``foot`` = the box's bottom y (leader.mob_foot). Compares and
+    hashes as the plain (x, y) tuple, so every caller that ignores the foot is unchanged."""
+
+    def __new__(cls, x, y, foot=None):
+        p = tuple.__new__(cls, (x, y))
+        p.foot = foot
+        return p
+
+    def __getnewargs__(self):
+        return self[0], self[1], self.foot
+
+    def moved(self, dx, dy):
+        return Pt(self[0] + dx, self[1] + dy, None if self.foot is None else self.foot + dy)
+
+
+def _moved(p, dx, dy):
+    return p.moved(dx, dy) if isinstance(p, Pt) else (p[0] + dx, p[1] + dy)
 # Corpse ("die") centers from the last detect call (PLAN 0.4).
 _LAST_DIES = []
 
@@ -91,7 +111,7 @@ def centers_from_pred(pred, conf=DETECT_CONF, iou=DETECT_NMS_IOU, class_id=MONST
         return []
     hits = []
     for idx in np.array(idxs).reshape(-1):
-        hits.append((int(round(cx[idx])), int(round(cy[idx]))))
+        hits.append(Pt(int(round(cx[idx])), int(round(cy[idx])), float(cy[idx] + h[idx] / 2.0)))
     return hits
 
 
@@ -245,14 +265,15 @@ def _infer_onnx(blob, map_key=None, size=INPUT_SIZE, threads=None):
 
 def _project_class(pred, class_id, scale, gw, gh, cx, cy, radius, conf=DETECT_CONF):
     hits = []
-    for lx, ly in centers_from_pred(pred, conf=conf, class_id=class_id):
-        tx, ty = unletterbox_xy(lx, ly, scale, gw, gh)
+    for c in centers_from_pred(pred, conf=conf, class_id=class_id):
+        tx, ty = unletterbox_xy(c[0], c[1], scale, gw, gh)
         dist = math.hypot(tx - cx, ty - cy)
         if dist > radius:
             continue
-        hits.append((tx, ty, dist))
-    hits.sort(key=lambda item: item[2])
-    return [(x, y) for x, y, _ in hits]
+        foot = getattr(c, "foot", None)
+        hits.append((Pt(tx, ty, None if foot is None else min(gh - 1, foot / scale)), dist))
+    hits.sort(key=lambda item: item[1])
+    return [p for p, _ in hits]
 
 
 def class_layout(pred):
@@ -310,7 +331,7 @@ def detect(frame_bgr, cx, cy, radius, infer=None, map_key=None, conf=None, size=
     lcx, lcy = cx - ox, cy - oy
 
     def project(class_id, c=DETECT_CONF):
-        return [(x + ox, y + oy) for x, y in _project_class(pred, class_id, scale, gw, gh, lcx, lcy, radius, conf=c)]
+        return [_moved(p, ox, oy) for p in _project_class(pred, class_id, scale, gw, gh, lcx, lcy, radius, conf=c)]
 
     figure_id, die_id = class_layout(pred)
     conf = conf or hunt.conf
@@ -342,7 +363,7 @@ def detect_near(frame_bgr, cx, cy, conf=None, map_key=None, size=NEAR_SIZE, thre
         return []
     points, _figures, _dies = detect(sub, cx - x0, cy - y0, radius, map_key=map_key, conf=conf, size=size,
                                      threads=threads, blank=False)
-    return [(x + x0, y + y0) for x, y in points]
+    return [_moved(p, x0, y0) for p in points]
 
 
 def detect_centers(frame_bgr, cx, cy, radius, max_n=None, infer=None, map_key=None, conf=None,

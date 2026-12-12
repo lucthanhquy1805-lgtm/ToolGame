@@ -259,6 +259,7 @@ BUFF_KINDS = ("self", "self_click")  # rc13.11.12: the Buff tab's "Loại": key 
 BUFF_WHEN = ("always", "fight", "idle")  # rc13.11.12: "Khi nào"
 BUFF_MP_STOP_HAND = 30  # rc13.11.12: default "Dừng khi MP dưới %" of a non-wizard buff row
 GUARD_PX_MIN, GUARD_PX_MAX = 100, 600  # rc13.5: guard zone around the leader, screen px
+PULL_ROLES = ("rotate", "always", "guard")  # rc13.11.30 scan.pull_role
 PULL_REV = 1  # rc13.5: configs before it had pull_mode on with home_mode leader (021116 / 005134) -> off once
 MOVE_RANGE_MELEE = 8  # a knight / prince guards the leader this close when nothing says otherwise
 # rc12.4 (mG1RN30H/r235758: 215 boxes skipped at ~177 px with 5): a melee config saved before this rev with the
@@ -407,6 +408,24 @@ class ScanSettings:
     # this %; F6: the guard side, 0 auto (the side memory / opposite another melee in the zone), 1 left 2 right 3 up 4 down
     rescue_hp_pct: int = 40
     guard_side: int = 0
+    # rc13.11.30: the lure trip (no hit, count followers - pull_back_px is read but ignored), the leader's view frame,
+    # faster walks, melee no-damage cap, stop click, follow ahead, idle warning, detector rate range, pull rotation
+    pull_follow_wait_sec: float = 1.5  # back: wait this long at most for a follower that lags
+    pull_min_gap_px: int = 60  # a lure target must stand past pull_zone_px + this from the leader's feet
+    pull_empty_stop: int = 4  # this many trips in a row with 0 followers = no trip for pull_pause_sec
+    pull_pause_sec: float = 60.0
+    pull_view_pct: int = 85  # the leader's own screen (VIEW_* round its feet) x this % = the trip's frame
+    walk_reaim_sec: float = 0.4  # a walk to a monster re-reads the box and clicks again this often
+    walk_wall_penalty: float = 6.0  # steps added to a monster's walk cost when the minimap says a fence is in the way
+    pull_cluster_px: int = 120  # 2+ monsters within this of each other = a pack, lured first
+    melee_hard_cap_sec: float = 40.0  # melee_max_sec is now "no damage sign for N s"; this is the fight's ceiling
+    stop_cancel_walk: bool = True  # on stop: one left click on our feet cancels the walk in progress
+    follow_lead_sec: float = 0.8  # the leader walking: click where it will be in this many s
+    idle_warn_sec: float = 10.0  # standing with boxes on screen this long = red UI line + event idle_warn
+    detect_fps_min: int = 2
+    detect_fps_max: int = 6
+    pull_role: str = "rotate"  # rotate (pull only while another melee guards) / always / guard (never pull)
+    pull_jitter_sec: float = 2.0  # rotate: wait a random 0..this before a trip, then look again
     # rc13.11.25 "săn theo bước" (features/pull_trip.Trip(step=True), bow and sword): the whole screen without a
     # monster for STEP_HUNT_WAIT_SEC -> walk step_hunt_steps out (all of it, no fight), back to the leader's ring, then
     # fight what came. Never together with the melee pull / the free hunt (step hunt wins).
@@ -525,6 +544,23 @@ class ScanSettings:
             pull_leash_px=min(2000, max(0, int(data.get("pull_leash_px", 0)))),
             rescue_hp_pct=min(100, max(0, int(data.get("rescue_hp_pct", 40)))),
             guard_side=min(4, max(0, int(data.get("guard_side", 0)))),
+            pull_follow_wait_sec=min(10.0, max(0.0, float(data.get("pull_follow_wait_sec", 1.5)))),
+            pull_min_gap_px=min(400, max(0, int(data.get("pull_min_gap_px", 60)))),
+            pull_empty_stop=min(20, max(1, int(data.get("pull_empty_stop", 4)))),
+            pull_pause_sec=min(600.0, max(5.0, float(data.get("pull_pause_sec", 60.0)))),
+            pull_view_pct=min(100, max(40, int(data.get("pull_view_pct", 85)))),
+            walk_reaim_sec=min(1.5, max(0.2, float(data.get("walk_reaim_sec", 0.4)))),
+            walk_wall_penalty=min(30.0, max(0.0, float(data.get("walk_wall_penalty", 6.0)))),
+            pull_cluster_px=min(400, max(0, int(data.get("pull_cluster_px", 120)))),
+            melee_hard_cap_sec=min(300.0, max(10.0, float(data.get("melee_hard_cap_sec", 40.0)))),
+            stop_cancel_walk=bool(data.get("stop_cancel_walk", True)),
+            follow_lead_sec=min(3.0, max(0.0, float(data.get("follow_lead_sec", 0.8)))),
+            idle_warn_sec=min(120.0, max(3.0, float(data.get("idle_warn_sec", 10.0)))),
+            # the old detect_fps is the starting value of the range for a config without one
+            detect_fps_min=min(15, max(1, int(data.get("detect_fps_min", data.get("detect_fps", 2) or 2)))),
+            detect_fps_max=min(15, max(1, int(data.get("detect_fps_max", max(6, int(data.get("detect_fps", 2) or 2)))))),
+            pull_role=data.get("pull_role") if data.get("pull_role") in PULL_ROLES else "rotate",
+            pull_jitter_sec=min(10.0, max(0.0, float(data.get("pull_jitter_sec", 2.0)))),
             pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),
@@ -831,6 +867,10 @@ class RecordSettings:
     # recording into a new folder every recorder.ROTATE_SEC).
     max_gb: float = 5.0
     draw_zone: bool = True  # rc13.11.30 F5: a guarding sword saves zone/f_*_zone.jpg with the zone drawn (f_*.jpg stays clean)
+    # rc13.11.30: every hunt writes events.jsonl + summary.json + meta.json (no picture) even with while_hunting off;
+    # such light records (no f_*.jpg) older than light_keep_days or past light_keep_mb in all are deleted
+    light_keep_days: int = 7
+    light_keep_mb: int = 200
 
     def frame_cap(self):
         """Regular frames before the RECORDING stops (PLAN 0.38: a hunt goes on without it). None = no cap."""
@@ -856,6 +896,8 @@ class RecordSettings:
             stop_key=str(data.get("stop_key", "Pause")) if data.get("stop_key") in STOP_KEYS else "Pause",
             max_gb=min(500.0, max(0.5, float(data.get("max_gb", 5.0)))),
             draw_zone=bool(data.get("draw_zone", True)),
+            light_keep_days=min(365, max(1, int(data.get("light_keep_days", 7)))),
+            light_keep_mb=min(10000, max(10, int(data.get("light_keep_mb", 200)))),
         )
 
 
