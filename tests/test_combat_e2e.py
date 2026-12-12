@@ -1052,14 +1052,13 @@ def _pull_ok(name, r, seq, min_kills, near_pct=80):
 def sc_s():
     """rc13.11.26: monsters N / E / S and a pack SW, all past the guard zone: each pulled by a targeted trip (nearest
     first, one hit each, the pack round it within R), fought by the leader."""
-    far = _sw(22)
+    far = (-330.0, -20.0)  # rc13.11.30 (2): W, inside the leader's 85 % frame (SW 22 steps sat 250 px under its feet)
     mobs = [(*far, 0), (far[0] + 60, far[1] - 30, 0), (far[0] - 65, far[1] - 25, 0),  # the pack (R 100, apart)
             (*_sw(13, 45), 0), (*_sw(17, -45), 0),  # passive, next to the way
             (40.0, -180.0, 0), (280.0, 30.0, 0), (60.0, 190.0, 0)]  # N / E / S, nearer than the pack
     r, res, seq = _far_run("s", mobs, seconds=90.0)
     check(any(e["kind"] == "pull_screen_far" for e in seq), "s: targeted trips at the monsters seen")
-    # rc13.11.30: a lure never hits - passive monsters past the zone do not follow; 4 empty trips = pull_paused
-    _pull_ok("s", r, seq, 5)
+    _pull_ok("s", r, seq, 6)
     return r, res
 
 
