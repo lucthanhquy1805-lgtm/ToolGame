@@ -406,13 +406,15 @@ def selected_row(rows):
 
 
 # rc13.5: the class icon on row 1 of the party panel (us) - prince = crown, elf = wing, wizard = flask; cut from
-# records_game/new/20261202_034542_hunt/f_00010 (data/class_icons). No knight picture yet: a knight reads None.
+# records_game/new/20261202_034542_hunt/f_00010 (data/class_icons). rc13.11.31: knight = the fist, cut from
+# mG1RN30H/rc131130_1212_2120/20261212_231455_hunt/f_00050 row 7 (사랑을훔칠걸) - the only icon of the party that was
+# none of the three known ones (shortcut: taken as the knight by elimination; no knight row confirmed by its name yet).
 CLASS_ICON_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "class_icons")
 CLASS_SCORE = 0.75  # rc13.6: 0.6 -> 0.75, and the best must beat the next by CLASS_MARGIN, else None (unsure)
 CLASS_MARGIN = 0.2
 # rc13.6 (mSKCU724 202202..203905: the elf 마도활 shows the flask, 0.86-0.88, like the wizard 길이다; m6TSP63T shows
 # 마도활 with the flask too): an icon -> the classes it may stand for. A class in the list = no warning.
-ICON_CLASSES = {"wizard": ("wizard", "elf"), "elf": ("elf",), "prince": ("prince",)}
+ICON_CLASSES = {"wizard": ("wizard", "elf"), "elf": ("elf",), "prince": ("prince",), "knight": ("knight",)}
 _CLASS_ICONS = {}
 
 
@@ -432,7 +434,7 @@ def _class_icons():
 
 
 # rc13.11.30 (11 / 12): icons of the classes that fight in melee (the F6 split / the pull rotation count only these).
-# No knight picture exists yet: a knight's icon reads None and is not counted (the safe side: we stay and guard).
+# rc13.11.31: the knight picture exists (data/class_icons/knight.png) - a knight member counts as melee.
 MELEE_ICONS = ("prince", "knight")
 
 

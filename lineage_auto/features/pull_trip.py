@@ -50,6 +50,7 @@ EDGE_SLACK_PX = 20  # S 0: a free walk this close to the allowed screen's edge i
 SCENE_MATCH_PX = 120  # a box this close to where it was (we walked one drag's way) is the same one
 HIT_SAME_PX = 25  # a box this close to a spot already dragged is that monster (a pack stands 30-40 px apart)
 FAR_TICK = 0.2
+LEADER_ABORT_HOLD_SEC = 1.0  # rc13.11.31 (hằng số nội bộ): the leader must stay off its spot this long
 LEADER_LOST_SEC = 3.0
 BOX_CLEAR_PX = 40  # a walk click this close to a box would land on the monster (= attack it)
 HOME_TOL_PX = 30  # rc13.11.26: back on the guard spot = within this of the stop distance from the crown
@@ -178,8 +179,12 @@ class Planner:
 class Trip:
     def __init__(self, env, r_px, steps, mobs, far_sec, abort_hp, max_sec, step=False, guard_px=None, target=None,
                  burst_pct=0, leash_px=0, back_px=0, lure=False, view_pct=0, follow_wait_sec=0.0, cluster_px=0,
-                 wall_penalty=0.0, reaim_sec=None):
+                 wall_penalty=0.0, reaim_sec=None, leader_abort_steps=0.0):
         self.env = env
+        # rc13.11.31 (231455: both trips back "leader_moving" after 2 / 3.4 s, the leader standing - the odometry crown
+        # jumped while WE walked): the leader left its spot when crown + our own walk (out_vec) moved this many iso
+        # steps from where it stood at the start, for LEADER_ABORT_HOLD_SEC. 0 = the old env.leader_moving() rule.
+        self.leader_abort_steps, self._lw0, self._lmove_t = leader_abort_steps, None, None
         # rc13.11.30 (user: "walk close and they attack and follow - no hit needed"): lure = never a drag, count the
         # monsters following us, back once ``mobs`` follow / at the leader's view frame (view_pct % of VIEW_* round
         # its feet) / the time cap / HP / the crown lost / the leader moving; wait follow_wait_sec for a lagging one
@@ -257,7 +262,7 @@ class Trip:
         elif now - self._seen_t >= LEADER_LOST_SEC and _dir is None:
             self.detail = "lost"
             return "leader"
-        if e.leader_moving():
+        if self._leader_left(crown, now) if self.leader_abort_steps else e.leader_moving():
             self.detail = "moving"
             return "leader"
         w, h = e.view()
@@ -270,6 +275,21 @@ class Trip:
                         detail=self.detail)
             return "leash"
         return None
+
+    def _leader_left(self, crown, now):
+        """rc13.11.31: the crown's world spot (screen + our walk out) past leader_abort_steps from the start, held."""
+        if crown is None:
+            return False
+        lw = (crown[0] + self.out_vec[0], crown[1] + self.out_vec[1])
+        if self._lw0 is None:
+            self._lw0 = lw
+            return False
+        steps = iso_steps(lw[0] - self._lw0[0], lw[1] - self._lw0[1], self.env.view()[0])
+        if steps <= self.leader_abort_steps:
+            self._lmove_t = None
+            return False
+        self._lmove_t = now if self._lmove_t is None else self._lmove_t
+        return now - self._lmove_t >= LEADER_ABORT_HOLD_SEC
 
     def _pick_lure(self, boxes, char):
         """rc13.11.30: the cheapest box to walk to - iso steps + ``wall_penalty`` when the minimap says the way is

@@ -132,6 +132,8 @@ class LeaderHome:
         self.hp_now, self._hp_read_t = None, -1e9  # rc13.11.30 F1 / F4: the leader's party bar now
         self.guard_on, self.guard_why, self._guard_t, self._guard_since = False, None, None, None
         self.guard_s = 0.0
+        self._fight_t = None  # rc13.11.31: last time a box targeting would really fight stood in the zone / at the leader
+        self._mv = []  # rc13.11.31: (time, epoch, leader world position) of the real reads (moving())
         self._snaps, self._snap_id = [], None  # rc13.11.30 F2/F3: (time, [(box, feet distance)]) of the last reads
         self.side_mem, self._side_mem_t = [0.0] * 8, None  # rc13.11.30 F3 (session loads / saves it per map)
         self._side, self._side_t = None, -1e9  # unit leader -> the guard spot chosen by F3 / F6, None = free
@@ -260,13 +262,18 @@ class LeaderHome:
             hist = [h for h in hist if h[1] != src] + pend  # repeated: the leader really is there, start over
         self._pending, self._seg = [], None
         hist.append((now, src, vec, at))
-        same = [h for h in hist if h[1] == src][-HIST_N:]
-        self._hist = [h for h in hist if h[1] != src][-HIST_N:] + same
-        if self.mode == "follow":
-            # rc13.11.26: walking, the median lags our own walk (no odometry without the minimap) and the click goal
-            # overshot the ring (66 / 90 / 68 px, then a step back): the newest accepted read, the jump check stays
+        n = self._smooth_n()
+        same = [h for h in hist if h[1] == src][-n:]
+        self._hist = [h for h in hist if h[1] != src][-n:] + same
+        # rc13.11.31 (231455 t 64.9-68.9: the crown y read 390 / 350 / 415 / 425 / 355 / 405 with the leader standing, six
+        # follow clicks up and down): the median in FOLLOW too (rc13.11.26 took the newest read there) - when the odometry
+        # moves the older reads by our own walk; without it (no minimap) they lag the walk (e2e c: 5.4 / 0.8 -> 3.1 steps)
+        if self.mode == "follow" and at is None:
             return vec
         return _median([now_vec(h) for h in same])
+
+    def _smooth_n(self):
+        return int(getattr(self.ctx.account.scan, "leader_smooth_reads", HIST_N) or HIST_N)
 
     def walked(self, step=None):
         """rc13.11.23: we clicked a follow walk - the reads before it are relative to where we stood (no odometry without
@@ -336,6 +343,10 @@ class LeaderHome:
             return False
         if self.mode == "follow":
             return True
+        err = self.off_ring(client_w)
+        hyst = getattr(self.ctx.account.scan, "follow_hyst_px", 0) * (client_w or minimap.BASE_W) / minimap.BASE_W
+        if err is not None and abs(err) <= hyst:  # both sides: a dead zone round the ring
+            return False  # rc13.11.31: standing, a crown just past the ring is no walk (dead zone follow_hyst_px)
         if self.src not in ("screen", "minimap"):
             self._far_since = None
             return False
@@ -389,6 +400,11 @@ class LeaderHome:
         d = self.guard_dist(p, client_w, box)
         return d is not None and d <= self.zone_px(client_w) + 1e-6  # 1e-6: float noise on a diagonal, not a pixel
 
+    def in_band(self, p, client_w=None, gap_px=0.0):
+        """rc13.11.31: a monster just outside the zone - within zone_px + gap_px (px at 1280) of the leader's feet."""
+        d = self.guard_dist(p, client_w)
+        return d is not None and d <= self.zone_px(client_w) + gap_px * (client_w or minimap.BASE_W) / minimap.BASE_W
+
     def on_leader(self, p, client_w=None):
         """rc13.11.29: a monster's feet within LEADER_HIT_PX of the leader's = hitting the leader."""
         d = self.guard_dist(p, client_w)
@@ -421,17 +437,34 @@ class LeaderHome:
         monster at its feet). While on, the stop ring is off (off_ring None: the fight walks anywhere in the zone, up
         to the leader); off after GUARD_CLEAR_SEC clean. Events guard_on / guard_off {why}, guard_s. -> bool."""
         now = self.clock() if now is None else now
-        boxes = self.ctx.state.get("mobs_seen") or ()
-        self._track(boxes, client_w, now)
-        why = ("leader_hit" if self.leader_hit(now) or any(self.on_leader(p, client_w) for p in boxes) else
-               "zone" if any(self.in_guard(p, client_w) for p in boxes) else
+        raw = self.ctx.state.get("mobs_seen") or ()
+        # rc13.11.31 (231455: guard_s 240.8 / 301 s; t 79.6-95.2 "leader_hit" 15.6 s from a party member's box at the
+        # leader's feet that targeting had member-banned): only boxes targeting would really fight count - the same
+        # filters as acquire (out_of_range, bans, players, members, us). ``real`` = everything but the zone rule
+        # (the intercept / side tracks follow monsters outside the zone too).
+        real_ok, fight_ok = getattr(self, "real_box", None), getattr(self, "fightable", None)
+        real = [p for p in raw if real_ok(p)] if callable(real_ok) else list(raw)
+        boxes = [p for p in real if fight_ok(p)] if callable(fight_ok) else real
+        self._track(real, client_w, now, key=id(raw))
+        hit_box = any(self.on_leader(p, client_w) for p in boxes)
+        in_zone = hit_box or any(self.in_guard(p, client_w) for p in boxes)
+        if in_zone:
+            self._fight_t = now
+        release = getattr(self.ctx.account.scan, "guard_idle_release_sec", GUARD_CLEAR_SEC) or GUARD_CLEAR_SEC
+        # the party bar alone guards `release` s from its first drop, longer only while something fightable stands in
+        # the zone (a bar that keeps falling with nothing to hit is no reason to stand: lure / intercept)
+        self._bar_since = (getattr(self, "_bar_since", None) or now) if self.leader_hit(now) else None
+        last = max(self._fight_t if self._fight_t is not None else -1e9, self._bar_since or -1e9)
+        bar_hit = self._bar_since is not None and now - last < release
+        why = ("leader_hit" if bar_hit or hit_box else
+               "zone" if in_zone else
                "intercept" if self.coming(client_w, now) is not None else None)  # F2: meeting one at the edge
         if why:
             self._guard_t = now
             if not self.guard_on:
                 self.guard_on, self.guard_why, self._guard_since = True, why, now
                 self._event("guard_on", why=why)
-        elif self.guard_on and now - (self._guard_t or now) >= GUARD_CLEAR_SEC:
+        elif self.guard_on and now - (self._guard_t if self._guard_t is not None else now) >= release:
             held = now - self._guard_since
             self.guard_s += held
             self.guard_on = False
@@ -445,12 +478,13 @@ class LeaderHome:
         return self.guard_on
 
     # -- rc13.11.30 F2 / F3 / F6
-    def _track(self, boxes, client_w, now):
-        """One snapshot per new detection (mobs_seen is a new list each time): the chains feed coming() and the
-        side memory (a chain that crossed into the zone)."""
-        if id(boxes) == self._snap_id or self.zone_center(client_w, now) is None:
+    def _track(self, boxes, client_w, now, key=None):
+        """One snapshot per new detection (mobs_seen is a new list each time: ``key`` = its id): the chains feed
+        coming() and the side memory (a chain that crossed into the zone)."""
+        key = id(boxes) if key is None else key
+        if key == self._snap_id or self.zone_center(client_w, now) is None:
             return
-        self._snap_id = id(boxes)
+        self._snap_id = key
         snap = [(tuple(p), self.guard_dist(p, client_w)) for p in boxes]
         self._snaps = [x for x in self._snaps if now - x[0] <= INTERCEPT_SEC] + [(now, snap)]
         zone = self.zone_px(client_w)
@@ -540,8 +574,9 @@ class LeaderHome:
         (shortcut: the class of a member on screen is unknown; a ranged one stands off the leader as a rule)."""
         c = self.zone_center(client_w)
         team = self.ctx.state.get("team") or ()
-        if c is None or not self.ctx.state.get("party_melee", 1):
-            return []  # rc13.11.30 (12): no other melee icon on the party panel = no split (bows / wizards never count)
+        if c is None or not self.ctx.state.get("party_melee", 0):
+            return []  # rc13.11.30 (12): no other melee icon on the party panel = no split (bows / wizards never count);
+            # rc13.11.31: unread (before the first panel read) = none too - the old default 1 split the zone blind
         return [m for m in team if math.hypot(m[0] - c[0], m[1] - c[1]) <= self.zone_px(client_w)]
 
     def update_side(self, client_w=None, now=None):
@@ -623,9 +658,38 @@ class LeaderHome:
             return
         dt = now - w[0]
         self.velocity = ((pos[0] - w[2][0]) / dt, (pos[1] - w[2][1]) / dt)  # rc13.11.30 (6): minimap px / s
-        self.moving = self.steps((pos[0] - w[2][0], pos[1] - w[2][1])) / dt > MOVING_STEPS_S
-        self.ctx.state["leader_moving"] = self.moving  # rc13.11.30 (8): the detector runs at detect_fps_max
         self._walk = (now, epoch, pos)
+
+    def _moving_now(self, now):
+        """rc13.11.31 (231455: both pull trips turned back "leader_moving" after 2-3.4 s with the leader standing; 53
+        leader_jump in 301 s): walking = the leader's world position (crown + our odometry: our own walk taken out)
+        moved scan.leader_move_px one way within scan.leader_move_sec - the oldest read of the window that old, the
+        newest past the distance, every read between going forward along that line. A read that jumps and comes back
+        never counts (the newest is back near the oldest)."""
+        scan = self.ctx.account.scan
+        span = getattr(scan, "leader_move_sec", MOVING_GAP_SEC) or MOVING_GAP_SEC
+        need = (getattr(scan, "leader_move_px", 60) or 60) / minimap.SCALE  # minimap px (the setting is px at 1280)
+        if self.world is not None:
+            self._mv = [m for m in self._mv if m[1] == self.world[0] and now - m[0] <= 3 * span]
+            if not self._mv or self._mv[-1][0] < now:
+                self._mv.append((now, self.world[0], self.world[1]))
+        old = [m for m in self._mv if now - m[0] >= span]
+        if not old or self.world is None:
+            return False
+        o, p = old[-1], self._mv[-1]  # the newest read at least `span` old .. now
+        dx, dy = p[2][0] - o[2][0], p[2][1] - o[2][1]
+        d = math.hypot(dx, dy)
+        if d < need:
+            return False
+        ux, uy = dx / d, dy / d
+        proj = [((m[2][0] - o[2][0]) * ux + (m[2][1] - o[2][1]) * uy, m[0] >= o[0]) for m in self._mv]
+        before = [a for a, after in proj if not after]
+        along = [a for a, after in proj if after]
+        if len(along) < 3 or along[-2] < need / 2:
+            return False  # one read out there is a jump, not a walk
+        if any(a > need / 2 for a in before):
+            return False  # it stood out there before too: a wobble back and forth (231455 y 350 <-> 425)
+        return all(b >= a - need / 2 for a, b in zip(along, along[1:]))  # forward all the way (read noise: need / 2)
 
     def _near_snap(self, odo, now):
         """The last real read was within NEAR_SNAP and we have not walked off since (odometry), or - without it -
@@ -681,6 +745,8 @@ class LeaderHome:
             vec, src = (0.0, 0.0), "beside"  # hidden under our own arrow / sprite: we stand on the leader
         if src in ("screen", "minimap"):
             self._speed(now)
+            self.moving = self._moving_now(now)
+            self.ctx.state["leader_moving"] = self.moving  # rc13.11.30 (8): the detector runs at detect_fps_max
         if (vec is None and self.world is not None and odo is not None and odo.pos is not None
                 and odo.epoch == self.world[0] and self._last is not None and now - self._last[1] <= ODO_MAX_SEC):
             vec, src = (self.world[1][0] - odo.pos[0], self.world[1][1] - odo.pos[1]), "odometry"

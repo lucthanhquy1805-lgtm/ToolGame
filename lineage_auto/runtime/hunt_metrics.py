@@ -128,6 +128,8 @@ def metrics(events, duration, kills=None, frames=None):
         "fight_time_pct": round(100.0 * fight_s / duration, 1),
         "idle_with_boxes_s": round(sum(b - a for a, b, _o in gs if has_box(a, b)), 1),
         "idle_no_box_s": round(sum(b - a for a, b, _o in gs if not has_box(a, b)), 1),  # rc13.11.30 (10)
+        "idle_with_boxes_by_why": _idle_by_why(events, [(a, b) for a, b, _o in gs if has_box(a, b)]),  # rc13.11.31
+        "band_fights": sum(1 for e in events if e.get("kind") == "band_fight"),  # rc13.11.31
         # rc13.11.30 (4): a melee lock left at the cap with the attack cursor still on it (a living monster dropped)
         "cap_with_attack_cursor": sum(1 for e in ends if e.get("outcome") == "cap" and e.get("cursor_last") == "attack"),
         "leader_follow": _leader_follow(events),  # rc13.11.30 (6)
@@ -187,6 +189,27 @@ def metrics(events, duration, kills=None, frames=None):
         "pull_success_pct": (round(100.0 * sum(1 for e in events if e.get("kind") == "pull_hit") / pulls, 1)
                              if pulls else None),
     }
+
+
+def _idle_by_why(events, spans):
+    """rc13.11.31: {reason: s} - each wait with boxes on screen goes to the reason most boxes were skipped for in it
+    (idle_reason.why / out_of_range_skip.why sub reasons: zone, half, crown, hand_reach, wall_ban, member ...)."""
+    marks = sorted(((e["t"], e) for e in events if e.get("kind") in ("idle_reason", "out_of_range_skip")),
+                   key=lambda m: m[0])
+    ts = [t for t, _e in marks]
+    out = {}
+    for a, b in spans:
+        n = {}
+        for _t, e in marks[bisect.bisect_left(ts, a):bisect.bisect_right(ts, b)]:
+            why = e.get("why")
+            if isinstance(why, dict):
+                for k, v in why.items():
+                    n[k] = n.get(k, 0) + (v or 0)
+            elif e.get("kind") == "out_of_range_skip":
+                n["out_of_range"] = n.get("out_of_range", 0) + (e.get("n") or 1)
+        top = max(n, key=n.get) if n else "unknown"
+        out[top] = round(out.get(top, 0.0) + (b - a), 1)
+    return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
 
 def _gaps(events, fight_s):
@@ -310,6 +333,11 @@ def _pull_trips(events):
     if stop and homes:  # the ring rule stepping OUT within 10 s of a trip's return (back and forth; must be 0)
         outs = [e.get("t") or 0.0 for e in events if e.get("kind") == "follow_start" and (e.get("px") or 0) < stop]
         out["step_out_after_home"] = sum(1 for t in outs if any(0 <= t - h <= 10.0 for h in homes))
+    blocked = {}  # rc13.11.31: why _tank_pull did not walk, seconds (pull_blocked events)
+    for e in events:
+        if e.get("kind") == "pull_blocked":
+            blocked[str(e.get("why"))] = round(blocked.get(str(e.get("why")), 0.0) + (e.get("s") or 0.0), 1)
+    out["blocked"] = dict(sorted(blocked.items(), key=lambda kv: -kv[1]))
     holds = [e for e in events if e.get("kind") == "pull_hold"]
     if holds:
         out["pull_hold"] = len(holds)

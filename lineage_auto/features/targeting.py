@@ -408,6 +408,13 @@ class TargetingFeature(Feature):
         self.minimap = None  # vision.minimap.Minimap or None (minimap turned off in game)
         self.odo = minimap.Odometry()
         self.leader = LeaderHome(ctx, clock=self.clock)  # 3.0-L v2: the hunt start = the party leader's crown
+        # rc13.11.31: the guard zone counts only boxes this targeting would really take (LeaderHome.protect)
+        self.leader.real_box = lambda p: self.skip_why(p, zone=False) in (None, "self")
+        self.leader.fightable = lambda p: self.skip_why(p) in (None, "self")  # on us = a threat (e2e f)
+        self._zone_busy_t = self.clock()  # rc13.11.31: last time a box INSIDE the zone was a target (band_open)
+        self._band_pts = []  # rc13.11.31: band points out_of_range let through this scan
+        self.last_reason_subs = []  # rc13.11.31: the sub reason of every last_reasons entry (idle_reason.why)
+        self.last_range_why = None
         self.char = None
         self.kill_watch = None  # vision.name_reader.KillWatcher, set by the session (zones with chat pictures)
         self.name_reader = None  # vision.name_reader.NameReader (names over monsters), set by the session
@@ -786,81 +793,44 @@ class TargetingFeature(Feature):
         return hand_reach_px(self.attack_steps(), rect.w, self.scan, bow=self.bow())
 
     def out_of_range(self, local, char=None, keep=False):
-        """Point the bot must not take as a target (False when nothing limits it).
+        """True = not a target here (see _range_why: ``last_range_why`` says which rule)."""
+        why = _range_why(self, local, char, keep)
+        self.last_range_why = why
+        return why is not None
 
-        PLAN 1.7b: the hunt range in steps is about WALKING, so it only limits a class that walks to its
-        target. A caster / archer stands on the spot and shoots everything inside its real reach
-        (``shot_reach``, measured from the CHARACTER): on a group hunt, waiting for a monster to come within N
-        steps of the start would leave the puller out there alone. For a melee class the limit is N steps from
-        the HUNT START, measured through the accumulated walk offset, so it needs no minimap.
-        """
+    def band_open(self):
+        """rc13.11.31 (231455 t 79.4-83.6: a monster standing 267-285 px off for 4 s, outside the 250 zone, under the
+        290 lure gap - nobody took it): nothing inside the zone to fight for scan.band_wait_sec = the band
+        [zone, zone + pull_min_gap_px] is fought like the zone."""
+        t = getattr(self, "_zone_busy_t", None)
+        return t is not None and self.clock() - t >= getattr(self.scan, "band_wait_sec", 1.5)
+
+    def is_band(self, p):
+        return any(math.hypot(p[0] - q[0], p[1] - q[1]) <= 1.0 for q in getattr(self, "_band_pts", ()))
+
+    def note_zone_busy(self):
+        self._zone_busy_t = self.clock()
+
+    def skip_why(self, p, char=None, zone=True):
+        """rc13.11.31: why targeting would never take the box ``p`` (None = it would): self / wall_ban / member /
+        the out_of_range sub reason (zone, half, crown, hand_reach, ...). ``zone`` False = everything but the range."""
         char = char or self.char
-        if (self.ctx.state.get("home_fight") and char is not None
-                and math.hypot(local[0] - char[0], local[1] - char[1]) <= HOME_FIGHT_PX):
-            return False  # rc12.4: stuck on the way home - what blocks it / hits us is fought wherever the crown is
-        body = self.leader_body() if self.tank() else None
-        zl = getattr(self, "zone_lead", None)  # test doubles borrow this method without zone_lead
-        lead = zl() if callable(zl) else None
-        if lead is not None:
-            # rc13.11.29 (user: "the zone is a radius from the LEADER"): a monster whose feet stand within
-            # scan.pull_zone_px of the leader's feet is walked to and fought to death; one hitting us is always fought
-            # back (what follows us home from a trip); the rest is lured (session._tank_pull), never fought out there.
-            # No keep margin: combat gives a lock that left the zone FLED_SEC before it lets go.
-            if self.hitting_us(local, char) and not self.ctx.state.get("pull_trip"):
-                return False  # rc13.11.30: never out on a lure trip - it follows us into the zone
-            w, h = self.ctx.rect().w, self.ctx.rect().h
-            if not lead.mine(local, w):
-                return True  # rc13.11.30 F6: the other melee's half of the zone
-            from .pull_trip import crown_kept
-            return (not lead.in_guard(local, w)
-                    or (char is not None and lead.point is not None and not crown_kept(lead.point, local, char, w, h)))
-        if standing(self) and not self.ranged():
-            # rc13.11.23: a sword standing by the leader hits only what stands next to it / comes to it - never a step
-            return not self.in_hand_reach(local, char, keep=keep)
-        if (self.tank() and (body is not None or not self.scan.move_range)
-                and not (self.lure is not None and self.lure.active)):
-            # rc13.10 (004836: 310 skips of boxes 139-293 px with a learned 91 px reach): a sword fighter picks
-            # anything within scan.tank_guard_steps of the group centre (the leader on screen; with move_range 0
-            # and no crown: us) and walks to it. A move_range without a crown keeps the rules below.
-            from . import tank
-            mid = tank.center(body, getattr(self, "_team", [])) or char
-            if mid is None:
-                return False
-            guard = self.scan.tank_guard_steps * (REACH_KEEP if keep else 1)
-            return tank.steps(local, mid, self.ctx.rect().w) > guard
-        if ((self.reach_melee() or (getattr(self.ctx, "character", None) is not None and self.attack_steps() > 1))
-                and not (self.lure is not None and self.lure.active) and self.in_hand_reach(local, char, keep=keep)):
-            # rc13.2: hit from where we stand - move_range / search_range only limit a walk to it (rc13.10: a bow
-            # too - search_range 20 = 400 px would cut a 487 px measured reach)
-            return False
-        if self.scan.search_range and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) > (
-                reach_px(self.scan.search_range, self.ctx.rect().w)):
-            return True  # Giai đoạn A: search_range = a circle of steps around the character (as attack_range)
-        if self.in_place():
-            if not self.has_spell():  # no spell: only the hand reaches (0.44 no_spell every beat otherwise)
-                return not self.in_hand_reach(local, char, keep=keep)
-            # PLAN 1.9: in reach of the spells OR of the hand attack (a bow reaches farther than a spell's 350 px)
-            return (char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) > self.shot_reach()
-                    and not self.in_hand_reach(local, char, keep=keep))
-        steps = self.scan.move_range
-        lure = self.lure.range_steps() if self.lure is not None else None
-        if lure:  # PLAN 0.50: guard_steps around the start, lure_steps out on a trip
-            steps = lure
-            if self.lure.active and char is not None and math.hypot(
-                    local[0] - char[0], local[1] - char[1]) <= FOLLOW_PX:
-                return True  # one we already gathered: it follows, it gets no more hits
-        if self.scan.roam and not lure:
-            return False  # the old free hunt: no limit
-        if not steps:
-            return not self.in_hand_reach(local, char, keep=keep)  # Giai đoạn A: move_range 0 = never walk to a target
-        if not lure and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) <= NEAR_FIRST_PX:
-            return False  # rc13.5: next to us = coming into the group, always fought
-        away = self.from_home(local, char)
-        if self.guard_zone():
-            # rc13.5 (034542: 44 % of the time fighting, every wait had 1.7-6.2 boxes 144-190 px off, all dropped by
-            # "move_range 8 from leader" = 160 px): the guard zone is scan.guard_px SCREEN px around the leader
-            return away is not None and away > self.guard_px()
-        return away is not None and away > steps * self.step_px()
+        if char is not None and in_self(p, char):
+            return "self"
+        if self.is_banned(p):
+            return "wall_ban"
+        # a box on a member's own body (anchor + MEMBER_DY) or a member-banned one: never a reason to guard (231455:
+        # member_ban 20 x, the member's box at the leader's feet held "leader_hit"); acquire still probes it last
+        # (231455 f_00049-63: the member box at 716,378 sat 38 px OVER the anchor 721,416 - both sides are checked)
+        team = [m for m, _u in getattr(self, "_member_bans", [])] + list(getattr(self, "_team", []))
+        if any(math.hypot(p[0] - mx, abs(p[1] - my) - MEMBER_DY) <= MEMBER_NEAR_PX for mx, my in team):
+            return "member"
+        if self.on_player(p) is not None:
+            return "member"
+        if zone and self.out_of_range(p, char):
+            return self.last_range_why or "zone"
+        return None
+
 
     def guard_zone(self):
         """rc13.5: a melee guard with the leader's crown in sight measures its targets from the crown in screen px."""
@@ -899,9 +869,9 @@ class TargetingFeature(Feature):
         far_ttl = BLOCK_TTL_WORLD if self.world(local) is not None else BLOCK_TTL_LOCAL
         self._blocked.append(self._entry(local, ttl or (BLOCK_TTL_NEAR if near else far_ttl)))
 
-    def ban(self, local):
-        """rc12.7: wall / unreachable -> never this spot again for BAN_SEC, even right next to us."""
-        self._bans.append(self._entry(local, BAN_SEC))
+    def ban(self, local, ttl=None):
+        """rc12.7: wall / unreachable -> never this spot again for BAN_SEC (``ttl`` s when given), even next to us."""
+        self._bans.append(self._entry(local, BAN_SEC if ttl is None else ttl))
 
     def _entry(self, local, ttl):
         w = self.world(local)
@@ -989,8 +959,15 @@ class TargetingFeature(Feature):
             return None
         local_x, local_y = self._last_lock
         screen_x, screen_y = rect.to_screen(local_x, local_y)
+        t0 = time.monotonic()
         self.input.move(screen_x, screen_y)
         cursor = self._hash_after_hover()
+        if time.monotonic() - t0 > getattr(self.scan, "rehover_max_sec", 1.0):
+            # rc13.11.31: a hover that took longer than scan.rehover_max_sec proves nothing about the lock now (the
+            # picture moved meanwhile) - the lock stays for the next beat, this one goes on to quick_next / acquire
+            if self.ctx.recorder:
+                self.ctx.recorder.event("rehover_slow", s=round(time.monotonic() - t0, 2))
+            return None
         if self.ctx.cursors.is_attack(cursor):
             return Target(local_x, local_y, screen_x, screen_y)
         self.clear_lock()
@@ -1160,6 +1137,8 @@ class TargetingFeature(Feature):
         self.note_snap(hits)
         skipped_px, skipped_iso = [], []  # PLAN 1.11: how far the boxes the range dropped really were, to measure the reach later
         reasons = self.last_reasons = []  # rc13.5: (px from us, why) of every box not taken (event idle_reason)
+        subs = self.last_reason_subs = []  # rc13.11.31: the same boxes' sub reason (zone / half / crown / wall_ban ...)
+        self._band_pts = []
         self.last_out_points = []  # rc13.7: the boxes dropped as out of range (session._reach_step)
         for tx, ty in hits:
             # Corpse skipping is disabled (see mark_corpse); kept as a hook.
@@ -1168,12 +1147,14 @@ class TargetingFeature(Feature):
             # A standing box on a lying ("die") box is the corpse being drawn, not a new monster.
             if any(math.hypot(tx - dx, ty - dy) < CORPSE_SKIP_RADIUS for dx, dy in dies):
                 reasons.append((round(dist((tx, ty))), "corpse"))
+                subs.append("corpse")
                 continue
             if in_self((tx, ty), char):
                 continue  # rc13.2: our own body (the crowd / danger counts in _detect still see it)
             if self.out_of_range((tx, ty), char):  # PLAN 1.2: outside the hunt range
                 self.last_skipped += 1
                 reasons.append((round(dist((tx, ty))), "out_of_range"))
+                subs.append(self.last_range_why or "out_of_range")
                 self.last_out_points.append((tx, ty))
                 if rec:
                     rec.count("out_of_range_skip")
@@ -1187,10 +1168,12 @@ class TargetingFeature(Feature):
                 self.last_skipped += 1
                 reasons.append((round(dist((tx, ty))), "banned" if self.is_banned((tx, ty)) else
                                 "missed" if self._recent_miss((tx, ty)) else "blocked"))
+                subs.append("wall_ban" if self.is_banned((tx, ty)) else reasons[-1][1])
                 continue
             why = self._not_monster((tx, ty), rect)  # rc13.8: HUD column / the leader's crown
             if why:
                 reasons.append((round(dist((tx, ty))), why))
+                subs.append("member" if why == "leader" else why)
                 if rec:
                     rec.count(f"box_skip_{why}")
                 continue
@@ -1204,7 +1187,15 @@ class TargetingFeature(Feature):
             lead = self.zone_lead()
             unique = (sorted(unique, key=lambda p: self.protect_key(lead, p, char)) if lead is not None  # rc13.11.29 D
                       else tank.order(unique, self.group(), char))
-        unique = self._member_split(unique)
+        kept = self._member_split(unique)
+        for p in unique:  # rc13.11.31: a box on a member-banned member is a skip with a reason too
+            if p not in kept:
+                reasons.append((round(dist(p)), "member"))
+                subs.append("member")
+        unique = kept
+        lead = self.zone_lead() if hasattr(self, "zone_lead") else None
+        if lead is not None and any(not self.is_band(p) for p in unique):
+            self.note_zone_busy()  # a target inside the zone: the band waits band_wait_sec from now
         # rc13.5: nearest the CHARACTER first (the Giai đoạn A "nearest the leader" order is gone), and nothing beyond
         # NEAR_FIRST_PX ahead of a box within it
         if not self.tank():
@@ -1221,7 +1212,11 @@ class TargetingFeature(Feature):
         if skipped_px:
             # PLAN 1.11 (user 28/11): one line per scan, not per box - 20261128_142729 skipped 1198 boxes in
             # 905 s and nothing said how far away they were, so nobody could tell a right skip from a wrong one.
-            rec.event("out_of_range_skip", n=len(skipped_px), nearest=min(skipped_px),
+            sub_n = {}
+            for (_px, r), sub in zip(reasons, subs):
+                if r == "out_of_range":
+                    sub_n[sub] = sub_n.get(sub, 0) + 1
+            rec.event("out_of_range_skip", n=len(skipped_px), nearest=min(skipped_px), why=sub_n,
                       farthest=max(skipped_px), dists=sorted(skipped_px)[:5], steps=self.attack_steps(),
                       kept=len(unique), limit=self._limit_name(), iso_nearest=min(skipped_iso),
                       reach=round(self.reach_in_use(rect)) if self.attack_steps() > 1 else None)
@@ -1916,3 +1911,90 @@ class TargetingFeature(Feature):
         best = hints[0]
         screen_x, screen_y = rect.to_screen(best.x, best.y)
         return Target(best.x, best.y, screen_x, screen_y)
+
+
+def _range_why(self, local, char=None, keep=False):
+    """Point the bot must not take as a target -> the rule's name (None when nothing limits it).
+
+    PLAN 1.7b: the hunt range in steps is about WALKING, so it only limits a class that walks to its
+    target. A caster / archer stands on the spot and shoots everything inside its real reach
+    (``shot_reach``, measured from the CHARACTER): on a group hunt, waiting for a monster to come within N
+    steps of the start would leave the puller out there alone. For a melee class the limit is N steps from
+    the HUNT START, measured through the accumulated walk offset, so it needs no minimap.
+    """
+    char = char or self.char
+    if (self.ctx.state.get("home_fight") and char is not None
+            and math.hypot(local[0] - char[0], local[1] - char[1]) <= HOME_FIGHT_PX):
+        return None  # rc12.4: stuck on the way home - what blocks it / hits us is fought wherever the crown is
+    body = self.leader_body() if self.tank() else None
+    zl = getattr(self, "zone_lead", None)  # test doubles borrow this method without zone_lead
+    lead = zl() if callable(zl) else None
+    if lead is not None:
+        # rc13.11.29 (user: "the zone is a radius from the LEADER"): a monster whose feet stand within
+        # scan.pull_zone_px of the leader's feet is walked to and fought to death; one hitting us is always fought
+        # back (what follows us home from a trip); the rest is lured (session._tank_pull), never fought out there.
+        # No keep margin: combat gives a lock that left the zone FLED_SEC before it lets go.
+        if self.hitting_us(local, char) and not self.ctx.state.get("pull_trip"):
+            return None  # rc13.11.30: never out on a lure trip - it follows us into the zone
+        w, h = self.ctx.rect().w, self.ctx.rect().h
+        if not lead.mine(local, w):
+            return "half"  # rc13.11.30 F6: the other melee's half of the zone
+        from .pull_trip import crown_kept
+        if not lead.in_guard(local, w):
+            band = hasattr(lead, "in_band") and lead.in_band(local, w, getattr(self.scan, "pull_min_gap_px", 0))
+            # a lock is kept in the band only when it was TAKEN there (a zone lock that runs out = fled on time, e2e w2)
+            if not (band and ((keep and getattr(self, "band_lock", False))
+                              or (not keep and hasattr(self, "band_open") and self.band_open()))):
+                return "zone"
+            if not keep and hasattr(self, "_band_pts"):
+                self._band_pts.append(tuple(local))  # rc13.11.31: band_wait_sec idle - fought like the zone
+        if char is not None and lead.point is not None and not crown_kept(lead.point, local, char, w, h):
+            return "crown"
+        return None
+    if standing(self) and not self.ranged():
+        # rc13.11.23: a sword standing by the leader hits only what stands next to it / comes to it - never a step
+        return None if self.in_hand_reach(local, char, keep=keep) else "hand_reach"
+    if (self.tank() and (body is not None or not self.scan.move_range)
+            and not (self.lure is not None and self.lure.active)):
+        # rc13.10 (004836: 310 skips of boxes 139-293 px with a learned 91 px reach): a sword fighter picks
+        # anything within scan.tank_guard_steps of the group centre (the leader on screen; with move_range 0
+        # and no crown: us) and walks to it. A move_range without a crown keeps the rules below.
+        from . import tank
+        mid = tank.center(body, getattr(self, "_team", [])) or char
+        if mid is None:
+            return None
+        guard = self.scan.tank_guard_steps * (REACH_KEEP if keep else 1)
+        return "guard" if tank.steps(local, mid, self.ctx.rect().w) > guard else None
+    if ((self.reach_melee() or (getattr(self.ctx, "character", None) is not None and self.attack_steps() > 1))
+            and not (self.lure is not None and self.lure.active) and self.in_hand_reach(local, char, keep=keep)):
+        # rc13.2: hit from where we stand - move_range / search_range only limit a walk to it (rc13.10: a bow
+        # too - search_range 20 = 400 px would cut a 487 px measured reach)
+        return None
+    if self.scan.search_range and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) > (
+            reach_px(self.scan.search_range, self.ctx.rect().w)):
+        return "search_range"  # Giai đoạn A: search_range = a circle of steps around the character (as attack_range)
+    if self.in_place():
+        if not self.has_spell():  # no spell: only the hand reaches (0.44 no_spell every beat otherwise)
+            return None if self.in_hand_reach(local, char, keep=keep) else "hand_reach"
+        # PLAN 1.9: in reach of the spells OR of the hand attack (a bow reaches farther than a spell's 350 px)
+        return ("shot_reach" if char is not None and math.hypot(local[0] - char[0], local[1] - char[1])
+                > self.shot_reach() and not self.in_hand_reach(local, char, keep=keep) else None)
+    steps = self.scan.move_range
+    lure = self.lure.range_steps() if self.lure is not None else None
+    if lure:  # PLAN 0.50: guard_steps around the start, lure_steps out on a trip
+        steps = lure
+        if self.lure.active and char is not None and math.hypot(
+                local[0] - char[0], local[1] - char[1]) <= FOLLOW_PX:
+            return "lure_follow"  # one we already gathered: it follows, it gets no more hits
+    if self.scan.roam and not lure:
+        return None  # the old free hunt: no limit
+    if not steps:
+        return None if self.in_hand_reach(local, char, keep=keep) else "hand_reach"  # Giai đoạn A: move_range 0 = never walk to a target
+    if not lure and char is not None and math.hypot(local[0] - char[0], local[1] - char[1]) <= NEAR_FIRST_PX:
+        return None  # rc13.5: next to us = coming into the group, always fought
+    away = self.from_home(local, char)
+    if self.guard_zone():
+        # rc13.5 (034542: 44 % of the time fighting, every wait had 1.7-6.2 boxes 144-190 px off, all dropped by
+        # "move_range 8 from leader" = 160 px): the guard zone is scan.guard_px SCREEN px around the leader
+        return "guard_px" if away is not None and away > self.guard_px() else None
+    return "move_range" if away is not None and away > steps * self.step_px() else None

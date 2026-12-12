@@ -82,6 +82,18 @@ FIELDS = (
     ("idle_warn_sec", "scan_idle_warn", 3.0, 120.0, 1.0, 1),
     ("detect_fps_min", "scan_fps_min", 1, 15, 1, 1),
     ("detect_fps_max", "scan_fps_max", 1, 15, 1, 1),
+    # rc13.11.31: the leader follow (every class) and the target rules
+    ("leader_smooth_reads", "scan_leader_smooth", 1, 9, 1, 1),
+    ("follow_hyst_px", "scan_follow_hyst", 0, 200, 5, 1),
+    ("follow_reclick_px", "scan_follow_reclick", 0, 300, 10, 1),
+    ("leader_move_px", "scan_leader_move_px", 10, 400, 10, 1),
+    ("leader_move_sec", "scan_leader_move_sec", 0.3, 5.0, 0.1, 1),
+    ("wall_ban_sec", "scan_wall_ban", 0.0, 60.0, 1.0, 1),
+    ("rehover_max_sec", "scan_rehover_max", 0.2, 10.0, 0.1, 1),
+    # rc13.11.31: the melee pull box
+    ("guard_idle_release_sec", "scan_guard_release", 0.5, 30.0, 0.5, 1),
+    ("band_wait_sec", "scan_band_wait", 0.0, 30.0, 0.5, 1),
+    ("pull_abort_leader_steps", "scan_pull_abort_leader", 1.0, 30.0, 0.5, 1),
 )
 
 
@@ -99,7 +111,7 @@ def pull_shown(account):
 STOP_WARN_PX = 220  # rc13.11.28: a stop distance past this loses the crown over the top edge (leader above us)
 PULL_FIELDS = ("melee_pull", "pull_zone_px", "pull_mobs", "pull_view_pct", "pull_min_gap_px", "pull_cluster_px",
                "pull_follow_wait_sec", "pull_empty_stop", "pull_pause_sec", "pull_role", "pull_jitter_sec", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
-               "rescue_hp_pct", "guard_side",
+               "rescue_hp_pct", "guard_side", "guard_idle_release_sec", "band_wait_sec", "pull_abort_leader_steps",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool

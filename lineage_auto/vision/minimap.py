@@ -162,6 +162,23 @@ class Minimap:
             return "blocked", None
         return "detour", self.to_local(char, self.waypoint(path))
 
+    def why_blocked(self, char, local, max_detour=2.5):
+        """rc13.11.31: fight_end detail of a "blocked" route - the goal and the first blocked minimap cell on the
+        straight line, and the BFS path length (None = no path at all) against the straight one."""
+        goal = self.to_mm(char, local)
+        a, n = self.center, max(1, int(max(abs(goal[0] - self.center[0]), abs(goal[1] - self.center[1]))))
+        cell = None
+        for i in range(1, n + 1):
+            x = round(a[0] + (goal[0] - a[0]) * i / n)
+            y = round(a[1] + (goal[1] - a[1]) * i / n)
+            if self.inside((x, y)) and not self.free[y, x]:
+                cell = [int(x), int(y)]
+                break
+        path = self.path(goal)
+        straight = max(1.0, float(np.hypot(goal[0] - self.center[0], goal[1] - self.center[1])))
+        return (f"(mm goal {[int(goal[0]), int(goal[1])]}, first wall cell {cell}, "
+                f"path {None if path is None else len(path)} > {max_detour * straight + 6:.0f})")
+
     def inner_vector(self):
         """Unit vector from the character to the middle of the walkable area (the inside of the hunting ground)."""
         ys, xs = np.nonzero(self.free)

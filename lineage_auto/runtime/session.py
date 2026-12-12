@@ -104,6 +104,7 @@ LOST_SEARCH_PX = 150
 LOST_EDGE_PX = 120  # ... only when its last read was this close to the screen's edge (it walked off the screen)
 HUD_TOP_PX = 770  # no click on the HUD (px at 1280x960)
 LURE_SKIP_SEC = 60.0  # rc13.11.27: a monster lured once is not lured again this long (it stays put if passive) ...
+PULL_BLOCKED_LOG_SEC = 5.0  # rc13.11.31: event pull_blocked {why, s} at most this often per reason (hằng số nội bộ)
 LURE_SKIP_PX = 60  # ... while its box stands within this of where it stood
 PULL_KILL_AFTER_SEC = 30.0  # a kill this soon after a trip came home = a pulled monster (else one seen on screen)
 INTERCEPT_CLICK_SEC = 0.5  # rc13.11.30 F2: one walk click toward the meeting spot this often ...
@@ -1008,6 +1009,27 @@ class AccountSession:
             return
 
     def _tank_pull(self, rect, char, now=None):
+        """rc13.11.31: _tank_walk + event pull_blocked {why, s} (why it did not walk: every reason, at most one event per
+        reason every PULL_BLOCKED_LOG_SEC with the seconds it held; summary pull_trips.blocked)."""
+        self._pull_why = None
+        walked = AccountSession._tank_walk(self, rect, char, now)  # test doubles bind _tank_pull alone
+        why, now = (None if walked else self._pull_why), time.monotonic()
+        last = getattr(self, "_pull_why_t", None)
+        acc = self.__dict__.setdefault("_pull_blocked", {})
+        if why:
+            acc[why] = acc.get(why, 0.0) + (min(2.0, now - last[1]) if last is not None and last[0] == why else 0.0)
+        self._pull_why_t = (why, now) if why else None
+        rec = self.ctx.recorder
+        logged = self.__dict__.setdefault("_pull_blocked_t", {})
+        for w, sec in list(acc.items()):
+            if now - logged.get(w, -1e9) >= PULL_BLOCKED_LOG_SEC and (sec > 0 or w == why):
+                logged[w] = now
+                acc[w] = 0.0
+                if rec is not None:
+                    rec.event("pull_blocked", why=w, s=round(sec, 1))
+        return walked
+
+    def _tank_walk(self, rect, char, now=None):
         """rc13.11.20 / rc13.11.26: the melee pull (features/pull_trip.py) of a sword fighter by the leader. Boxes on
         screen first: one within scan.pull_zone_px of the leader = the beat fights it (False here); only
         farther ones = a TARGETED trip at the nearest (one hit, back to the guard spot, the fight by the leader). The
@@ -1016,18 +1038,22 @@ class AccountSession:
         tg, scan = self.targeting, self.account.scan
         now = time.monotonic() if now is None else now
         if not (scan.melee_pull and hasattr(tg, "tank") and tg.tank()) or _storm_locked(self, "tank_pull", now):
-            return False
+            return False  # not a pull sword: no pull_blocked (self._pull_why None)
         lead = getattr(tg, "leader", None)
         feet = tg.leader_body() if lead is not None else None
         clean = getattr(self, "_pull_clean_t", None)
         if feet is None or getattr(lead, "moving", False) or getattr(lead, "mode", "stand") == "follow" or clean is None:
             self._pull_clean_t = now  # no crown on screen / the leader walks: nothing to guard, the clock starts over
+            self._pull_why = ("no_crown" if feet is None else "leader_moving" if getattr(lead, "moving", False)
+                              else "follow" if getattr(lead, "mode", "stand") == "follow" else "start")
             return False
         if lead.protect(rect.w):  # rc13.11.29 C: a monster in the zone / the leader hit = guard, no trip
             self._pull_clean_t = now
+            self._pull_why = "guard"
             return False
         if now < getattr(self, "_pull_pause_until", 0.0):
             self.ctx.state["idle_why"] = "pull_paused"
+            self._pull_why = "paused"
             return False  # rc13.11.30: pull_empty_stop empty trips in a row - fight in the zone only for a while
         k = rect.w / 1280.0
         zone = lead.zone_px(rect.w)
@@ -1037,12 +1063,16 @@ class AccountSession:
             d = lead.guard_dist(p, rect.w)
             return (d is not None and d > zone + gap
                     and pull_trip.in_lead_view(leader_mod.mob_foot(p, None, rect.w), feet, rect.w, scan.pull_view_pct))
+        sk = getattr(tg, "skip_why", None)  # rc13.11.31: the boxes targeting would really take (members' bodies out)
+
         def here(p):  # fought where it stands (targeting.out_of_range's own rule)
-            return lead.in_guard(p, rect.w) and pull_trip.crown_kept(lead.point, p, char, rect.w, rect.h)
+            return (lead.in_guard(p, rect.w) and pull_trip.crown_kept(lead.point, p, char, rect.w, rect.h)
+                    and (not callable(sk) or sk(p, char) is None))
         skip = [(q, u) for q, u in getattr(self, "_lure_skip", []) if u > now]  # lured, never came (passive)
         self._lure_skip = skip
         boxes = [p for p in self.ctx.state.get("mobs_seen") or ()  # banned / village (name ban) / a member / us /
                  if not tg.is_banned(p) and tg.on_player(p) is None and not in_self(p, char)  # past the crown's
+                 and (not callable(sk) or sk(p, char, zone=False) is None)
                  and (here(p) or (reach(p) and not any(math.hypot(p[0] - q[0], p[1] - q[1]) <= LURE_SKIP_PX * k
                                                        for q, _u in skip)))]  # screen / lured for nothing: none
         hp = getattr(self.health, "last_hp", None)
@@ -1050,26 +1080,34 @@ class AccountSession:
         if boxes:
             self._pull_clean_t = now
             if any(here(p) for p in boxes):
+                self._pull_why = "zone_fight"
                 return False  # C1: in the guard zone - the beat fights it to death, the follow rule brings us back
             if hp is not None and hp < scan.pull_abort_hp:
+                self._pull_why = "low_hp"
                 return False
             if now - self.ctx.state.get("pull_home_t", -1e9) < leader_mod.PULL_QUIET_SEC:
+                self._pull_why = "quiet"
                 return False  # a trip just came home: what it hit is on its way here - no new trip at it
             target = min(boxes, key=lambda p: math.hypot(p[0] - char[0], p[1] - char[1]))
             if hasattr(lead, "approaching") and (not lead.watched(target, rect.w) or lead.approaching(target, rect.w)):
                 # rc13.11.30 F2: watched INTERCEPT_READS reads first - one coming at the leader by itself is met at the
                 # zone's edge (session._intercept), never lured
+                self._pull_why = "not_watched" if not lead.watched(target, rect.w) else "approaching"
                 return False
         else:
             if now - clean < scan.pull_wait_sec:
+                self._pull_why = "no_target"  # the screen has no box to lure, waiting pull_wait_sec for a free trip
                 return False
             d = lead.px(rect.w)
             if d is None or abs(d - lead.stop_px(rect.w)) > pull_trip.HOME_TOL_PX * k:
+                self._pull_why = "not_home"
                 return False  # rule 3: a free trip starts from the guard spot (the follow rule walks us there)
             why = self._pull_hold(rect, hp, now)
             if why:
+                self._pull_why = "low_hp" if why.get("why") == "self_hp" else "party_hp"
                 return False
         if not self._pull_turn(rect, char, lead, now):
+            self._pull_why = "role"
             return False
         ctx, rec = self.ctx, self.ctx.recorder
 
@@ -1095,7 +1133,7 @@ class AccountSession:
                               target=target, burst_pct=scan.pull_burst_pct, leash_px=scan.pull_leash_px,
                               lure=True, view_pct=scan.pull_view_pct, follow_wait_sec=scan.pull_follow_wait_sec,
                               cluster_px=scan.pull_cluster_px, wall_penalty=scan.walk_wall_penalty,
-                              reaim_sec=scan.walk_reaim_sec)
+                              reaim_sec=scan.walk_reaim_sec, leader_abort_steps=scan.pull_abort_leader_steps)
         self.ctx.state["pull_trip"] = True  # targeting.out_of_range: no hitting_us exception out there
         self.ctx.state["pull_trip_obj"] = trip  # recorder.draw_zone: the target / followers
         self.ctx.state["detect_boost_until"] = time.monotonic() + 3600.0  # detector at detect_fps_max on the way
@@ -1329,7 +1367,7 @@ class AccountSession:
                              if d > 1 else None, steps=scan.step_hunt_steps, client_w=rect.w)
         trip = pull_trip.Trip(self._pull_env(event, reason="step_hunt"), scan.leader_stop_px, scan.step_hunt_steps,
                               99, 0.0, scan.pull_abort_hp, scan.lure_max_sec, step=True,
-                              leash_px=scan.pull_leash_px)
+                              leash_px=scan.pull_leash_px, leader_abort_steps=scan.pull_abort_leader_steps)
         out = trip.run(idx)
         planner.result(idx, out["why"] == "walked" and not out["stuck"])
         event("step_trip", **out)
@@ -1362,7 +1400,9 @@ class AccountSession:
 
         def boxes():
             r, c = fresh()
-            return list(tg._detect(r, c, 4000, wait=0.2)[1])  # also reads the crown / follow_counts
+            pts = list(tg._detect(r, c, 4000, wait=0.2)[1])  # also reads the crown / follow_counts
+            sk = getattr(tg, "skip_why", None)  # rc13.11.31: members' bodies / banned spots are no monsters out there
+            return [p for p in pts if sk(p, c, zone=False) is None] if callable(sk) else pts
 
         def leader():
             r, c = fresh()
@@ -1467,7 +1507,9 @@ class AccountSession:
         rec = self.ctx.recorder
         if rec:
             why = {}
-            for _px, r in reasons:
+            subs = list(getattr(self.targeting, "last_reason_subs", None) or ())
+            for i, (_px, r) in enumerate(reasons):  # rc13.11.31: out_of_range by its sub reason (zone / half / crown ...)
+                r = subs[i] if len(subs) == len(reasons) else r
                 why[r] = why.get(r, 0) + 1
             rec.count("idle_reason")
             rec.event("idle_reason", boxes=len(reasons) + len(kept), kept=len(kept), why=why,
@@ -1648,14 +1690,25 @@ class AccountSession:
             if now - fw["click_t"] < FOLLOW_CLICK_SEC:
                 self.ctx.sleep(FOLLOW_READ_SEC)
                 continue
+            g = fw.get("goal")
+            if g is not None and shift is not None:  # our walk moves the ground: the clicked spot moves too
+                if shift[0] * (g[0] - char[0]) + shift[1] * (g[1] - char[1]) < 0:  # the ground comes toward us
+                    fw["goal"] = (g[0] + shift[0], g[1] + shift[1])
+                else:
+                    fw["goal"] = None  # no walk toward it (standing / the scene moved): the old walk is over
             point = _follow_point(rect, char, lead, d, self.targeting.minimap,
                                   turned=now - fw["best_t"] >= FOLLOW_TURN_SEC, n=clicks)
             if point is None:
-                self.ctx.sleep(FOLLOW_READ_SEC)
+                break  # rc13.11.31: no click nearer the ring - back to the beat (was: up to FOLLOW_SLICE_SEC idle)
+            goal, k1 = fw.get("goal"), rect.w / 1280.0
+            going = (goal is not None and shift is not None and math.hypot(*shift) >= FOLLOW_MOVE_PX * k1
+                     and math.hypot(goal[0] - char[0], goal[1] - char[1]) > FOLLOW_MIN_PX * k1)
+            if going and math.hypot(point[0] - goal[0], point[1] - goal[1]) < self.account.scan.follow_reclick_px * k1:
+                self.ctx.sleep(FOLLOW_READ_SEC)  # rc13.11.31: the last walk still goes there - no click for the same spot
                 continue
             self.ctx.input.click_at(*rect.to_screen(*point))
             self.ctx.note_walk(char, point, rect, reason="follow")
-            fw["click_t"] = now
+            fw["click_t"], fw["goal"] = now, tuple(point)
             k = minimap.SCALE * rect.w / minimap.BASE_W
             lead.walked(((point[0] - char[0]) / k, (point[1] - char[1]) / k))
             clicks += 1
@@ -1849,6 +1902,7 @@ class AccountSession:
                             mark("walk_home")
                             self._stall_check(steps)
                             continue
+                        mark("leader")  # rc13.11.31: a follow slice without a click used to read as "rehover" 3.3 s
                         # PLAN 0.50: danger no longer pauses the hunt - health heals / drinks, we keep fighting
                         falling = self._hp_falling()
                         self._missed_near(rect, char, falling)
@@ -1905,7 +1959,14 @@ class AccountSession:
                             if rec:
                                 rec.count("engage")
                             self.exploration.remember_hunt(char, target.local)
+                            band = hasattr(self.targeting, "is_band") and self.targeting.is_band(target.local)
+                            self.targeting.band_lock = bool(band)
+                            if band and rec:  # rc13.11.31: a monster just outside the zone, fought after band_wait_sec
+                                rec.count("band_fights")
+                                rec.event("band_fight", point=[round(target.local[0]), round(target.local[1])])
                             self.combat.engage(target, rect, char, ring=ring_hit)
+                            if not band and hasattr(self.targeting, "note_zone_busy"):
+                                self.targeting.note_zone_busy()
                             mark("engage")
                             self._pull_kill_note(rect)
                             self._pull_clean_t = time.monotonic()  # rc13.11.20: the ring is clean from now on

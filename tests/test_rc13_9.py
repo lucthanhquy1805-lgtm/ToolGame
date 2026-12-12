@@ -147,11 +147,13 @@ def test_leader():
     lead.seen, lead.vec, lead._seen_t = True, (3.0 * 2.3, 0.0), 0.0
     check(lead.follow() is None, "3 steps, standing leader: hunt on")
     lead.world, lead._walk = (1, (0.0, 0.0)), None
-    lead._speed(0.0)
-    lead.world = (1, (2.5 * 2.3, 0.0))
+    lead.moving = lead._moving_now(0.0)
+    lead.world = (1, (1.5 * 2.3, 0.0))
+    lead.moving = lead._moving_now(0.5)
+    lead.world = (1, (3.0 * 2.3, 0.0))  # rc13.11.31: 69 px one way in 1 s > scan.leader_move_px 60
     clock[0] = 1.0
-    lead._speed(1.0)
-    check(lead.moving, "2.5 steps in 1 s = the leader walks")
+    lead.moving = lead._moving_now(1.0)
+    check(lead.moving, "3 steps one way in 1 s = the leader walks")
     check(round(lead.follow()) == 3, "a walking leader 3 steps away is followed (past ARRIVE_STEPS)")
     lead.vec = (1.5 * 2.3, 0.0)
     check(lead.follow() is None, "within ARRIVE_STEPS: no follow")

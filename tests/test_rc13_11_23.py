@@ -104,20 +104,23 @@ def test_stand_follow_states():
         went.append(lead.want_follow(1280, t[0]))
     check(not any(went), "92 px for 5 s: never FOLLOW")
     lead2, _c2, t2 = _lead(move_range=3)
-    _seen(lead2, t2, stop_steps * 50 / 80)
-    check(lead2.want_follow(1280, t2[0]) and lead2.off_ring(1280) < 0, "50 px: too close = FOLLOW (out to the ring)")
+    _seen(lead2, t2, stop_steps * 30 / 80)
+    check(lead2.want_follow(1280, t2[0]) and lead2.off_ring(1280) < 0, "30 px: too close (past the 40 px dead zone) = FOLLOW (out to the ring)")
     ctx.account.scan.move_range = 6  # 110 px = 4.8 steps: inside move_range 6, which used to keep it standing
-    _seen(lead, t, stop_steps * 110 / 80)
+    _seen(lead, t, stop_steps * 105 / 80)  # rc13.11.31: within 80 + follow_hyst_px 40 = 120 a standing one stays
+    t[0] += 0.1
+    check(not lead.want_follow(1280, t[0]), "105 px: inside the follow dead zone (80 + 40): STAND")
+    _seen(lead, t, stop_steps * 130 / 80)
     t[0] += 0.1
     check(lead.want_follow(1280, t[0]) and not lead.standing() and not ctx.state["leader_arrived"],
-          "110 px: FOLLOW at once (move_range 6 does not hold it)")
+          "130 px: FOLLOW at once (move_range 6 does not hold it)")
     _seen(lead, t, stop_steps * 0.9)
     check(not lead.want_follow(1280, t[0]) and lead.standing(), "72 px (on the ring): STAND at once")
     stop = [e for e in ctx.recorder.events if e["kind"] == "follow_stop"]
     check(stop and stop[-1]["why"] == "arrived" and abs(stop[-1]["px"] - 80) <= 15, f"follow_stop arrived {stop[-1:]}")
     # move_range 0: the threshold is the stop distance itself
     lead0, ctx0, t0 = _lead(move_range=0)
-    _seen(lead0, t0, stop_steps * 1.3)
+    _seen(lead0, t0, stop_steps * 1.6)  # rc13.11.31: past 80 + follow_hyst_px 40
     lead0.want_follow(1280, t0[0])
     t0[0] += 0.4
     check(lead0.want_follow(1280, t0[0]), "move_range 0: past 80 px for 0.3 s = FOLLOW")

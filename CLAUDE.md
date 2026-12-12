@@ -707,6 +707,22 @@ The dev machine has no game; the bot will run on a separate game PC.
   13 summary pull_trips mobs_hist / empty_streak_max / paused_n / avg_trip_s / kills_after_trip / skip_no_guard; zone/
   pictures draw the leader frame, target, numbered followers, other guards. Hunt tab rows with VI/EN/KR tooltips
   (`scan_*_tip`, `panels.base.Tooltip`).
+- rc13.11.31: `python tests/test_rc13_11_31.py` + `tests/test_combat_e2e.py z` (build.ps1 runs both; knight prince
+  mG1RN30H/rc131130_1212_2120/20261212_231455_hunt: guard 80 % of 301 s, 0 lured, 18 wall fights) - every new number is a
+  Hunt tab box (VI/EN/KR tooltips). `LeaderHome.protect` counts only boxes targeting would fight (`targeting.skip_why`:
+  wall/name ban, a member's body = anchor +- `MEMBER_DY` either side (the real box sat 38 px OVER the anchor), on_player,
+  the out_of_range sub reasons; a box on us still counts), the party bar alone guards `scan.guard_idle_release_sec` 2 s,
+  the guard ends that long after the zone is clean; `_tank_pull` / the trip's boxes use the same filter; event
+  pull_blocked {why, s} once per reason / 5 s, summary pull_trips.blocked. Leader "moving" = `LeaderHome._moving_now`:
+  > `scan.leader_move_px` 60 one way within `leader_move_sec` 1 s (odometry world, a jump / wobble is none); a lure turns
+  back for the leader only past `pull_abort_leader_steps` 4 for 1 s (`Trip._leader_left`, our own walk taken out).
+  Follow: median of `leader_smooth_reads` 3 (while following only with odometry - without it the newest read), dead zone
+  stop_px +- `follow_hyst_px` 40, no re-click within `follow_reclick_px` 50 of a goal we still walk to; a fight is not left
+  for being too CLOSE. Band zone..zone + pull_min_gap_px fought after `band_wait_sec` 1.5 s without a zone target (event
+  band_fight, summary band_fights). Wall: a box in the zone / coming at the leader skips the minimap check, ban
+  `wall_ban_sec` 3, fight_end detail = `Minimap.why_blocked`. out_of_range_skip / idle_reason `why` = sub reasons, summary
+  idle_with_boxes_by_why. `party_melee` unread = 0; class icon knight.png (f_00050 row 7). `rehover_max_sec` 1: a slower
+  re-hover = event rehover_slow (the 3.3 s "rehover" stall was the follow slice, now its own mark "leader").
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

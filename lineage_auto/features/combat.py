@@ -1279,7 +1279,10 @@ class CombatFeature(Feature):
             self.last_world = self.targeting.world(anchor) if self.targeting is not None else None
         self._clear_lock()
         if outcome in BAN_OUTCOMES and anchor is not None and hasattr(self.targeting, "ban"):
-            self.targeting.ban(anchor)  # rc12.7: never the same wall / unreachable spot BAN_SEC
+            if outcome == "wall":  # rc13.11.31: scan.wall_ban_sec, not BAN_SEC
+                self.targeting.ban(anchor, ttl=self._wall_ban_sec())
+            else:
+                self.targeting.ban(anchor)  # rc12.7: never the same unreachable spot BAN_SEC
         # PLAN 1.10: we gave up on a monster that stood next to us while something was hitting us - it is still
         # there and the detector has no box for it (001015: the next target sat 149-296 px away). Ring first.
         if outcome in GIVE_UP_NEAR_OUTCOMES and (self._dist or 1e9) <= NEAR_KEEP and self._hurt():
@@ -1747,6 +1750,9 @@ class CombatFeature(Feature):
         w = frame.shape[1] if frame is not None else None
         if not lead.want_follow(w):
             return False
+        err = lead.off_ring(w) if callable(getattr(lead, "off_ring", None)) else None
+        if err is not None and err < 0:
+            return False  # rc13.11.31: too CLOSE to the leader is no reason to leave a living lock (e2e f: 60 px of 80)
         self._event("leader_follow", dist=round(lead.steps() or 0.0, 1), px=round(lead.px(w) or 0),
                     src=getattr(lead, "src", None), during_fight=True, fight_s=round(now - started, 2))
         return True
@@ -2438,6 +2444,9 @@ class CombatFeature(Feature):
         else:
             self.lure.after_hit(getattr(self.health, "last_hp", None))
 
+    def _wall_ban_sec(self):
+        return float(getattr(self.account.scan, "wall_ban_sec", 3.0))
+
     def engage(self, target, rect, char, force_melee=False, ring=False):
         """Attack until death/lost/stop. Always hold+drag on entry.
 
@@ -2481,10 +2490,20 @@ class CombatFeature(Feature):
         locked_name = self.targeting.read_name(anchor) if self.targeting is not None else None
         # PLAN 0.40: the minimap says there is no way to this monster (behind a fence / hut / watchtower) ->
         # never click: blacklist the spot (60 s, minimap coordinates) and look for another target.
-        if (self.targeting is not None and self._dist >= WALL_MIN_DIST
+        # rc13.11.31 (231455: 18 of 63 fights "wall" in 0.1 s, e.g. 289 px inside the leader's zone): a monster in the
+        # guard zone or coming at the leader is walked to whatever the minimap says - a real fence ends it as
+        # unreachable (SWORD_UNREACH_SEC); a wall spot is skipped scan.wall_ban_sec only
+        zl = getattr(self.targeting, "zone_lead", None) if self.targeting is not None else None
+        zone = zl() if callable(zl) else None
+        trusted = zone is not None and (zone.in_guard(anchor) or (hasattr(zone, "approaching")
+                                                                   and zone.approaching(anchor)))
+        if (self.targeting is not None and self._dist >= WALL_MIN_DIST and not trusted
                 and self.targeting.route(anchor)[0] == "blocked"):
-            self.targeting.block(anchor)
-            return self._finish(target, "wall", anchor, f"{self._dist:.0f}px, no way on the minimap")
+            self.targeting.block(anchor, ttl=max(0.01, self._wall_ban_sec()))
+            mm = getattr(self.targeting, "minimap", None)
+            why = mm.why_blocked(char, anchor) if mm is not None and hasattr(mm, "why_blocked") else None
+            return self._finish(target, "wall", anchor, f"{self._dist:.0f}px, no way on the minimap"
+                                + (f" {why}" if why else ""))
         self._detour_if_blocked(rect, char, target)
         self._kill_next()
         # rc13.2: a reach melee class (prince / knight with a bow) on a lock "in reach" - the ground now, to see

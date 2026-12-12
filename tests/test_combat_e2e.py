@@ -153,6 +153,7 @@ class FakeGame:
         self.tick_fn = None  # rc13.11: scenario hook, called every 50 ms step with the game
         self.key_stops = False  # rc13.11.9 A2: a hotbar key stops the auto attack (155800: F5 in a fight)
         self.monsters = []
+        self.players = []  # rc13.11.31: party members (world px): the detector sees a box, the cursor reads ground
         self.leader = leader  # world (x, y) of the leader's feet, None = solo
         self.crowns = crowns  # [(x, y), (x, y)]: the crown read jumps between two places (one per read)
         self._crown_i = 0
@@ -292,6 +293,10 @@ class FakeGame:
                 0, 255, (80, 50, 3), dtype=np.uint8)
         else:
             img[cy - 60:cy + 20, cx - 25:cx + 25] = 90
+        for px_, py_ in self.players:  # rc13.11.31: a member's sprite reads as a monster box (231455 member_ban)
+            sx, sy = self.screen((px_, py_))
+            if 0 <= sx < W and 0 <= sy < H:
+                cv2.rectangle(img, (int(sx) - 16, int(sy) - 22), (int(sx) + 16, int(sy) + 22), MAGENTA, -1)
         for mo in self.monsters:
             sx, sy = self.screen((mo.x, mo.y))
             if not (0 <= sx < W and 0 <= sy < H):
@@ -559,7 +564,8 @@ def install_vision(game, real_vision=False):
         setp(minimap, "read", lambda *a, **k: None)
         setp(party_minimap, "read", lambda *a, **k: None)
         setp(party_minimap, "self_is_leader", lambda *a, **k: False)
-        setp(party_bars, "members", lambda *a, **k: [])
+        # rc13.11.31: the members' HP bar anchors (targeting: the box sits MEMBER_DY under it)
+        setp(party_bars, "members", lambda *a, **k: [(game.screen(p)[0], game.screen(p)[1] - 40) for p in game.players])
         setp(party_bars, "own_class", lambda *a, **k: None)
         setp(sess_mod, "own_class", lambda *a, **k: None)
         if game.party:  # rc13.11: the support wizard reads the fake party panel / hotbar page / countdown
@@ -1010,11 +1016,13 @@ def sc_r3():
     return r, res
 
 
-def _far_run(name, mobs, seconds=40.0):
+def _far_run(name, mobs, seconds=40.0, band=False):
     """rc13.11.21: prince, leader 1 step NW, pull on; ``mobs`` = [(x, y, aggro_px)] (aggro_px 0 = passive: only a hit
-    pulls it). -> (run, summary, pull events)."""
+    pulls it). -> (run, summary, pull events). rc13.11.31: ``band`` False = no band fights (these runs check the pull)."""
     def setup(acc, game, run):
         acc.scan.melee_pull = True
+        if not band:
+            acc.scan.band_wait_sec = 1e9
         acc.scan.pull_zone_px, acc.scan.pull_back_px = LURE_ZONE_PX, LURE_BACK_PX
         for x, y, ag in mobs:
             game.add(x, y, hp_sec=6.0, aggro_px=max(ag, LURE_AGGRO_PX))  # rc13.11.27: lured = it must chase
@@ -1882,6 +1890,11 @@ def sc_t2():
     return r, res
 
 
+from lineage_auto.config.models import ScanSettings  # noqa: E402
+
+HYST = ScanSettings().follow_hyst_px  # rc13.11.31: no follow inside stop_px + this (the 231455 up / down clicks)
+
+
 def sc_t7():
     """rc13.11.24 (user: "the leader moves, the character moves, always 80 px - straight, not after a while, not in
     circles"): the leader walks E at 60 px/s for 20 s (we walk 90) -> the first follow click within 1 s of the leader
@@ -1895,7 +1908,7 @@ def sc_t7():
                 g.leader = (g.leader[0] + 60.0 * g._dt, g.leader[1])
             d = math.hypot(g.leader[0] - g.P[0], g.leader[1] - g.P[1])
             seen["d"].append((g.t, d))
-            if seen["past"] is None and d > 95.0:  # rc13.11.26: the ring 80 +- 15
+            if seen["past"] is None and d > 80.0 + HYST:  # rc13.11.31: the dead zone stop + follow_hyst_px
                 seen["past"] = g.t
         game.tick_fn = tick
     r = Run("elf", "bow", move_range=3, leader_steps=_px_steps(80), leader_dir=(1, 0), setup=walks, seconds=40.0)
@@ -1913,7 +1926,8 @@ def sc_t7():
             bent.append(e)
     check(fc and not bent, f"t7: {len(fc)} follow clicks, all straight at the crown ({bent[:2]})")
     walk_d = [d for t, d in seen["d"] if first is not None and first + 2.0 <= t < 25.0]
-    check(walk_d and max(walk_d) <= 160.0, f"t7: distance while the leader walks <= 160 px (max {max(walk_d or [0]):.0f})")
+    check(walk_d and max(walk_d) <= 160.0 + HYST, f"t7: distance while the leader walks <= {160 + HYST:.0f} px "
+                                                   f"(max {max(walk_d or [0]):.0f})")
     stops = [e for e in r.events if e["kind"] == "follow_stop" and e.get("why") == "arrived"]
     check(stops and abs(stops[-1]["px"] - 80) <= 15, f"t7: stopped within 80 px ({[e['px'] for e in stops]})")
     if stops:
@@ -2018,7 +2032,7 @@ def sc_t10():
                 g.leader = (g.leader[0] + 60.0 * g._dt, g.leader[1])
             d = math.hypot(g.leader[0] - g.P[0], g.leader[1] - g.P[1])
             seen["d"].append((g.t, d))
-            if g.t >= 10.0 and seen["past"] is None and d > 95.0:
+            if g.t >= 10.0 and seen["past"] is None and d > 80.0 + HYST:
                 seen["past"] = g.t
         game.tick_fn = tick
     r = Run("wizard", "", move_range=0, leader_steps=_px_steps(30), leader_dir=(1, 0), setup=setup, seconds=40.0)
@@ -2032,7 +2046,8 @@ def sc_t10():
     check(clicks and past is not None and min(clicks) - past <= 2.0,
           f"t10: first follow click {round(min(clicks) - past, 2) if clicks and past else None} s after 95 px")
     walk_d = [d for t, d in seen["d"] if (min(clicks) if clicks else 99) + 1.0 <= t < 20.0]
-    check(walk_d and max(walk_d) <= 160, f"t10: <= 160 px while the leader walks (max {max(walk_d or [0]):.0f})")
+    check(walk_d and max(walk_d) <= 160 + HYST, f"t10: <= {160 + HYST:.0f} px while the leader walks "
+                                                 f"(max {max(walk_d or [0]):.0f})")
     stops = [e for e in r.events if e["kind"] == "follow_stop" and e.get("why") == "arrived"]
     if stops:
         _stand_check("t10", r, after=max(r.rec_t0 + stops[-1]["t"] + 0.05, 22.0))
@@ -2165,11 +2180,39 @@ def sc_t6():
     return r, res
 
 
+def sc_z():
+    """rc13.11.31 (231455: 80 % guarding, 0 monsters lured): knight, pull on, zone 250 / gap 40 / stop 140, six party
+    members standing in the zone (two at the leader's feet: their boxes read as monsters), one monster 310 px from the
+    leader's feet inside its frame -> a lure trip within 3 s, no guard_on for the members."""
+    hold = {}
+
+    def setup(acc, game, run):
+        acc.scan.melee_pull, acc.scan.leader_stop_px = True, 140
+        acc.scan.pull_zone_px, acc.scan.pull_min_gap_px, acc.scan.pull_view_pct = 250, 40, 85
+        lx, ly = game.leader
+        game.players = [(lx + 30, ly - 10), (lx - 35, ly + 5), (lx + 120, ly + 60), (lx - 140, ly - 40),
+                        (lx + 60, ly - 120), (lx - 90, ly + 110)]
+        foot = 22 + 30  # the fake box centre -> the zone's feet (box bottom 22 px, + leader.MOB_FOOT_DY when no box)
+        hold["m"] = game.add(lx + 300, ly - foot + 60, hp_sec=4.0, aggro_px=LURE_AGGRO_PX)
+    r = Run("knight", "sword", move_range=0, leader_steps=_px_steps(140), leader_dir=(-1, 0), setup=setup,
+            seconds=30.0)
+    res = r.general("z")
+    out = [e for e in r.events if e["kind"] in ("pull_out", "pull_screen_far")]
+    guards = [e.get("why") for e in r.events if e["kind"] == "guard_on"]
+    blocked = Counter(e.get("why") for e in r.events if e["kind"] == "pull_blocked")
+    res.update(first_trip_t=out[0]["t"] if out else None, guard_on=guards, blocked=dict(blocked))
+    check(out and out[0]["t"] <= 3.0, f"z: a pull trip within 3 s ({res['first_trip_t']}, blocked {dict(blocked)})")
+    check(not any(g in ("zone", "leader_hit") for g in guards[:1]) or (out and out[0]["t"] <= 3.0),
+          f"z: the members in the zone hold no guard ({guards})")
+    check(bool(blocked), "z: pull_blocked carries the reasons before the trip")
+    return r, res
+
+
 SCENARIOS = {"t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "u": sc_u, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2,
              "s": sc_s, "s2": sc_s2, "s3": sc_s3,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5, "t6": sc_t6,
-             "v": sc_v, "w": sc_w, "x": sc_x, "y": sc_y}
+             "v": sc_v, "w": sc_w, "x": sc_x, "y": sc_y, "z": sc_z}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

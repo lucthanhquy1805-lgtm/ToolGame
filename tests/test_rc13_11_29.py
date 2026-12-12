@@ -506,6 +506,7 @@ def test_f6_split():
     _put_feet(lead, t, feet)
     lead.vec = ((feet[0] - char[0]) / minimap.SCALE, 0.0)
     ctx.state["team"] = [(520.0, 410.0)]
+    ctx.state["party_melee"] = 1  # rc13.11.31: unread = 0 (no split); the party panel shows another melee icon
     ctx.state["mobs_seen"] = []
     lead.update_side(1280, 10.0)
     check(lead.split is not None and lead.split[0] > 0.9, f"F6: the other melee west -> our half east ({lead.split})")

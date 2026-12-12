@@ -426,6 +426,18 @@ class ScanSettings:
     detect_fps_max: int = 6
     pull_role: str = "rotate"  # rotate (pull only while another melee guards) / always / guard (never pull)
     pull_jitter_sec: float = 2.0  # rotate: wait a random 0..this before a trip, then look again
+    # rc13.11.31 (mG1RN30H/rc131130_1212_2120/20261212_231455_hunt: 80 % of the time "guarding", 0 monsters lured,
+    # 40 % standing with monsters on screen, the follow clicks bouncing up and down)
+    guard_idle_release_sec: float = 2.0  # guarding with nothing fightable in the zone this long = the zone is clean
+    leader_move_px: int = 60  # the leader "walks" = its crown moved this far one way (our own walk taken out) ...
+    leader_move_sec: float = 1.0  # ... within this many s
+    pull_abort_leader_steps: float = 4.0  # a pull trip turns back for the leader only past this many steps for 1 s
+    leader_smooth_reads: int = 3  # the crown a follow decision uses = the median of this many reads
+    follow_hyst_px: int = 40  # standing: no follow walk until the crown is past leader_stop_px + this
+    follow_reclick_px: int = 50  # no new follow click this close to the last one while that walk still goes on
+    band_wait_sec: float = 1.5  # nothing to fight in the zone this long = monsters up to zone + pull_min_gap_px fought
+    wall_ban_sec: float = 3.0  # a target the minimap called walled-in is skipped this long
+    rehover_max_sec: float = 1.0  # the hover that keeps the lock gives up after this many s
     # rc13.11.25 "săn theo bước" (features/pull_trip.Trip(step=True), bow and sword): the whole screen without a
     # monster for STEP_HUNT_WAIT_SEC -> walk step_hunt_steps out (all of it, no fight), back to the leader's ring, then
     # fight what came. Never together with the melee pull / the free hunt (step hunt wins).
@@ -561,6 +573,16 @@ class ScanSettings:
             detect_fps_max=min(15, max(1, int(data.get("detect_fps_max", max(6, int(data.get("detect_fps", 2) or 2)))))),
             pull_role=data.get("pull_role") if data.get("pull_role") in PULL_ROLES else "rotate",
             pull_jitter_sec=min(10.0, max(0.0, float(data.get("pull_jitter_sec", 2.0)))),
+            guard_idle_release_sec=min(30.0, max(0.5, float(data.get("guard_idle_release_sec", 2.0)))),
+            leader_move_px=min(400, max(10, int(data.get("leader_move_px", 60)))),
+            leader_move_sec=min(5.0, max(0.3, float(data.get("leader_move_sec", 1.0)))),
+            pull_abort_leader_steps=min(30.0, max(1.0, float(data.get("pull_abort_leader_steps", 4.0)))),
+            leader_smooth_reads=min(9, max(1, int(data.get("leader_smooth_reads", 3)))),
+            follow_hyst_px=min(200, max(0, int(data.get("follow_hyst_px", 40)))),
+            follow_reclick_px=min(300, max(0, int(data.get("follow_reclick_px", 50)))),
+            band_wait_sec=min(30.0, max(0.0, float(data.get("band_wait_sec", 1.5)))),
+            wall_ban_sec=min(60.0, max(0.0, float(data.get("wall_ban_sec", 3.0)))),
+            rehover_max_sec=min(10.0, max(0.2, float(data.get("rehover_max_sec", 1.0)))),
             pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),
