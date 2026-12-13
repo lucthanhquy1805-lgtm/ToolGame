@@ -39,6 +39,7 @@ CURSOR_CLASSIFIER = 2
 # RecordSettings.max_gb by deleting the oldest recordings.
 SUMMARY_SEC = 60.0  # rc13.10.1: a partial summary.json this often (session._recording_tick)
 STORM_RATE = 20  # rc13.10.1: one event kind more often than this per second = a stuck loop (session._storm_check)
+SAMPLE_MAX = 4000  # rc13.11.33 A1: values kept per sample name (a 2 h hunt of fight beats is more: the newest win)
 ROTATE_SEC = 15 * 60
 
 
@@ -48,7 +49,8 @@ def draw_zone(frame_bgr, zone, hits):
     img = frame_bgr.copy()
     c = (int(round(zone["c"][0])), int(round(zone["c"][1])))
     r = int(round(zone["r"]))
-    cv2.circle(img, c, r, (0, 255, 255), 1, cv2.LINE_AA)
+    ky = float(zone.get("ky") or 1.0)  # rc13.11.33: the zone is an ellipse (r across, r / iso_y_factor up-down)
+    cv2.ellipse(img, c, (r, int(round(r / ky))), 0, 0, 360, (0, 255, 255), 1, cv2.LINE_AA)
     cv2.drawMarker(img, c, (0, 255, 255), cv2.MARKER_CROSS, 12, 1)
     crown = zone.get("crown")
     if crown and zone.get("stop"):
@@ -60,14 +62,14 @@ def draw_zone(frame_bgr, zone, hits):
     # older records: the frame's hits + foot_dy
     mobs = zone.get("mobs")
     if mobs is None:
-        mobs = [(x, y + dy, math.hypot(x - zone["c"][0], y + dy - zone["c"][1]) <= zone["r"]) for x, y in hits or ()]
+        mobs = [(x, y + dy, math.hypot(x - zone["c"][0], (y + dy - zone["c"][1]) * ky) <= zone["r"]) for x, y in hits or ()]
     for x, y, inside in mobs:
         cv2.circle(img, (int(round(x)), int(round(y))), 4, (0, 200, 0) if inside else (0, 0, 255), -1)
     lock = zone.get("lock")
     text = f"R {r}px  guard {'on' if zone.get('guard') else 'off'}"
     if lock:
         cv2.rectangle(img, (int(lock[0]) - 30, int(lock[1]) - 40), (int(lock[0]) + 30, int(lock[1]) + 40), (255, 0, 255), 1)
-        text += f"  lock-leader {math.hypot(lock[0] - zone['c'][0], lock[1] + dy - zone['c'][1]):.0f}px"
+        text += f"  lock-leader {math.hypot(lock[0] - zone['c'][0], (lock[1] + dy - zone['c'][1]) * ky):.0f}px"
     view = zone.get("view")  # rc13.11.30 (13): the leader's screen x pull_view_pct round its feet
     if view:
         cv2.rectangle(img, (c[0] - view[0], c[1] - view[1]), (c[0] + view[0], c[1] + view[2]), (200, 200, 200), 1)
@@ -210,6 +212,7 @@ class Recorder:
         self.counts = {}
         self._fights = {}  # outcome -> [n, seconds, is_kill] (PLAN 0.28)
         self._timings = {}
+        self._samples = {}  # rc13.11.33 A1: name -> the last SAMPLE_MAX values (summary fight_loop_ms p50 / p90)
         self._cursors_saved = set()
         self.minimap_off = False  # rc13.8: the game minimap was off in at least one scan (meta.minimap_off)
         hunt = hunt_maps.get(account.hunt_map)
@@ -264,6 +267,23 @@ class Recorder:
 
     def count(self, name, n=1):
         self.counts[name] = self.counts.get(name, 0) + n
+
+    def sample(self, name, value):
+        """rc13.11.33 A1: one measured value (ms) kept for percentiles."""
+        vals = self._samples.setdefault(name, [])
+        vals.append(value)
+        if len(vals) > SAMPLE_MAX:
+            del vals[: len(vals) - SAMPLE_MAX]
+
+    def _loop_ms(self):
+        """rc13.11.33 A1: {step: {p50, p90, n}} of the fight beat's steps (combat._Laps), "beat" = their sum."""
+        out = {}
+        for name, vals in self._samples.items():
+            if name.startswith("loop:") and vals:
+                v = sorted(vals)
+                out[name[5:]] = {"p50": round(v[len(v) // 2], 1), "p90": round(v[min(len(v) - 1, int(len(v) * 0.9))], 1),
+                                 "n": len(v)}
+        return out
 
     def timing(self, name, ms):
         total, n = self._timings.get(name, (0.0, 0))
@@ -453,6 +473,7 @@ class Recorder:
             "kills_total": self.counts.get("kills_chat", 0) + self.counts.get("kills_corpse_only", 0),
             "detections_per_min": round(60 * self.counts.get("detections", 0) / max(1e-6, self.clock() - self.started), 1),
             "avg_ms": {k: round(total / n, 1) for k, (total, n) in self._timings.items() if n},
+            "fight_loop_ms": self._loop_ms(),  # rc13.11.33 A1
             # rc13.10: our sprite moving after a drag (self_active), drags again, spells held / failed for MP
             "self_active_pct": (round(100 * self.counts.get("self_active_reads", 0) / self.counts["self_reads"], 1)
                                 if self.counts.get("self_reads") else None),

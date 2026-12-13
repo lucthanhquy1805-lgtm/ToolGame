@@ -16,7 +16,7 @@ import cv2
 from .. import hunt_maps
 from ..characters.base import HOTKEYS, CombatStyle
 from ..skills.policy import is_auto_enabled
-from ..vision.drift import reach_px, screen_steps
+from ..vision.drift import STEP_PX, reach_px, screen_steps
 from ..vision.geometry import DEFENSE_RADIUS, play_max_radius
 from ..vision.motion_watch import roi_motion_score
 from ..vision import minimap, party_bars, yolox_mobs, zone_label
@@ -118,6 +118,7 @@ FOOT_SPOTS_N = 6
 # rc13.11.10 items 2 / 6: a candidate the fight confirmed (combat._plan_tick) is good this long; a plan point follows its
 # box within PLAN_MATCH_PX; with no queue the boxes of a detection under QUEUE_FRAME_SEC old are hovered at once
 PLAN_FRESH_SEC = 1.0
+CLUSTER_BONUS_STEPS = 2  # rc13.11.33 (8, hằng số nội bộ): a box with a neighbour within pull_cluster_px costs 2 steps less
 PLAN_MATCH_PX = 40
 QUEUE_FRAME_SEC = 0.3
 QUEUE_HOVERS = 2
@@ -931,7 +932,7 @@ class TargetingFeature(Feature):
             out["zone"] = {"c": [round(c[0], 1), round(c[1], 1)], "r": round(lead.zone_px(w), 1),
                            "stop": round(lead.stop_px(w), 1), "crown": list(lead.point) if lead.point else None,
                            "foot_dy": round(MOB_FOOT_DY * w / 1280.0, 1), "guard": bool(lead.guard_on),
-                           "lock": list(lock) if lock else None}
+                           "lock": list(lock) if lock else None, "ky": lead.iso_k()}  # rc13.11.33: the ellipse
             out["zone"]["mobs"] = [[round(f[0]), round(f[1]), lead.in_guard(p, w)]  # rc13.11.32: the decision's feet
                                    for p in self.ctx.state.get("mobs_seen") or () for f in (mob_foot(p, None, w),)]
             # rc13.11.30 (13): the leader's view frame (pull_view_pct), the lure target, the followers, other guards
@@ -990,11 +991,11 @@ class TargetingFeature(Feature):
     def preselect_next(self, dead, char):
         """rc12.2: the next monster, picked from the fight's last detection while the lock dies - in the attack /
         hunt range, not blocked, not the corpse, nearest the character first."""
-        pts = self.pick_order(self.last_monsters, char)
-        self.next_points = [(int(p[0]), int(p[1])) for p in pts
-                            if math.hypot(p[0] - dead[0], p[1] - dead[1]) > LOCK_FOLLOW_RADIUS
-                            and not in_self(p, char)
-                            and not self.out_of_range(p, char) and not self.is_blocked(p)][:2]
+        pts = [p for p in self.pick_order(self.last_monsters, char)
+               if math.hypot(p[0] - dead[0], p[1] - dead[1]) > LOCK_FOLLOW_RADIUS and not in_self(p, char)]
+        ok = [(int(p[0]), int(p[1])) for p in pts if not self.out_of_range(p, char) and not self.is_blocked(p)]
+        self._next_oor = len(pts) - len(ok)  # rc13.11.33 B1: queue_miss why next_out_of_zone
+        self.next_points = ok[:2]
 
     def quick_next(self, rect):
         """rc12.2: hover the preselected points with ONE cursor read each (acquire reads up to hover_reads times
@@ -1031,6 +1032,11 @@ class TargetingFeature(Feature):
                                         confirmed_age_ms=round(1000 * (start_t - top[1])) if top else None)
         self.plan = []
         target, hovers, via = None, 0, "hover"
+        # rc13.11.33 (9) / B3: a sword drags the first next box at once while its detection is under
+        # scan.next_box_fresh_ms old (the drag still reads the cursor right before the press: no walk on the ground)
+        fresh_s = getattr(self.scan, "next_box_fresh_ms", 0) / 1000.0
+        fresh = (after is not None and fresh_s > 0 and not self.bow() and self._frame_t is not None
+                 and start_t - self._frame_t <= fresh_s)
         for x, y in points:
             poll_escape(self.ctx)
             if not self.ctx.running:
@@ -1039,6 +1045,10 @@ class TargetingFeature(Feature):
             known = next((e for e in proven if math.hypot(e[0][0] - x, e[0][1] - y) <= PLAN_MATCH_PX), None)
             if known is not None:
                 self.confirmed, via = ((x, y), known[1], known[2]), "plan"  # combat drags it at once (_fresh)
+                target = Target(x, y, screen_x, screen_y)
+                break
+            if fresh and not self.on_player((x, y)):
+                via = "fresh"
                 target = Target(x, y, screen_x, screen_y)
                 break
             if hovers >= QUEUE_HOVERS:
@@ -1054,12 +1064,16 @@ class TargetingFeature(Feature):
                 break
         if after is not None and self.ctx.recorder:
             hit = target is not None
+            # rc13.11.33 B1: why acquire has to start over - next_gone (hovered, no attack cursor), next_out_of_zone
+            # (boxes there, none in range), next_stale (the newest detection too old to use), none (no box at all)
+            why = None if hit else ("next_gone" if hovers else "next_out_of_zone" if getattr(self, "_next_oor", 0)
+                                    else "next_stale" if self.last_monsters else "none")
             self.ctx.recorder.count("queue_hit" if hit else "queue_miss")
             self.ctx.recorder.event("queue_hit" if hit else "queue_miss", via=via if hit else None,
-                                    boxes=len(points), ms=round(1000 * (time.perf_counter() - t0)))
+                                    boxes=len(points), ms=round(1000 * (time.perf_counter() - t0)), why=why)
         if target is not None:
             self.last_phase = {"detect_ms": 0, "probe_ms": round(1000 * (time.perf_counter() - t0)),
-                               "frame_t": self._frame_t, "why": "plan" if via == "plan" else "next",
+                               "frame_t": self._frame_t, "why": via if via in ("plan", "fresh") else "next",
                                "start_t": start_t, "end_t": time.time()}
             self.take_wounded(target.local, char)  # rc13.11.9 A4
         return target
@@ -1202,7 +1216,7 @@ class TargetingFeature(Feature):
             # rc13.10: a knight takes what threatens the group first (features/tank.order) - kept by the sorts below
             from . import tank  # here: tank imports this module
             lead = self.zone_lead()
-            unique = (sorted(unique, key=lambda p: self.protect_key(lead, p, char)) if lead is not None  # rc13.11.29 D
+            unique = (sorted(unique, key=lambda p: self.protect_key(lead, p, char, unique)) if lead is not None  # rc13.11.29 D
                       else tank.order(unique, self.group(), char))
         kept = self._member_split(unique)
         for p in unique:  # rc13.11.31: a box on a member-banned member is a skip with a reason too
@@ -1730,13 +1744,25 @@ class TargetingFeature(Feature):
             return False
         return math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_FIRST_PX * self.ctx.rect().w / 1280.0
 
-    def protect_key(self, lead, p, char):
+    def protect_key(self, lead, p, char, pts=()):
         """rc13.11.29 D: the NEXT lock of a guarding sword - (a) at the leader's feet, (b) hitting us, (c) the rest of the
-        zone, nearest the leader first."""
+        zone. rc13.11.33 (8): in each, the cheapest walk from us first (walk_cost; was: nearest the leader)."""
         w = self.ctx.rect().w
         rank = 0 if lead.on_leader(p, w) else 1 if self.hitting_us(p, char) else 2
-        d = lead.guard_dist(p, w)
-        return (rank, d if d is not None else 1e9)
+        return (rank, self.walk_cost(p, char, pts))
+
+    def walk_cost(self, p, char, pts=()):
+        """rc13.11.33 (8): what reaching ``p`` costs, in px at 1280 - the ground distance from us (hypot(dx, dy x
+        scan.iso_y_factor)) + scan.walk_wall_penalty steps when the minimap sees a fence on the way - CLUSTER_BONUS_STEPS
+        when another box stands within scan.pull_cluster_px of it (the game walks there anyway; the next one is near)."""
+        k = self.ctx.rect().w / 1280.0
+        cost = math.hypot(p[0] - char[0], (p[1] - char[1]) * getattr(self.scan, "iso_y_factor", 2.0)) / k
+        if getattr(self, "minimap", None) is not None and self.route(p)[0] == "blocked":
+            cost += getattr(self.scan, "walk_wall_penalty", 0.0) * STEP_PX
+        cl = getattr(self.scan, "pull_cluster_px", 0) * k
+        if cl and any(q is not p and 0 < math.hypot(q[0] - p[0], q[1] - p[1]) <= cl for q in pts):
+            cost -= CLUSTER_BONUS_STEPS * STEP_PX
+        return cost
 
     def leader_body(self):
         """rc13.10: the leader's feet on screen (the crown sits over its HP bar), or None."""
@@ -1752,7 +1778,7 @@ class TargetingFeature(Feature):
         zl = getattr(self, "zone_lead", None)
         lead = zl() if callable(zl) else None
         if lead is not None:  # rc13.11.29 D: a guarding sword - the leader's threats first
-            return sorted(pts, key=lambda p: self.protect_key(lead, p, char))
+            return sorted(pts, key=lambda p: self.protect_key(lead, p, char, pts))
         return sorted(pts, key=lambda p: (self.pick_group(p, char), math.hypot(p[0] - char[0], p[1] - char[1])))
 
     def pick_group(self, p, char):

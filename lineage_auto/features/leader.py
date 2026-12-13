@@ -386,13 +386,18 @@ class LeaderHome:
             return None
         return (p[0], p[1] + self.bar_dy * (client_w or minimap.BASE_W) / minimap.BASE_W)
 
+    def iso_k(self):
+        """rc13.11.33: how much a screen dy counts on the isometric ground (scan.iso_y_factor; 2 = targeting.iso_dist)."""
+        return float(getattr(self.ctx.account.scan, "iso_y_factor", 2.0) or 1.0)
+
     def guard_dist(self, p, client_w=None, box=None):
-        """px from a monster's feet (mob_foot) to the leader's feet (zone_center), None without a zone."""
+        """px from a monster's feet (mob_foot) to the leader's feet (zone_center), None without a zone. rc13.11.33: on
+        the ground - hypot(dx, dy x iso_y_factor): the zone is an ellipse on screen (zone px across, zone / k up-down)."""
         c = self.zone_center(client_w)
         if c is None:
             return None
         f = mob_foot(p, box, client_w)
-        return math.hypot(f[0] - c[0], f[1] - c[1])
+        return math.hypot(f[0] - c[0], (f[1] - c[1]) * self.iso_k())
 
     def in_guard(self, p, client_w=None, box=None):
         """rc13.11.29: THE zone test - a monster (box centre ``p``) within scan.pull_zone_px of the leader's feet.
@@ -403,16 +408,20 @@ class LeaderHome:
         if d is None:
             return False
         now, f = self.clock(), mob_foot(p, box, client_w)
-        hold = getattr(self.ctx.account.scan, "zone_hold_sec", 1.5) or 0.0
+        scan = self.ctx.account.scan
+        hold = getattr(scan, "zone_hold_sec", 1.5) or 0.0
         held = [h for h in getattr(self, "_held", ()) if now - h[1] <= hold]
-        if d <= self.zone_px(client_w) + 1e-6:  # 1e-6: float noise on a diagonal, not a pixel
+        r = TRACK_MATCH_PX * (client_w or minimap.BASE_W) / minimap.BASE_W
+        was = any(math.hypot(h[0][0] - f[0], h[0][1] - f[1]) <= r for h in held)
+        # rc13.11.33: in at zone_px; one counted in stays in up to zone_px + zone_exit_margin_px (its hold refreshed),
+        # out only after zone_hold_sec past that
+        margin = (getattr(scan, "zone_exit_margin_px", 0) or 0) * (client_w or minimap.BASE_W) / minimap.BASE_W
+        if d <= self.zone_px(client_w) + 1e-6 or (was and d <= self.zone_px(client_w) + margin):
             if hold:
-                r = TRACK_MATCH_PX * (client_w or minimap.BASE_W) / minimap.BASE_W
                 self._held = [h for h in held if math.hypot(h[0][0] - f[0], h[0][1] - f[1]) > r] + [(f, now)]
             return True
         self._held = held
-        r = TRACK_MATCH_PX * (client_w or minimap.BASE_W) / minimap.BASE_W
-        return any(math.hypot(h[0][0] - f[0], h[0][1] - f[1]) <= r for h in held)
+        return was
 
     def in_band(self, p, client_w=None, gap_px=0.0):
         """rc13.11.31: a monster just outside the zone - within zone_px + gap_px (px at 1280) of the leader's feet."""
@@ -563,7 +572,7 @@ class LeaderHome:
     def meet_point(self, p, client_w=None):
         """F2: on the line leader feet -> the monster's feet, R - INTERCEPT_IN_PX from the leader (inside the zone)."""
         c, f = self.zone_center(client_w), mob_foot(p, None, client_w)
-        n = math.hypot(f[0] - c[0], f[1] - c[1]) or 1.0
+        n = math.hypot(f[0] - c[0], (f[1] - c[1]) * self.iso_k()) or 1.0  # rc13.11.33: on the zone's ellipse
         r = max(0.0, self.zone_px(client_w) - INTERCEPT_IN_PX * (client_w or minimap.BASE_W) / minimap.BASE_W)
         return (c[0] + (f[0] - c[0]) / n * r, c[1] + (f[1] - c[1]) / n * r)
 
@@ -582,6 +591,10 @@ class LeaderHome:
             return
         self._decay(now)
         self.side_mem[idx] += 1.0
+        # rc13.11.33 (11): (when, unit direction from the leader's feet) - session._pull_eval counts a trip's arrivals
+        n = math.hypot(f[0] - c[0], f[1] - c[1]) or 1.0
+        self.entries = [e for e in getattr(self, "entries", []) if now - e[0] <= 60.0] + [
+            (now, ((f[0] - c[0]) / n, (f[1] - c[1]) / n))]
 
     def update_side(self, client_w=None, now=None):
         """F3: the guard spot's side. scan.guard_side 1-4 = that side at once; 0 = the side monsters came in from most

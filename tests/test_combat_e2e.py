@@ -520,9 +520,14 @@ class FakeKills:
 
 
 # ------------------------------------------------------------------------------------------------ vision patches
+DETECT_COST_SEC = 0.0  # rc13.11.33 A: fake seconds one detection costs (0 = free, the old harness)
+
+
 def fake_detect(frame_bgr, cx, cy, radius, *a, **k):
     if frame_bgr is None or frame_bgr.size == 0:
         return [], [], []
+    if DETECT_COST_SEC:
+        time.sleep(DETECT_COST_SEC)  # the patched clock: the model's time passes in the fight beat
     mask = cv2.inRange(frame_bgr[:, :, :3], np.array(MAGENTA), np.array(MAGENTA))
     n, _lab, stats, cent = cv2.connectedComponentsWithStats(mask)
     pts = [(int(cent[i][0]), int(cent[i][1])) for i in range(1, n) if stats[i][4] >= 80]
@@ -632,6 +637,9 @@ class Run:
         acc.health.read_hud_numbers = True
         acc.cursor_hashes.update(attack=f"{HASH['attack_bow']},{HASH['attack_sword']}", corpse=HASH["corpse"],
                                  ground=HASH["ground"], npc=HASH["npc"], cast=HASH["cast"])
+        # rc13.11.33 (7): the zone is an ellipse hypot(dx, dy x iso_y_factor) by default (2); the scenarios written before
+        # it laid their zones out as circles - they keep 1.0, the rc13.11.33 ones set 2.0 themselves
+        acc.scan.iso_y_factor = 1.0
         if setup:
             setup(acc, game, self)
         self.acc = acc
@@ -982,8 +990,12 @@ def sc_r2():
                 g._spawned = True
                 g.add(g.leader[0] + 30, g.leader[1] + 10, hp_sec=3.0)
         game.tick_fn = tick
-    r, res2, seq = _pull_run("r2b", guard, seconds=40.0)
+    r, res2, seq = _pull_run("r2b", guard, seconds=60.0)  # rc13.11.33: the lure stops at aggro distance - a 2nd trip
     check("guard" in res2["back"], f"r2: a monster in the leader's ring -> back guard ({res2['back']})")
+    ab = [e for e in r.events if e["kind"] == "pull_abort_leader"]
+    spawned = r.game.monsters[-1]
+    check(ab and ab[0].get("why") == "zone_mob" and spawned.dead_t is not None,
+          f"r2: rc13.11.33 (10) pull_abort_leader zone_mob, then that monster killed ({ab[:1]}, dead {spawned.dead_t})")
     # rc13.11.23: after the trip it stands at its guard spot - that monster is fought only if it comes (no step to it)
     trips, t0 = [], None
     for e in seq:
@@ -1755,7 +1767,8 @@ def sc_w():
     res["w2_ends"] = ends[:5]
     # rc13.11.32: a lock we chase and hit is never "fled" (combat._fled_hold near / damage) - A is let go by the
     # leader's leash (leader_far) once we followed it too far, or fled once it outruns us
-    left = fled or [e for e in _at(r, "fight_end") if e["outcome"] == "leader_far"]
+    # rc13.11.33 (8): a lock that runs faster than we walk is approach_stuck (no nearer in approach_stuck_sec) as well
+    left = fled or [e for e in _at(r, "fight_end") if e["outcome"] in ("leader_far", "approach_stuck")]
     check(left and r.game.B.id in r.game.kills, f"w2: A left (fled / leader_far), B killed ({ends[:5]}, "
                                                 f"{r.game.kills})")
     return r, res
@@ -2215,7 +2228,7 @@ def sc_z():
     return r, res
 
 
-def _zone_scene(name, lead_off, mob_feet, players, seconds=40.0):
+def _zone_scene(name, lead_off, mob_feet, players, seconds=40.0, hp_sec=3.0, iso=None, extra=None, checks=True):
     """rc13.11.32: knight-style sword prince, pull on (zone 250 / stop 140 / rotate), the leader's feet ``lead_off`` px
     from us, standing monsters whose FEET are ``mob_feet`` px from the leader's feet (the record's green dots), party
     members ``players`` (px from the leader's feet) -> every one of them killed, nothing skipped as "half"."""
@@ -2227,7 +2240,11 @@ def _zone_scene(name, lead_off, mob_feet, players, seconds=40.0):
         lx, ly = game.leader
         game.players = [(lx + dx, ly + dy) for dx, dy in players]
         foot = 30  # leader.MOB_FOOT_DY: the fake detector gives box centres only
-        hold["mobs"] = [game.add(lx + dx, ly + dy - foot, hp_sec=3.0, aggro_px=0) for dx, dy in mob_feet]
+        hold["mobs"] = [game.add(lx + dx, ly + dy - foot, hp_sec=hp_sec, aggro_px=0) for dx, dy in mob_feet]
+        if iso is not None:
+            acc.scan.iso_y_factor = iso
+        if extra:
+            extra(acc, game, run, hold)
     d = math.hypot(*lead_off)
     r = Run("prince", "sword", move_range=0, leader_steps=_px_steps(d), leader_dir=lead_off, setup=setup,
             seconds=seconds)
@@ -2238,6 +2255,8 @@ def _zone_scene(name, lead_off, mob_feet, players, seconds=40.0):
     fled = [e for e in r.events if e["kind"] == "lock_left" and e.get("why") == "fled"]
     s = r.summary or {}
     res.update(dead=f"{len(dead)}/{len(mobs)}", idle_zone=s.get("idle_with_zone_mob_s"), fled=len(fled))
+    if not checks:
+        return r, res
     check(len(dead) == len(mobs), f"{name}: every monster in the zone killed ({len(dead)}/{len(mobs)}, kills {r.game.kills})")
     check(halves == 0 and not fled, f"{name}: none skipped as 'half', no lock left 'fled' ({halves}, {len(fled)})")
     check(s.get("idle_with_zone_mob_s") is not None and s["idle_with_zone_mob_s"] <= 5.0,
@@ -2268,12 +2287,116 @@ def sc_ac():
                        [(-50, -30), (50, -30), (-60, 40), (60, 40), (0, -60), (0, 60), (90, 0)], seconds=50.0)
 
 
+def _speed(r, res):
+    s = r.summary or {}
+    res.update(fight_hz=s.get("fight_hz"), engage_ms=(s.get("engage_ms") or {}).get("p50"),
+               kill_next=s.get("kill_next"), loop=s.get("fight_loop_ms"), loss=s.get("switch_after_loss_ms"))
+
+
+def sc_ad():
+    """rc13.11.33 (9) / B: 5 monsters in the leader's zone (ellipse k 2), one after the other: kill -> next p50 < 600 ms,
+    p90 < 1500 ms, engage p50 <= 350 ms."""
+    r, res = _zone_scene("ad", (120, 0), [(-170, 0), (150, -30), (40, -70), (-60, 60), (200, 40)], [],
+                         seconds=40.0, hp_sec=2.0, iso=2.0)
+    _speed(r, res)
+    kn = res["kill_next"] or {}
+    check(kn.get("n", 0) >= 4 and (kn.get("p50") or 1e9) < 600 and (kn.get("p90") or 1e9) < 1500,
+          f"ad: kill -> next p50 < 600 / p90 < 1500 ms ({kn})")
+    check((res["engage_ms"] or 1e9) <= 350, f"ad: engage_ms p50 <= 350 ({res['engage_ms']})")
+    return r, res
+
+
+def sc_ae():
+    """rc13.11.33 C: the lock vanishes while the game walks us to it (another player's kill / it left the screen):
+    the next monster in the zone is dragged within 400 ms (lock_lost_sec 0.4 is the cap)."""
+    mark = {}
+
+    def extra(acc, game, run, hold):
+        def tick(g):
+            a = hold["mobs"][0]
+            if "t" not in mark and g.target is a and math.hypot(a.x - g.P[0], a.y - g.P[1]) > SWORD_PX + 20:
+                mark["t"], mark["d0"] = g.t, g.drags
+                a.x, g.target = a.x - 5000.0, None  # gone off the screen alive: no kill line, no corpse, no box
+            elif "t" in mark and "t2" not in mark and g.drags > mark["d0"]:
+                mark["t2"] = g.t
+        game.tick_fn = tick
+    r, res = _zone_scene("ae", (100, 0), [(-230, -10), (150, 20)], [], seconds=25.0, hp_sec=2.0, iso=2.0,
+                         extra=extra, checks=False)
+    _speed(r, res)
+    ms = round(1000 * (mark["t2"] - mark["t"])) if "t2" in mark else None
+    res["vanish_to_drag_ms"] = ms
+    check(ms is not None and ms <= 400, f"ae: lock gone while walking to it -> next drag in {ms} ms (<= 400)")
+    b = r.game.monsters[1]
+    check(b.dead_t is not None, "ae: the other monster is killed")
+    check(not any(e["kind"] == "fight_end" and e.get("outcome") in ("cap", "unreachable") for e in r.events),
+          "ae: no cap / 6 s unreachable on the vanished lock")
+    loss = res["loss"] or {}
+    check(loss.get("n", 0) >= 1 and (loss.get("p50") or 1e9) <= 400, f"ae: summary switch_after_loss_ms ({loss})")
+    return r, res
+
+
+def sc_ag():
+    """rc13.11.33 (11) / E3: two monsters past the zone that chase what comes near: one lure trip, both follow, both
+    enter the zone from the trip's way and die there = pull_result success, entered_zone 2; the first drag after home
+    within 600 ms."""
+    global AGGRO_PX
+    old = AGGRO_PX
+    AGGRO_PX = LURE_AGGRO_PX
+
+    def setup(acc, game, run):
+        acc.scan.melee_pull = True
+        # 220: the ellipse (k 2) - the followers are fought at our side of the leader, 150-180 iso px from its feet
+        acc.scan.pull_zone_px, acc.scan.pull_back_px = 220, LURE_BACK_PX
+        acc.scan.iso_y_factor = 2.0
+        lx, ly = game.leader
+        for _ in range(2):  # ids 0 / 1 are gone: the followers take the chase slots over / under us (Monster.chase) -
+            game.add(lx - 5000, ly, hp_sec=0.1).dead_t = 0.0  # the slot 50 px toward the leader is our own body box
+        game.add(lx - 330, ly - 10, hp_sec=3.0, aggro_px=LURE_AGGRO_PX)
+        game.add(lx - 350, ly + 30, hp_sec=3.0, aggro_px=LURE_AGGRO_PX)
+    try:
+        r = Run("prince", "sword", move_range=0, leader_steps=_px_steps(80), leader_dir=(1.0, 0.0), setup=setup,
+                seconds=45.0)
+    finally:
+        AGGRO_PX = old
+    res = r.general("ag")
+    _speed(r, res)
+    pr = [e for e in r.events if e["kind"] == "pull_result"]
+    res["pull_result"] = pr[:2]
+    check(pr and pr[0].get("success") and pr[0].get("entered_zone", 0) >= 2,
+          f"ag: 2 followers = success, entered_zone 2 ({pr[:1]})")
+    check(all(m.dead_t is not None for m in r.game.monsters[2:]), f"ag: both killed ({r.game.kills})")
+    home = [e["t"] for e in r.events if e["kind"] == "pull_home"]
+    drag = [e["t"] for e in r.events if e["kind"] == "drag_chat" and home and e["t"] >= home[0]]
+    gap = round(1000 * (drag[0] - home[0])) if home and drag else None
+    res["home_to_drag_ms"] = gap
+    check(gap is not None and gap <= 600, f"ag: E3 first drag {gap} ms after the trip came home (<= 600)")
+    pt = (r.summary or {}).get("pull_trips") or {}
+    check(pt.get("success_pct") is not None, f"ag: summary pull_trips success_pct ({pt.get('success_pct')})")
+    return r, res
+
+
+def sc_ah():
+    """rc13.11.33 A: a detection costs 70 ms (the game PC's DML) - the fight loop still beats >= 5 times a second
+    (fight_hz), summary fight_loop_ms per step."""
+    global DETECT_COST_SEC
+    DETECT_COST_SEC = 0.07
+    try:
+        r, res = _zone_scene("ah", (120, 0), [(-170, 0), (150, -30), (40, -70)], [], seconds=30.0, hp_sec=4.0, iso=2.0,
+                             checks=False)
+    finally:
+        DETECT_COST_SEC = 0.0
+    _speed(r, res)
+    check((res["fight_hz"] or 0) >= 5.0, f"ah: fight_hz >= 5 with a 70 ms detection ({res['fight_hz']})")
+    check(bool(res["loop"]) and "track" in res["loop"], f"ah: summary fight_loop_ms ({res['loop']})")
+    return r, res
+
+
 SCENARIOS = {"t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "u": sc_u, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2,
              "s": sc_s, "s2": sc_s2, "s3": sc_s3,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5, "t6": sc_t6,
              "v": sc_v, "w": sc_w, "x": sc_x, "y": sc_y, "z": sc_z,
-             "aa": sc_aa, "ab": sc_ab, "ac": sc_ac}
+             "aa": sc_aa, "ab": sc_ab, "ac": sc_ac, "ad": sc_ad, "ae": sc_ae, "ag": sc_ag, "ah": sc_ah}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

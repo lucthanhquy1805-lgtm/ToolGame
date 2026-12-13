@@ -96,6 +96,21 @@ FIELDS = (
     ("lock_keep_near_px", "scan_lock_keep_near", 0, 600, 10, 1),
     ("zone_hold_sec", "scan_zone_hold", 0.0, 10.0, 0.5, 1),
     ("pull_abort_leader_steps", "scan_pull_abort_leader", 1.0, 30.0, 0.5, 1),
+    # rc13.11.33: the zone's ellipse / exit margin, the lure's leader rules and success measure (pull box) ...
+    ("iso_y_factor", "scan_iso_y", 1.0, 3.0, 0.1, 1),
+    ("zone_exit_margin_px", "scan_zone_exit", 0, 200, 5, 1),
+    ("pull_abort_on_zone_mob", "scan_pull_abort_zone", 0, 1, 1, 1),
+    ("pull_abort_leader_hp", "scan_pull_abort_lhp", 0, 100, 5, 1),
+    ("lure_aggro_px", "scan_lure_aggro", 20, 300, 10, 1),
+    ("lure_show_sec", "scan_lure_show", 0.0, 5.0, 0.1, 1),
+    ("follow_track_px", "scan_follow_track", 5, 200, 5, 1),
+    ("pull_success_sec", "scan_pull_success", 1.0, 60.0, 1.0, 1),
+    ("pull_follow_min_pct", "scan_pull_follow_min", 0, 100, 5, 1),
+    # ... and the fight speed (Advanced)
+    ("approach_stuck_sec", "scan_approach_stuck", 0.2, 10.0, 0.1, 1),
+    ("next_box_fresh_ms", "scan_next_fresh", 0, 2000, 50, 1),
+    ("lock_track_px", "scan_lock_track", 10, 300, 5, 1),
+    ("lock_lost_sec", "scan_lock_lost", 0.1, 5.0, 0.1, 1),
 )
 
 
@@ -111,10 +126,26 @@ def pull_shown(account):
 
 
 STOP_WARN_PX = 220  # rc13.11.28: a stop distance past this loses the crown over the top edge (leader above us)
+# rc13.11.33 (7): what a sword sees of the leader's zone from its stand spot - client px from the character (char_anchor
+# (640, 380) at 1280x960) to the party panel (party_screen.PANEL_X 130), the right edge, the top, the HUD (770)
+VIEW_FROM_US = {"left": 640 - 130, "right": 1280 - 640, "up": 380, "down": 770 - 380}
+
+
+def blind_spots(stop, zone, ky):
+    """rc13.11.33 (7): [(side, px missing)] where the leader standing ``stop`` px that way + its zone (``zone`` across,
+    zone / ky up-down: the ellipse) reaches past what our screen shows - monsters there are never seen."""
+    out = []
+    for side, room in VIEW_FROM_US.items():
+        need = stop + (zone if side in ("left", "right") else zone / max(1.0, ky))
+        if need > room:
+            out.append((side, int(round(need - room))))
+    return out
 PULL_FIELDS = ("melee_pull", "pull_zone_px", "pull_mobs", "pull_view_pct", "pull_min_gap_px", "pull_cluster_px",
                "pull_follow_wait_sec", "pull_empty_stop", "pull_pause_sec", "pull_role", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
                "rescue_hp_pct", "guard_side", "guard_idle_release_sec", "band_wait_sec", "lock_keep_near_px", "zone_hold_sec",
-               "pull_abort_leader_steps",
+               "pull_abort_leader_steps", "iso_y_factor", "zone_exit_margin_px", "pull_abort_on_zone_mob",
+               "pull_abort_leader_hp", "lure_aggro_px", "lure_show_sec", "follow_track_px", "pull_success_sec",
+               "pull_follow_min_pct",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
@@ -208,7 +239,7 @@ class ScanPanel(Panel):
             if self.t(tip) != tip:
                 Tooltip(self.labels[key], lambda tip=tip: self.t(tip))
                 Tooltip(spin, lambda tip=tip: self.t(tip))
-            if name in ("pull_steps", "pull_zone_px", "leader_stop_px", "guard_side", "pull_role"):
+            if name in ("pull_steps", "pull_zone_px", "leader_stop_px", "guard_side", "pull_role", "iso_y_factor"):
                 spin.config(command=lambda: (self.tab.request_save(), self.pull_label()))
                 spin.bind("<KeyRelease>", lambda _e: self.pull_label())
             if name in TANK_FIELDS:
@@ -659,7 +690,15 @@ class ScanPanel(Panel):
             role.config(text=self.t("pull_roles").split("|")[n])
         if stop > STOP_WARN_PX:
             text += "  " + self.t("warn_stop_far", px=STOP_WARN_PX)
-        lbl.config(text=text, foreground="#e65100" if stop > STOP_WARN_PX else "#555")
+        try:
+            ky = float(self.vars["iso_y_factor"].get())
+        except (tk.TclError, ValueError, KeyError):
+            ky = self.account.scan.iso_y_factor
+        blind = blind_spots(stop, zone, ky)  # rc13.11.33 (7): the zone past our own screen
+        if blind:
+            text += "\n" + self.t("warn_blind_spot", sides=", ".join(
+                f"{self.t('blind_' + side)} {px} px" for side, px in blind))
+        lbl.config(text=text, foreground="#e65100" if stop > STOP_WARN_PX or blind else "#555")
 
     def set_busy(self, running):
         for spin in self.spins:

@@ -341,17 +341,17 @@ assert dctx.input.log==[] and any('WARNING' in m for m in hf_logs), (dctx.input.
 # PLAN 0.3 (user 26/11): HUD HP low and then gone = SAFE STOP "HUD lost", never a death (a loading screen or
 # a dialog over the HUD looks the same); a dark screen or another map name only restarts the 2 s timer.
 import lineage_auto.features.survival as sv
-sv.HUD_GONE_DEAD_SEC=0.05
+sv.HUD_GONE_DEAD_SEC=0.15  # rc13.11.33: was 0.05 - rendering the test's HUD frame between two checks took 19-34 ms
 dctx.state={}; dctx._hud_cache=(0.0,None); dctx.account.health.read_hud_numbers=True
 frame_now['f']=hud_frame('40/432'); hf2=HealthFeature(dctx)
 assert not hf2.check_death(None) and dctx.state['hp_abs']==(40,432)
 dark=hud_frame(''); dark[:]=5                                         # loading / teleport screen: all black
 dctx._hud_cache=(0.0,None); frame_now['f']=dark
-assert not hf2.check_death(None); time.sleep(0.06); dctx._hud_cache=(0.0,None)
+assert not hf2.check_death(None); time.sleep(0.16); dctx._hud_cache=(0.0,None)
 assert not hf2.check_death(None) and not hf2.hud_lost, 'a dark screen must not stop the hunt'
 assert any('dark' in m for m in hf_logs), hf_logs[-3:]
 dctx._hud_cache=(0.0,None); frame_now['f']=hud_frame('')              # HUD numbers gone, the ground still there
-assert not hf2.check_death(None); time.sleep(0.06); dctx._hud_cache=(0.0,None)
+assert not hf2.check_death(None); time.sleep(0.16); dctx._hud_cache=(0.0,None)
 assert hf2.check_death(None) and hf2.hud_lost and not hf2.dead and dctx.input.log==[], dctx.input.log
 assert any('WARNING' in m and 'not counted as a death' in m for m in hf_logs), hf_logs[-3:]
 assert len([f for f in os.listdir(os.path.join(rroot,'deaths')) if f.startswith('hud_lost_')])==3
@@ -363,6 +363,7 @@ print('hud numbers: HP:0 -> dead in 2 reads, HUD gone -> safe stop (dark screen 
 from lineage_auto.features import combat as cb
 from lineage_auto.features.targeting import Target
 cb.BURST_INTERVAL=0; cb.HOLD_MOVE_SETTLE=cb.HOLD_DOWN_SETTLE=0
+cb.FIGHT_MIN_BEAT_SEC=cb.FROZEN_SAMPLE_SEC=0  # rc13.11.33: the beat floor + the freeze sample pace off, as BURST_INTERVAL
 class CIn:
     def __getattr__(s,n): return lambda *a,**k: None
 class FakeTg:
@@ -399,7 +400,7 @@ def fight(cursor, track, crops=(), dies=(), dead_char=False, kill_at=None, tgo=N
     return f.last_outcome, c.state.get('kills',0), c.recorder.counts
 moving=[np.full((80,80),v,np.uint8) for v in (0,60,0,60)]; still=[np.full((80,80),9,np.uint8)]*6
 assert fight('corpse',[])[:2]==('corpse_cursor',1)
-assert fight('ground',[(700,400)]*500,dies=[(712,418)])[:2]==('cap',0)     # monster box still there: not dead
+assert fight('ground',[(700,400)]*(cb.MAX_COMBAT_BURSTS+100),dies=[(712,418)])[:2]==('cap',0)  # box still there: not dead (rc13.11.33: the beat cap 4000)
 assert fight('ground',[None],dies=[(712,418)])[:2]==('die_box',1)             # box gone + die box at lock
 cb.BOX_GONE_SEC=0
 # PLAN 0.27: box gone at the lock for BOX_GONE_SEC, chat not readable -> vanished = kill
@@ -422,7 +423,9 @@ cb.NO_SWORD_SEC=1.0
 cb.UNREACH_SEC=0; cb.DETOUR_AFTER=10; cb.SWORD_UNREACH_SEC=0  # rc13.11.29: a hand class waits 6 s (here 0)
 far=FakeTg([(720,400)]*400,[]); o=fight('ground',[],tgo=far)
 assert o[:2]==('unreachable',0) and far.blocked==[(720,400)], o                    # 80 px (beyond melee), never closer
-assert fight('ground',[(900,400)]*400,start=(720,400))[0] in ('lost','fled')  # 80 -> 260 px: ran off (no blacklist)
+cb.FIGHT_MIN_BEAT_SEC=0.002  # rc13.11.33: real time must pass for lock_lost_sec (4000 flat-out beats took 0.3 s)
+o426=fight('ground',[(900,400)]*400,start=(720,400)); assert o426[0] in ('lost','fled','gone'), o426  # 80 -> 260 px: ran off (no blacklist); rc13.11.33 C1: a 180 px jump is another box = lock lost (gone)
+cb.FIGHT_MIN_BEAT_SEC=0
 cb.UNREACH_SEC=1.5; cb.DETOUR_AFTER=0.8; cb.SWORD_UNREACH_SEC=6.0
 # PLAN 0.31: MELEE (lock < 70 px + sword) never side steps / gives up / blacklists; only the melee cap ends it
 cb.SIDESTEP_AFTER=0; cb.NO_PROGRESS_SEC=0
@@ -434,15 +437,15 @@ cb.UNREACH_SEC=99; far=FakeTg([(760,400)]*400,[]); o=fight('attack',[],tgo=far,s
 assert o[:2]==('no_progress',0) and far.blocked==[(760,400)], o
 ev=[json.loads(l) for l in open(os.path.join(recmod.latest_record(rroot),'events.jsonl'),encoding='utf-8')]
 assert ev[-1]['melee'] is False and ev[-1]['dist']==122 and ev[-1]['kill_source']=='none', ev[-1]
-cb.NO_PROGRESS_SEC=99; o=fight('attack',[(760,400)]*500,start=(760,400)); assert o[0]=='cap' and o[2]['sidestep']==1, o
+cb.NO_PROGRESS_SEC=99; o=fight('attack',[(760,400)]*(cb.MAX_COMBAT_BURSTS+100),start=(760,400)); assert o[0] in ('cap','approach_stuck') and o[2]['sidestep']==1, o  # rc13.11.33 (8): never nearer = approach_stuck
 cb.UNREACH_SEC=1.5; cb.SIDESTEP_AFTER=5.0; cb.NO_PROGRESS_SEC=8.0
 # rc13.7: a monster much closer than the lock but HP not falling -> the lock is killed first (event lock_keep once);
 # the switch itself (HP falling + nearer than half) is tests/test_rc13_4.test_hurt_keep
-sw=FakeTg([(760,400)]*500,[]); sw.closer=(660,392); o=fight('attack',[],tgo=sw,start=(760,400))
-assert o[0]=='cap' and sw.locks[-1]==(760,400) and (o[2].get('lock_keep') or o[2].get('lock_kept'))==1, (o[:2],sw.locks[-1])  # rc13.11.29: lock_kept
+sw=FakeTg([(760,400)]*(cb.MAX_COMBAT_BURSTS+100),[]); sw.closer=(660,392); o=fight('attack',[],tgo=sw,start=(760,400))
+assert o[0] in ('cap','approach_stuck') and sw.locks[-1]==(760,400) and (o[2].get('lock_keep') or o[2].get('lock_kept'))==1, (o[:2],sw.locks[-1])  # rc13.11.29: lock_kept
 # PLAN 0.32: the same box with no attack cursor on it (own sprite / pet / another player) -> stay on the lock
-sw=FakeTg([(760,400)]*500,[]); sw.closer=(660,392); sw.probe_ok=False; o=fight('attack',[],tgo=sw,start=(760,400))
-assert o[0]=='cap' and sw.locks[-1]==(760,400), (o,sw.locks)
+sw=FakeTg([(760,400)]*(cb.MAX_COMBAT_BURSTS+100),[]); sw.closer=(660,392); sw.probe_ok=False; o=fight('attack',[],tgo=sw,start=(760,400))
+assert o[0] in ('cap','approach_stuck') and sw.locks[-1]==(760,400), (o,sw.locks)  # rc13.11.33 (8)
 # PLAN 0.31 / 3: one kill = one count. A splash kill with 2 lines = 2; corpse + a line <= 3 s later = 1 (chat);
 # no_progress + a late line = 1 (chat); no_progress without a line = 0
 spl=FakeTg([(700,400)]*20,[],kill_at=3); spl.lines=2; o=fight('ground',[],tgo=spl)

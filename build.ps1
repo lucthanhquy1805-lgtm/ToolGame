@@ -112,6 +112,9 @@ if (-not $SkipE2E) {
     Write-Host "== every zone monster fought / no half / lock not fled / zone hold / rotate fallback / trip detours (tests\test_rc13_11_32.py)"
     & $py -u tests\test_rc13_11_32.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_32 failed - no build" }
+    Write-Host "== zone ellipse / cost order / lost lock / lure show / pull abort + verdict / odo scale (tests\test_rc13_11_33.py)"
+    & $py -u tests\test_rc13_11_33.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_33 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

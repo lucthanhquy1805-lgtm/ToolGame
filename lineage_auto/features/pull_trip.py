@@ -77,6 +77,15 @@ CROWN_LOST_READS = 2  # the crown missing on this many reads in a row = back (pu
 PASS_PX = 40  # a walk click lands this far past the target's feet (through it, never on it)
 MIN_CLICK_PX = 20  # a frame-clipped click shorter than this = we stand at the frame's edge
 LURE_WHY = {"hp": "hp", "burst": "hp", "timeout": "time", "guard": "guard"}
+# rc13.11.33 D (hằng số nội bộ; 20261213_161941 t 74.5 / 5.6 / 325.7: the crown slid 1.4-1.8 x our measured walk with the
+# leader standing = 3 false "leader_moving"): the crown's slide ALONG our walk is ours whatever its scale in
+# [ODO_K_MIN, ODO_K_MAX] x our measured walk (the learned scale +- ODO_K_TOL once ODO_K_N trips measured it); only what
+# is left (across our walk, or past that scale) is the leader's own walk
+ODO_K_MIN, ODO_K_MAX = 0.7, 2.5
+ODO_K_TOL = 0.35
+ODO_K_N = 3
+ODO_K_PERP_PX = 40  # a scale sample only when the crown moved at most this much across our walk
+FOLLOW_HOME_READS = 3  # rc13.11.33 (11): a follower on the way back = its distance held this many reads in a row
 
 
 def in_lead_view(p, feet, client_w=1280, pct=100):
@@ -180,8 +189,20 @@ class Planner:
 class Trip:
     def __init__(self, env, r_px, steps, mobs, far_sec, abort_hp, max_sec, step=False, guard_px=None, target=None,
                  burst_pct=0, leash_px=0, back_px=0, lure=False, view_pct=0, follow_wait_sec=0.0, cluster_px=0,
-                 wall_penalty=0.0, reaim_sec=None, leader_abort_steps=0.0):
+                 wall_penalty=0.0, reaim_sec=None, leader_abort_steps=0.0, abort_zone=True, abort_leader_hp=0,
+                 follow_tol_px=FOLLOW_TOL_PX, aggro_px=0, show_sec=0.0, odo=None, target_name=None):
         self.env = env
+        # rc13.11.33 (10): a fightable monster in the leader's zone (abort_zone) / the leader's party bar under
+        # abort_leader_hp % = back at once (event pull_abort_leader); (11) follow_tol_px = scan.follow_track_px;
+        # E: a lure walks to aggro_px of its target and stands show_sec (lure_reach / lure_no_aggro); D: ``odo`` =
+        # the session's {"k": learned crown-slide scale or None, "samples": [...]} shared by every trip
+        self.abort_zone, self.abort_leader_hp, self.follow_tol = abort_zone, abort_leader_hp, follow_tol_px
+        self.aggro_px, self.show_sec, self.target_name = aggro_px, show_sec, target_name
+        self.odo = odo if odo is not None else {"k": None, "samples": []}
+        self._c0 = self._o0 = None
+        self._res, self._k_now = (0.0, 0.0), None
+        self.aggro = None  # E2: the lure target came at us (True) / not (False) / never reached (None)
+        self.followers_home = 0
         # rc13.11.31 (231455: both trips back "leader_moving" after 2 / 3.4 s, the leader standing - the odometry crown
         # jumped while WE walked): the leader left its spot when crown + our own walk (out_vec) moved this many iso
         # steps from where it stood at the start, for LEADER_ABORT_HOLD_SEC. 0 = the old env.leader_moving() rule.
@@ -257,8 +278,17 @@ class Trip:
             char = e.char()
             follow = self._r() + 60 * self._k()
             # a box in the leader's guard zone that is not one of ours following us = go and guard
-            if not self.step and any(self._in_guard(p) and math.hypot(p[0] - char[0], p[1] - char[1]) > follow
-                                     for p in e.boxes()):
+            # rc13.11.33 (10): scan.pull_abort_on_zone_mob (the leader's safety before the trip), event pull_abort_leader
+            zone_mob = (next((p for p in e.boxes() if self._in_guard(p)
+                              and math.hypot(p[0] - char[0], p[1] - char[1]) > follow), None)
+                        if not self.step and self.abort_zone else None)
+            lhp = getattr(e, "leader_hp", lambda: None)()
+            if zone_mob is not None or (not self.step and self.abort_leader_hp and lhp is not None
+                                        and lhp < self.abort_leader_hp):
+                self.detail = "zone_mob" if zone_mob is not None else "leader_hp"
+                self._event("pull_abort_leader", why=self.detail, leader_hp=lhp,
+                            mob_px=None if zone_mob is None else round(math.hypot(zone_mob[0] - feet[0],
+                                                                                  zone_mob[1] - feet[1])))
                 return "guard"
         elif now - self._seen_t >= LEADER_LOST_SEC and _dir is None:
             self.detail = "lost"
@@ -279,24 +309,68 @@ class Trip:
             return "leash"
         return None
 
+    def _k_range(self):
+        k = self.odo.get("k")
+        if k is None:
+            return ODO_K_MIN, ODO_K_MAX
+        return max(ODO_K_MIN, k * (1 - ODO_K_TOL)), min(ODO_K_MAX, k * (1 + ODO_K_TOL))
+
     def _leader_left(self, crown, now):
-        """rc13.11.31: the crown's world spot (screen + our walk out) past leader_abort_steps from the start, held."""
+        """rc13.11.31: the leader left its spot past leader_abort_steps, held LEADER_ABORT_HOLD_SEC. rc13.11.33 D: read by
+        read, a step where we did not walk adds the crown's whole move; a step where we walked splits the crown's move
+        along / across our walk - along it at any scale in _k_range is ours (our measured walk ran 1.4-1.8 x short), the
+        rest is the leader's. The sum of what is left is the leader's walk. With a minimap (env.leader_minimap not
+        None) the leader walks only when its minimap spot moved too."""
         if crown is None:
             return False
-        lw = (crown[0] + self.out_vec[0], crown[1] + self.out_vec[1])
-        if self._lw0 is None:
-            self._lw0 = lw
+        if getattr(self, "_c0", None) is None:  # (a test builds a Trip without __init__)
+            self.odo = getattr(self, "odo", None) or {"k": None, "samples": []}
+            self._c0, self._o0, self._res = crown, self.out_vec, (0.0, 0.0)
             return False
-        steps = iso_steps(lw[0] - self._lw0[0], lw[1] - self._lw0[1], self.env.view()[0])
+        w = self.env.view()[0]
+        dc = (crown[0] - self._c0[0], crown[1] - self._c0[1])
+        do = (self.out_vec[0] - self._o0[0], self.out_vec[1] - self._o0[1])
+        self._c0, self._o0 = crown, self.out_vec
+        n = math.hypot(*do)
+        if n < MOVE_PX * self._k() / 3.0:  # we stood: all of it is the leader's (or the read's noise)
+            step = dc
+        else:
+            u = (do[0] / n, do[1] / n)
+            along = -(dc[0] * u[0] + dc[1] * u[1])
+            kk = along / n
+            perp = math.hypot(dc[0] + along * u[0], dc[1] + along * u[1])
+            if n >= MOVE_PX * self._k() and perp <= ODO_K_PERP_PX * self._k() and ODO_K_MIN <= kk <= ODO_K_MAX:
+                self._k_now = kk
+            lo, hi = self._k_range()
+            k = min(hi, max(lo, kk))
+            step = (dc[0] + k * do[0], dc[1] + k * do[1])
+        self._res = (self._res[0] + step[0], self._res[1] + step[1])
+        steps = iso_steps(self._res[0], self._res[1], w)
         if now - getattr(self, "_lread_t", -1e9) >= LEAD_TRACE_SEC and hasattr(self.env, "event"):  # rc13.11.32
             self._lread_t = now
             self._event("pull_lead_read", crown=[round(crown[0]), round(crown[1])],
-                        out=[round(self.out_vec[0]), round(self.out_vec[1])], steps=round(steps, 1))
-        if steps <= self.leader_abort_steps:
+                        out=[round(self.out_vec[0]), round(self.out_vec[1])], steps=round(steps, 1),
+                        k=None if self._k_now is None else round(self._k_now, 2))
+        mm = getattr(self.env, "leader_minimap", None)
+        mm = mm() if callable(mm) else None
+        if steps <= self.leader_abort_steps or mm is False:
             self._lmove_t = None
             return False
         self._lmove_t = now if self._lmove_t is None else self._lmove_t
         return now - self._lmove_t >= LEADER_ABORT_HOLD_SEC
+
+    def _learn_k(self):
+        """rc13.11.33 D: the trip's last clean along-walk scale is a sample; the median of the last 9 is the scale in
+        use once ODO_K_N are in (event odo_scale {k, n} when it moves 5 %)."""
+        if self._k_now is None or self.detail == "moving":
+            return
+        sm = (self.odo.setdefault("samples", []) + [self._k_now])[-9:]
+        self.odo["samples"] = sm
+        if len(sm) >= ODO_K_N:
+            k = sorted(sm)[len(sm) // 2]
+            if self.odo.get("k") is None or abs(k - self.odo["k"]) > 0.05 * self.odo["k"]:
+                self.odo["k"] = k
+                self._event("odo_scale", k=round(k, 2), n=len(sm))
 
     def _pick_lure(self, boxes, char):
         """rc13.11.30: the cheapest box to walk to - iso steps + ``wall_penalty`` when the minimap says the way is
@@ -374,9 +448,10 @@ class Trip:
     def _count(self):
         return self.chasers + len(self.hits)
 
-    def _chase(self, boxes, char):
+    def _chase(self, boxes, char, need=CHASE_READS, keep=True):
         """Monsters chasing us: a box within FOLLOW_PX that kept its screen spot over our last walk (one standing slides
-        back by the whole walk) on CHASE_READS reads in a row, or a box next to us while HP falls."""
+        back by the whole walk) on ``need`` reads in a row, or a box next to us while HP falls. rc13.11.33 (11): the
+        distance tolerance is scan.follow_track_px; keep False = the walk back's count (self.chasers stays the out's)."""
         vec = self._last_vec
         prev, self._prev = self._prev, []
         mv = math.hypot(*vec) if vec is not None else 0.0
@@ -397,16 +472,17 @@ class Trip:
                     # rc13.11.30: or its distance to us did not grow while a standing one's would have
                     d0 = math.hypot(p[0][0] - char[0], p[0][1] - char[1])
                     d_stand = math.hypot(p[0][0] - vec[0] - char[0], p[0][1] - vec[1] - char[1])
-                    closing = d <= d0 + FOLLOW_TOL_PX * self._k() < d_stand
+                    closing = d <= d0 + self.follow_tol * self._k() < d_stand
                     streak = p[1] + 1 if stay <= CHASE_KEEP * mv or closing else 0
             self._prev.append((b, streak))
-            n += streak >= CHASE_READS
+            n += streak >= need
         self._last_vec = None
         hp = self.env.hp()
         if hp is not None and self._hp is not None and hp < self._hp:
             n = max(n, sum(1 for p in boxes if math.hypot(p[0] - char[0], p[1] - char[1]) <= HURT_PX * self._k()))
         self._hp = hp if hp is not None else self._hp
-        self.chasers = max(self.chasers, n)
+        if keep:
+            self.chasers = max(self.chasers, n)
         return n
 
     def _walk(self, vec, px, boxes=(), sec=None):
@@ -423,7 +499,8 @@ class Trip:
                 break
         else:
             pt = (round(char[0] + ux * px), round(char[1] + uy * px))
-        e.walked()  # zero the counter: only this click is measured
+        # rc13.11.33 D: no zeroing here - the walk goes on while we read boxes / the crown between two clicks, and that
+        # part was lost (the trip's out_vec ran 1.4-1.8 x short): walked() counts since its last call (run() starts it)
         e.click(pt)
         if not e.sleep(CLICK_SEC if sec is None else sec):
             return None
@@ -487,12 +564,15 @@ class Trip:
         e = self.env
         self.t0 = self._seen_t = e.clock()
         self._lost = 0
+        e.walked()  # rc13.11.33 D: the trip's walk is measured from here on, every call since the one before
         why, walked = self._out(idx)
         following = self._count()
+        self._learn_k()
         self._event("pull_back", why=why, detail=self.detail, following=following, steps=round(walked, 1),
                     s=round(e.clock() - self.t0, 1), hits=len(self.hits))
         home, err = self._back(idx) if e.running() else (None, None)
         return {"why": why, "mobs": e.following(), "following_out": following, "s": round(e.clock() - self.t0, 1),
+                "followers_out": following, "followers_home": self.followers_home, "aggro": self.aggro,
                 "stuck": self.stuck, "freed": self.freed, "dir": idx, "steps": round(walked, 1), "home": home,
                 "home_err_px": err, "hits": len(self.hits), "over_m": following > self.mobs and not self.step,
                 "dist_px": self._out_px(), "s_set": self.steps or "screen", "targeted": self.targeted,
@@ -539,12 +619,15 @@ class Trip:
                                     walked=round(walked, 1))
                 if self.target is not None:
                     d = math.hypot(self.target[0] - char[0], self.target[1] - char[1])
-                    if d <= self._r():  # walked through it: it follows or not, the next one
+                    if self.aggro_px and d <= self.aggro_px * self._k():  # rc13.11.33 E1: close enough to be seen
+                        return self._show(d), walked
+                    if not self.aggro_px and d <= self._r():  # walked through it: it follows or not, the next one
                         self.tried.append(self.target)
                         self.target = None
                         continue
                     vec = ((self.target[0] - char[0]) / d, (self.target[1] - char[1]) / d)
-                    px = d + PASS_PX * self._k()
+                    # E1: the click lands half the aggro distance short of it (never on the monster: that attacks)
+                    px = (d - 0.5 * self.aggro_px * self._k()) if self.aggro_px else d + PASS_PX * self._k()
                 else:
                     vec = unit(idx)
                     if s_free is not None and walked >= s_free:
@@ -631,6 +714,39 @@ class Trip:
                     break  # this spot is as far as the ground lets us
         self._event("pull_far", steps=round(walked, 1), target=self.target is not None, dist_px=self._out_px())
         return ("walked" if self.step else "hit_far" if self.hits else "stuck"), walked
+
+    def _show(self, d):
+        """rc13.11.33 E1 / E2: stand show_sec within aggro_px of the lure target, reading the boxes (3 reads at least):
+        the target coming at us = aggro (pull_follow counts it), none = event lure_no_aggro {mob, dist}. -> "shown"."""
+        e = self.env
+        t0, reads, first, last = e.clock(), 0, d, d
+        self._event("lure_reach", dist=round(d), s=round(t0 - self.t0, 1), mob=self.target_name)
+        tick = max(0.05, self.show_sec / 3.0)
+        char0 = e.char()
+        start = [(p, math.hypot(p[0] - char0[0], p[1] - char0[1])) for p in e.boxes()]
+        while e.running() and (reads < 3 or e.clock() - t0 < self.show_sec):
+            if not e.sleep(tick):
+                break
+            char, boxes = e.char(), e.boxes()
+            # standing: a box that came MOVE_PX nearer us than where it stood when we stopped = chasing us
+            n = 0
+            for b in boxes:
+                s0 = min(start, key=lambda q: math.hypot(q[0][0] - b[0], q[0][1] - b[1]), default=None)
+                d = math.hypot(b[0] - char[0], b[1] - char[1])
+                n += (s0 is not None and math.hypot(s0[0][0] - b[0], s0[0][1] - b[1]) <= TRACK_PX * self._k()
+                      and d <= FOLLOW_PX * self._k() and d <= s0[1] - MOVE_PX * self._k())
+            self.chasers = max(self.chasers, n)
+            if n != self.following_now:
+                self.following_now = n
+                self._event("pull_follow", following=n, walked=None)
+            self._track(boxes)
+            if self.target is not None:
+                last = math.hypot(self.target[0] - char[0], self.target[1] - char[1])
+            reads += 1
+        self.aggro = bool(self.chasers) or first - last >= MOVE_PX * self._k()
+        if not self.aggro:
+            self._event("lure_no_aggro", mob=self.target_name, dist=round(last))
+        return "shown"
 
     def _edge(self, which):
         """rc13.11.32: why "edge" - target_out_of_lead_view / click_clipped_lead_view (the leader's view frame,
@@ -746,6 +862,12 @@ class Trip:
             if not e.sleep(CLICK_SEC):
                 break
             w = e.walked()
+            if self.lure and isinstance(w, tuple):  # rc13.11.33 (11): who keeps its distance to us on the way back
+                self._last_vec = w[1] if w[1] is not None else (vec[0] * steps_px(w[0], *vec, e.view()[0]),
+                                                                vec[1] * steps_px(w[0], *vec, e.view()[0]))
+                # ... or the session's own follower count (targeting.follow_counts: the same boxes, held over reads)
+                self.followers_home = max(self._chase(e.boxes(), e.char(), need=FOLLOW_HOME_READS, keep=False),
+                                          e.following() or 0)
             w = w[0] if isinstance(w, tuple) else w
             still = still + 1 if (w is not None and w < MOVED_STEPS and px > 40 * k) else 0
             if still >= STUCK_CLICKS:

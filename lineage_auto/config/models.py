@@ -442,6 +442,27 @@ class ScanSettings:
     zone_hold_sec: float = 1.5
     wall_ban_sec: float = 3.0  # a target the minimap called walled-in is skipped this long
     rehover_max_sec: float = 1.0  # the hover that keeps the lock gives up after this many s
+    # rc13.11.33 (mG1RN30H/rc131132_1213_1429/20261213_161941_hunt): the zone is an ellipse (the game's ground is
+    # isometric: a screen dy counts iso_y_factor times), a monster leaves it only past zone_exit_margin_px; a walk to a
+    # lock that gets no nearer approach_stuck_sec = the next one; a next box this fresh is dragged without a hover; a
+    # lock with no box within lock_track_px for lock_lost_sec (and no attack cursor read on it) = lost, the next one
+    iso_y_factor: float = 2.0
+    zone_exit_margin_px: int = 30
+    approach_stuck_sec: float = 0.6
+    next_box_fresh_ms: int = 300
+    lock_track_px: int = 60
+    lock_lost_sec: float = 0.4
+    # the lure (melee pull): back for the leader (a fightable monster in its zone / its party bar under this %), who
+    # follows on the way home, a trip "works" when a monster from that way enters the zone and dies in
+    # pull_success_sec; a monster kind followed < pull_follow_min_pct of 5+ lures is lured no more; walk within
+    # lure_aggro_px of the target and stand lure_show_sec before turning home
+    pull_abort_on_zone_mob: bool = True
+    pull_abort_leader_hp: int = 80
+    follow_track_px: int = 40
+    pull_success_sec: float = 6.0
+    pull_follow_min_pct: int = 20
+    lure_aggro_px: int = 80
+    lure_show_sec: float = 0.8
     # rc13.11.25 "săn theo bước" (features/pull_trip.Trip(step=True), bow and sword): the whole screen without a
     # monster for STEP_HUNT_WAIT_SEC -> walk step_hunt_steps out (all of it, no fight), back to the leader's ring, then
     # fight what came. Never together with the melee pull / the free hunt (step hunt wins).
@@ -589,6 +610,19 @@ class ScanSettings:
             zone_hold_sec=min(10.0, max(0.0, float(data.get("zone_hold_sec", 1.5)))),
             wall_ban_sec=min(60.0, max(0.0, float(data.get("wall_ban_sec", 3.0)))),
             rehover_max_sec=min(10.0, max(0.2, float(data.get("rehover_max_sec", 1.0)))),
+            iso_y_factor=min(3.0, max(1.0, float(data.get("iso_y_factor", 2.0)))),
+            zone_exit_margin_px=min(200, max(0, int(data.get("zone_exit_margin_px", 30)))),
+            approach_stuck_sec=min(10.0, max(0.2, float(data.get("approach_stuck_sec", 0.6)))),
+            next_box_fresh_ms=min(2000, max(0, int(data.get("next_box_fresh_ms", 300)))),
+            lock_track_px=min(300, max(10, int(data.get("lock_track_px", 60)))),
+            lock_lost_sec=min(5.0, max(0.1, float(data.get("lock_lost_sec", 0.4)))),
+            pull_abort_on_zone_mob=bool(data.get("pull_abort_on_zone_mob", True)),
+            pull_abort_leader_hp=min(100, max(0, int(data.get("pull_abort_leader_hp", 80)))),
+            follow_track_px=min(200, max(5, int(data.get("follow_track_px", 40)))),
+            pull_success_sec=min(60.0, max(1.0, float(data.get("pull_success_sec", 6.0)))),
+            pull_follow_min_pct=min(100, max(0, int(data.get("pull_follow_min_pct", 20)))),
+            lure_aggro_px=min(300, max(20, int(data.get("lure_aggro_px", 80)))),
+            lure_show_sec=min(5.0, max(0.0, float(data.get("lure_show_sec", 0.8)))),
             pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),

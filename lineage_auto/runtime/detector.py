@@ -272,7 +272,10 @@ class DetectorThread:
         if lo is not None:  # rc13.11.30 (8): scan.detect_fps_min .. detect_fps_max by what the bot is doing
             now = time.monotonic()
             st = self.ctx.state
+            # rc13.11.33 A: every fight (a lock) and every guard (a monster in the leader's zone) runs at the max rate -
+            # the fight beat waits for each new detection, a slow detector was the 2.5 beats/s of 161941
             busy = (st.get("detect_boost_until", 0.0) > now or bool(st.get("leader_moving"))
+                    or mode == "fight" or bool(st.get("guard_on"))
                     or (mode == "search" and now - st.get("fight_end_t", -1e9) <= BOOST_AFTER_KILL_SEC))
             quiet = mode == "search" and now - getattr(self, "_box_t", now) >= QUIET_SEC
             fps = hi if busy and not throttled else lo if quiet or throttled else min(max(fps, lo), hi)

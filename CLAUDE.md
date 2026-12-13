@@ -750,6 +750,44 @@ The dev machine has no game; the bot will run on a separate game PC.
   NO_EFFECT_DEAD_N 3 dead in a row on >= 2 members; spell_dead {page_seen, chat, since_ok_ms} + snap "dead_press" of
   the screen right after the key; `buff_max_wait_sec` 8: a buff held back by heals goes between two when nobody is
   under danger_pct; `state["support_member_buffs"]` = tab lines per own-list skill, summary member_buffs.
+- rc13.11.33: `python tests/test_rc13_11_33.py` + `tests/test_combat_e2e.py ad ae ag ah` (build.ps1 runs both; prince sword
+  mG1RN30H/rc131132_1213_1429/20261213_161941_hunt: fight_hz 2.5, locks "gone" after 1.4-5.1 s, "unreachable" after 6.2 s,
+  3 false leader_moving) - every new number is a Hunt tab box (VI/EN/KR tooltips). (7) the zone is an ELLIPSE
+  `LeaderHome.guard_dist` = hypot(dx, dy x `scan.iso_y_factor` 2) (`iso_k()`, draw_zone ellipse, frames.jsonl zone `ky`), one
+  counted in stays in up to zone + `zone_exit_margin_px` 30 (then zone_hold_sec); Hunt tab orange line when stop + zone pass
+  what we see from our spot (`scan_panel.blind_spots` / `VIEW_FROM_US`). Old e2e scenarios pin iso_y_factor 1.0 (circle
+  layouts). (8) `targeting.walk_cost` (iso px + walk_wall_penalty steps when the minimap route is blocked -
+  `CLUSTER_BONUS_STEPS` 2 with a neighbour within pull_cluster_px) orders a guarding sword's candidates inside each
+  protect_key rank; `approach_stuck_sec` 0.6 without getting nearer after the drag (before melee) = outcome approach_stuck
+  (lock_left unreachable), spot banned wall_ban_sec, event approach_stuck {dist, s}. (9) `targeting.quick_next` "fresh": a
+  sword drags the first next box at once while the detection is under `next_box_fresh_ms` 300 old (the drag still reads the
+  cursor: not attack = miss + outcome no_sword_lock at once); `session._leader_return` waits `NEXT_HOLD_SEC` 1 s after a
+  fight with a queued next; queue_miss `why` next_gone / next_out_of_zone / next_stale / none; summary
+  `kill_next {p50, p90, n, over_2s [{t, ms, why follow/guard/wall/hover/detect/no_target/other}]}`, next_used_pct,
+  next_miss_why. A: the melee engage loop has no fixed 0.1 s sleep (`FIGHT_MIN_BEAT_SEC` 0.05 floor; the DeathWatch freeze
+  sample every `FROZEN_SAMPLE_SEC` 0.4), `combat._Laps` -> `Recorder.sample("loop:<step>")` -> summary `fight_loop_ms`
+  {pace, checks, cursor, track, chat, dead, body, rest: p50/p90/n}; detector at detect_fps_max in every fight and while
+  `state["guard_on"]`. C: no real box within `lock_track_px` 60 (x time since the last box / 0.2 s) for `lock_lost_sec` 0.4
+  (`LOST_QUICK_SEC` 0.2 when a probe after the press found no attack cursor) = gone / vanished at once; a real box farther
+  is a neighbour (no lock hop); event `switch_after_loss {ms, why}` at the next drag, summary switch_after_loss_ms. (10)
+  `pull_trip.Trip(abort_zone=scan.pull_abort_on_zone_mob, abort_leader_hp=scan.pull_abort_leader_hp)`: a fightable box in
+  the zone / the leader's bar under 80 % = back guard, event pull_abort_leader {why zone_mob / leader_hp, mob_px,
+  leader_hp}. D: `Trip._walk` no longer zeroes walked() (run() starts it) - the walk between clicks was lost (out 1.4-1.8 x
+  short); `_leader_left` splits the crown slide along / across our walk: along at any scale in [`ODO_K_MIN` 0.7,
+  `ODO_K_MAX` 2.5] (the learned median +- `ODO_K_TOL` once `ODO_K_N` 3 trips gave one) is ours, event odo_scale {k, n},
+  pull_lead_read `k`; no move on the leader's minimap dot (env.leader_minimap False) = not moving. E: a lure walks to
+  `lure_aggro_px` 80 of its target (click half that short), stands `lure_show_sec` 0.8 (>= 3 reads) - event lure_reach
+  {dist, s, mob}, a target that did not come = lure_no_aggro {mob}, back why "shown"; `session._pull_pause_sec`: 10 verdicts
+  in a row without a success = the pull pause x 2 (<= `PULL_PAUSE_MAX_SEC` 600), event pull_ineffective +
+  `state["pull_ineffective"]` orange line. (11) the walk back counts followers (`follow_track_px`, `FOLLOW_HOME_READS` 3, or
+  env.following()); `session._pull_eval_tick`: `PULL_KILLS_SEC` 10 after home -> event pull_result {followers_out,
+  followers_home, entered_zone (in the zone from the trip's way +- `PULL_SIDE_DEG` 60 while pull_success_sec runs, or killed
+  there), kills_10s, s, success, mob, aggro}; the lure target's name read by one hover (`_lure_name`), per kind [lures,
+  followed] in `pull_mobs.json` next to the config per hunt map, a kind under `pull_follow_min_pct` 20 % after
+  `PULL_TYPE_MIN_N` 5 = not lured (event pull_type_skip {mob, pct, n}); summary pull_trips success_pct / entered_per_trip /
+  s_per_mob / by_mob / lure_no_aggro / type_skip, Stats tab lines rep_pull_success / rep_pull_mobs. `_tank_pull` "home"
+  tolerance = max(HOME_TOL_PX, follow_hyst_px) (40 px inside the ring: no follow, no trip - e2e s). Not done: no monster HP
+  bar exists (detect_boost_mob_hp), no fixed post-drag wait to cap (engage_wait_max_ms).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

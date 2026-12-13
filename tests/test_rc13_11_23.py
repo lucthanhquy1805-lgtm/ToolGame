@@ -47,6 +47,7 @@ def _lead(move_range=3, cls="elf", weapon=""):
     acc.weapon = weapon
     acc.scan.move_range = move_range
     acc.scan.home_mode = "leader"
+    acc.scan.iso_y_factor = 1.0  # rc13.11.33: these tests (and 26-32 that import _lead) pin the old round zone
     t = [0.0]
     ctx = types.SimpleNamespace(account=acc, state={}, recorder=Rec(), log=lambda m: None)
     lead = lm.LeaderHome(ctx, clock=lambda: t[0])

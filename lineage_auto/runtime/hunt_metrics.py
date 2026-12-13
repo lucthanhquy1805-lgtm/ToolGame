@@ -25,6 +25,31 @@ def slow_reason(events, a, b):
     return "no_box"
 
 
+NEXT_SLOW_MS = 2000  # rc13.11.33 (9): kill -> next over this = listed in kill_next.over_2s with why
+
+
+def next_why(events, a, b):
+    """rc13.11.33 (9): what the slow wait [a, b] after a kill went on - follow (a follow click / walk), guard (a lure trip
+    or the leader's guard), wall (a wall / stuck / banned spot), hover (hovers that found no monster), detect (no
+    detection reached the beat), no_target (nothing in range), other."""
+    inside = [e for e in events if a <= e.get("t", -1) <= b]
+    kinds = {e.get("kind") for e in inside}
+    if kinds & {"follow_click", "leader_follow", "leader_return", "follow_stop", "leader_search"}:
+        return "follow"
+    if kinds & {"pull_out", "pull_trip", "pull_target", "guard_on", "intercept"}:
+        return "guard"
+    if kinds & {"approach_stuck", "wall"} or any(e.get("kind") == "fight_end" and e.get("outcome") in
+                                                 ("wall", "unreachable", "approach_stuck") for e in inside):
+        return "wall"
+    if any(e.get("kind") == "queue_miss" and e.get("why") == "next_gone" for e in inside) or "target_reject" in kinds:
+        return "hover"
+    if any(e.get("kind") == "queue_miss" and e.get("why") == "next_stale" for e in inside):
+        return "detect"
+    if kinds & {"out_of_range_skip", "idle_reason"} or any(e.get("kind") == "queue_miss" for e in inside):
+        return "no_target"
+    return "other"
+
+
 def fights(events):
     return sorted((e["t"] - (e.get("seconds") or 0.0), e["t"], e.get("outcome"))
                   for e in events if e.get("kind") == "fight_end")
@@ -97,7 +122,24 @@ def metrics(events, duration, kills=None, frames=None):
     switches = sum(1 for e in events if e.get("kind") in ("near_threat_switch", "stall_switch", "hit_switch",
                                                                   "approach_switch"))
     recast = [e["ms"] for e in events if e.get("kind") == "recast_drag" and e.get("ms") is not None]
+    # rc13.11.33 (9) / B / C: kill -> next with every slow one and why, the next target used, lost lock -> next drag
+    over = [{"t": round(e["t"], 1), "ms": e["ms"], "why": next_why(events, e["t"] - e["ms"] / 1000.0, e["t"] - 0.01)}
+            for e in events if e.get("kind") == "kill_next" and (e.get("ms") or 0) > NEXT_SLOW_MS]
+    loss = [e["ms"] for e in events if e.get("kind") == "switch_after_loss" and e.get("ms") is not None]
+    qm_why = {}
+    for e in events:
+        if e.get("kind") == "queue_miss":
+            qm_why[str(e.get("why"))] = qm_why.get(str(e.get("why")), 0) + 1
     return {
+        "kill_next": {"p50": _pct(next_ms, 50), "p90": _pct(next_ms, 90), "n": len(next_ms), "over_2s": over[-50:]},
+        "switch_after_loss_ms": {"p50": _pct(loss, 50), "p90": _pct(loss, 90), "n": len(loss)},
+        "next_used_pct": (round(100.0 * qh2 / len(next_ms), 1)
+                          if (qh2 := sum(1 for e in events if e.get("kind") == "queue_hit")) is not None and next_ms
+                          else None),
+        "next_miss_why": qm_why,
+        "approach_stuck": sum(1 for e in events if e.get("kind") == "approach_stuck"),
+        "pull_abort_leader": sum(1 for e in events if e.get("kind") == "pull_abort_leader"),
+        "odo_scale": next((e.get("k") for e in reversed(events) if e.get("kind") == "odo_scale"), None),
         "heal_latency_ms": {"p50": _pct(lat, 50), "p90": _pct(lat, 90), "n": len(lat)},
         "heal_gap_s": {"p50": _pct([round(g, 2) for g in gap], 50), "n": len(gap)},
         "engage_ms": {"p50": _pct(eng, 50), "p90": _pct(eng, 90), "n": len(eng)},
@@ -324,6 +366,23 @@ def _pull_trips(events):
                    pull_over_m=sum(1 for e in trips if e.get("over_m")),
                    hits_p50=_pct(hits, 50), mobs_p50=_pct(brought, 50),
                    pull_dir_scores=trips[-1].get("dir_scores"))
+    res = [e for e in events if e.get("kind") == "pull_result"]  # rc13.11.33 (11): the trips' verdicts
+    if res:
+        ok = [e for e in res if e.get("success")]
+        ent = sum(e.get("entered_zone") or 0 for e in res)
+        secs_ok = sum(e.get("s") or 0.0 for e in res)
+        out.update(success_pct=round(100.0 * len(ok) / len(res), 1), success_n=len(ok), results_n=len(res),
+                   entered_per_trip=round(ent / len(res), 2), s_per_mob=round(secs_ok / ent, 1) if ent else None,
+                   followers_home_avg=round(sum(e.get("followers_home") or 0 for e in res) / len(res), 2))
+        by = {}
+        for e in res:
+            if e.get("mob"):
+                b = by.setdefault(e["mob"], [0, 0])
+                b[0] += 1
+                b[1] += int(bool(e.get("followers_out") or e.get("followers_home") or e.get("aggro")))
+        out["by_mob"] = {m: {"n": n, "follow_pct": round(100.0 * f / n)} for m, (n, f) in by.items()}
+    out["lure_no_aggro"] = sum(1 for e in events if e.get("kind") == "lure_no_aggro")
+    out["type_skip"] = sum(1 for e in events if e.get("kind") == "pull_type_skip")
     kills = [e for e in events if e.get("kind") == "pull_kill"]
     if kills:
         out.update(fights_near_leader_pct=round(100.0 * sum(1 for e in kills if e.get("near")) / len(kills), 1),
@@ -450,6 +509,12 @@ def report(summary, t):
         t("rep_idle", none=s.get("idle_no_box_s", 0), boxes=s.get("idle_with_boxes_s", 0)),
         t("rep_follow", n=fol.get("fight_breaks", 0), follows=fol.get("n", 0)),
     ]
+    if pt.get("results_n"):  # rc13.11.33 (11)
+        lines.append(t("rep_pull_success", pct=pt.get("success_pct", "-"), ok=pt.get("success_n", 0),
+                       n=pt["results_n"], mobs=pt.get("entered_per_trip", "-"), sec=pt.get("s_per_mob") or "-"))
+    if pt.get("by_mob"):
+        lines.append(t("rep_pull_mobs", table=", ".join(f"{m} {v['follow_pct']}% ({v['n']})"
+                                                        for m, v in sorted(pt["by_mob"].items()))))
     hints = []
     fights = ends
     if fights and (s.get("cap_with_attack_cursor") or 0) / fights > HINT_CAP_SHARE:
