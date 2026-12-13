@@ -44,7 +44,7 @@ class KillTg(Tg):
         shots = 0 if self.hold_t is None else 1 + (cb.time.time() - self.hold_t) / self.SHOT_SEC
         return [(cb.time.time(), "orc")] if self.n is not None and shots >= self.n else []
 
-    def track_current(self, rect, anchor, char=None):
+    def track_current(self, rect, anchor, char=None, **_k):
         if self.gone_after is not None and cb.time.time() - self.t0 >= self.gone_after:
             return None
         return super().track_current(rect, anchor, char)

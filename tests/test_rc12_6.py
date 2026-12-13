@@ -61,7 +61,7 @@ class MovingTg(Tg):
         super().__init__(ctx, point)
         self.t0, self.start, self.speed = time.time(), point, speed
 
-    def track_current(self, rect, anchor, char=None):
+    def track_current(self, rect, anchor, char=None, **_k):
         d = (time.time() - self.t0) * self.speed
         self.point = (int(self.start[0] - d), self.start[1])
         return super().track_current(rect, anchor, char)

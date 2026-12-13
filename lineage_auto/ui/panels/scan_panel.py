@@ -9,7 +9,7 @@ from tkinter import ttk
 
 from ... import hunt_maps
 from ...config.models import (ATTACK_RANGE_MAX, CHAT_X, CHAT_Y, GUARD_PX_MAX, GUARD_PX_MIN, INPUT_SIZES,
-                              MAX_PROBE_POINTS, MOVE_RANGES, PULL_ROLES, SEARCH_RANGE_MAX)
+                              MAX_PROBE_POINTS, MELEE_APPROACHES, MOVE_RANGES, PULL_ROLES, SEARCH_RANGE_MAX)
 from ...features.combat import MELEE_NO_DAMAGE_SEC
 from .base import Tooltip
 from ...features import pull_trip, range_probe
@@ -111,6 +111,16 @@ FIELDS = (
     ("next_box_fresh_ms", "scan_next_fresh", 0, 2000, 50, 1),
     ("lock_track_px", "scan_lock_track", 10, 300, 5, 1),
     ("lock_lost_sec", "scan_lock_lost", 0.1, 5.0, 0.1, 1),
+    # rc13.11.34: melee approach (walk by ground clicks / drag from afar), nearest first, the fight loop's slow checks
+    ("melee_approach", "scan_melee_approach", 0, 1, 1, 1),  # index of config.MELEE_APPROACHES (walk / drag)
+    ("melee_engage_px", "scan_melee_engage", 30, 200, 5, 1),
+    ("melee_stop_short_px", "scan_melee_stop_short", 0, 100, 5, 1),
+    ("walk_reclick_sec", "scan_walk_reclick", 0.1, 2.0, 0.05, 1),
+    ("near_switch_px", "scan_near_switch", 0, 300, 10, 1),
+    ("melee_reach_px", "scan_melee_reach", 40, 400, 10, 1),
+    ("near_tie_px", "scan_near_tie", 0, 200, 5, 1),
+    ("fight_slow_every", "scan_fight_slow_every", 1, 10, 1, 1),
+    ("pull_room_min_px", "scan_pull_room_min", 0, 300, 10, 1),
 )
 
 
@@ -131,6 +141,13 @@ STOP_WARN_PX = 220  # rc13.11.28: a stop distance past this loses the crown over
 VIEW_FROM_US = {"left": 640 - 130, "right": 1280 - 640, "up": 380, "down": 770 - 380}
 
 
+def pull_room_short(view_pct, zone, ky, margin, need):
+    """rc13.11.34 (3): [] while some side of the pull frame reaches ``need`` px past the zone + margin, else the sides
+    short of it ("h" / "up" / "down", pull_trip.pull_room)."""
+    room = pull_trip.pull_room(view_pct, zone, ky, margin)
+    return [] if max(room.values()) >= need else [side for side, px in room.items() if px < need]
+
+
 def blind_spots(stop, zone, ky):
     """rc13.11.33 (7): [(side, px missing)] where the leader standing ``stop`` px that way + its zone (``zone`` across,
     zone / ky up-down: the ellipse) reaches past what our screen shows - monsters there are never seen."""
@@ -145,7 +162,7 @@ PULL_FIELDS = ("melee_pull", "pull_zone_px", "pull_mobs", "pull_view_pct", "pull
                "rescue_hp_pct", "guard_side", "guard_idle_release_sec", "band_wait_sec", "lock_keep_near_px", "zone_hold_sec",
                "pull_abort_leader_steps", "iso_y_factor", "zone_exit_margin_px", "pull_abort_on_zone_mob",
                "pull_abort_leader_hp", "lure_aggro_px", "lure_show_sec", "follow_track_px", "pull_success_sec",
-               "pull_follow_min_pct",
+               "pull_follow_min_pct", "pull_room_min_px",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
@@ -239,7 +256,8 @@ class ScanPanel(Panel):
             if self.t(tip) != tip:
                 Tooltip(self.labels[key], lambda tip=tip: self.t(tip))
                 Tooltip(spin, lambda tip=tip: self.t(tip))
-            if name in ("pull_steps", "pull_zone_px", "leader_stop_px", "guard_side", "pull_role", "iso_y_factor"):
+            if name in ("pull_steps", "pull_zone_px", "leader_stop_px", "guard_side", "pull_role", "iso_y_factor",
+                        "pull_view_pct", "zone_exit_margin_px", "pull_room_min_px"):
                 spin.config(command=lambda: (self.tab.request_save(), self.pull_label()))
                 spin.bind("<KeyRelease>", lambda _e: self.pull_label())
             if name in TANK_FIELDS:
@@ -537,6 +555,8 @@ class ScanPanel(Panel):
                 value = value or MELEE_NO_DAMAGE_SEC  # rc13.11.30: what the bot will use (no damage for N s)
             elif name == "pull_role":
                 value = PULL_ROLES.index(value) if value in PULL_ROLES else 0
+            elif name == "melee_approach":
+                value = MELEE_APPROACHES.index(value) if value in MELEE_APPROACHES else 0
             elif name == "lock_keep":
                 value = int(self.account.lock_keep_on())  # rc13.2: what the bot will use
             self.vars[name].set(round(value, 2) if isinstance(_lo, float) else int(round(value * scale)))
@@ -585,6 +605,8 @@ class ScanPanel(Panel):
                 continue  # PLAN 1.10: same, for the fight cap
             if name == "pull_role":
                 value = PULL_ROLES[min(len(PULL_ROLES) - 1, max(0, int(value)))]
+            if name == "melee_approach":
+                value = MELEE_APPROACHES[min(len(MELEE_APPROACHES) - 1, max(0, int(value)))]
             if name == "lock_keep" and scan.lock_keep < 0 and value == int(self.account.lock_keep_on()):
                 continue  # rc13.2: untouched class default stays -1
             setattr(scan, name, value)
@@ -698,7 +720,20 @@ class ScanPanel(Panel):
         if blind:
             text += "\n" + self.t("warn_blind_spot", sides=", ".join(
                 f"{self.t('blind_' + side)} {px} px" for side, px in blind))
-        lbl.config(text=text, foreground="#e65100" if stop > STOP_WARN_PX or blind else "#555")
+        room = self._pull_room(zone, ky)  # rc13.11.34 (3): no side of the pull frame left past the zone
+        if room:
+            text += "\n" + self.t("warn_pull_room", sides=", ".join(self.t("blind_" + side) for side in room))
+        lbl.config(text=text, foreground="#e65100" if stop > STOP_WARN_PX or blind or room else "#555")
+
+    def _pull_room(self, zone, ky):
+        """rc13.11.34 (3): the sides short of scan.pull_room_min_px when NO side has that much (pull_trip.pull_room)."""
+        def num(name, cast):
+            try:
+                return cast(self.vars[name].get())
+            except (tk.TclError, ValueError, KeyError):
+                return getattr(self.account.scan, name)
+        return pull_room_short(num("pull_view_pct", int), zone, ky, num("zone_exit_margin_px", int),
+                               num("pull_room_min_px", int))
 
     def set_busy(self, running):
         for spin in self.spins:

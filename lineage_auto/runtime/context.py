@@ -13,6 +13,7 @@ from .. import app_paths
 from ..config.models import HOTBAR_PAGES, hotbar_page
 from ..control.controller import InputController
 from ..vision import minimap
+from ..vision.capture import BeatGrabber
 from ..vision.geometry import char_anchor
 from ..vision.hud_numbers import HudNumberReader, percent
 from ..vision.nameplate import NameplateScanner
@@ -118,7 +119,8 @@ class BotContext(HotbarPages, WalkOffset):
         self.account = account
         self.window = window or GameWindow()
         self.input = InputController(backend)
-        self.grabber = grabber
+        # rc13.11.34 (2): one picture per fight beat for every reader (combat.engage begins / ends the beat)
+        self.grabber = BeatGrabber(grabber, token=lambda: getattr(self.input, "sent", 0), full=self.rect)
         self.arbiter = arbiter
         self.cursors = CursorProfile(account.cursor_hashes)
         # Every cursor shape seen inside the game window while recording / collecting (PLAN 0.11 v5).

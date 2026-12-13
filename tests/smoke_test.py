@@ -380,7 +380,7 @@ class FakeTg:
     def world(s,xy): return None
     def block(s,xy,ttl=None): s.blocked.append(xy)
     def read_name(s,xy): return None
-    def track_current(s,rect,anchor,char=None):
+    def track_current(s,rect,anchor,char=None,**_k):
         v=s.track.pop(0) if s.track else None
         return None if v is None else Target(v[0],v[1],v[0],v[1])
     def crop_gray_at(s,rect,xy): return s.crops.pop(0) if s.crops else np.zeros((80,80),np.uint8)
@@ -390,6 +390,7 @@ class FakeTg:
 def fight(cursor, track, crops=(), dies=(), dead_char=False, kill_at=None, tgo=None, start=(700,400), mode='auto', melee_max=25.0, cf=None):
     c=TCtx(); c.input=CIn(); c.state={}; c.character=c.account.character; c.can_cast=lambda *a: True; c.account.loot.mode=mode
     c.account.scan.melee_max_sec=melee_max
+    c.account.scan.melee_approach='drag'  # rc13.11.34 B: these fights were written for the drag from afar
     c.recorder=recmod.Recorder(c.account,'hunt',rect=c.rect(),root=rroot)
     tg.CursorProbe.current_hash=staticmethod(lambda: cursor)
     h=types.SimpleNamespace(check_death=lambda r: dead_char, just_acted=False)

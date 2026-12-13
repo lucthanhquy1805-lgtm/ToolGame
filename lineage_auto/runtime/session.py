@@ -114,6 +114,7 @@ PULL_SIDE_DEG = 60.0
 PULL_RESULT_N = 10
 PULL_PAUSE_MAX_SEC = 600.0
 PULL_TYPE_MIN_N = 5
+LURE_NAME_RETRY_SEC = 0.12  # rc13.11.34 (5, hằng số nội bộ): a lure target's name read again this much later
 PULL_MOBS_FILE = "pull_mobs.json"  # {hunt map: {monster: [lures, followed]}} next to the config
 NEXT_HOLD_SEC = 1.0  # rc13.11.33 (9): a fight ended this recently with a next target queued = no follow click first
 PULL_KILL_AFTER_SEC = 30.0  # a kill this soon after a trip came home = a pulled monster (else one seen on screen)
@@ -446,6 +447,9 @@ class AccountSession:
                                     abort_zone=sc.pull_abort_on_zone_mob, abort_leader_hp=sc.pull_abort_leader_hp,
                                     aggro_px=sc.lure_aggro_px, show_s=sc.lure_show_sec,
                                     success_s=sc.pull_success_sec, follow_min_pct=sc.pull_follow_min_pct)
+            # rc13.11.34 (3): summary pull_room_px - the pull frame's px past the zone + exit margin per side
+            room = pull_trip.pull_room(sc.pull_view_pct, sc.pull_zone_px, sc.iso_y_factor, sc.zone_exit_margin_px)
+            self.ctx.recorder.event("room_check", on=on, min_px=sc.pull_room_min_px, **room)
         self._pull_empty, self._pull_pause_until = 0, 0.0  # rc13.11.30: empty trips in a row / no trip until
         # rc13.11.33: the crown-slide scale (pull_trip D), trips waiting for their success verdict, the last results,
         # the pause multiplier while luring finds nothing (E4)
@@ -1211,12 +1215,21 @@ class AccountSession:
         reader = getattr(tg, "name_reader", None)
         if reader is None or not getattr(reader, "available", False):
             return None
+        plate = None
         try:
             self.ctx.input.move(*rect.to_screen(*p))
-            time.sleep(self.account.scan.hover_settle)
-            plate = reader.read_near(self.ctx.grabber.grab_bgr(rect), (int(p[0]), int(p[1])))
+            # rc13.11.34 (5) (rc131133: every pull_result mob null, pull_mobs.json empty - the game PC's hover_settle is
+            # 0.01 s, the name plate is not drawn yet): one more read LURE_NAME_RETRY_SEC later
+            for wait in (self.account.scan.hover_settle, LURE_NAME_RETRY_SEC):
+                time.sleep(wait)
+                plate = reader.read_near(self.ctx.grabber.grab_bgr(rect), (int(p[0]), int(p[1])))
+                if plate:
+                    break
         except Exception:  # noqa: BLE001 - a name is a nice-to-have
-            return None
+            plate = None
+        rec = self.ctx.recorder
+        if rec is not None:
+            rec.event("lure_name", mob=plate["name"] if plate else None, point=[int(p[0]), int(p[1])])
         return plate["name"] if plate else None
 
     def _mob_stats(self):
@@ -1711,6 +1724,14 @@ class AccountSession:
             if rec:
                 rec.event("idle_warn", s=round(now - t0, 1), why=top, boxes=len(boxes), reasons=why)
                 rec.count("idle_warn")
+                # rc13.11.34 C: why we stand - the zone's fightable boxes vs the screen's, the nearest, the leader walking
+                rect = self.ctx.rect()
+                char = self.ctx.char_pos(rect)
+                pts = [p for p in self.ctx.state.get("mobs_seen") or ()]
+                rec.event("idle_detail", s=round(now - t0, 1), why=top, boxes_in_zone=len(AccountSession._zone_boxes(self, rect, char)),
+                          boxes_on_screen=len(boxes), nearest_dist=round(min(
+                              (math.hypot(p[0] - char[0], p[1] - char[1]) for p in pts), default=0)) or None,
+                          leader_moving=bool(getattr(lead, "moving", False)) if lead is not None else None)
 
     def _support_follow(self, rect, char):
         """rc13.11.15: a wizard is not always the leader: nothing to cast -> every SUPPORT_LOOK_SEC read the minimap / the
@@ -1760,9 +1781,7 @@ class AccountSession:
         qa = getattr(tg, "queue_after", None)
         if was != "follow" and isinstance(qa, tuple) and time.time() - qa[1] <= NEXT_HOLD_SEC:
             return False  # rc13.11.33 (9): a fight just ended - quick_next takes the queued next monster first
-        zl = getattr(tg, "zone_lead", None)
-        zone = zl() if callable(zl) else None
-        if zone is not None and any(zone.in_guard(p, rect.w) for p in st.get("mobs_seen") or ()):
+        if AccountSession._zone_fight(self, rect, lead):
             self._follow_log(rec, None, now)  # rc13.11.30 (6): the zone walks with the leader - fight in it first
             return False
         if not lead.want_follow(rect.w, now):
@@ -1782,6 +1801,26 @@ class AccountSession:
             return True
         self.ctx.sleep(FOLLOW_IDLE_SEC)  # rc13.10.1: never decide again without a pause (031912: 126k a run)
         return False
+
+    def _zone_boxes(self, rect, char=None):
+        """rc13.11.34 (4): boxes of the newest detection in the leader's zone that targeting would fight."""
+        tg = self.targeting
+        zl = getattr(tg, "zone_lead", None)
+        zone = zl() if callable(zl) else None
+        sk = getattr(tg, "skip_why", None)
+        if zone is None:
+            return []
+        char = char or self.ctx.char_pos(rect)
+        return [p for p in self.ctx.state.get("mobs_seen") or ()
+                if zone.in_guard(p, rect.w) and not in_self(p, char) and not (callable(sk) and sk(p, char, zone=False))]
+
+    def _zone_fight(self, rect, lead, char=None):
+        """rc13.11.34 (4) (231747: kill -> next 19.2 / 19.1 / 8.8 s "follow"): a box we would fight in the leader's zone
+        keeps us fighting instead of following - until the leader is past its leash (move_range) steps."""
+        if not AccountSession._zone_boxes(self, rect, char):
+            return False
+        steps, leash = lead.steps(), lead.leash() if hasattr(lead, "leash") else 0
+        return steps is None or not leash or steps <= leash
 
     def _lost_search(self, rect, lead):
         """rc13.11.28 (000827: the crown went over the screen's top edge, the knight stood 165 s): the crown lost with
@@ -1829,7 +1868,15 @@ class AccountSession:
             try:
                 frame = self.ctx.grabber.grab_bgr(rect)
                 self.targeting.see_home(frame, char)
+                det = getattr(self.targeting, "detector", None)
+                if det is not None:  # rc13.11.34 (4): the newest boxes too - a monster in the zone stops the follow
+                    self.targeting._detect(rect, char, play_max_radius(rect.w, rect.h, char[0], char[1]))
             except Exception:
+                break
+            if clicks and AccountSession._zone_fight(self, rect, lead, char):
+                if rec:
+                    rec.event("follow_stop", why="zone_mob", px=round(lead.px(rect.w) or 0),
+                              zone_boxes=len(AccountSession._zone_boxes(self, rect, char)))
                 break
             now = time.monotonic()
             shift = drift.screen_shift(fw.get("frame"), frame) if fw.get("frame") is not None else None
@@ -1879,6 +1926,7 @@ class AccountSession:
             if rec:
                 k = minimap.SCALE * rect.w / minimap.BASE_W
                 rec.event("follow_click", to=list(point), px=round(d), stop_px=round(lead.stop_px(rect.w)),
+                          zone_boxes=len(AccountSession._zone_boxes(self, rect, char)),
                           frm=[round(char[0]), round(char[1])],
                           lead=[round(char[0] + lead.vec[0] * k), round(char[1] + lead.vec[1] * k)])
         return clicks

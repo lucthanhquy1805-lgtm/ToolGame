@@ -181,6 +181,7 @@ class Tg:
         self.scan, self.character = ctx.account.scan, ctx.character
         self.char, self.blocked, self.kill_watch, self.last_monsters = CHAR, [], None, [point]
         self.leader = None  # 3.0-L v2: no crown on these doubles
+        self.last_dies, self.last_phase = [], None  # rc13.11.34: __getattr__ would hand back a lambda
 
     attack_steps = TargetingFeature.attack_steps
     in_hand_reach = TargetingFeature.in_hand_reach
@@ -199,7 +200,7 @@ class Tg:
     def out_of_range(self, local, char=None, keep=False):
         return False
 
-    def track_current(self, rect, anchor, char=None):
+    def track_current(self, rect, anchor, char=None, **_k):
         return types.SimpleNamespace(local=self.point, local_x=self.point[0], local_y=self.point[1])
 
     def reacquire_near(self, rect, char, anchor):
@@ -697,7 +698,7 @@ def _lure_engage(following):
     tg.from_home = types.MethodType(TargetingFeature.from_home, tg)
     tg.step_px = types.MethodType(TargetingFeature.step_px, tg)
     tg.closer_than = lambda *a, **k: None
-    tg.track_current = lambda rect, a, char=None: types.SimpleNamespace(
+    tg.track_current = lambda rect, a, char=None, **_k: types.SimpleNamespace(
         local=p, local_x=p[0], local_y=p[1], screen=ctx.rect().to_screen(*p))
     cf = cb.CombatFeature(ctx, targeting=tg)
     cf.lure = lure
@@ -816,7 +817,7 @@ def test_walk_offset():
     check(abs(tg.steps_from_home() - 240 / step) < 0.1, "a chase that stops 60 px short = 240 px walked")
     src = open(os.path.join(ROOT, "lineage_auto", "features", "combat.py"), encoding="utf-8").read()
     check("self.ctx.note_arrival(entry_char, entry_anchor, stop=dist)" in src, "combat: the chase feeds the offset")
-    check(src.count("self.ctx.note_walk(") == 4,
+    check(src.count("self.ctx.note_walk(") == 5,  # rc13.11.34: + the walk approach (attack_walk)
           "combat: the sidestep / detour clicks, the measured range_walk drift and the rc12.5 brake feed it too")
     # the go_home dead zone, and the rule that must not hold a melee class in the field
     check(ex.GO_HOME_START == 4 and ex.GO_HOME_STOP == 2.0, "go_home: 4 steps out, back to 2 steps (rc12.5)")

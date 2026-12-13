@@ -23,6 +23,7 @@ class InputController:
         # from any thread (pull, follow, combat, survival) is dropped and logged; only cancel_walk gets through
         self.blocked = False
         self.dropped = 0
+        self.sent = 0  # rc13.11.34: inputs sent - a beat's shared picture (vision.capture.BeatGrabber) is stale after one
 
     def block(self):
         self.blocked = True
@@ -52,6 +53,7 @@ class InputController:
         return self.backend.trusted
 
     def move(self, sx, sy):
+        self.sent += 1
         self.last_move_t = time.monotonic()  # before too: the watch thread must never see our move as a stranger's
         self.backend.move(sx, sy)
         self.last_move_t = time.monotonic()
@@ -62,6 +64,7 @@ class InputController:
         self.move(sx, sy)
         time.sleep(settle)
         self.backend.click("left")
+        self.sent += 1
         self.last_action_t = time.monotonic()
 
     def click_right(self):
@@ -70,12 +73,14 @@ class InputController:
         if self._drop("right click"):
             return
         self.backend.click("right")
+        self.sent += 1
 
     def hold_left(self):
         if self._drop("mouse_down"):
             return
         self._held_buttons.add("left")
         self.backend.mouse_down("left")
+        self.sent += 1
         self._holding = True
         self.last_action_t = time.monotonic()
 
@@ -84,6 +89,7 @@ class InputController:
             self.backend.mouse_up("left")
         except Exception:
             pass
+        self.sent += 1
         self._held_buttons.discard("left")
         self._holding = False
 
@@ -116,6 +122,7 @@ class InputController:
         try:
             self.backend.press(key)
         finally:
+            self.sent += 1
             self._held_keys.discard(key)
 
     def double_press(self, key):

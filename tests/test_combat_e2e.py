@@ -468,6 +468,8 @@ class FakeGrabber:
         return self.game.frame()
 
     def grab_bgr(self, rect):
+        if GRAB_COST_SEC:
+            time.sleep(GRAB_COST_SEC)  # rc13.11.34 (2): the patched clock - a picture costs the beat that takes it
         img = self._full()
         if rect is not None and (rect.w, rect.h) != (W, H):
             x, y = int(rect.x), int(rect.y)
@@ -521,6 +523,8 @@ class FakeKills:
 
 # ------------------------------------------------------------------------------------------------ vision patches
 DETECT_COST_SEC = 0.0  # rc13.11.33 A: fake seconds one detection costs (0 = free, the old harness)
+GRAB_COST_SEC = 0.0  # rc13.11.34 (2): fake seconds one screen picture costs (0 = free, the old harness)
+FAKE_DET_FPS = 0  # rc13.11.34 (2): > 0 = a detector THREAD at this rate (its own time: the beat never pays a detection)
 
 
 def fake_detect(frame_bgr, cx, cy, radius, *a, **k):
@@ -552,7 +556,7 @@ def install_vision(game, real_vision=False):
     setp(hotkeys, "own_window_focused", lambda: False)
     setp(sess_mod, "fit_client", lambda *a, **k: None)
     setp(sess_mod, "session_device", lambda *a, **k: "fake")
-    setp(sess_mod, "DetectorThread", _no_detector)
+    setp(sess_mod, "DetectorThread", (lambda ctx: FakeDetector(game, ctx)) if FAKE_DET_FPS else _no_detector)
     setp(sess_mod.detect_proc, "install", lambda *a, **k: None)  # rc13.11.11: no detector child process here
     setp(sess_mod, "threading", types.SimpleNamespace(Thread=_NoThread, Lock=__import__("threading").Lock))
     if not real_vision:
@@ -585,6 +589,39 @@ def install_vision(game, real_vision=False):
 def restore(saved):
     for obj, name, value in reversed(saved):
         setattr(obj, name, value)
+
+
+class FakeDetector:
+    """rc13.11.34 (2): runtime.detector.DetectorThread on the fake clock - a new detection every 1 / FAKE_DET_FPS s, made
+    in its own thread (no cost to the beat); newest() waits (fake time) up to ``wait`` for one newer than seen_seq."""
+
+    def __init__(self, game, ctx):
+        self.game, self.ctx, self.latest = game, ctx, None
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+    def describe(self):
+        return f"fake thread {FAKE_DET_FPS}/s"
+
+    def _make(self, seq):
+        if self.latest is not None and self.latest.seq == seq:
+            return self.latest
+        from lineage_auto.runtime.detector import Detection
+        frame = self.game.frame()
+        char = self.ctx.char_pos(self.ctx.rect())
+        hits, figs, dies = fake_detect(frame, char[0], char[1], 4000)
+        self.latest = Detection(seq=seq, t=time.time(), frame=frame, char=tuple(char), hits=hits, figures=figs,
+                                dies=dies, ms=70.0)
+        return self.latest
+
+    def newest(self, seen_seq, wait=0.0):
+        period = 1.0 / FAKE_DET_FPS
+        seq = int(time.time() / period)
+        if seq <= seen_seq and wait > 0:
+            time.sleep(min(wait, max(0.0, (seen_seq + 1) * period - time.time()) + 1e-4))
+            seq = int(time.time() / period)
+        return self._make(seq)
 
 
 def _no_detector(ctx):
@@ -640,6 +677,9 @@ class Run:
         # rc13.11.33 (7): the zone is an ellipse hypot(dx, dy x iso_y_factor) by default (2); the scenarios written before
         # it laid their zones out as circles - they keep 1.0, the rc13.11.33 ones set 2.0 themselves
         acc.scan.iso_y_factor = 1.0
+        # rc13.11.34 B: a sword walks to its target by default ("walk"); the scenarios written before it keep the drag
+        # from afar they were measured with - the rc13.11.34 ones set "walk" themselves
+        acc.scan.melee_approach = "drag"
         if setup:
             setup(acc, game, self)
         self.acc = acc
@@ -2391,12 +2431,221 @@ def sc_ah():
     return r, res
 
 
+def _mob_at(lead_off, cx, cy):
+    """_zone_scene's mob_feet entry (feet from the leader's feet) of a monster whose CENTRE is (cx, cy) px from us."""
+    return (cx - lead_off[0], cy + 30 - lead_off[1])
+
+
+def sc_ai():
+    """rc13.11.34 (1) (232611: 38 approach_stuck, 36 with the attack cursor, 14 at 72-98 px): the game hits from 95 px
+    (centre 90 px, feet 95 px: past MELEE_DIST 70) and the distance never changes -> no approach_stuck, hit to death."""
+    global SWORD_PX
+    old, SWORD_PX = SWORD_PX, 95
+    lead = (120, 0)
+    try:
+        r, res = _zone_scene("ai", lead, [_mob_at(lead, -90, 0)], [], seconds=20.0, hp_sec=4.0, checks=False)
+    finally:
+        SWORD_PX = old
+    st = [e for e in r.events if e["kind"] == "approach_stuck"]
+    m = r.game.monsters[0]
+    res.update(approach_stuck=len(st), drags=r.game.drags)
+    check(not st, f"ai: no approach_stuck on a lock being hit at 90 px ({st[:2]})")
+    check(m.dead_t is not None and r.game.drags <= 2, f"ai: killed with {r.game.drags} drag(s)")
+    s = r.summary or {}
+    check(s.get("approach_stuck_while_attacking") == 0,
+          f"ai: summary approach_stuck_while_attacking 0 ({s.get('approach_stuck_while_attacking')})")
+    return r, res
+
+
+def sc_ai2():
+    """rc13.11.34 (1): a monster 200 px away behind a fence, never hit -> approach_stuck (attacked false)."""
+    lead = (120, 0)
+
+    def extra(acc, game, run, hold):
+        game.wall = 60.0
+    r, res = _zone_scene("ai2", lead, [_mob_at(lead, 200, 0)], [], seconds=10.0, extra=extra, checks=False)
+    st = [e for e in r.events if e["kind"] == "approach_stuck"]
+    res["approach_stuck"] = len(st)
+    check(st and not any(e.get("attacked") for e in st), f"ai2: approach_stuck behind the fence, never 'attacked' "
+                                                         f"({[(e['dist'], e.get('attacked')) for e in st[:3]]})")
+    return r, res
+
+
+def _speed_run(name, old):
+    """sc_aj: 3 monsters, a picture costs 30 ms, the detector thread 6/s; ``old`` = the rc13.11.33 beat (a picture per
+    reader, every check every beat, the track waiting for a new detection)."""
+    global GRAB_COST_SEC, FAKE_DET_FPS
+    from lineage_auto.features import combat
+    from lineage_auto.features.targeting import DETECT_WAIT
+    from lineage_auto.vision import capture
+    saved = (combat.FIGHT_TRACK_WAIT_SEC, capture.BeatGrabber.begin)
+    GRAB_COST_SEC, FAKE_DET_FPS = 0.03, 6
+    if old:
+        combat.FIGHT_TRACK_WAIT_SEC, capture.BeatGrabber.begin = DETECT_WAIT, lambda self: None
+
+    def extra(acc, game, run, hold):
+        acc.scan.fight_slow_every = 1 if old else 3
+    try:
+        r, res = _zone_scene(name, (120, 0), [(-170, 0), (150, -30), (40, -70)], [], seconds=30.0, hp_sec=4.0,
+                             iso=2.0, extra=extra, checks=False)
+    finally:
+        GRAB_COST_SEC, FAKE_DET_FPS = 0.0, 0
+        combat.FIGHT_TRACK_WAIT_SEC, capture.BeatGrabber.begin = saved
+    _speed(r, res)
+    return r, res
+
+
+def sc_aj():
+    """rc13.11.34 (2) (232611: fight_hz 4.1 - checks 40 / dead 34 / body 25 / rest 33 ms + track 100 ms a beat): a picture
+    costs 30 ms, the detector is a 6/s thread -> fight_hz >= 6 (the rc13.11.33 beat measured on the same scene)."""
+    r0, old = _speed_run("aj_old", True)
+    r0.cleanup()
+    r, res = _speed_run("aj", False)
+    res.update(old_fight_hz=old["fight_hz"], old_loop={k: v["p50"] for k, v in (old["loop"] or {}).items()},
+               loop={k: v["p50"] for k, v in (res["loop"] or {}).items()}, old_engage_ms=old["engage_ms"])
+    print(f"   aj: fight_hz {old['fight_hz']} -> {res['fight_hz']}; loop p50 ms before {res['old_loop']}")
+    print(f"   aj: loop p50 ms after {res['loop']}")
+    check((res["fight_hz"] or 0) >= 6.0, f"aj: fight_hz >= 6 with 30 ms pictures ({old['fight_hz']} -> {res['fight_hz']})")
+    check(all(m.dead_t is not None for m in r.game.monsters), f"aj: all 3 killed ({r.game.kills})")
+    return r, res
+
+
+def sc_ak():
+    """rc13.11.34 A (232611: 16 picks past a takeable nearer box): one monster 40 px from us, a pack of 3 at ~200 px ->
+    the near one is dragged first; summary picked_not_nearest_pct < 10."""
+    lead = (120, 0)
+    feet = [_mob_at(lead, -42, 8), _mob_at(lead, 190, -60), _mob_at(lead, 215, -40), _mob_at(lead, 200, -95)]
+
+    def extra(acc, game, run, hold):
+        acc.scan.melee_approach = "walk"
+    r, res = _zone_scene("ak", lead, feet, [], seconds=30.0, hp_sec=2.0, extra=extra, checks=False)
+    first = r.game.dragged[0] if r.game.dragged else None
+    pct = (r.summary or {}).get("picked_not_nearest_pct")
+    res.update(first_dragged=first, picked_not_nearest_pct=pct)
+    check(first == 0, f"ai: the monster 40 px away is dragged first (dragged {r.game.dragged[:4]})")
+    check(pct is not None and pct < 10, f"ak: picked_not_nearest_pct < 10 ({pct})")
+    check(all(m.dead_t is not None for m in r.game.monsters), f"ak: all 4 killed ({r.game.kills})")
+    return r, res
+
+
+def _walk_run(name, mode):
+    lead = (-120, 0)
+
+    def extra(acc, game, run, hold):
+        acc.scan.melee_approach = mode
+    return _zone_scene(name, lead, [_mob_at(lead, -220, 0), _mob_at(lead, -60, -190)], [], seconds=25.0, hp_sec=2.0,
+                       extra=extra, checks=False)
+
+
+def sc_al():
+    """rc13.11.34 B: a monster 220 px away, melee_approach walk -> ground clicks and no drag before it is within
+    melee_engage_px (70 feet to feet), then the drag; the same scene with "drag" -> approach_ms of both."""
+    r0, res0 = _walk_run("al_drag", "drag")
+    a0 = ((r0.summary or {}).get("approach_ms") or {})
+    r0.cleanup()
+    r, res = _walk_run("al", "walk")
+    a1 = (r.summary or {}).get("approach_ms") or {}
+    drags = [e for e in r.events if e["kind"] == "drag_chat" and e.get("why") == "first"]
+    first_drag_t = (r.rec_t0 + drags[0]["t"]) if drags else None
+    clicks = [t for t, _d, _w in r.game.walk_clicks if first_drag_t is None or t < first_drag_t]
+    res.update(approach_walk=a1, approach_drag=a0, walk_clicks_first=len(clicks),
+               walk_clicks_per_target=(r.summary or {}).get("walk_clicks_per_target"),
+               first_drag_dist=drags[0]["dist"] if drags else None)
+    print(f"   al: approach_ms walk {a1.get('p50')} / drag {a0.get('p50')} (p50); walk p90 {a1.get('p90')} / "
+          f"drag p90 {a0.get('p90')}")
+    check(len(clicks) >= 1, f"al: {len(clicks)} ground click(s) before the first drag")
+    check(drags and drags[0]["dist"] <= 100, f"al: the first drag at {drags[0]['dist'] if drags else None} px (<= 100)")
+    check(all(m.dead_t is not None for m in r.game.monsters), f"al: both killed ({r.game.kills})")
+    check(a1.get("n", 0) >= 2 and a0.get("n", 0) >= 2, f"al: approach_ms measured both ways ({a1}, {a0})")
+    return r, res
+
+
+def sc_am():
+    """rc13.11.34 B3: walking to A 200 px away, B shows up 55 px from us -> the walk switches to B (walk_switch), B is
+    dragged first."""
+    lead = (-120, 0)
+    hold2 = {}
+
+    def extra(acc, game, run, hold):
+        acc.scan.melee_approach = "walk"
+
+        def tick(g):
+            if "b" not in hold2 and g.walk_clicks:
+                hold2["b"] = g.add(g.P[0] + 55, g.P[1] + 12, hp_sec=2.0, aggro_px=0)
+        game.tick_fn = tick
+    r, res = _zone_scene("am", lead, [_mob_at(lead, -200, 0)], [], seconds=20.0, hp_sec=2.0, extra=extra, checks=False)
+    b = hold2.get("b")
+    sw = [e for e in r.events if e["kind"] == "walk_switch"]
+    res.update(walk_switch=len(sw), dragged=r.game.dragged[:3])
+    check(b is not None and sw, f"am: walk_switch to the near one ({sw[:1]})")
+    check(b is not None and r.game.dragged and r.game.dragged[0] == b.id, f"am: B dragged first ({r.game.dragged[:3]})")
+    return r, res
+
+
+def sc_an():
+    """rc13.11.34 B3: walking to A, A vanishes (another player's kill) -> the lock is let go at lock_lost_sec and the
+    next action (walk click / drag) toward B comes <= 400 ms after that, no stop."""
+    lead = (-120, 0)
+    mark = {}
+
+    def extra(acc, game, run, hold):
+        acc.scan.melee_approach = "walk"
+
+        def tick(g):
+            a = hold["mobs"][0]
+            if "t" not in mark and g.walk_clicks and a.dead_t is None:
+                mark["t"], mark["n"], mark["d"] = g.t, len(g.walk_clicks), g.drags
+                a.x = a.x - 5000.0
+        game.tick_fn = tick
+    r, res = _zone_scene("an", lead, [_mob_at(lead, -150, 0), _mob_at(lead, -40, 200)], [], seconds=20.0, hp_sec=2.0,
+                         extra=extra, checks=False)
+    gone = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "fight_end" and e.get("outcome") == "gone"]
+    nxt = [t for t, _d, _w in r.game.walk_clicks[mark.get("n", 0):]]
+    t_lost = gone[0] if gone else None
+    after = [t for t in nxt if t_lost is not None and t >= t_lost]
+    ms = round(1000 * (after[0] - t_lost)) if after else None
+    res.update(lost_to_action_ms=ms, vanish_to_lost_ms=round(1000 * (t_lost - mark["t"])) if t_lost and "t" in mark
+               else None)
+    check(ms is not None and ms <= 400, f"an: lock lost -> next walk click toward B in {ms} ms (<= 400)")
+    check(r.game.monsters[1].dead_t is not None, "an: B killed")
+    return r, res
+
+
+def sc_ao():
+    """rc13.11.34 (4) (231747: kill -> next 19.2 / 19.1 / 8.8 s "follow"): the leader walks W at 50 px/s, a monster stands
+    in its zone ahead -> it is killed while the leader still walks (the follow stops for it); the detector is a thread."""
+    global FAKE_DET_FPS
+    FAKE_DET_FPS = 6
+
+    def walks(acc, game, run):
+        acc.scan.melee_pull, acc.scan.leader_stop_px, acc.scan.pull_zone_px = True, 140, 250
+        acc.scan.melee_approach = "walk"
+        game.add(game.leader[0] - 260, game.leader[1] - 30, hp_sec=3.0, aggro_px=0)
+
+        def tick(g):
+            if 2.0 <= g.t < 16.0:
+                g.leader = (g.leader[0] - 50.0 * g._dt, g.leader[1])
+        game.tick_fn = tick
+    try:
+        r = Run("prince", "sword", move_range=0, leader_steps=_px_steps(140), leader_dir=(-1, 0), setup=walks,
+                seconds=24.0)
+    finally:
+        FAKE_DET_FPS = 0
+    res = r.general("ao")
+    m = r.game.monsters[0]
+    res.update(kill_t=round(m.dead_t, 1) if m.dead_t else None)
+    check(m.dead_t is not None and m.dead_t < 16.0, f"ao: the monster in the zone killed while the leader walks "
+                                                    f"(t {res['kill_t']})")
+    return r, res
+
+
 SCENARIOS = {"t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "u": sc_u, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2,
              "s": sc_s, "s2": sc_s2, "s3": sc_s3,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5, "t6": sc_t6,
              "v": sc_v, "w": sc_w, "x": sc_x, "y": sc_y, "z": sc_z,
-             "aa": sc_aa, "ab": sc_ab, "ac": sc_ac, "ad": sc_ad, "ae": sc_ae, "ag": sc_ag, "ah": sc_ah}
+             "aa": sc_aa, "ab": sc_ab, "ac": sc_ac, "ad": sc_ad, "ae": sc_ae, "ag": sc_ag, "ah": sc_ah, "ai": sc_ai, "ai2": sc_ai2, "aj": sc_aj, "ak": sc_ak, "al": sc_al, "am": sc_am, "an": sc_an,
+             "ao": sc_ao}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

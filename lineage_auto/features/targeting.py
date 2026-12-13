@@ -25,7 +25,7 @@ from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
 from . import weapon
 from .base import Feature
-from .leader import MOB_FOOT_DY, LeaderHome, mob_foot, standing
+from .leader import LEADER_HIT_PX, MOB_FOOT_DY, LeaderHome, mob_foot, standing
 
 MOTION_SETTLE = 0.05
 # Gap between the two frames of the (legacy) motion grab.
@@ -1072,6 +1072,7 @@ class TargetingFeature(Feature):
             self.ctx.recorder.event("queue_hit" if hit else "queue_miss", via=via if hit else None,
                                     boxes=len(points), ms=round(1000 * (time.perf_counter() - t0)), why=why)
         if target is not None:
+            self.pick_trace(target, char, "next")  # rc13.11.34 A3: the queued next target too
             self.last_phase = {"detect_ms": 0, "probe_ms": round(1000 * (time.perf_counter() - t0)),
                                "frame_t": self._frame_t, "why": via if via in ("plan", "fresh") else "next",
                                "start_t": start_t, "end_t": time.time()}
@@ -1140,6 +1141,7 @@ class TargetingFeature(Feature):
         self.ctx.state["mobs_seen"], self.ctx.state["char"] = hits, tuple(char)  # PLAN 0.41: combat._crowd
         self.ctx.state["mobs_near"] = [p for p in hits
                                        if math.hypot(p[0] - char[0], p[1] - char[1]) <= MELEE_DIST]
+        self.det_new = new  # rc13.11.34: combat reads without waiting - a box seen only on a NEW detection
         if new:
             self._det_t = (getattr(self, "_det_t", [])[-4:]) + [time.time()]  # rc13.2: combat._gone_sec
             n = sum(1 for p in hits if math.hypot(p[0] - char[0], p[1] - char[1]) <= FOLLOW_PX)
@@ -1491,7 +1493,8 @@ class TargetingFeature(Feature):
             self.ctx.recorder.frame(frame, hits, char=char, detect_ms=detect_ms, extra=self._rec_extra())
 
         self.last_monsters = list(hits)
-        self.note_snap(hits)  # rc13.11.10 item 4: approaching() during a fight too
+        if getattr(self, "det_new", True):  # rc13.11.34: the same detection read again is no new snapshot
+            self.note_snap(hits)  # rc13.11.10 item 4: approaching() during a fight too
         self.last_figures = list(figures)
         self.last_dies = list(dies)
         def pick(points):
@@ -1745,11 +1748,14 @@ class TargetingFeature(Feature):
         return math.hypot(p[0] - char[0], p[1] - char[1]) <= NEAR_FIRST_PX * self.ctx.rect().w / 1280.0
 
     def protect_key(self, lead, p, char, pts=()):
-        """rc13.11.29 D: the NEXT lock of a guarding sword - (a) at the leader's feet, (b) hitting us, (c) the rest of the
-        zone. rc13.11.33 (8): in each, the cheapest walk from us first (walk_cost; was: nearest the leader)."""
+        """rc13.11.29 D: the NEXT lock of a guarding sword. rc13.11.34 A (232611: the bot walked past near boxes to a pack):
+        (0) hitting us, (1) at the leader's or a member's feet, (2) the rest of the zone; in each the cheapest walk from
+        us (walk_cost WITHOUT the pack bonus - pick_order uses it only between boxes within scan.near_tie_px)."""
         w = self.ctx.rect().w
-        rank = 0 if lead.on_leader(p, w) else 1 if self.hitting_us(p, char) else 2
-        return (rank, self.walk_cost(p, char, pts))
+        hit = LEADER_HIT_PX * w / 1280.0
+        rank = (0 if self.hitting_us(p, char) else 1 if lead.on_leader(p, w)
+                or any(math.hypot(p[0] - mx, p[1] - my) <= hit for mx, my in getattr(self, "_team", ())) else 2)
+        return (rank, self.walk_cost(p, char))
 
     def walk_cost(self, p, char, pts=()):
         """rc13.11.33 (8): what reaching ``p`` costs, in px at 1280 - the ground distance from us (hypot(dx, dy x
@@ -1778,8 +1784,65 @@ class TargetingFeature(Feature):
         zl = getattr(self, "zone_lead", None)
         lead = zl() if callable(zl) else None
         if lead is not None:  # rc13.11.29 D: a guarding sword - the leader's threats first
-            return sorted(pts, key=lambda p: self.protect_key(lead, p, char, pts))
+            keyed = sorted(((self.protect_key(lead, p, char), p) for p in pts), key=lambda e: e[0])
+            return self._tie_pack(keyed, pts)
         return sorted(pts, key=lambda p: (self.pick_group(p, char), math.hypot(p[0] - char[0], p[1] - char[1])))
+
+    def _tie_pack(self, keyed, pts):
+        """rc13.11.34 A1: [(key, p)] in order -> the points; among the first ones of the head's rank within
+        scan.near_tie_px of its walk cost, the one with the most boxes within scan.pull_cluster_px goes first."""
+        tie = getattr(self.scan, "near_tie_px", 30)
+        cl = getattr(self.scan, "pull_cluster_px", 0) * self.ctx.rect().w / 1280.0
+        if len(keyed) > 1 and cl and tie:
+            (r0, c0), _p = keyed[0]
+            head = [e for e in keyed if e[0][0] == r0 and e[0][1] <= c0 + tie]
+
+            def pack(q):
+                return sum(1 for o in pts if o is not q and 0 < math.hypot(o[0] - q[0], o[1] - q[1]) <= cl)
+            best = max(head, key=lambda e: (pack(e[1]), -e[0][1]))
+            if best is not keyed[0]:
+                keyed.remove(best)
+                keyed.insert(0, best)
+        return [p for _k, p in keyed]
+
+    def pick_trace(self, target, char, via):
+        """rc13.11.34 A2: event target_pick {dist, nearest_dist, skipped: [{dist, why}]} - every box of the newest
+        detection nearer than the pick and why it was passed over: self / wall_ban / member / the out_of_range sub
+        reason / corpse / blocked / hover_miss (hovered: no attack cursor) / priority (a lower protect rank won) /
+        tie (within near_tie_px: the pack bonus) / order (nearer, takeable, ranked later = picked_not_nearest)."""
+        rec = self.ctx.recorder
+        if rec is None or char is None or target is None:
+            return
+        t = target.local if hasattr(target, "local") else target
+        d = math.hypot(t[0] - char[0], t[1] - char[1])
+        others = [p for p in (self.last_monsters or ()) if math.hypot(p[0] - t[0], p[1] - t[1]) > LOCK_FOLLOW_RADIUS]
+        zl = getattr(self, "zone_lead", None)
+        lead = zl() if callable(zl) else None
+        k_t = self.protect_key(lead, t, char) if lead is not None else None
+        skipped = []
+        for p in sorted(others, key=lambda q: math.hypot(q[0] - char[0], q[1] - char[1])):
+            dp = math.hypot(p[0] - char[0], p[1] - char[1])
+            if dp >= d:
+                break
+            why = self.skip_why(p, char)
+            if why is None:
+                if self._is_corpse_blob(p):
+                    why = "corpse"
+                elif self.is_blocked(p):
+                    why = "blocked"
+                elif self._recent_miss(p):
+                    why = "hover_miss"
+                elif k_t is not None:
+                    k_p = self.protect_key(lead, p, char)
+                    why = ("priority" if k_t[0] < k_p[0] else
+                           "tie" if k_t[1] - k_p[1] <= getattr(self.scan, "near_tie_px", 30) else "order")
+                else:
+                    why = "priority" if self.pick_group(t, char) < self.pick_group(p, char) else "order"
+            skipped.append({"dist": round(dp), "why": why})
+        nearest = min((math.hypot(p[0] - char[0], p[1] - char[1]) for p in others), default=None)
+        rec.event("target_pick", rule="near" if not skipped else "far", via=via, dist=round(d),
+                  nearest_dist=round(min(d, nearest)) if nearest is not None else round(d), skipped=skipped[:8],
+                  boxes=len(others) + 1, group=self.pick_group(t, char))
 
     def pick_group(self, p, char):
         """rc13.11.8 B2: 0 = next to us, 1 = coming at us, 2 = the rest. rc13.11.9 A4: 0.5 = a lock we left wounded."""
@@ -1855,11 +1918,7 @@ class TargetingFeature(Feature):
         t1 = time.perf_counter()
         target = self.probe(points, rect)
         if target and self.ctx.recorder:
-            # rc13.8: ``points`` is nearest first, so rank 0 = the nearest box was taken ("near")
-            d = math.hypot(target.local[0] - char[0], target.local[1] - char[1])
-            rank = next((i for i, p in enumerate(points) if tuple(p) == tuple(target.local)), -1)
-            self.ctx.recorder.event("target_pick", rule="near" if rank == 0 else "far", rank=rank,
-                                    dist=round(d), boxes=len(points), group=self.pick_group(target.local, char))
+            self.pick_trace(target, char, "acquire")  # rc13.11.34 A2 (was: rank in the candidate list)
         probe_ms = 1000 * (time.perf_counter() - t1)
         timing = f"detect {1000 * (t1 - t0):.0f}ms probe {probe_ms:.0f}ms"
         if target:

@@ -120,6 +120,14 @@ def in_view(dx, dy, client_w=1280):
     return abs(dx) <= VIEW_HALF_W * k and (dy <= VIEW_DOWN * k if dy > 0 else -dy <= VIEW_UP * k)
 
 
+def pull_room(view_pct, zone_px, ky, margin_px):
+    """rc13.11.34 (3): px at 1280 the pull frame (VIEW_* x view_pct round the leader's feet) reaches past the zone + its
+    exit margin on each side ({"h", "up", "down"}; the zone is an ellipse: zone / ky up and down). <= 0 = no room."""
+    k, ky = view_pct / 100.0, max(1.0, float(ky))
+    return {"h": round(VIEW_HALF_W * k - zone_px - margin_px), "up": round(VIEW_UP * k - zone_px / ky - margin_px),
+            "down": round(VIEW_DOWN * k - zone_px / ky - margin_px)}
+
+
 def view_px(ux, uy, client_w=1280):
     """Screen px along the unit direction (ux, uy) up to the edge of in_view."""
     k = client_w / 1280.0

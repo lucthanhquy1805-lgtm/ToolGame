@@ -363,7 +363,8 @@ def test_next_order():
     far_in = _mob_at_foot((feet[0] - 300, feet[1]), 1280)
     near_in = _mob_at_foot((feet[0] + 150, feet[1] - 60), 1280)
     order = tgm.TargetingFeature.pick_order(tg, [far_in, near_in, on_us, at_leader], char)
-    check(order == [at_leader, on_us, near_in, far_in], f"D: next = at the leader, on us, then nearest the leader ({order})")
+    # rc13.11.34 A: hitting us first, then at the leader's feet, then the cheapest walk from us (rc13.11.33 (8))
+    check(order == [on_us, at_leader, near_in, far_in], f"D: next = on us, at the leader, then the zone by walk ({order})")
 
 
 # ---------------------------------------------------------------------------------------------- F1 rescue

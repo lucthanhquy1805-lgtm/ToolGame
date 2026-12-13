@@ -788,6 +788,40 @@ The dev machine has no game; the bot will run on a separate game PC.
   s_per_mob / by_mob / lure_no_aggro / type_skip, Stats tab lines rep_pull_success / rep_pull_mobs. `_tank_pull` "home"
   tolerance = max(HOME_TOL_PX, follow_hyst_px) (40 px inside the ring: no follow, no trip - e2e s). Not done: no monster HP
   bar exists (detect_boost_mob_hp), no fixed post-drag wait to cap (engage_wait_max_ms).
+- rc13.11.34: `python tests/test_rc13_11_34.py` + `tests/test_combat_e2e.py ai ai2 aj ak al am an ao` (build.ps1 runs both;
+  prince sword mG1RN30H/rc131133_1213_2144/20261213_232611_hunt + 231747 / 232328 / 233725, json only; report
+  `python tests/rc13_11_34_report.py [<rec>]`) - every new number is a Hunt tab box (VI/EN/KR tooltips). (1) 38 of 114
+  fights ended approach_stuck, 36 with the attack cursor, 14 at 72-98 px: a lock is melee when the attack cursor is on it
+  and its feet (`leader.mob_foot`) are within `scan.melee_reach_px` 110 of ours (the char point = our feet), and
+  approach_stuck fires only past that reach on a lock never hit this fight (`attacked`: melee / hitting us); event
+  approach_stuck {dist, s, attacked, foot, reach, mode}, summary approach_stuck_while_attacking (target 0). (2) fight_loop_ms
+  was checks 40 / dead 34 / body 25 / rest 33 + track 100 ms: `vision/capture.BeatGrabber` (BotContext wraps every grabber)
+  = ONE picture per fight beat for every reader on the session thread (`begin` / `end` in combat.engage, a smaller box
+  inside the client is cut from it, any input sent (`InputController.sent`) or `BEAT_FRAME_MAX_SEC` 0.1 = a new one, the
+  detector thread grabs its own); the beat reads the newest detection without waiting (`combat.FIGHT_TRACK_WAIT_SEC` 0,
+  `targeting.det_new`: box_t / note_snap only on a new one); cure / buff / MP pending / rescue every
+  `scan.fight_slow_every` 3 beats; laps per sub-step (checks.cure / checks.health / checks.buff / dead.probe / dead.exp /
+  body.leader / rest.keep / rest.switch / rest.skill). e2e `aj` (a picture 30 ms, `FakeDetector` 6/s thread,
+  `GRAB_COST_SEC` / `FAKE_DET_FPS`): fight_hz 6.1 -> 16.1. (3) Hunt tab orange `warn_pull_room` when no side of the pull
+  frame reaches `scan.pull_room_min_px` 60 past zone + zone_exit_margin_px (`pull_trip.pull_room`,
+  `scan_panel.pull_room_short`; 60 % / 250 / k 1.5 = h 8 / up 7 / down -59), event room_check, summary pull_room_px.
+  (4) `session._zone_fight`: a fightable box (`_zone_boxes`: in_guard + skip_why None) in the leader's zone = no follow
+  while the leader is within `leash()` steps, also inside a follow slice (follow_stop why zone_mob); follow_click /
+  kill_next.over_2s "follow" carry zone_boxes; C: event idle_detail {s, why, boxes_in_zone, boxes_on_screen, nearest_dist,
+  leader_moving} with idle_warn. A: `targeting.protect_key` = (0 hitting us, 1 at the leader's / a member's feet, 2 the
+  rest) + walk_cost WITHOUT the pack bonus; `_tie_pack` takes the pack only among boxes within `scan.near_tie_px` 30 of
+  the head; `pick_trace` = event target_pick {via acquire / next, dist, nearest_dist, skipped [{dist, why self / wall_ban /
+  member / zone... / corpse / blocked / hover_miss / priority / tie / order}]}, summary picked_not_nearest_pct (an "order"
+  skip > 40 px nearer; real 232611 10.7 %, mostly the lock just left by approach_stuck) / picked_skip_why. B:
+  `scan.melee_approach` "walk" (default; old e2e scenarios pin "drag"): `combat._walk_approach` ground clicks at
+  `_walk_point` (`melee_stop_short_px` 30 before its feet, off every box / player sprite: sideways, then back) every
+  `walk_reclick_sec` 0.35 (not within follow_reclick_px of the last one unless no progress) until feet <= `melee_engage_px`
+  70, then the drag; on the way lock lost (lock_lost_sec) = gone at once, a box `near_switch_px` 60 nearer / hitting us =
+  walk_switch, no nearer approach_stuck_sec after the first click = approach_stuck (mode walk), WALK_MAX_SEC 8 / no clear
+  ground = the drag; ctx.note_walk reason attack_walk. Event approach {ms pick -> first melee, mode, walk_clicks, d0},
+  summary approach_ms {p50, p90, by_mode} / walk_clicks_per_target / walk_switch (e2e al: walk 1333 / drag 829 ms p50 - the
+  fake game walks both at one speed). (5) the lure name read again `LURE_NAME_RETRY_SEC` 0.12 later (every rc131133
+  pull_result mob was null: pull_mobs.json got nothing per kind, pull_type_skip could never fire), event lure_name.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

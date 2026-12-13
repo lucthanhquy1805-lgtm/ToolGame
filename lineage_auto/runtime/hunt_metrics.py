@@ -25,6 +25,7 @@ def slow_reason(events, a, b):
     return "no_box"
 
 
+NOT_NEAREST_PX = 40  # rc13.11.34 A2: a pick this much farther than a nearer takeable box = picked_not_nearest
 NEXT_SLOW_MS = 2000  # rc13.11.33 (9): kill -> next over this = listed in kill_next.over_2s with why
 
 
@@ -125,6 +126,21 @@ def metrics(events, duration, kills=None, frames=None):
     # rc13.11.33 (9) / B / C: kill -> next with every slow one and why, the next target used, lost lock -> next drag
     over = [{"t": round(e["t"], 1), "ms": e["ms"], "why": next_why(events, e["t"] - e["ms"] / 1000.0, e["t"] - 0.01)}
             for e in events if e.get("kind") == "kill_next" and (e.get("ms") or 0) > NEXT_SLOW_MS]
+    for o in over:  # rc13.11.34 (4): a "follow" wait - how many fightable boxes stood in the zone meanwhile
+        if o["why"] == "follow":
+            zb = [e.get("zone_boxes") for e in events if e.get("kind") in ("follow_click", "follow_stop")
+                  and o["t"] - o["ms"] / 1000.0 <= e.get("t", -1) <= o["t"] and e.get("zone_boxes") is not None]
+            o["zone_boxes"] = max(zb) if zb else None
+    # rc13.11.34: approach_stuck on a lock being hit (target 0), picks past a nearer takeable box, approach time / clicks
+    stuck = [e for e in events if e.get("kind") == "approach_stuck"]
+    tp = [e for e in events if e.get("kind") == "target_pick" and "skipped" in e]
+    not_near = [e for e in tp if any(x.get("why") == "order" and e.get("dist", 0) - x.get("dist", 0) > NOT_NEAREST_PX
+                                     for x in e.get("skipped") or ())]
+    appr = [e for e in events if e.get("kind") == "approach" and e.get("ms") is not None]
+    by_mode = {}
+    for e in appr:
+        by_mode.setdefault(str(e.get("mode")), []).append(e["ms"])
+    room = next((e for e in reversed(events) if e.get("kind") == "room_check"), None)
     loss = [e["ms"] for e in events if e.get("kind") == "switch_after_loss" and e.get("ms") is not None]
     qm_why = {}
     for e in events:
@@ -137,7 +153,21 @@ def metrics(events, duration, kills=None, frames=None):
                           if (qh2 := sum(1 for e in events if e.get("kind") == "queue_hit")) is not None and next_ms
                           else None),
         "next_miss_why": qm_why,
-        "approach_stuck": sum(1 for e in events if e.get("kind") == "approach_stuck"),
+        "approach_stuck": len(stuck),
+        "approach_stuck_while_attacking": sum(1 for e in stuck if e.get("attacked") or (
+            e.get("foot") is not None and e["foot"] <= e.get("reach", 110))),
+        "picked_not_nearest_pct": round(100.0 * len(not_near) / len(tp), 1) if tp else None,
+        "picked_skip_why": dict(sorted({w: sum(1 for e in tp for x in e.get("skipped") or () if x.get("why") == w)
+                                        for w in {x.get("why") for e in tp for x in e.get("skipped") or ()}}.items())),
+        "approach_ms": {"p50": _pct([e["ms"] for e in appr], 50), "p90": _pct([e["ms"] for e in appr], 90),
+                        "n": len(appr), "by_mode": {m: {"p50": _pct(v, 50), "p90": _pct(v, 90), "n": len(v)}
+                                                    for m, v in by_mode.items()}},
+        "walk_clicks_per_target": (round(sum(e.get("walk_clicks") or 0 for e in appr) / len(appr), 2)
+                                   if appr else None),
+        "walk_switch": sum(1 for e in events if e.get("kind") == "walk_switch"),
+        "idle_detail": [{k: e.get(k) for k in ("t", "s", "why", "boxes_in_zone", "boxes_on_screen", "nearest_dist",
+                                               "leader_moving")} for e in events if e.get("kind") == "idle_detail"][-20:],
+        "pull_room_px": {k: room.get(k) for k in ("h", "up", "down")} if room else None,
         "pull_abort_leader": sum(1 for e in events if e.get("kind") == "pull_abort_leader"),
         "odo_scale": next((e.get("k") for e in reversed(events) if e.get("kind") == "odo_scale"), None),
         "heal_latency_ms": {"p50": _pct(lat, 50), "p90": _pct(lat, 90), "n": len(lat)},

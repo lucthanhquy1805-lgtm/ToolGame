@@ -260,6 +260,7 @@ BUFF_WHEN = ("always", "fight", "idle")  # rc13.11.12: "Khi nào"
 BUFF_MP_STOP_HAND = 30  # rc13.11.12: default "Dừng khi MP dưới %" of a non-wizard buff row
 GUARD_PX_MIN, GUARD_PX_MAX = 100, 600  # rc13.5: guard zone around the leader, screen px
 PULL_ROLES = ("rotate", "always", "guard")  # rc13.11.30 scan.pull_role
+MELEE_APPROACHES = ("walk", "drag")  # rc13.11.34 scan.melee_approach
 PULL_REV = 1  # rc13.5: configs before it had pull_mode on with home_mode leader (021116 / 005134) -> off once
 MOVE_RANGE_MELEE = 8  # a knight / prince guards the leader this close when nothing says otherwise
 # rc12.4 (mG1RN30H/r235758: 215 boxes skipped at ~177 px with 5): a melee config saved before this rev with the
@@ -452,6 +453,21 @@ class ScanSettings:
     next_box_fresh_ms: int = 300
     lock_track_px: int = 60
     lock_lost_sec: float = 0.4
+    # rc13.11.34 (mG1RN30H/rc131133_1213_2144/20261213_232611_hunt): approach_stuck only while walking to a lock farther
+    # than melee_reach_px (feet to feet) that shows no sign of being hit; the slow fight checks run every
+    # fight_slow_every beats; the Hunt tab warns when the pull frame leaves under pull_room_min_px past the zone on
+    # every side; the cluster bonus only breaks ties within near_tie_px. A sword walks to its target by ground clicks
+    # ("walk": every walk_reclick_sec, melee_stop_short_px short of its feet) and drags it at melee_engage_px; a box
+    # near_switch_px nearer (or hitting us) takes over the walk. "drag" = the old drag from afar.
+    melee_reach_px: int = 110
+    fight_slow_every: int = 3
+    pull_room_min_px: int = 60
+    near_tie_px: int = 30
+    melee_approach: str = "walk"
+    melee_engage_px: int = 70
+    melee_stop_short_px: int = 30
+    walk_reclick_sec: float = 0.35
+    near_switch_px: int = 60
     # the lure (melee pull): back for the leader (a fightable monster in its zone / its party bar under this %), who
     # follows on the way home, a trip "works" when a monster from that way enters the zone and dies in
     # pull_success_sec; a monster kind followed < pull_follow_min_pct of 5+ lures is lured no more; walk within
@@ -616,6 +632,15 @@ class ScanSettings:
             next_box_fresh_ms=min(2000, max(0, int(data.get("next_box_fresh_ms", 300)))),
             lock_track_px=min(300, max(10, int(data.get("lock_track_px", 60)))),
             lock_lost_sec=min(5.0, max(0.1, float(data.get("lock_lost_sec", 0.4)))),
+            melee_reach_px=min(400, max(40, int(data.get("melee_reach_px", 110)))),
+            fight_slow_every=min(10, max(1, int(data.get("fight_slow_every", 3)))),
+            pull_room_min_px=min(300, max(0, int(data.get("pull_room_min_px", 60)))),
+            near_tie_px=min(200, max(0, int(data.get("near_tie_px", 30)))),
+            melee_approach=(data.get("melee_approach") if data.get("melee_approach") in MELEE_APPROACHES else "walk"),
+            melee_engage_px=min(200, max(30, int(data.get("melee_engage_px", 70)))),
+            melee_stop_short_px=min(100, max(0, int(data.get("melee_stop_short_px", 30)))),
+            walk_reclick_sec=min(2.0, max(0.1, float(data.get("walk_reclick_sec", 0.35)))),
+            near_switch_px=min(300, max(0, int(data.get("near_switch_px", 60)))),
             pull_abort_on_zone_mob=bool(data.get("pull_abort_on_zone_mob", True)),
             pull_abort_leader_hp=min(100, max(0, int(data.get("pull_abort_leader_hp", 80)))),
             follow_track_px=min(200, max(5, int(data.get("follow_track_px", 40)))),
