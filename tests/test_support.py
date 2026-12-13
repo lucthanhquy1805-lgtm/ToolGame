@@ -253,9 +253,11 @@ def test_members():
     who = lambda row: [b for b, w in buffs if w == row]  # noqa: E731
     assert who(1) == ["winged_sword", "haste", "cross"], buffs
     assert who(2) == ["haste", "pinwheel"], buffs
-    assert who(3) == ["winged_sword", "haste", "cross", "pinwheel"], "unknown member: the spell list"
+    # rc13.11.32: every party skill here is in some member's own list = per-member skills; a member without a list
+    # gets only the shared skills nobody lists (none here)
+    assert who(3) == [], "unknown member: no per-member skill"
     assert who(0) == ["shield"], buffs
-    assert buffs[:4] == [("shield", 0), ("winged_sword", 1), ("winged_sword", 3), ("haste", 1)], "table order"
+    assert buffs[:4] == [("shield", 0), ("winged_sword", 1), ("haste", 1), ("haste", 2)], "table order"
     # 마도활 (no list) is saved as a member after REGISTER_READS reads, with an empty list = the default
     assert [e for e in events if e["kind"] == "member_new"] and len(ctx.account.support.members) == 4
     # the rows move (elf on row 1, prince on row 3): the lists follow the names

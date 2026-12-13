@@ -136,8 +136,8 @@ class LeaderHome:
         self._mv = []  # rc13.11.31: (time, epoch, leader world position) of the real reads (moving())
         self._snaps, self._snap_id = [], None  # rc13.11.30 F2/F3: (time, [(box, feet distance)]) of the last reads
         self.side_mem, self._side_mem_t = [0.0] * 8, None  # rc13.11.30 F3 (session loads / saves it per map)
-        self._side, self._side_t = None, -1e9  # unit leader -> the guard spot chosen by F3 / F6, None = free
-        self.split = None  # rc13.11.30 F6: our half of the zone (unit vector) while another melee guards the other
+        self._side, self._side_t = None, -1e9  # unit leader -> the guard spot chosen by F3, None = free
+        self._held = []  # rc13.11.32: (monster feet, time) last counted in the zone (scan.zone_hold_sec)
         self.follow_t = None
         self._far_since = None
         self.stand_px = None  # px from the crown when the last follow stopped (summary follow_stop_px)
@@ -304,7 +304,7 @@ class LeaderHome:
             vx, vy = vx + self.velocity[0] * k * ahead, vy + self.velocity[1] * k * ahead
         if self._stand_dir is not None:  # rc13.11.28: the spot we stood on
             ux, uy = self._stand_dir
-        if self._side is not None:  # rc13.11.30 F3 / F6: the side monsters come from / opposite the other melee
+        if self._side is not None:  # rc13.11.30 F3: the side monsters come from
             ux, uy = self._side
         ring = self.stop_px(client_w)
         return (char[0] + vx + ux * ring, char[1] + vy + uy * ring)
@@ -396,9 +396,23 @@ class LeaderHome:
 
     def in_guard(self, p, client_w=None, box=None):
         """rc13.11.29: THE zone test - a monster (box centre ``p``) within scan.pull_zone_px of the leader's feet.
-        Every caller (targeting, session pull / kill note, pull_trip, _pull_hold, hunt_metrics) goes through here."""
+        Every caller (targeting, session pull / kill note, pull_trip, _pull_hold, hunt_metrics) goes through here.
+        rc13.11.32 (005742 t 84-86: the centre moved 639 -> 928 px in 2 s, boxes flipped in / out): a monster counted
+        in the zone stays in for scan.zone_hold_sec (its feet within TRACK_MATCH_PX of where it was counted)."""
         d = self.guard_dist(p, client_w, box)
-        return d is not None and d <= self.zone_px(client_w) + 1e-6  # 1e-6: float noise on a diagonal, not a pixel
+        if d is None:
+            return False
+        now, f = self.clock(), mob_foot(p, box, client_w)
+        hold = getattr(self.ctx.account.scan, "zone_hold_sec", 1.5) or 0.0
+        held = [h for h in getattr(self, "_held", ()) if now - h[1] <= hold]
+        if d <= self.zone_px(client_w) + 1e-6:  # 1e-6: float noise on a diagonal, not a pixel
+            if hold:
+                r = TRACK_MATCH_PX * (client_w or minimap.BASE_W) / minimap.BASE_W
+                self._held = [h for h in held if math.hypot(h[0][0] - f[0], h[0][1] - f[1]) > r] + [(f, now)]
+            return True
+        self._held = held
+        r = TRACK_MATCH_PX * (client_w or minimap.BASE_W) / minimap.BASE_W
+        return any(math.hypot(h[0][0] - f[0], h[0][1] - f[1]) <= r for h in held)
 
     def in_band(self, p, client_w=None, gap_px=0.0):
         """rc13.11.31: a monster just outside the zone - within zone_px + gap_px (px at 1280) of the leader's feet."""
@@ -477,7 +491,7 @@ class LeaderHome:
             self.update_side(client_w, now)
         return self.guard_on
 
-    # -- rc13.11.30 F2 / F3 / F6
+    # -- rc13.11.30 F2 / F3
     def _track(self, boxes, client_w, now, key=None):
         """One snapshot per new detection (mobs_seen is a new list each time: ``key`` = its id): the chains feed
         coming() and the side memory (a chain that crossed into the zone)."""
@@ -569,51 +583,26 @@ class LeaderHome:
         self._decay(now)
         self.side_mem[idx] += 1.0
 
-    def _members_in_zone(self, client_w):
-        """F6: party members on screen (targeting._team, feet) standing in the zone - taken as melee guards
-        (shortcut: the class of a member on screen is unknown; a ranged one stands off the leader as a rule)."""
-        c = self.zone_center(client_w)
-        team = self.ctx.state.get("team") or ()
-        if c is None or not self.ctx.state.get("party_melee", 0):
-            return []  # rc13.11.30 (12): no other melee icon on the party panel = no split (bows / wizards never count);
-            # rc13.11.31: unread (before the first panel read) = none too - the old default 1 split the zone blind
-        return [m for m in team if math.hypot(m[0] - c[0], m[1] - c[1]) <= self.zone_px(client_w)]
-
     def update_side(self, client_w=None, now=None):
-        """F3 / F6: the guard spot's side. scan.guard_side 1-4 = that side at once; 0 = opposite another melee in the
-        zone (F6, and our half of the zone: ``split``), else the side monsters came in from most (F3) - a change at
-        most every SIDE_TURN_SEC, only with the zone clean (called by protect() while not guarding)."""
+        """F3: the guard spot's side. scan.guard_side 1-4 = that side at once; 0 = the side monsters came in from most
+        - a change at most every SIDE_TURN_SEC, only with the zone clean (called by protect() while not guarding).
+        rc13.11.32: the F6 split (half the zone left to another melee) is gone - every box in the zone is ours."""
         now = self.clock() if now is None else now
         fixed = FIXED_SIDES.get(int(getattr(self.ctx.account.scan, "guard_side", 0) or 0))
         why, score, want = "fixed", None, fixed
         c = self.zone_center(client_w, now)
         if want is None and c is not None:
-            mates = self._members_in_zone(client_w)
-            if mates:
-                mx = sum(m[0] - c[0] for m in mates) / len(mates)
-                my = sum(m[1] - c[1] for m in mates) / len(mates)
-                n = math.hypot(mx, my)
-                want, why = ((-mx / n, -my / n) if n >= 1.0 else None), "split"
-            else:
-                self._decay(now)
-                best = max(range(8), key=lambda i: self.side_mem[i])
-                if self.side_mem[best] >= SIDE_MIN_SCORE:
-                    from .pull_trip import unit  # pull_trip -> leader at import: import at use
-                    want, why, score = unit(best), "memory", round(self.side_mem[best], 2)
-        self.split = want if why == "split" else None
+            self._decay(now)
+            best = max(range(8), key=lambda i: self.side_mem[i])
+            if self.side_mem[best] >= SIDE_MIN_SCORE:
+                from .pull_trip import unit  # pull_trip -> leader at import: import at use
+                want, why, score = unit(best), "memory", round(self.side_mem[best], 2)
         if want is None or (self._side is not None and math.hypot(want[0] - self._side[0], want[1] - self._side[1]) < 0.3):
             return
         if fixed is None and now - self._side_t < SIDE_TURN_SEC:
             return
         self._side, self._side_t = want, now
         self._event("guard_side", dir=[round(want[0], 2), round(want[1], 2)], score=score, why=why)
-
-    def mine(self, p, client_w=None):
-        """F6: a box on our half of the zone (always True without another melee guarding the other half)."""
-        if self.split is None:
-            return True
-        c, f = self.zone_center(client_w), mob_foot(p, None, client_w)
-        return c is None or (f[0] - c[0]) * self.split[0] + (f[1] - c[1]) * self.split[1] >= 0
 
     def zone_px(self, client_w=None):
         """rc13.11.27: the guard zone's radius ("Vùng đánh (px)"), client px."""
@@ -640,7 +629,7 @@ class LeaderHome:
         rows = party_bars.read_panel(frame)
         if row:
             hp = next((r["hp"] for r in rows if r["row"] == row and not r["grey"]), None)
-        if rows:  # rc13.11.30 (12): other melee members by their class icon (F6 split / the pull rotation)
+        if rows:  # rc13.11.30 (12): other melee members by their class icon (the pull rotation)
             self.ctx.state["party_melee"] = sum(1 for r in rows[1:] if not r["grey"]
                                                 and party_bars.row_class(frame, r["row"]) in party_bars.MELEE_ICONS)
         self.note_leader_hp(hp, now)

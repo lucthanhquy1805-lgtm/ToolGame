@@ -723,6 +723,33 @@ The dev machine has no game; the bot will run on a separate game PC.
   `wall_ban_sec` 3, fight_end detail = `Minimap.why_blocked`. out_of_range_skip / idle_reason `why` = sub reasons, summary
   idle_with_boxes_by_why. `party_melee` unread = 0; class icon knight.png (f_00050 row 7). `rehover_max_sec` 1: a slower
   re-hover = event rehover_slow (the 3.3 s "rehover" stall was the follow slice, now its own mark "leader").
+- rc13.11.32: `python tests/test_rc13_11_32.py` + `tests/test_combat_e2e.py aa ab ac` (build.ps1 runs both; prince sword
+  mG1RN30H/rc131131_1212_2300/20261213_005742_hunt: idle with boxes 85 / 144 s, 60 s of it "half", 3 locks "fled" at
+  55 / 32 / 135 px) - every monster in the leader's zone is ours: the F6 split is GONE (`LeaderHome.split` / `mine` /
+  `_members_in_zone`, idle reason `half`; F3 side memory stays), `crown_kept` only refuses the band OUTSIDE the zone
+  (`targeting._range_why`, `session._tank_walk.here`). A living melee lock out of the zone is never "fled" while
+  `combat._fled_hold` says near (<= `scan.lock_keep_near_px` 150 of us) / hit (hitting us, the leader or a member:
+  `leader.LEADER_HIT_PX`) / damage (our damage sign within melee_max_sec) - event fled_hold {why, dist}.
+  `LeaderHome.in_guard` keeps a monster counted in the zone in it `scan.zone_hold_sec` 1.5 (its feet within
+  TRACK_MATCH_PX, `_held`). pull_role rotate: the other melee cannot be told apart on screen (members show no name
+  over the head) = "always" + event pull_role_fallback (1 / `session.PULL_ROLE_LOG_SEC` 30 s); pull_jitter_sec left the
+  Hunt tab. Lure trip: detour walks count in `out_vec` / walked (`Trip._shift`, `_ladder` returns steps - the missing
+  detour read as the leader walking = pull_back leader_moving), an "edge" end names its edge in pull_back detail
+  (`Trip._edge`: target_out_of_lead_view / click_clipped_lead_view / screen / steps / stuck; the crown at our screen's
+  edge = leash detail crown_screen_edge), event pull_lead_read {crown, out, steps} every `LEAD_TRACE_SEC` 0.5,
+  `_tank_walk.reach` tests the box centre like the trip. idle_reason `zone_c` / `zone_d` (feet -> centre of that
+  decision), frames.jsonl zone `mobs` [foot x, y, in] = what draw_zone paints; summary `idle_with_zone_mob_s`.
+  Support (addenda, wizard m7AJBUJV/wiz_1213_1224 + wiz_1213_1241): a heal row's limit = max(row hp_below, member
+  heal_pct) (a lower member box = orange line `support_panel` `config_warnings`); event heal_missed {row, name, hp, limit,
+  why} after `SupportSettings.heal_miss_warn_sec` 3, summary heal_missed_s / member_grey_low_s_by_row; a skill in any
+  member's own list = per-member (`buff_list`, `_own_refs`), pressed for those members even when its table row is off
+  (`_used`); "buff only" -> `SupportMember.no_shared` (old ticks converted by `_members_v32`: the UNticked get
+  no_shared), skill_skip no_shared / not_in_member_list / member_skill; labels `SupportSettings.member_label` (name or
+  #N), `dedupe_members` at start + in "Dọn thành viên"; a dead press = that member again after `buff_dead_retry_sec` 5
+  and the next member in the same tick (`_dead_member`, spell_fail no_effect_member), the slot waits 60 s only after
+  NO_EFFECT_DEAD_N 3 dead in a row on >= 2 members; spell_dead {page_seen, chat, since_ok_ms} + snap "dead_press" of
+  the screen right after the key; `buff_max_wait_sec` 8: a buff held back by heals goes between two when nobody is
+  under danger_pct; `state["support_member_buffs"]` = tab lines per own-list skill, summary member_buffs.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

@@ -436,6 +436,10 @@ class ScanSettings:
     follow_hyst_px: int = 40  # standing: no follow walk until the crown is past leader_stop_px + this
     follow_reclick_px: int = 50  # no new follow click this close to the last one while that walk still goes on
     band_wait_sec: float = 1.5  # nothing to fight in the zone this long = monsters up to zone + pull_min_gap_px fought
+    # rc13.11.32: a living lock out of the zone this close to us is never "fled"; a monster counted in the zone stays
+    # in it this long (the zone centre moves with the crown reads)
+    lock_keep_near_px: int = 150
+    zone_hold_sec: float = 1.5
     wall_ban_sec: float = 3.0  # a target the minimap called walled-in is skipped this long
     rehover_max_sec: float = 1.0  # the hover that keeps the lock gives up after this many s
     # rc13.11.25 "săn theo bước" (features/pull_trip.Trip(step=True), bow and sword): the whole screen without a
@@ -581,6 +585,8 @@ class ScanSettings:
             follow_hyst_px=min(200, max(0, int(data.get("follow_hyst_px", 40)))),
             follow_reclick_px=min(300, max(0, int(data.get("follow_reclick_px", 50)))),
             band_wait_sec=min(30.0, max(0.0, float(data.get("band_wait_sec", 1.5)))),
+            lock_keep_near_px=min(600, max(0, int(data.get("lock_keep_near_px", 150)))),
+            zone_hold_sec=min(10.0, max(0.0, float(data.get("zone_hold_sec", 1.5)))),
             wall_ban_sec=min(60.0, max(0.0, float(data.get("wall_ban_sec", 3.0)))),
             rehover_max_sec=min(10.0, max(0.2, float(data.get("rehover_max_sec", 1.0)))),
             pull_rev=PULL_REV,
@@ -723,19 +729,24 @@ class SupportMember:
     """rc13.1: one party member's own buff list, kept by the picture of the NAME (vision.party_bars.name_sig),
     so a member keeps it when the party rows move. sig "self" = us (row 1). heal_pct 0 = the skill's hp_below.
     rc13.11: buffs = [[icon, every_s, hp_below], ...] in order = the ONLY skills cast on this member (empty = every
-    party / both skill of the table); every_s / hp_below 0 = the skill's own value."""
+    party / both skill of the table); every_s / hp_below 0 = the skill's own value.
+    rc13.11.32: a skill some member lists is for those members only (empty list = the shared skills nobody lists);
+    heal_pct only RAISES a heal row's limit (max of the two)."""
 
     sig: str = ""
     name: str = ""  # what the user typed (no OCR of the Korean name)
     heal_pct: int = 0
     buffs: list = field(default_factory=list)
-    only: bool = False  # rc13.11.15: "buff only the ticked members" (any ticked = the timed buffs reach only those)
+    # rc13.11.32: "no shared party skills" - a member without its own list gets no timed party buff (heals still
+    # reach it). Replaces rc13.11.15's "only" (any ticked = the shared buffs reach only those), converted on load.
+    no_shared: bool = False
 
     @classmethod
     def from_dict(cls, data):
         data = data or {}
         return cls(sig=str(data.get("sig", "")), name=str(data.get("name", "")),
-                   heal_pct=min(95, max(0, int(data.get("heal_pct", 0) or 0))), only=bool(data.get("only", False)),
+                   heal_pct=min(95, max(0, int(data.get("heal_pct", 0) or 0))),
+                   no_shared=bool(data.get("no_shared", False)),
                    buffs=[[str(b[0]), max(0.0, float(b[1] or 0)), min(100, max(0, int(b[2] or 0)))]
                           for b in data.get("buffs") or [] if isinstance(b, (list, tuple)) and len(b) == 3])
 
@@ -749,6 +760,17 @@ class SupportMember:
         """rc13.5: this member's own repeat (s) for a spell, 0 = none."""
         b = self.entry(spell)
         return float(b[1]) if b else 0.0
+
+
+def _members_v32(raw):
+    """rc13.11.32: the old "buff only the ticked" box (any ticked = the shared timed buffs reach only those) becomes
+    no_shared on every member that was NOT ticked - the same people get the same buffs."""
+    raw = [d for d in raw or [] if isinstance(d, dict)]
+    out = [SupportMember.from_dict(d) for d in raw]
+    if any(d.get("only") for d in raw) and not any("no_shared" in d for d in raw):
+        for d, m in zip(raw, out):
+            m.no_shared = m.sig != "self" and not d.get("only")
+    return out
 
 
 def _default_support_spells():
@@ -825,6 +847,9 @@ class SupportSettings:
     mp_low_pct: int = 30  # rc13.11: v1 only (migrated into the buff rows' mp_stop_pct)
     danger_pct: int = 50  # rc13.11: a member under this = heal before anything; above it buffs get their turn
     buff_between_sec: int = 5  # rc13.11.19: a due buff that waited this long goes between two heals (0 = never)
+    heal_miss_warn_sec: float = 3.0  # rc13.11.32: a member under its heal limit this long unhealed = event heal_missed
+    buff_dead_retry_sec: float = 5.0  # rc13.11.32: a buff press that did nothing: that member again after this long
+    buff_max_wait_sec: float = 8.0  # rc13.11.32: a due buff held back by heals this long goes between two (0 = never)
     version: int = SUPPORT_VERSION
     refresh_sec: float = 10.0  # a party buff with less than this left is cast again
     attack_idle: bool = False  # nothing to do -> shoot monsters in reach like an elf
@@ -850,12 +875,23 @@ class SupportSettings:
             return_page=hotbar_page(data.get("return_page"), "F2"),
             spells=[SupportSpell.from_dict(d) for d in spells] if isinstance(spells, list) else
             _default_support_spells(),
-            members=[SupportMember.from_dict(d) for d in data.get("members") or [] if isinstance(d, dict)],
+            members=_members_v32(data.get("members")),
             danger_pct=min(95, max(0, int(data.get("danger_pct", 50)))),
             buff_between_sec=min(600, max(0, int(data.get("buff_between_sec", 5)))),
+            heal_miss_warn_sec=min(60.0, max(0.0, float(data.get("heal_miss_warn_sec", 3.0)))),
+            buff_dead_retry_sec=min(120.0, max(1.0, float(data.get("buff_dead_retry_sec", 5.0)))),
+            buff_max_wait_sec=min(600.0, max(0.0, float(data.get("buff_max_wait_sec", 8.0)))),
         )
         out.migrated = notes  # rc13.11: not saved - the Support tab's green line + the session log (None = no)
         return out
+
+    def member_label(self, m):
+        """rc13.11.32: a member as the Support tab shows it - its typed name, else "#N" (its place in the member list;
+        the old sig[:8] read "00000000" for everybody)."""
+        if m.name:
+            return m.name
+        others = [x for x in self.members if x.sig != "self"]
+        return f"#{next((i for i, x in enumerate(others, 1) if x is m), 0)}"
 
 
 OLD_DEFAULT_MAX_FRAMES = 600

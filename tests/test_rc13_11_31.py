@@ -67,21 +67,20 @@ def test_protect_filter():
     check(lead2.protect(1280) and lead2.guard_why == "leader_hit",
           "1: without targeting's filter (rc13.11.30) the same box = guard leader_hit")
     del old
-    # F6: the other melee's half
+    # rc13.11.32: the F6 half is gone - a box west of the leader's feet is ours too
     lead, ctx, t, tg = _guard_tg()
-    lead.split = (1.0, 0.0)  # our half = east of the leader's feet
     west = (FEET[0] - 150, FEET[1] - 30)
     ctx.state["mobs_seen"] = [west]
-    check(lead.in_guard(west, 1280) and not lead.mine(west, 1280) and not lead.protect(1280),
-          "1: a box in the zone on the other melee's half (mine False) does not guard")
-    # crown_kept: a fight spot that takes the crown off our screen
+    check(lead.in_guard(west, 1280) and not hasattr(lead, "mine") and lead.protect(1280),
+          "1: rc13.11.32 a box in the zone on any side guards (no F6 half)")
+    # rc13.11.32: crown_kept no longer refuses a box IN the zone (only the band outside it)
     lead, ctx, t, tg = _guard_tg(zone=600)
     lead.point = (759, 40)  # the crown at the top edge: a box far below would push it off our screen
     low = (FEET[0], FEET[1] + 330)
     ctx.state["mobs_seen"] = [low]
     out = tg.skip_why(low)
-    check(lead.in_guard(low, 1280) and out == "crown" and not lead.protect(1280),
-          f"1: a box crown_kept refuses (skip {out}) does not guard")
+    check(lead.in_guard(low, 1280) and out is None and lead.protect(1280),
+          f"1: rc13.11.32 a zone box is fought whatever crown_kept says (skip {out})")
     # a real monster in the zone still guards; released guard_idle_release_sec after it is gone
     lead, ctx, t, tg = _guard_tg()
     mob = (FEET[0] - 120, FEET[1] + 10)
@@ -239,9 +238,6 @@ def test_record_bits():
               f"7: f_00050 class icons (row 7 = the knight picture) {rows}")
     else:
         print(f"skip 7: {f} not on this machine")
-    lead, ctx, t = _knight()
-    ctx.state["team"] = [(FEET[0] - 60, FEET[1])]
-    check(lead._members_in_zone(1280) == [], "7: party_melee unread = 0: no zone split before the first panel read")
     ev = os.path.join(REC, "events.jsonl")
     if os.path.exists(ev):
         evs = [json.loads(line) for line in open(ev, encoding="utf-8")]

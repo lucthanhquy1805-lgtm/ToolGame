@@ -101,6 +101,8 @@ older builds held the scene too, so no row was ever one of the ticked members. i
 (party_bars.in_old_sig: the clean name replaces it) and merges the members that are one person (member_merge). A buff
 kept from a member by the list = skill_skip not_in_only_list (once a round); ticked members and none of them read for
 ONLY_WARN_SEC = event buff_only_no_match every SKIP_LOG_SEC + state["support_only_no_match"] (orange line).
+rc13.11.32: "buff only" became SupportMember.no_shared (a member without its own list gets no shared buff); a skill
+in some member's list is for those members only (even when its table row is off); buff_only_no_match is gone.
 state["support_match"] = per panel row the saved member it is taken for.
 rc13.11.19 (mLQC72HT/20261208_214335: heal < 80 % and danger 80 % = every heal was "danger", F12 went to one of 4 ticked
 members): while a member needs a heal, ONE buff goes between two heals (never two buffs in a row) once it waited
@@ -125,6 +127,9 @@ from .base import Feature
 
 ICON_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "support", "icons")
 CAPTURE_DIR = app_paths.data_path("support_icons")  # rc13.11.3: pictures the user captured (Support tab)
+NO_EFFECT_DEAD_N = 3  # rc13.11.32: dead presses of one slot in a row, on >= 2 members, before the slot waits 60 s
+BUFF_DEAD_RETRY_SEC = 5.0  # rc13.11.32: SupportSettings.buff_dead_retry_sec default
+BUFF_MAX_WAIT_SEC = 8.0  # rc13.11.32: SupportSettings.buff_max_wait_sec default
 NO_EFFECT_RETRY_SEC = 60.0  # rc13.11.3: a press that did nothing at a paid MP is tried again at most this soon
 NO_EFFECT_WARN = 3
 PARTY_HP_EVERY = 5.0  # event party_hp
@@ -139,6 +144,7 @@ RETURN_IDLE_SEC = 2.0  # rc13.11.8: back to return_page only after this long wit
 CURE_RETRY_SEC = 3.0  # rc13.11.8: a cure row on a member still poisoned
 POISON_BONUS = 15  # rc13.11.13: a poisoned member is healed under its limit + this (the poison goes on)
 HEAL_IDLE_SEC = 2.0  # rc13.11.13: heal_idle_s = a member to heal, none healed for longer than this
+HEAL_MISS_WARN_SEC = 3.0  # rc13.11.32: SupportSettings.heal_miss_warn_sec default
 GREY_LOG_SEC = 10.0  # rc13.11.13: heal_blocked_grey again this often while the member stays grey and low
 FALLING_READS = 2  # rc13.11.8: HP fell this many reads in a row ...
 FALLING_BONUS = 10  # ... = healed under its limit + this
@@ -180,8 +186,24 @@ MAX_SNAPS = 200
 ROUND_SYNC_SEC = 10.0  # rc13.11.15: a new round also takes the members whose own clock is up this soon
 SEAT_SAME = 0.6  # rc13.11.15: two name pictures this alike on one seat = one member read twice (two members: <= 0.41)
 OLD_READS = 3  # rc13.11.17: a clean name read this often may take over an old saved picture
-ONLY_WARN_SEC = 5.0
 SNAP_DIR = "support_snaps"  # under records/ when the hunt is not recorded
+
+
+def config_warnings(settings):
+    """rc13.11.32: the Support tab's orange lines -> (members whose "heal earlier" % is under the heal rows' own limit -
+    kept in the file, never used: [label]), (a member's timed buff that only goes out under an HP %: [(label, skill,
+    pct)])."""
+    heals = [s for s in settings.spells if s.enabled and s.key and s.role == "heal" and s.target in ("party", "both")]
+    floor = min((s.hp_below for s in heals), default=0)
+    low = [settings.member_label(m) for m in settings.members
+           if m.sig != "self" and 0 < m.heal_pct < floor]
+    hp = []
+    for m in settings.members:
+        for ref, every, pct in m.buffs:
+            row = next((s for s in settings.spells if ref in s.refs()), None)
+            if 0 < pct < 100 and row is not None and row.role == "buff" and (every or row.repeat_sec or row.duration):
+                hp.append((settings.member_label(m), row.label, int(pct)))
+    return low, hp
 
 
 class SupportFeature(Feature):
@@ -202,6 +224,7 @@ class SupportFeature(Feature):
         return self.account.character_class == "wizard" and self.settings.enabled
 
     def on_start(self):
+        self.dedupe_members()  # rc13.11.32: one entry per name before the first read
         self.timers = {}  # (name_key, icon) -> monotonic of the cast on that member
         self._self_cast = {}  # icon -> monotonic of our last cast on ourselves
         self._gone = {}  # icon -> ticks in a row its icon was missing from our column
@@ -217,8 +240,7 @@ class SupportFeature(Feature):
         self._party_t = -1e9
         self._seat = {}  # rc13.11.15: panel row -> the member last read there
         self.ctx.state["support_members"] = []
-        self._only_t = None  # rc13.11.17: since when no ticked member is read
-        self.ctx.state["support_match"], self.ctx.state["support_only_no_match"] = [], False
+        self.ctx.state["support_match"] = []
         self._new = []  # [sig, reads] of names not yet saved as members
         self._due_t = {}  # rc13.11: (name_key, icon) -> monotonic when that buff first stood due
         self._heal_run = 0
@@ -243,6 +265,8 @@ class SupportFeature(Feature):
         self._dead_streak = set()  # rc13.11.6: slots of the dead presses in a row
         self._dead_slot = {}  # rc13.11.6: slot -> its dead presses in a row
         self._ok_slots = set()  # rc13.11.6: slots that reached the game this run
+        # rc13.11.32: (member, slot) -> retry after a dead press; slot -> members of its dead presses in a row
+        self._dead_wait, self._dead_seq, self._key_frame, self._ok_t = {}, {}, None, None
         self._dead_paused = set()  # rc13.11.6: slots waiting as their own no_effect
         self._chat = chat_input.ChatInput()
         self._chat_t = self._chat_learn_t = -1e9
@@ -259,6 +283,7 @@ class SupportFeature(Feature):
         self._row_n = None
         self._under = {}  # rc13.11.8: row -> its heal limit, this tick
         self._under_t = {}  # rc13.11.8: row -> [monotonic of the first read under the limit, healed since]
+        self._miss, self._healed_at = {}, {}  # rc13.11.32: row -> [under its limit since, last heal_missed]; last heal
         self._heal_t = self._low_t = None  # rc13.11.13: the last heal pressed / since when a member needs one
         self._grey_low = {}  # rc13.11.13: row -> [monotonic it turned grey and low, last event, hp]
 
@@ -309,10 +334,12 @@ class SupportFeature(Feature):
         """rc13.11: cast only while the target's HP% is under this (the member's own value, else the skill's)."""
         m = self.member(row["name_key"])
         own = m.entry(spell) if m is not None else None
-        if own and own[2]:
+        if not self.every(spell, row["name_key"]):
+            # rc13.11.32 (m7AJBUJV/20261213_140652: members with "heal at %" 10 under a 70 % heal row went to 2 %
+            # unhealed): the member's box only RAISES the row's limit (heal earlier), never lowers it
+            limit = max(spell.hp_below, m.heal_pct if m is not None else 0, own[2] if own and own[2] else 0)
+        elif own and own[2]:
             return own[2]
-        if m is not None and m.heal_pct and not self.every(spell, row["name_key"]):
-            limit = m.heal_pct  # the per-member "heal at %" of a by-HP skill
         else:
             limit = spell.hp_below
         base = limit
@@ -330,14 +357,22 @@ class SupportFeature(Feature):
         spells = [s for s in self.table() if s.enabled and s.key and (s.role == "heal" or s.conflict)]
         need = False
         low = {}
+        warn = getattr(self.settings, "heal_miss_warn_sec", HEAL_MISS_WARN_SEC)
+        missing = set()
         for r in rows:
             mine = [s for s in spells if s.target == "both" or (s.target == "party") == bool(r["row"])]
             mine = [s for s in mine if r["hp"] < self.hp_limit(s, r)]
             if mine and r["grey"]:
                 low[r["row"]] = r["hp"]
-            elif mine and not need:
-                need = any((mp is None or mp >= s.mp_stop_pct)
-                           and mana.can_pay(self.ctx, s.page, s.key, s.mp_need) for s in mine)
+                if rec:
+                    rec.count(f"member_grey_low_s_row{r['row'] + 1}", dt)  # rc13.11.32: per row too
+            elif mine:
+                need = need or any((mp is None or mp >= s.mp_stop_pct)
+                                   and mana.can_pay(self.ctx, s.page, s.key, s.mp_need) for s in mine)
+                missing.add(r["row"])
+                self._heal_missed(r, mine, mp, now, dt, warn)
+        for row in [k for k in self._miss if k not in missing]:
+            self._miss.pop(row)
         self._low_t = (now if self._low_t is None else self._low_t) if need else None
         if need and now - max(self._low_t, -1e9 if self._heal_t is None else self._heal_t) >= HEAL_IDLE_SEC and rec:
             rec.count("heal_idle_s", dt)
@@ -352,6 +387,27 @@ class SupportFeature(Feature):
             if now - g[1] >= (GREY_LOG_SEC if row in low else HEAL_IDLE_SEC):
                 g[1] = now
                 self._event("heal_blocked_grey", row=row, hp=g[2], s=round(now - g[0], 1))
+
+    def _heal_missed(self, r, mine, mp, now, dt, warn):
+        """rc13.11.32: a member (not grey) under its heal limit and not healed for SupportSettings.heal_miss_warn_sec -> event
+        heal_missed {row, name, hp, limit, why} once per that many s, summary heal_missed_s per row."""
+        row = r["row"]
+        m = self._miss.setdefault(row, [now, -1e9])
+        start = max(m[0], self._healed_at.get(row, -1e9))
+        if not warn or now - start < warn:
+            return
+        rec = getattr(self.ctx, "recorder", None)
+        if rec is not None:
+            rec.count(f"heal_missed_s_row{row + 1}", dt)
+        if now - m[1] < warn:
+            return
+        m[1] = now
+        s = mine[0]
+        why = ("paused" if self._paused.get(s.slot, 0) > now else
+               "mp_stop" if mp is not None and mp < s.mp_stop_pct else
+               "wait_mp" if not mana.can_pay(self.ctx, s.page, s.key, s.mp_need) else
+               "failing" if self._fail_until.get(r["name_key"], 0) > now else "busy")
+        self._event("heal_missed", row=row, name=self._who(r), hp=r["hp"], limit=self.hp_limit(s, r), why=why)
 
     def falling(self, row):
         return self._hp_hist.get(row["row"], (0, 0))[1] >= FALLING_READS
@@ -464,7 +520,7 @@ class SupportFeature(Feature):
         keep = max(same, key=lambda m: (bool(m.name), bool(m.buffs)))  # the first of the best
         rest = [m for m in same if m is not keep and m.name in ("", keep.name)]
         for m in rest:
-            keep.only = keep.only or m.only
+            keep.no_shared = keep.no_shared and m.no_shared  # one entry ticked "buff only" (old) = the person was
             keep.heal_pct = keep.heal_pct or m.heal_pct
             keep.buffs = keep.buffs or m.buffs
         if sig:
@@ -472,7 +528,7 @@ class SupportFeature(Feature):
         if rest:
             gone = {id(m) for m in rest}
             self.settings.members[:] = [m for m in self.settings.members if id(m) not in gone]
-            self._event("member_merge", member=keep.name or keep.sig[:8], n=len(rest))
+            self._event("member_merge", member=self.settings.member_label(keep), n=len(rest))
             self.log(f"{len(rest) + 1} saved members are one person - merged")
         return keep.sig
 
@@ -495,52 +551,58 @@ class SupportFeature(Feature):
         img = party_bars.sig_image(sig)
         return img is None or int(img.sum()) // 255 < SIG_MEMBER_PX
 
+    def dedupe_members(self):
+        """rc13.11.32: saved members whose pictures are one name (sig_similarity >= SIG_SAME) -> one entry each (_merge:
+        the one with a name / own buffs kept, the rest's settings folded in). -> entries removed."""
+        n0 = len(self.settings.members)
+        i = 0
+        while i < len(self.settings.members):
+            m = self.settings.members[i]
+            if m.sig != "self":
+                same = [x for x in self.settings.members if x.sig != "self"
+                        and (x is m or self._alike(m.sig, x.sig) >= party_bars.SIG_SAME)]
+                if len(same) > 1:
+                    self._merge(same)
+            i += 1
+        return n0 - len(self.settings.members)
+
     def clean_members(self):
-        """rc13.11.1 (Support tab "clean members"): drop every member without a typed name, its own buffs and the "buff only" tick."""
-        keep = [m for m in self.settings.members if m.sig == "self" or m.name or m.buffs or m.only]
+        """rc13.11.1 (Support tab "clean members"): drop every member without a typed name, its own buffs and the "no shared" tick.
+        rc13.11.32: duplicates of one name are merged first (dedupe_members)."""
+        merged = self.dedupe_members()
+        keep = [m for m in self.settings.members if m.sig == "self" or m.name or m.buffs or m.no_shared]
         n = len(self.settings.members) - len(keep)
         self.settings.members[:] = keep
-        return n
+        return n + merged
 
     def member(self, name_key):
         return next((m for m in self.settings.members if m.sig == name_key), None)
 
 
-    def _not_only(self, row):
-        """rc13.11.15: some members are ticked "buff only" and this one is not."""
-        m = self.member(row["name_key"])
-        return bool(row["row"]) and any(x.only for x in self.settings.members) and (m is None or not m.only)
+    def _own_refs(self):
+        """rc13.11.32: the skills some member lists as its own (a per-member skill)."""
+        return {b[0] for m in self.settings.members for b in m.buffs}
 
-    def _only_watch(self, rows, now):
-        """rc13.11.17: a "buff only" list nobody in the panel is on is never silent."""
-        party = [r for r in rows if r["row"] and not r["grey"]]
-        wanted = (any(m.only for m in self.settings.members) and party
-                  and any(s.enabled and s.key and self._round_row(s) for s in self.table()))
-        if not wanted or not all(self._not_only(r) for r in party):
-            self._only_t, self.ctx.state["support_only_no_match"] = None, False
-            return
-        if self._only_t is None:
-            self._only_t = now
-        if now - self._only_t < ONLY_WARN_SEC:
-            return
-        self.ctx.state["support_only_no_match"] = True
-        if now - self._skip_t.get("buff_only_no_match", -1e9) >= SKIP_LOG_SEC:
-            self._skip_t["buff_only_no_match"] = now
-            n = sum(m.only for m in self.settings.members)
-            self._event("buff_only_no_match", ticked=n, party=len(party))
-            self.log(f"buff_only_no_match: {n} members ticked, none of them among the {len(party)} in the panel")
+    def _used(self, spell):
+        """rc13.11.32: a table row is pressed when it is on, or - off - for the members that list it (the row only
+        gives the key, page and default time; never for us)."""
+        return spell.enabled or bool(spell.key and spell.refs() & self._own_refs())
 
     def buff_list(self, row, spells):
-        """rc13.11: a member's own list (SupportMember.buffs, in its order) replaces the table's skills for it."""
+        """rc13.11: a member's own list (SupportMember.buffs, in its order) replaces the table's skills for it.
+        rc13.11.32 (user: "a skill added under a member is for that member only"): a skill some member lists is for
+        the members that list it; a member without a list gets the shared skills nobody lists, none when ticked
+        no_shared (heals / cures are no matter of this list)."""
         m = self.member(row["name_key"])
-        if self._not_only(row):
-            return []  # rc13.11.15: another wizard buffs this one (heals / cures are no matter of this list)
-        if m is None or not m.buffs:
-            return list(spells)
-        out = []
-        for b in m.buffs:  # rc13.11.3: an entry names the row's slot (or its old name)
-            out += [s for s in spells if b[0] in s.refs() and s not in out]
-        return out
+        if m is not None and m.buffs:
+            out = []
+            for b in m.buffs:  # rc13.11.3: an entry names the row's slot (or its old name)
+                out += [s for s in spells if b[0] in s.refs() and s not in out]
+            return out
+        if m is not None and m.no_shared:
+            return []
+        own = self._own_refs()
+        return [s for s in spells if s.enabled and not (s.refs() & own)]
 
     # ---------------------------------------------------------------- reading
     def _watch(self, rows, now):
@@ -601,12 +663,13 @@ class SupportFeature(Feature):
     def _targets(self, spell, rows, now):
         out = []
         for r in rows:
-            if r["grey"] or self._fail_until.get(r["name_key"], 0) > now:
+            if (r["grey"] or self._fail_until.get(r["name_key"], 0) > now
+                    or self._dead_wait.get((r["name_key"], spell.slot), 0) > now):
                 continue
-            if r["row"] == 0 and spell.target in ("self", "self_click", "both"):
+            if r["row"] == 0 and spell.target in ("self", "self_click", "both") and spell.enabled:
                 out.append(r)
             elif r["row"] and spell.target in ("party", "both") and (
-                    spell in self.buff_list(r, [spell]) or not self.every(spell, r["name_key"])):
+                    spell in self.buff_list(r, [spell]) or (spell.enabled and not self.every(spell, r["name_key"]))):
                 # a member's own list filters the timed skills; a by-HP skill (heal) reaches every member
                 out.append(r)
         return out
@@ -619,9 +682,9 @@ class SupportFeature(Feature):
             if m.sig in seen:
                 self._seen_t[m.sig] = now
             if m.sig != "self" and m.buffs and m.sig not in seen:
-                self._skip(now, None, "member_absent", member=m.name or m.sig[:8])
+                self._skip(now, None, "member_absent", member=self.settings.member_label(m))
                 if now - self._seen_t.setdefault(m.sig, now) >= ABSENT_WARN_SEC:
-                    absent.append(m.name or m.sig[:8])
+                    absent.append(self.settings.member_label(m))
         self.ctx.state["support_absent"] = absent
 
     def plan(self, frame, rows, now):
@@ -635,7 +698,7 @@ class SupportFeature(Feature):
             if not spell.key:
                 status.append(label + ("no_key", None, None))
                 continue
-            if not spell.enabled or self._paused.get(spell.slot, 0) > now:
+            if not self._used(spell) or self._paused.get(spell.slot, 0) > now:
                 status.append(label + ("off", None, None))
                 continue
             if mp is not None and mp < spell.mp_stop_pct:
@@ -704,7 +767,14 @@ class SupportFeature(Feature):
             return b + h
         poison = any(x[2].get("status") == "poison" for x in heals)
         gap = self.settings.buff_between_sec  # rc13.11.19 (module docstring)
-        if gap <= 0 or self._lost is not None or self._buff_last:
+        if self._lost is not None or self._buff_last:
+            return h + b
+        # rc13.11.32 (m7AJBUJV/143930: buff_between_sec 0, heals 18 s, the round never went): a buff blocked by heals
+        # longer than buff_max_wait_sec goes between two heals while nobody is under danger_pct
+        most = getattr(self.settings, "buff_max_wait_sec", BUFF_MAX_WAIT_SEC)
+        if most > 0 and not danger and max(x[4] for x in buffs) >= most:
+            return b + h
+        if gap <= 0:
             return h + b
         waited = max(x[4] for x in buffs) >= gap and (not (danger or poison) or now - self._buff_t >= gap)
         return b + h if waited or (not danger and self._heal_run >= HEAL_RUN_MAX) else h + b
@@ -713,7 +783,7 @@ class SupportFeature(Feature):
         """rc13.11.15: state["support_members"] = [(name, [(skill, "left" | "none" | "owed" | "owed_far" | "far" | "other",
         seconds left / waited)])]: the Support tab's table - every party member x every timed party buff."""
         out, match = [], []
-        spells = [s for s in self.table() if s.enabled and s.key and self._round_row(s)]
+        spells = [s for s in self.table() if self._used(s) and s.key and self._round_row(s)]
         saved = [m for m in self.settings.members if m.sig != "self"]
         for r in rows:
             if not r["row"]:
@@ -732,7 +802,7 @@ class SupportFeature(Feature):
             out.append((self._who(r), cells))
             m = self.member(r["name_key"])  # rc13.11.17: "#k name" as on the tab's member list, "" = none
             match.append("" if m is None else f"#{next(i for i, x in enumerate(saved, 1) if x is m)} {m.name}".strip()
-                         + (" ✓" if m.only else ""))
+                         + (" ✓" if m.no_shared else ""))
         self.ctx.state["support_match"] = match
         self.ctx.state["support_members"] = out
 
@@ -760,10 +830,14 @@ class SupportFeature(Feature):
         due = []
         for r in rows:
             nk = r["name_key"]
-            if not ((r["row"] == 0 and spell.target == "both") or (r["row"] and spell in self.buff_list(r, [spell]))):
-                if self._not_only(r) and not r["grey"] and nk not in rd["not_only"]:
+            if not ((r["row"] == 0 and spell.target == "both" and spell.enabled)
+                    or (r["row"] and spell in self.buff_list(r, [spell]))):
+                if r["row"] and not r["grey"] and nk not in rd["not_only"]:  # rc13.11.32: once a round, why
                     rd["not_only"].add(nk)
-                    self._event("skill_skip", key=spell.key, reason="not_in_only_list", spell=spell.label,
+                    m = self.member(nk)
+                    self._event("skill_skip", key=spell.key, spell=spell.label,
+                                reason="no_shared" if m is not None and m.no_shared and not m.buffs else
+                                "not_in_member_list" if m is not None and m.buffs else "member_skill",
                                 member=self._who(r))
                 continue
             limit = self.hp_limit(spell, r)
@@ -788,6 +862,7 @@ class SupportFeature(Feature):
                 continue
             # rc13.11.5: a failed member goes by its backoff (OWED_BACKOFF 5 s < RECAST_MIN_SEC)
             if (self._fail_until.get(nk, 0) > now or rd["retry"].get(nk, 0) > now
+                    or self._dead_wait.get((nk, spell.slot), 0) > now
                     or (nk not in rd["retry"] and self._recent(nk, spell, now))):
                 continue
             due.append((i, r["row"], r, spell, (nk, spell.slot)))
@@ -1052,6 +1127,7 @@ class SupportFeature(Feature):
             cursor = self.read_cursor()
             self._key(spell)
             armed = self._wait_cursor(cursor)
+            self._key_frame = None if armed else self._grab(rect)  # rc13.11.32: the screen of a press that showed nothing
             self.input.click_at(*point)
         if spell.role == "buff":
             # rc13.5: a party buff is booked at the key press, proof or not (a missing countdown is no fail)
@@ -1090,6 +1166,7 @@ class SupportFeature(Feature):
             self._event("cure", who=r, hp_before=before, hp_after=after, countdown=cooled)
             self.log(f"cure row {r + 1}")
             return True
+        self._healed_at[r] = now  # rc13.11.32: heal_missed counts from here
         under = self._under_t.get(r)  # rc13.11.8: latency of the first heal of an under-limit stretch only
         first = under[0] if under is not None and not under[1] else None
         if under is not None:
@@ -1135,8 +1212,21 @@ class SupportFeature(Feature):
         self._dead_streak.add(spell.slot)
         n_slot = self._dead_slot[spell.slot] = self._dead_slot.get(spell.slot, 0) + 1
         self._event("support_cast", ok=False, dead=True, **self._cast_ctx)
-        self._event("spell_dead", key=spell.slot, skill=spell.label, target=self._who(row), n=self._dead_n)
-        self._snap_first(spell)
+        frame, self._key_frame = self._key_frame, None
+        # rc13.11.32: what the screen said at the press (page tab, chat line, time since the last press that went out)
+        seen = {}
+        if hasattr(frame, "shape"):
+            try:
+                seen = {"page_seen": hotbar.open_page(frame), "chat": self._chat.read(frame)}
+            except Exception:  # a reading is never worth stopping the support for
+                seen = {}
+        self._event("spell_dead", key=spell.slot, skill=spell.label, target=self._who(row), n=self._dead_n,
+                    page=spell.page, since_ok_ms=None if self._ok_t is None else round(1000 * (now - self._ok_t)),
+                    **seen)
+        if hasattr(frame, "shape"):
+            self._snap("dead_press", frame)
+        else:
+            self._snap_first(spell)
         lost = self._lost
         if lost is None:
             many = len(self._dead_streak) >= 2 and self._dead_n >= INPUT_LOST_N
@@ -1152,7 +1242,11 @@ class SupportFeature(Feature):
                 self.log(f"input_lost: {self._dead_n} presses in a row did nothing (no cursor / countdown / MP drop)"
                          f" on {sorted(self._dead_streak)} - recovering")
             elif spell.slot not in self._ok_slots:
-                self._no_effect_dead(spell, now)
+                if not row["row"]:
+                    self._no_effect_dead(spell, now)  # our own buff: no other member to go on with
+                elif self._dead_member(row, spell, now):
+                    self.ctx.goto_page(self.settings.return_page)
+                    return None  # rc13.11.32: the next member of the round is pressed in this same tick
             # else: RECAST_MIN_SEC guards the same spell on the same member (no press loop on a key that shows nothing)
         else:
             lost["dead"].add(spell.slot)
@@ -1168,6 +1262,25 @@ class SupportFeature(Feature):
             self._pressed.pop((row["name_key"], spell.slot), None)  # the retry after the next step: at once
         self.ctx.goto_page(self.settings.return_page)
         return False
+
+    def _dead_member(self, row, spell, now):
+        """rc13.11.32 (m7AJBUJV/143930: one dead press stopped the whole round 60 s, nobody buffed): that member is
+        tried again after SupportSettings.buff_dead_retry_sec; the slot waits NO_EFFECT_RETRY_SEC only after
+        NO_EFFECT_DEAD_N dead presses in a row on >= 2 members. True = member only."""
+        nk = row["name_key"]
+        seq = self._dead_seq.setdefault(spell.slot, [])
+        seq.append(nk)
+        if len(seq) >= NO_EFFECT_DEAD_N and len(set(seq)) >= 2:
+            seq.clear()
+            self._no_effect_dead(spell, now)
+            return False
+        retry = getattr(self.settings, "buff_dead_retry_sec", BUFF_DEAD_RETRY_SEC)
+        self._dead_wait[(nk, spell.slot)] = now + retry
+        self._pressed.pop((nk, spell.slot), None)  # the retry goes by buff_dead_retry_sec, not RECAST_MIN_SEC
+        self._mb_count(row, spell, "dead", 1)
+        self._event("spell_fail", key=spell.slot, reason="no_effect_member", dead=True, retry_s=retry,
+                    member=self._who(row))
+        return True
 
     def _no_effect_dead(self, spell, now):
         """rc13.11.6: a slot that never went out this run and shows nothing (a speed buff while a speed potion runs,
@@ -1186,6 +1299,8 @@ class SupportFeature(Feature):
         self._dead_n = 0
         self._dead_streak.clear()
         self._dead_slot.clear()
+        self._dead_seq.pop(spell.slot, None)
+        self._ok_t = self.clock()
         self._ok_slots.add(spell.slot)
         if self.clock() - self._chat_learn_t >= CHAT_LEARN_SEC and self._rect is not None:
             self._chat_learn_t = self.clock()  # a key reached the game: the chat input is closed on this frame
@@ -1259,12 +1374,12 @@ class SupportFeature(Feature):
             self.log(f"chat input still {after} after Enter - no more Enter")
         return {"chat": "empty", "after": after}
 
-    def _snap(self, why):
+    def _snap(self, why, frame=None):
         """A picture for the record, outside the frame cap / interval (MAX_SNAPS a hunt); recording off =
-        records/support_snaps/."""
-        if self._snap_n >= MAX_SNAPS or self._rect is None:
+        records/support_snaps/. rc13.11.32: ``frame`` = that picture (the screen right after a dead key press)."""
+        if self._snap_n >= MAX_SNAPS or (self._rect is None and frame is None):
             return
-        frame = self._grab(self._rect)
+        frame = self._grab(self._rect) if frame is None else frame
         if not hasattr(frame, "shape"):
             return
         self._snap_n += 1
@@ -1334,6 +1449,8 @@ class SupportFeature(Feature):
         waited = 0.0 if due_t is None else max(0.0, self.clock() - due_t)
         self._heal_run = 0
         self._alive(spell)
+        self._dead_wait.pop((name_key, spell.slot), None)
+        self._mb_count(row, spell, "done", 1)
         if proof:
             self._tries.pop((name_key, spell.slot), None)
         self._event("support_cast", ok=bool(proof), **getattr(self, "_cast_ctx", {}))
@@ -1359,6 +1476,56 @@ class SupportFeature(Feature):
                     next_in_s=round(every, 1), proof=proof, due_wait_s=round(waited, 1))
         self.log(f"buff {spell.label} on row {r + 1} ({proof or 'unconfirmed'}), next in {every:.0f}s")
         return True
+
+    def _mb_count(self, row, spell, field, n):
+        """rc13.11.32: summary member_buffs {member: {skill: {due_s, done, dead, wait_heal_s}}} - own-list skills only."""
+        m = self.member(row["name_key"])
+        rec = getattr(self.ctx, "recorder", None)
+        if rec is not None and m is not None and m.entry(spell):
+            rec.count(f"mb|{self.settings.member_label(m)}|{spell.label}|{field}", n)
+
+    def _member_buffs(self, rows, todo, now):
+        """rc13.11.32: state["support_member_buffs"] = [(skill, member, state, value)] for every skill of a member's
+        own list: done (value = wall clock of the next one) / wait_heal (s waited) / dead (s to the retry) / due /
+        far (grey) / paused / absent. The Support tab's status lines."""
+        dt = 0.0 if self._last_tick is None else min(2.0, max(0.0, now - self._last_tick))
+        healing = bool(todo) and todo[0][2] == "heal"
+        seen, out = {}, []
+        for r in rows:
+            m = self.member(r["name_key"]) if r["row"] else None
+            if m is not None and m.buffs:
+                seen[id(m)] = r
+        for m in self.settings.members:
+            if m.sig == "self" or not m.buffs:
+                continue
+            who, r = self.settings.member_label(m), seen.get(id(m))
+            for ref, _every, _hp in m.buffs:
+                spell = next((s for s in self.table() if ref in s.refs() and s.key), None)
+                if spell is None:
+                    continue
+                if r is None:
+                    out.append((spell.label, who, "absent", None))
+                    continue
+                nk, key = r["name_key"], (r["name_key"], spell.slot)
+                rd = self._rounds.get(spell.slot) or {}
+                t = (rd.get("done") or {}).get(nk, self.timers.get(key))
+                every = self.every(spell, nk) or self.duration(spell)
+                if t is not None and now < t + every:
+                    out.append((spell.label, who, "done", time.strftime("%H:%M", time.localtime(time.time() + t + every - now))))
+                    continue
+                self._mb_count(r, spell, "due_s", dt)
+                if self._dead_wait.get(key, 0) > now:
+                    out.append((spell.label, who, "dead", round(self._dead_wait[key] - now)))
+                elif r["grey"]:
+                    out.append((spell.label, who, "far", None))
+                elif self._paused.get(spell.slot, 0) > now:
+                    out.append((spell.label, who, "paused", round(self._paused[spell.slot] - now)))
+                elif healing:
+                    self._mb_count(r, spell, "wait_heal_s", dt)
+                    out.append((spell.label, who, "wait_heal", round(now - self._due_t.get(key, now))))
+                else:
+                    out.append((spell.label, who, "due", round(now - self._due_t.get(key, now))))
+        self.ctx.state["support_member_buffs"] = out
 
     def _under_time(self, rows, now):
         """rc13.11.8: hp_under_limit_s per row; the first read under the limit (heal latency)."""
@@ -1406,8 +1573,8 @@ class SupportFeature(Feature):
         self._watch(rows, now)
         self._under = {}
         todo = self.plan(frame, rows, now)
+        self._member_buffs(rows, todo, now)
         self._member_table(rows, now)
-        self._only_watch(rows, now)
         self._under_time(rows, now)
         self._heal_watch(rows, now)
         if lost is not None:  # rc13.11.6: between steps only a slot that did not die yet (its ok = other_ok)

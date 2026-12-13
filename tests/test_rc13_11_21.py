@@ -142,7 +142,7 @@ def test_round_8_members():
     sigs = [None] + [pb._sig_str(rng.random((dy0 - dy1, x1 - x0)) > 0.75) for _ in range(10)]
     party = ts.Party([100] * 9, sigs=sigs)  # us + 8 on screen (rows 7, 8 were past the old 7-row cap)
     feat, ctx, clock, events, rect = ts.setup(party, spells=[spell])
-    ctx.account.support.members = [SupportMember(sig=s, name=f"m{i}", only=True) for i, s in enumerate(sigs[1:], 1)]
+    ctx.account.support.members = [SupportMember(sig=s, name=f"m{i}") for i, s in enumerate(sigs[1:], 1)]
     for _ in range(14):
         feat.tick(rect)
         clock.now += 0.5

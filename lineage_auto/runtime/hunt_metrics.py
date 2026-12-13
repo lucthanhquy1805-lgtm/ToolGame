@@ -193,7 +193,7 @@ def metrics(events, duration, kills=None, frames=None):
 
 def _idle_by_why(events, spans):
     """rc13.11.31: {reason: s} - each wait with boxes on screen goes to the reason most boxes were skipped for in it
-    (idle_reason.why / out_of_range_skip.why sub reasons: zone, half, crown, hand_reach, wall_ban, member ...)."""
+    (idle_reason.why / out_of_range_skip.why sub reasons: zone, crown, hand_reach, wall_ban, member ...)."""
     marks = sorted(((e["t"], e) for e in events if e.get("kind") in ("idle_reason", "out_of_range_skip")),
                    key=lambda m: m[0])
     ts = [t for t, _e in marks]

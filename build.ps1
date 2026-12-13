@@ -109,6 +109,9 @@ if (-not $SkipE2E) {
     Write-Host "== guard counts real targets / leader walking / follow dead zone / band / pull_blocked (tests\test_rc13_11_31.py)"
     & $py -u tests\test_rc13_11_31.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_31 failed - no build" }
+    Write-Host "== every zone monster fought / no half / lock not fled / zone hold / rotate fallback / trip detours (tests\test_rc13_11_32.py)"
+    & $py -u tests\test_rc13_11_32.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_32 failed - no build" }
 }
 
 Write-Host "== pyinstaller"

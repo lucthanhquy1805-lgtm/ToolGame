@@ -19,7 +19,7 @@ from ..vision.motion_watch import DeathWatch
 from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
 from . import mana, tank, weapon
-from .leader import standing
+from .leader import LEADER_HIT_PX, standing
 from .self_active import SelfActive
 from .base import Feature
 from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP, TEAM_PX
@@ -2260,6 +2260,25 @@ class CombatFeature(Feature):
               and not in_self(p, char)]
         return min(at, key=lambda p: lead.guard_dist(p, w)) if at else None
 
+    def _fled_hold(self, anchor, char, dist, dmg_t, melee_max, now):
+        """rc13.11.32 (005742: three locks left "out of the zone" at 55 / 32 / 135 px, still fighting us): why a living
+        lock out of the zone is NOT fled - "near" within scan.lock_keep_near_px of us, "hit" hitting us / the leader /
+        a member (its feet within leader.LEADER_HIT_PX of theirs), "damage" our damage sign within melee_max_sec;
+        None = it really ran off."""
+        tg, w = self.targeting, self.ctx.rect().w
+        k = w / 1280.0
+        if dist <= getattr(self.account.scan, "lock_keep_near_px", 150) * k:
+            return "near"
+        zl = getattr(tg, "zone_lead", None)
+        lead = zl() if callable(zl) else None
+        hit_px = LEADER_HIT_PX * k
+        if (tg.hitting_us(anchor, char) or (lead is not None and lead.on_leader(anchor, w))
+                or any(math.hypot(anchor[0] - mx, anchor[1] - my) <= hit_px for mx, my in getattr(tg, "_team", ()))):
+            return "hit"
+        if dmg_t is not None and now - dmg_t < melee_max:
+            return "damage"
+        return None
+
     def _oor_leave(self, rect, char, now):
         """rc13.11.30 F: a bow lock out of the keep reach - the first read stops the game walking after it (our feet
         clicked, the lock kept: the hover re-drags it when it comes back), True once it stayed out FLED_SEC."""
@@ -2474,7 +2493,7 @@ class CombatFeature(Feature):
         self._dist, self._melee = math.hypot(char[0] - anchor[0], char[1] - anchor[1]), False
         self._box_gone, self._cursor_last, self._signal = 0.0, None, "box"
         melee_seen = False
-        sw, fled_t = self._kill_first(), None  # rc13.11.29 D / F: every hand class kills its lock first
+        sw, fled_t, fled_note = self._kill_first(), None, False  # rc13.11.29 D / F: every hand class kills its lock first
         entry_char, entry_anchor = tuple(char), tuple(anchor)  # PLAN 1.10 B8: where the chase started
         # PLAN 1.7: a pull trip hits the monster PULL_HITS times and goes home; it is not fought to death.
         pull, pull_hits = self.pulling(anchor, char), 0
@@ -2657,8 +2676,15 @@ class CombatFeature(Feature):
                     if not sw or not (callable(zl) and zl() is not None):
                         # a standing sword (no zone) never follows a lock out of its hand reach: the game would walk
                         return self._finish(target, "lost", anchor, f"out of range at {dist:.0f}px")
-                    fled_t = fled_t if fled_t is not None else now  # rc13.11.29 D: FLED_SEC out of the zone first
-                    if now - fled_t >= FLED_SEC:
+                    held = self._fled_hold(anchor, char, dist, dmg_t if dmg_t > started else None, melee_max, now)
+                    if held:  # rc13.11.32: next to us / hitting someone / taking our damage = never "fled"
+                        fled_t = None
+                        if not fled_note:
+                            fled_note = True
+                            self._event("fled_hold", why=held, dist=round(dist))
+                    else:
+                        fled_t = fled_t if fled_t is not None else now  # rc13.11.29 D: FLED_SEC out of the zone first
+                    if fled_t is not None and now - fled_t >= FLED_SEC:
                         return self._finish(target, "fled", anchor, f"out of the zone {now - fled_t:.1f}s")
                 else:
                     fled_t = None

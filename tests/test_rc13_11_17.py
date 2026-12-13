@@ -40,7 +40,8 @@ def _pictures():
 
 def _saved():
     cfg = json.load(open(os.path.join(REC, "lineage_auto_config.json"), encoding="utf-8"))
-    return [SupportMember.from_dict(m) for m in cfg["accounts"][0]["support"]["members"]]
+    from lineage_auto.config.models import _members_v32  # rc13.11.32: the old "buff only" ticks -> no_shared
+    return _members_v32(cfg["accounts"][0]["support"]["members"])
 
 
 # ---------------------------------------------------------------- names
@@ -71,8 +72,8 @@ def test_old_config_taken_over():
             rows = feat.identify([{"row": NAMES.index(n) + 1, "sig": s, "grey": False} for n, s in sigs.items()])
             clock.now += 0.2
         got = {NAMES[r["row"] - 1]: feat.member(r["name_key"]) for r in rows}
-        check(all(got.values()) and {n: m.only for n, m in got.items()} == want and len(feat.settings.members) == 5,
-              f"{file}: 8 saved -> 5 people, the right ones ticked ({ {n: m and m.only for n, m in got.items()} })")
+        check(all(got.values()) and {n: not m.no_shared for n, m in got.items()} == want and len(feat.settings.members) == 5,
+              f"{file}: 8 saved -> 5 people, the right ones ticked ({ {n: m and not m.no_shared for n, m in got.items()} })")
         for file2, sigs2 in _pictures():  # and every other picture knows them again
             rows = feat.identify([{"row": NAMES.index(n) + 1, "sig": s, "grey": False} for n, s in sigs2.items()])
             assert all(feat.member(r["name_key"]) is got[NAMES[r["row"] - 1]] for r in rows), f"not known again in {file2}"
@@ -86,7 +87,7 @@ def test_never_merge_two_people():
         print("SKIP mLQC72HT is not on this machine")
         return
     feat, *_ = setup(Party([100] * 3), spells=[_party_buff()])
-    feat.settings.members = [m for m in _saved() if m.only][1:2]  # 길이다 alone, an old picture
+    feat.settings.members = [m for m in _saved() if not m.no_shared][1:2]  # 길이다 alone, an old picture
     for _ in range(4):  # 길이다 is out of the party: 길이 must not take the entry
         rows = feat.identify([{"row": 1, "sig": pics[0]["길이"], "grey": False}])
     check(feat.member(rows[0]["name_key"]) is None, "길이 is not 길이다")
@@ -95,19 +96,14 @@ def test_never_merge_two_people():
 def test_not_in_list_and_no_match():
     from test_rc13_11_4 import Party, _party_buff, _ticks, setup
     feat, ctx, clock, events, rect = setup(Party([100] * 4), spells=[_party_buff()])
-    feat.settings.members = [SupportMember(sig="nobody", only=True)]
-    _ticks(feat, rect, clock, 12)
-    for _ in range(40):
-        clock.now += 1.0
-        feat.tick(rect)
-    skips = [e["member"] for e in events if e["kind"] == "skill_skip" and e["reason"] == "not_in_only_list"]
-    lost = [e for e in events if e["kind"] == "buff_only_no_match"]
-    check(sorted(skips) == ["row2", "row3", "row4"], f"not_in_only_list once each a round ({skips})")
-    check(len(lost) == 2 and ctx.state["support_only_no_match"], f"buff_only_no_match every 30 s ({len(lost)})")
+    # rc13.11.32: the "buff only" box is "no shared party skills" now (a ticked member gets no shared buff)
+    feat.settings.members = [SupportMember(sig="nobody", no_shared=True)]
     feat.settings.members[0].sig = feat.identify(party_bars.read_panel("f"))[1]["name_key"]
-    feat.tick(rect)
-    check(not ctx.state["support_only_no_match"] and ctx.state["support_match"] == ["#1 ✓", "", ""],
-          f"matched: no line, the table says who ({ctx.state['support_match']})")
+    _ticks(feat, rect, clock, 12)
+    skips = [e["member"] for e in events if e["kind"] == "skill_skip" and e["reason"] == "no_shared"]
+    who = sorted(e["who"] for e in events if e["kind"] == "buff_cast")
+    check(skips == ["row2"] and who == [2, 3], f"the ticked member says no_shared once, the rest are buffed ({skips}, {who})")
+    check(ctx.state["support_match"] == ["#1 ✓", "", ""], f"the table says who ({ctx.state['support_match']})")
     check(feat.clean_members() == 0, "clean keeps a ticked member")
 
 

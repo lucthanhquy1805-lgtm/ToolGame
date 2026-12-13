@@ -41,6 +41,7 @@ def _knight(zone=300, stop=200):
     lead, ctx, t = _lead(cls="knight", weapon="sword")
     sc = ctx.account.scan
     sc.melee_pull, sc.pull_zone_px, sc.leader_stop_px = True, zone, stop
+    sc.zone_hold_sec = 0.0  # rc13.11.32: the pure zone geometry (the hold is tested in test_rc13_11_32)
     lead.seen, lead._seen_t, lead.src = True, 0.0, "screen"
     return lead, ctx, t
 
@@ -497,8 +498,8 @@ def test_f5_draw():
 
 # ------------------------------------------------------------------------------------------- F6 two melee
 def test_f6_split():
-    """Another melee in the zone west of the leader: we guard east, west-half monsters are theirs (not when hitting
-    us); guard_side fixed = that side."""
+    """rc13.11.32: the F6 split is gone - another melee in the zone west of the leader changes nothing: monsters on
+    both sides are ours; guard_side fixed still turns the guard spot."""
     lead, ctx, t = _knight(zone=300, stop=150)
     feet = (640.0, 400.0)
     char = (800.0, 400.0)
@@ -509,17 +510,12 @@ def test_f6_split():
     ctx.state["party_melee"] = 1  # rc13.11.31: unread = 0 (no split); the party panel shows another melee icon
     ctx.state["mobs_seen"] = []
     lead.update_side(1280, 10.0)
-    check(lead.split is not None and lead.split[0] > 0.9, f"F6: the other melee west -> our half east ({lead.split})")
+    check(not hasattr(lead, "split") and lead._side is None, "rc13.11.32: no split, no guard_side 'split'")
     tg = _tg(lead, ctx, char=char)
     west = _mob_at_foot((feet[0] - 150, feet[1]), 1280)
     east = _mob_at_foot((feet[0] + 150, feet[1]), 1280)
-    check(tgm.TargetingFeature.out_of_range(tg, west, char) and not tgm.TargetingFeature.out_of_range(tg, east, char),
-          "F6: the west half is theirs, the east half ours")
-    ctx.state["hp_falling"] = True
-    us_west = (560.0, 400.0)  # we stepped into their half: a monster there hitting us is still ours
-    hit_us = (us_west[0] - 50, us_west[1])
-    check(not lead.mine(hit_us, 1280) and not tgm.TargetingFeature.out_of_range(tg, hit_us, us_west),
-          "F6: one hitting us is fought whatever the half")
+    check(not tgm.TargetingFeature.out_of_range(tg, west, char) and not tgm.TargetingFeature.out_of_range(tg, east, char),
+          "rc13.11.32: both halves of the zone are ours")
     ctx.account.scan.guard_side = 3
     lead.update_side(1280, 11.0)
     check(lead._side == (0.0, -1.0), "F6: guard_side 3 = up, at once")

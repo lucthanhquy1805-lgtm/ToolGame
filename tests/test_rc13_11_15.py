@@ -224,13 +224,16 @@ def test_buff_only():
     from test_rc13_11_4 import _ticks
     party, (feat, ctx, clock, events, rect) = _support()
     key = feat.identify([dict(r) for r in party.rows])[2]["name_key"]
-    feat.settings.members = [SupportMember(sig=key, name="B", only=True)]
+    # rc13.11.32: "buff only" -> no_shared: the ticked member gets no shared buff, the rest do
+    feat.settings.members = [SupportMember(sig=key, name="B", no_shared=True)]
     _ticks(feat, rect, clock, 8)
-    who = [e["who"] for e in events if e["kind"] == "buff_cast"]
-    check(who == [2], f"only the ticked member is buffed ({who})")
-    check([c[0][1] for _n, c in ctx.state["support_members"]] == ["other", "left", "other"], "tab: the rest = another wizard")
-    check(SupportMember.from_dict({"sig": "x", "only": True}).only and not SupportMember.from_dict({"sig": "x"}).only,
-          "saved; an old config = everybody")
+    who = sorted(e["who"] for e in events if e["kind"] == "buff_cast")
+    check(who == [1, 3], f"the ticked member gets no shared buff ({who})")
+    check([c[0][1] for _n, c in ctx.state["support_members"]] == ["left", "other", "left"], "tab: B = not for it")
+    from lineage_auto.config.models import _members_v32
+    old = _members_v32([{"sig": "self"}, {"sig": "x", "only": True}, {"sig": "y"}])
+    check([m.no_shared for m in old] == [False, False, True] and not _members_v32([{"sig": "x"}])[0].no_shared,
+          "an old config: the members NOT ticked \"buff only\" become no_shared (same people buffed); none ticked = none")
 
 
 def test_wizard_follows():

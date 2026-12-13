@@ -2,7 +2,6 @@
 import json
 import math
 import os
-import random
 import threading
 import time
 import traceback
@@ -96,6 +95,7 @@ REACH_STEP_LEASH = 3
 # reach - rc13.10.4: isometric, within the reach toward it (targeting.reach_toward) + REACH_STEP_SLACK_PX.
 REACH_STEP_SLACK_PX = 60
 IDLE_REASON_SEC = 5.0  # rc13.5: event idle_reason this often while waiting with boxes on screen
+PULL_ROLE_LOG_SEC = 30.0  # rc13.11.32: pull_role_fallback at most this often
 PULL_HOLD_LOG_SEC = 10.0  # rc13.11.26 C3: one pull_hold event this often while the group heals
 PULL_CELL_PX = 40  # rc13.11.26 C4: the direction memory's minimap grid (odometry px)
 LOST_SEARCH_CLICKS = 3  # rc13.11.28: the crown lost = this many clicks toward its last read, then stand
@@ -287,7 +287,7 @@ class AccountSession:
         if acc.character_class == "wizard":
             for sp in acc.support.spells:
                 if sp.enabled and sp.key:
-                    members = [m.name or m.sig[:8] for m in acc.support.members if m.sig != "self"
+                    members = [acc.support.member_label(m) for m in acc.support.members if m.sig != "self"
                                and (not m.buffs or m.entry(sp)) and not sp.is_self]
                     rows.append(dict(key=sp.key, page=sp.page, every_s=sp.repeat_sec or sp.duration or None,
                                      target=sp.target, role=f"support_{sp.role}", skill=sp.label,
@@ -1061,13 +1061,12 @@ class AccountSession:
 
         def reach(p):  # rc13.11.30: inside the leader's view frame and clearly past the zone (not just out of it)
             d = lead.guard_dist(p, rect.w)
-            return (d is not None and d > zone + gap
-                    and pull_trip.in_lead_view(leader_mod.mob_foot(p, None, rect.w), feet, rect.w, scan.pull_view_pct))
+            # rc13.11.32 (005742 t 56.1: a target at y 50 went "edge" after 0.4 s): the box centre, as Trip tests it
+            return d is not None and d > zone + gap and pull_trip.in_lead_view(p, feet, rect.w, scan.pull_view_pct)
         sk = getattr(tg, "skip_why", None)  # rc13.11.31: the boxes targeting would really take (members' bodies out)
 
         def here(p):  # fought where it stands (targeting.out_of_range's own rule)
-            return (lead.in_guard(p, rect.w) and pull_trip.crown_kept(lead.point, p, char, rect.w, rect.h)
-                    and (not callable(sk) or sk(p, char) is None))
+            return lead.in_guard(p, rect.w) and (not callable(sk) or sk(p, char) is None)  # rc13.11.32: no crown_kept
         skip = [(q, u) for q, u in getattr(self, "_lure_skip", []) if u > now]  # lured, never came (passive)
         self._lure_skip = skip
         boxes = [p for p in self.ctx.state.get("mobs_seen") or ()  # banned / village (name ban) / a member / us /
@@ -1216,12 +1215,12 @@ class AccountSession:
         return why
 
     def _pull_turn(self, rect, char, lead, now):
-        """rc13.11.30 (11): scan.pull_role - "guard" never pulls, "always" pulls, "rotate" pulls only while another melee
-        guards the zone (a party panel melee icon; a party with no other melee = always). Before a rotate trip a random
-        0..pull_jitter_sec wait, then a second look: fewer members in the zone than before = the other one went out.
-        shortcut: a member body on screen inside the zone counts as the guard (no icon <-> sprite match) and every
-        non-melee member is taken to stand in the zone - a ranged one outside makes us stay (safe side); upgrade by
-        matching the panel names to the screen names."""
+        """rc13.11.30 (11): scan.pull_role - "guard" never pulls, "always" pulls, "rotate" pulls only while the other
+        melee guards the zone. rc13.11.32 (005742: 4 elves + 2 wizards + 1 knight in the zone counted as guards): only
+        the other MELEE member may count, and it must be known for sure on screen - members show no name over their
+        heads (HP bars only), so no screen body is matched to a panel row: rotate with another melee = "always" +
+        event pull_role_fallback (once per PULL_ROLE_LOG_SEC). The monsters in the zone are fought whatever the role
+        (_tank_walk returns before this). shortcut: no on-screen identity of the other melee, upgrade if names show."""
         scan, rec = self.account.scan, self.ctx.recorder
         role = getattr(scan, "pull_role", "always")
         if role == "guard":
@@ -1231,30 +1230,10 @@ class AccountSession:
         frame = self.ctx.grabber.grab_bgr(rect)
         rows = [r for r in read_panel(frame)[1:] if not r.get("grey")]
         melee = sum(1 for r in rows if party_bars.row_class(frame, r["row"]) in party_bars.MELEE_ICONS)
-        if not melee:
-            return True  # the only melee of the group: pull as "always"
-
-        def in_zone():
-            return [m for m in party_bars.members(self.ctx.grabber.grab_bgr(rect), char) if lead.in_guard(
-                (m[0], m[1] - leader_mod.MOB_FOOT_DY * rect.w / 1280.0), rect.w)]
-        guards = in_zone()
-        self.ctx.state["pull_guards"] = guards  # recorder.draw_zone
-        before = len(guards)
-        if before < len(rows) - melee + 1:
-            if rec is not None and now - getattr(self, "_skip_guard_t", -1e9) >= PULL_HOLD_LOG_SEC:
-                self._skip_guard_t = now
-                rec.event("pull_skip_no_guard", melee=melee, in_zone=before, members=len(rows))
-                rec.count("pull_skip_no_guard")
-            self.ctx.state["idle_why"] = "pull_no_guard"
-            return False
-        if scan.pull_jitter_sec and not self.ctx.sleep(random.uniform(0.0, scan.pull_jitter_sec)):
-            return False
-        after = len(in_zone())
-        if after < before:
-            if rec is not None:
-                rec.event("pull_skip_other_out", before=before, after=after)
-                rec.count("pull_skip_other_out")
-            return False
+        if melee and rec is not None and now - getattr(self, "_role_fb_t", -1e9) >= PULL_ROLE_LOG_SEC:
+            self._role_fb_t = now
+            rec.event("pull_role_fallback", melee=melee, why="no_screen_identity")
+            rec.count("pull_role_fallback")
         return True
 
     def _intercept(self, rect, char, now=None):
@@ -1508,13 +1487,30 @@ class AccountSession:
         if rec:
             why = {}
             subs = list(getattr(self.targeting, "last_reason_subs", None) or ())
-            for i, (_px, r) in enumerate(reasons):  # rc13.11.31: out_of_range by its sub reason (zone / half / crown ...)
+            for i, (_px, r) in enumerate(reasons):  # rc13.11.31: out_of_range by its sub reason (zone / crown ...)
                 r = subs[i] if len(subs) == len(reasons) else r
                 why[r] = why.get(r, 0) + 1
             rec.count("idle_reason")
+            zone = getattr(self.targeting, "last_zone", None)  # rc13.11.32: "zone" boxes' feet -> centre, decision time
+            extra = {"zone_c": zone[0], "zone_d": sorted(zone[1])} if zone else {}
             rec.event("idle_reason", boxes=len(reasons) + len(kept), kept=len(kept), why=why,
                       nearest=min([px for px, _r in reasons], default=None), limit=self.targeting._limit_name()
-                      if hasattr(self.targeting, "_limit_name") else None)
+                      if hasattr(self.targeting, "_limit_name") else None, **extra)
+
+    def _idle_zone(self, char, now=None):
+        """rc13.11.32: summary idle_with_zone_mob_s - no target this beat while a box targeting would fight (no
+        member / ban / player / self) stands in the leader's zone. Beat gaps over 2 s count 2 s."""
+        now = time.monotonic() if now is None else now
+        last, self._idle_zone_t = getattr(self, "_idle_zone_t", None), now
+        tg, rec = self.targeting, self.ctx.recorder
+        zl = getattr(tg, "zone_lead", None)
+        lead = zl() if callable(zl) else None
+        sk = getattr(tg, "skip_why", None)
+        if rec is None or lead is None or last is None or not callable(sk):
+            return
+        w = self.ctx.rect().w
+        if any(lead.in_guard(p, w) and sk(p, char, zone=False) is None for p in self.ctx.state.get("mobs_seen") or ()):
+            rec.count("idle_with_zone_mob_s", min(2.0, now - last))
 
     def _idle_warn(self, idle, now=None):
         """rc13.11.30 (7): standing with boxes on screen for scan.idle_warn_sec = state["idle_warn"] (red UI line with
@@ -1951,6 +1947,9 @@ class AccountSession:
                         self._hurt_t = beat_t
                         if target is None:
                             self._idle_reason()
+                            self._idle_zone(char)
+                        else:
+                            self._idle_zone_t = None
                         self._idle_warn(target is None)
 
                         rec = self.ctx.recorder

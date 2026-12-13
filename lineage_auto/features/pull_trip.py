@@ -55,6 +55,7 @@ LEADER_LOST_SEC = 3.0
 BOX_CLEAR_PX = 40  # a walk click this close to a box would land on the monster (= attack it)
 HOME_TOL_PX = 30  # rc13.11.26: back on the guard spot = within this of the stop distance from the crown
 BURST_SEC = 3.0  # rc13.11.26 C2: scan.pull_burst_pct HP lost within this = back at once
+LEAD_TRACE_SEC = 0.5  # rc13.11.32: event pull_lead_read (crown on screen, our walk out, leader steps moved) this often
 CROWN_EDGE_PX = 80  # rc13.11.26 C5: the leader's crown this close to our screen's edge = no farther out
 HUD_TOP = 770  # the HUD's top at 1280x960 (the crown under it is off our play area)
 DECAY = 0.9  # rc13.11.26 C4: the direction memory fades this much a trip
@@ -270,7 +271,9 @@ class Trip:
         if crown is not None and (crown[0] <= CROWN_EDGE_PX * k or crown[0] >= w - CROWN_EDGE_PX * k
                                   or crown[1] <= CROWN_EDGE_PX * k or crown[1] >= (HUD_TOP - CROWN_EDGE_PX) * k
                                   or (self.leash_px and d is not None and d > self.leash_px * k)):
-            self.detail = "edge" if not (self.leash_px and d is not None and d > self.leash_px * k) else "leash_px"
+            # rc13.11.32: "crown_screen_edge" = the leader's crown at OUR screen's edge (was "edge")
+            self.detail = ("crown_screen_edge" if not (self.leash_px and d is not None and d > self.leash_px * k)
+                           else "leash_px")
             self._event("pull_leash_stop", crown=[round(crown[0]), round(crown[1])], px=None if d is None else round(d),
                         detail=self.detail)
             return "leash"
@@ -285,6 +288,10 @@ class Trip:
             self._lw0 = lw
             return False
         steps = iso_steps(lw[0] - self._lw0[0], lw[1] - self._lw0[1], self.env.view()[0])
+        if now - getattr(self, "_lread_t", -1e9) >= LEAD_TRACE_SEC and hasattr(self.env, "event"):  # rc13.11.32
+            self._lread_t = now
+            self._event("pull_lead_read", crown=[round(crown[0]), round(crown[1])],
+                        out=[round(self.out_vec[0]), round(self.out_vec[1])], steps=round(steps, 1))
         if steps <= self.leader_abort_steps:
             self._lmove_t = None
             return False
@@ -430,7 +437,8 @@ class Trip:
         return steps, vec
 
     def _ladder(self, idx, phase, at):
-        """Stuck: try the detours in order, each DETOUR_CLICKS clicks; -> True when one walked."""
+        """Stuck: try the detours in order, each DETOUR_CLICKS clicks; -> the steps the detour that freed us walked
+        (rc13.11.32: counted in the trip's walk - 005742 t 115.1 said 0.1 steps after a 7.3 s trip), 0.0 = none did."""
         self.stuck += 1
         self._event("pull_stuck", phase=phase, at_steps=round(at, 1))
         for off in DETOURS:
@@ -445,13 +453,16 @@ class Trip:
             self._event("pull_detour", phase=phase, deg=(off * 45 if off != 4 else 180), ok=ok)
             if ok:
                 self.freed += 1
-                return True
-        return False
+                return moved
+        return 0.0
 
     def _shift(self, vec):
         """We moved ``vec`` screen px: the target's spot on screen moves the other way."""
         if vec is not None:
             self._last_vec = vec
+            # rc13.11.32 (005742 t 16.3 -> 18.5: a detour walk missing here read as the leader walking 4 steps =
+            # pull_back leader_moving): every walk of the trip, detours included, is the trip's distance out
+            self.out_vec = (self.out_vec[0] + vec[0], self.out_vec[1] + vec[1])
             self.tried = [(t[0] - vec[0], t[1] - vec[1]) for t in self.tried]
         if self.target is not None and vec is not None:
             self.target = (self.target[0] - vec[0], self.target[1] - vec[1])
@@ -503,7 +514,7 @@ class Trip:
         while e.running():
             why = self._abort()
             if why and self.lure:
-                why = LURE_WHY.get(why) or ("leash" if self.detail in ("lost", "crown_lost", "out_of_view", "edge",
+                why = LURE_WHY.get(why) or ("leash" if self.detail in ("lost", "crown_lost", "out_of_view", "crown_screen_edge",
                                                                          "leash_px") else "leader_moving")
             if why:
                 return why, walked
@@ -519,7 +530,7 @@ class Trip:
                 self._track(boxes)
                 if self.target is not None and self._feet is not None and self.view_pct and not in_lead_view(
                         self.target, self._feet, w, self.view_pct):
-                    return "edge", walked  # the leader walked: the target left its view frame
+                    return self._edge("target_out_of_lead_view"), walked  # the target left the leader's view frame
                 if self.target is None:
                     self.target = self._pick_lure(boxes, char)
                     if self.target is not None:
@@ -537,30 +548,30 @@ class Trip:
                 else:
                     vec = unit(idx)
                     if s_free is not None and walked >= s_free:
-                        return "edge", walked
+                        return self._edge("steps"), walked
                     px = CLICK_PX * self._k()
                     if not self.view_pct:
                         left = lim_px - math.hypot(*self.out_vec)
                         if left <= EDGE_SLACK_PX * self._k():
-                            return "edge", walked
+                            return self._edge("screen"), walked
                         px = min(px, left)
                 px = self._clip(char, vec, px)
                 if px < MIN_CLICK_PX * self._k():
-                    return "edge", walked
+                    return self._edge("click_clipped_lead_view"), walked
                 step = self._walk(vec, px, boxes, sec=self.reaim_sec)
                 if step is None:
                     break
                 walked += step[0]
                 self._shift(step[1])
-                if step[1] is not None:
-                    self.out_vec = (self.out_vec[0] + step[1][0], self.out_vec[1] + step[1][1])
                 short = min(1.0, self.reaim_sec / CLICK_SEC) if self.reaim_sec else 1.0
                 still = still + 1 if step[0] < MOVED_STEPS * short else 0
                 if still >= STUCK_CLICKS * 2:
                     still = 0
                     stuck_n += 1
-                    if not self._ladder(nearest_dir(*vec), "out", walked) or stuck_n >= OUT_STUCK_MAX:
-                        return "edge", walked
+                    got = self._ladder(nearest_dir(*vec), "out", walked)
+                    walked += got
+                    if not got or stuck_n >= OUT_STUCK_MAX:
+                        return self._edge("stuck"), walked
                 continue
             if self.back_px:
                 near = [p for p in boxes if not self._in_guard(p)
@@ -609,17 +620,23 @@ class Trip:
             if step is None:
                 break
             walked += step[0]
-            self._shift(step[1])
-            if step[1] is not None:  # rc13.11.22: the real distance out, px (summary pull_trips.dist_px)
-                self.out_vec = (self.out_vec[0] + step[1][0], self.out_vec[1] + step[1][1])
+            self._shift(step[1])  # rc13.11.22: out_vec = the real distance out, px (summary pull_trips.dist_px)
             still = still + 1 if step[0] < MOVED_STEPS else 0
             if still >= STUCK_CLICKS:
                 still = 0
                 stuck_n += 1
-                if not self._ladder(nearest_dir(*vec), "out", walked) or stuck_n >= OUT_STUCK_MAX:
+                got = self._ladder(nearest_dir(*vec), "out", walked)
+                walked += got
+                if not got or stuck_n >= OUT_STUCK_MAX:
                     break  # this spot is as far as the ground lets us
         self._event("pull_far", steps=round(walked, 1), target=self.target is not None, dist_px=self._out_px())
         return ("walked" if self.step else "hit_far" if self.hits else "stuck"), walked
+
+    def _edge(self, which):
+        """rc13.11.32: why "edge" - target_out_of_lead_view / click_clipped_lead_view (the leader's view frame,
+        pull_view_pct), screen (our screen's allowed edge, view_pct 0), steps (pull_steps walked), stuck (the ground)."""
+        self.detail = which
+        return "edge"
 
     def _out_px(self):
         return round(math.hypot(*self.out_vec))

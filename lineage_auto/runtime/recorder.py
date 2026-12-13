@@ -56,10 +56,13 @@ def draw_zone(frame_bgr, zone, hits):
             cv2.ellipse(img, (int(crown[0]), int(crown[1])), (int(zone["stop"]), int(zone["stop"])), 0, a, a + 10,
                         (255, 200, 0), 1, cv2.LINE_AA)
     dy = zone.get("foot_dy") or 0
-    for x, y in hits or ():
-        f = (int(round(x)), int(round(y + dy)))
-        inside = math.hypot(f[0] - zone["c"][0], f[1] - zone["c"][1]) <= zone["r"]
-        cv2.circle(img, f, 4, (0, 200, 0) if inside else (0, 0, 255), -1)
+    # rc13.11.32: "mobs" = [foot x, foot y, in the zone] as the decision saw them (box bottom feet + zone_hold_sec);
+    # older records: the frame's hits + foot_dy
+    mobs = zone.get("mobs")
+    if mobs is None:
+        mobs = [(x, y + dy, math.hypot(x - zone["c"][0], y + dy - zone["c"][1]) <= zone["r"]) for x, y in hits or ()]
+    for x, y, inside in mobs:
+        cv2.circle(img, (int(round(x)), int(round(y))), 4, (0, 200, 0) if inside else (0, 0, 255), -1)
     lock = zone.get("lock")
     text = f"R {r}px  guard {'on' if zone.get('guard') else 'off'}"
     if lock:
@@ -73,8 +76,6 @@ def draw_zone(frame_bgr, zone, hits):
         cv2.drawMarker(img, (int(tgt[0]), int(tgt[1])), (255, 0, 255), cv2.MARKER_TILTED_CROSS, 18, 2)
     for i, p in enumerate(zone.get("followers") or (), 1):
         cv2.putText(img, str(i), (int(p[0]) + 6, int(p[1]) - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 165, 255), 2)
-    for p in zone.get("guards") or ():
-        cv2.circle(img, (int(p[0]), int(p[1])), 14, (255, 128, 0), 2)
     cv2.putText(img, text, (140, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1, cv2.LINE_AA)
     return img
 
@@ -173,6 +174,16 @@ def zip_record(path):
     """Zip one recording next to it; returns the .zip path."""
     return shutil.make_archive(path, "zip", root_dir=path)
 
+
+def _member_buffs(counts):
+    """rc13.11.32: counts "mb|member|skill|field" -> {member: {skill: {due_s, done, dead, wait_heal_s}}}."""
+    out = {}
+    for k, v in counts.items():
+        if k.startswith("mb|") and k.count("|") == 3:
+            _mb, who, skill, field = k.split("|")
+            cell = out.setdefault(who, {}).setdefault(skill, {"due_s": 0.0, "done": 0, "dead": 0, "wait_heal_s": 0.0})
+            cell[field] = round(v, 1) if isinstance(v, float) else v
+    return out
 
 class Recorder:
     def __init__(self, account, mode, rect=None, root=None, clock=time.time, prior_frames=0, light=False):
@@ -452,6 +463,7 @@ class Recorder:
             "support_due_not_cast_s": round(self.counts.get("support_due_not_cast_s", 0), 1),  # rc13.11.1
             # rc13.11.2: hit with no fight (seconds), ring hits that never clicked
             "hurt_no_target_s": round(self.counts.get("hurt_no_target_s", 0), 1),
+            "idle_with_zone_mob_s": round(self.counts.get("idle_with_zone_mob_s", 0), 1),  # rc13.11.32: target ~ 0
             # rc13.11.9 A1 / A4: a box within 120 px while the lock stood farther; locks left alive and not taken back
             "self_walk_s": round(self.counts.get("self_walk_s", 0), 1),  # rc13.11.15
             # rc13.11.23: every ground click by why (follow / pull_trip / attack_walk / home / anchor / wander / detour /
@@ -479,6 +491,12 @@ class Recorder:
             "heal_casts": self.counts.get("heal", 0),
             "hp_under_limit_s": {k[len("hp_under_limit_s_"):]: round(v, 1) for k, v in self.counts.items()
                                  if k.startswith("hp_under_limit_s_")},
+            # rc13.11.32: per party row - unhealed past SupportSettings.heal_miss_warn_sec / grey under its limit
+            "heal_missed_s": {k[len("heal_missed_s_"):]: round(v, 1) for k, v in self.counts.items()
+                              if k.startswith("heal_missed_s_")},
+            "member_grey_low_s_by_row": {k[len("member_grey_low_s_"):]: round(v, 1) for k, v in self.counts.items()
+                                         if k.startswith("member_grey_low_s_")},
+            "member_buffs": _member_buffs(self.counts),  # rc13.11.32
         }
 
     def _jsonl(self, name):

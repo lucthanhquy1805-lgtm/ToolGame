@@ -44,7 +44,6 @@ FIELDS = (
     ("pull_empty_stop", "scan_pull_empty", 1, 20, 1, 1),
     ("pull_pause_sec", "scan_pull_pause", 5.0, 600.0, 5.0, 1),
     ("pull_role", "scan_pull_role", 0, 2, 1, 1),  # index of config.PULL_ROLES (rotate / always / guard)
-    ("pull_jitter_sec", "scan_pull_jitter", 0.0, 10.0, 0.5, 1),
     ("pull_wait_sec", "scan_pull_wait", 1.0, 60.0, 1.0, 1),
     ("pull_steps", "scan_pull_steps", 0, 60, 1, 1),  # rc13.11.22: 0 = the whole screen
     ("pull_abort_hp", "scan_pull_abort_hp", 10, 90, 5, 1),
@@ -93,6 +92,9 @@ FIELDS = (
     # rc13.11.31: the melee pull box
     ("guard_idle_release_sec", "scan_guard_release", 0.5, 30.0, 0.5, 1),
     ("band_wait_sec", "scan_band_wait", 0.0, 30.0, 0.5, 1),
+    # rc13.11.32: never leave a living lock next to us; a monster in the zone stays in it this long
+    ("lock_keep_near_px", "scan_lock_keep_near", 0, 600, 10, 1),
+    ("zone_hold_sec", "scan_zone_hold", 0.0, 10.0, 0.5, 1),
     ("pull_abort_leader_steps", "scan_pull_abort_leader", 1.0, 30.0, 0.5, 1),
 )
 
@@ -110,8 +112,9 @@ def pull_shown(account):
 
 STOP_WARN_PX = 220  # rc13.11.28: a stop distance past this loses the crown over the top edge (leader above us)
 PULL_FIELDS = ("melee_pull", "pull_zone_px", "pull_mobs", "pull_view_pct", "pull_min_gap_px", "pull_cluster_px",
-               "pull_follow_wait_sec", "pull_empty_stop", "pull_pause_sec", "pull_role", "pull_jitter_sec", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
-               "rescue_hp_pct", "guard_side", "guard_idle_release_sec", "band_wait_sec", "pull_abort_leader_steps",
+               "pull_follow_wait_sec", "pull_empty_stop", "pull_pause_sec", "pull_role", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
+               "rescue_hp_pct", "guard_side", "guard_idle_release_sec", "band_wait_sec", "lock_keep_near_px", "zone_hold_sec",
+               "pull_abort_leader_steps",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool

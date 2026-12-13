@@ -470,14 +470,13 @@ def _turn(rows, classes, members, members_after=None, role="rotate"):
 
 def test_rotation():
     # 2 others: a wizard (stands by the leader) + another prince
+    # rc13.11.32: the other melee cannot be told apart on screen (no names over heads) = "always" + pull_role_fallback
     ok, evs = _turn(2, ["wizard", "prince"], [(600, 400), (700, 420)])
-    check(ok, "11: another melee in the guard zone (2 members in it, 1 non-melee) = we may pull")
+    check(ok and "pull_role_fallback" in evs, "11: rc13.11.32 another melee, not identified on screen = pull (fallback)")
     ok, evs = _turn(2, ["wizard", "prince"], [(600, 400), (1200, 420)])
-    check(not ok and "pull_skip_no_guard" in evs, "11: the other melee is not in the zone = we stay (pull_skip_no_guard)")
-    ok, evs = _turn(2, ["wizard", "prince"], [(600, 400), (700, 420)], members_after=[(600, 400)])
-    check(not ok and "pull_skip_other_out" in evs, "11: after the jitter the other one left the zone = we stay")
+    check(ok and "pull_skip_no_guard" not in evs, "11: rc13.11.32 no pull_skip_no_guard any more")
     ok, evs = _turn(2, ["wizard", "elf"], [])
-    check(ok, "11: the only melee of the group = pull as 'always'")
+    check(ok and "pull_role_fallback" not in evs, "11: the only melee of the group = pull as 'always', no fallback")
     ok, evs = _turn(2, ["wizard", "prince"], [(600, 400), (700, 420)], role="guard")
     check(not ok, "11: pull_role guard never pulls")
 

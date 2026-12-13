@@ -1306,7 +1306,7 @@ def sc_o():
             acc.scan.home_mode = "leader"
             acc.support.spells = [_spell("heal", "F5", "party", 0, hp=70), _spell("shield", "F9", "party", 60),
                                   _spell("haste", "F10", "party", 60)]
-            acc.support.members = [SupportMember(sig=s, name=f"m{i}", only=i in mine) for i, s in enumerate(sigs)]
+            acc.support.members = [SupportMember(sig=s, name=f"m{i}", no_shared=i not in mine) for i, s in enumerate(sigs)]
             game.heal_keys, game.mp_regen = {"F5"}, 8.0
             game.party_hits = [(90.0, 2 if wiz == "A" else 0, 40)]  # somebody on the OTHER wizard's list: still healed
             real, moves = game._cast, [50.0, 130.0, 200.0]
@@ -1340,19 +1340,20 @@ def sc_o():
 
 
 def sc_p():
-    """rc13.11.17: a wizard, 6 members, 3 ticked "buff only": F12 due -> exactly those 3, the other 3 say why."""
+    """rc13.11.17: a wizard, 6 members, 3 ticked "buff only": F12 due -> exactly those 3, the other 3 say why.
+    rc13.11.32: the same config as the other 3 ticked "no shared party skills" (SupportMember.no_shared)."""
     from lineage_auto.config.models import SupportMember
 
     def setup(acc, game, run):
         sigs = _support_party(game, 6, (100,) * 6)
         acc.support.spells = [_spell("shield", "F12", "party", 1199, mp_stop=30)]
-        acc.support.members = [SupportMember(sig=s, only=i in (0, 2, 5)) for i, s in enumerate(sigs)]
+        acc.support.members = [SupportMember(sig=s, no_shared=i not in (0, 2, 5)) for i, s in enumerate(sigs)]
     r = Run("wizard", "", move_range=0, leader_steps=None, setup=setup, seconds=60.0)
     res = r.general("p")
     rows = sorted(row for (key, row) in _presses(r.game) if key == "F12")
-    skips = sorted(e["member"] for e in r.events if e["kind"] == "skill_skip" and e["reason"] == "not_in_only_list")
+    skips = sorted(e["member"] for e in r.events if e["kind"] == "skill_skip" and e["reason"] == "no_shared")
     check(rows == [1, 3, 6], f"p: F12 on the 3 ticked members ({rows})")
-    check(skips == ["row3", "row5", "row6"], f"p: not_in_only_list for the other 3 ({skips})")
+    check(skips == ["row3", "row5", "row6"], f"p: no_shared (rc13.11.32, was not_in_only_list) for the other 3 ({skips})")
     return r, res
 
 
@@ -1365,7 +1366,7 @@ def sc_q():
         def setup(acc, game, run):
             sigs = _support_party(game, 6, (70, 65, 100, 100, 100, 100))
             acc.support.spells = [_spell("heal", "F5", "both", 0, hp=80), _spell("shield", "F12", "party", 1199)]
-            acc.support.members = [SupportMember(sig=s, only=i in (0, 1, 2, 4)) for i, s in enumerate(sigs)]
+            acc.support.members = [SupportMember(sig=s, no_shared=i not in (0, 1, 2, 4)) for i, s in enumerate(sigs)]
             acc.support.danger_pct, acc.support.buff_between_sec = 80, gap
             game.heal_keys, game.mp_regen = {"F5"}, 5.0
 
@@ -1711,7 +1712,8 @@ def _hurt_by(mob, floor=40.0, rate=6.0):
 
 def sc_w():
     """rc13.11.29 E9 (knight, pull zone on): fighting A 150 px off, B comes to 40 px and hits us -> A to death first,
-    then B (switch_while_alive 0); w2: A runs out of the zone and stays -> left after 4 s (fled), B killed."""
+    then B (switch_while_alive 0); w2: A runs out of the zone and stays -> left (rc13.11.32: fled, or leader_far
+    while we chase and hit it), B killed."""
     res = {}
     def setup(acc, game, run):
         acc.scan.melee_pull = True
@@ -1749,7 +1751,10 @@ def sc_w():
     ends = [(e["outcome"], e.get("seconds")) for e in _at(r, "fight_end")]
     fled = [e for e in _at(r, "lock_left") if e.get("why") == "fled"]
     res["w2_ends"] = ends[:5]
-    check(fled and r.game.B.id in r.game.kills, f"w2: A fled out of the zone -> left (fled), B killed ({ends[:5]}, "
+    # rc13.11.32: a lock we chase and hit is never "fled" (combat._fled_hold near / damage) - A is let go by the
+    # leader's leash (leader_far) once we followed it too far, or fled once it outruns us
+    left = fled or [e for e in _at(r, "fight_end") if e["outcome"] == "leader_far"]
+    check(left and r.game.B.id in r.game.kills, f"w2: A left (fled / leader_far), B killed ({ends[:5]}, "
                                                 f"{r.game.kills})")
     return r, res
 
@@ -2208,11 +2213,65 @@ def sc_z():
     return r, res
 
 
+def _zone_scene(name, lead_off, mob_feet, players, seconds=40.0):
+    """rc13.11.32: knight-style sword prince, pull on (zone 250 / stop 140 / rotate), the leader's feet ``lead_off`` px
+    from us, standing monsters whose FEET are ``mob_feet`` px from the leader's feet (the record's green dots), party
+    members ``players`` (px from the leader's feet) -> every one of them killed, nothing skipped as "half"."""
+    hold = {}
+
+    def setup(acc, game, run):
+        acc.scan.melee_pull, acc.scan.leader_stop_px, acc.scan.pull_role = True, 140, "rotate"
+        acc.scan.pull_zone_px, acc.scan.pull_min_gap_px, acc.scan.pull_mobs = 250, 0, 2
+        lx, ly = game.leader
+        game.players = [(lx + dx, ly + dy) for dx, dy in players]
+        foot = 30  # leader.MOB_FOOT_DY: the fake detector gives box centres only
+        hold["mobs"] = [game.add(lx + dx, ly + dy - foot, hp_sec=3.0, aggro_px=0) for dx, dy in mob_feet]
+    d = math.hypot(*lead_off)
+    r = Run("prince", "sword", move_range=0, leader_steps=_px_steps(d), leader_dir=lead_off, setup=setup,
+            seconds=seconds)
+    res = r.general(name)
+    mobs = hold["mobs"]
+    dead = [m.id for m in mobs if m.dead_t is not None]
+    halves = sum((e.get("why") or {}).get("half", 0) for e in r.events if e["kind"] == "idle_reason")
+    fled = [e for e in r.events if e["kind"] == "lock_left" and e.get("why") == "fled"]
+    s = r.summary or {}
+    res.update(dead=f"{len(dead)}/{len(mobs)}", idle_zone=s.get("idle_with_zone_mob_s"), fled=len(fled))
+    check(len(dead) == len(mobs), f"{name}: every monster in the zone killed ({len(dead)}/{len(mobs)}, kills {r.game.kills})")
+    check(halves == 0 and not fled, f"{name}: none skipped as 'half', no lock left 'fled' ({halves}, {len(fled)})")
+    check(s.get("idle_with_zone_mob_s") is not None and s["idle_with_zone_mob_s"] <= 5.0,
+          f"{name}: summary idle_with_zone_mob_s small ({s.get('idle_with_zone_mob_s')})")
+    return r, res
+
+
+def sc_aa():
+    """rc13.11.32 f_00049 (005742 t 77.2): the leader's feet 162 px NE, 4 monsters in the zone (one 37 px from us, one
+    at the leader's feet), 7 members round the leader -> all 4 killed."""
+    return _zone_scene("aa", (158, -35), [(-165, -116), (64, -131), (-190, 45), (2, 63)],
+                       [(-25, -60), (40, -40), (-80, -20), (90, 10), (-40, 50), (60, 70), (0, -110)])
+
+
+def sc_ab():
+    """rc13.11.32 f_00075 (005742 t 120.4): the leader's crown near the top edge of our screen, 4 monsters in the zone
+    (two fighting members side by side next to the leader) -> all 4 killed (no 'crown' skip inside the zone)."""
+    # the record's 4th green dot (568, 144) sat 15 px under the crown (559, 132): the leader's own sprite, rightly no
+    # target (targeting._not_monster "leader") - a monster by the members in its place
+    return _zone_scene("ab", (-81, -115), [(-27, 217), (123, -67), (-150, 40), (-85, -125)],
+                       [(-50, -95), (65, -85), (-60, 20), (70, 10), (-30, 60), (30, 60), (175, -60)])  # side by side
+
+
+def sc_ac():
+    """rc13.11.32: a crowded party (6 ranged + 1 knight) round the leader 140 px west, monsters on its 4 sides inside
+    the zone -> all killed, no side left out."""
+    return _zone_scene("ac", (-140, 0), [(0, -180), (190, 0), (0, 170), (-200, 0)],
+                       [(-50, -30), (50, -30), (-60, 40), (60, 40), (0, -60), (0, 60), (90, 0)], seconds=50.0)
+
+
 SCENARIOS = {"t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "f": sc_f, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "u": sc_u, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "f2": sc_f2,
              "s": sc_s, "s2": sc_s2, "s3": sc_s3,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5, "t6": sc_t6,
-             "v": sc_v, "w": sc_w, "x": sc_x, "y": sc_y, "z": sc_z}
+             "v": sc_v, "w": sc_w, "x": sc_x, "y": sc_y, "z": sc_z,
+             "aa": sc_aa, "ab": sc_ab, "ac": sc_ac}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

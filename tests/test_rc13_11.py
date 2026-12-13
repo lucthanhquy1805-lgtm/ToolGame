@@ -114,7 +114,8 @@ def test_member_override():
           "pinwheel every 300 s for member a only, the skill's 120 s for the rest")
     row = lambda i: party.rows[i]  # noqa: E731
     check(feat.hp_limit(pin, row(1)) == 90 and feat.hp_limit(pin, row(2)) == 100, "HP below 90 % for a only")
-    check(feat.hp_limit(heal, row(2)) == 50 and feat.hp_limit(heal, row(1)) == 70, "member b heals under its own 50 %")
+    # rc13.11.32: the member's box only raises the row's limit (b's 50 under the row's 70 = 70)
+    check(feat.hp_limit(heal, row(2)) == 70 and feat.hp_limit(heal, row(1)) == 70, "member b's 50 % does not lower 70 %")
     run(feat, rect, 30)
     got = sorted((e["spell"], e["who"]) for e in events if e["kind"] == "buff")
     check(("shield", 1) not in got and ("pinwheel", 1) not in got and ("shield", 2) in got,

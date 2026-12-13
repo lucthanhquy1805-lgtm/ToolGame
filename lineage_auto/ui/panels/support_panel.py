@@ -22,9 +22,9 @@ import cv2
 
 from ...characters.base import HOTKEYS
 from ...config.models import HOTBAR_PAGES, SUPPORT_KINDS, SupportSpell
-from ...features.support import CAPTURE_DIR
+from ...features.support import CAPTURE_DIR, config_warnings
 from ...vision import buff_column, party_bars
-from .base import Panel
+from .base import Panel, Tooltip
 
 COLS = ("on", "name", "page", "key", "kind", "every", "hp", "mpstop", "mpneed", "learned", "last")
 CAPTURE_SEC = 10.0  # rc13.11.3: "📷" waits this long for the user's key press in the game
@@ -63,6 +63,9 @@ class SupportPanel(Panel):
         self.enabled = tk.BooleanVar(value=True)
         self.danger = tk.IntVar(value=50)
         self.between = tk.IntVar(value=5)  # rc13.11.19
+        self.miss_warn = tk.DoubleVar(value=3.0)  # rc13.11.32
+        self.dead_retry = tk.DoubleVar(value=5.0)
+        self.max_wait = tk.DoubleVar(value=8.0)
         self.frame = ttk.LabelFrame(self.parent, text=" ", padding=6)
         self.frame.pack(fill="x", padx=8, pady=3)
         top = ttk.Frame(self.frame)
@@ -77,6 +80,20 @@ class SupportPanel(Panel):
         self.lbl_between.pack(side="left", padx=(16, 0))
         ttk.Spinbox(top, from_=0, to=600, textvariable=self.between, width=4,
                     command=self.tab.request_save).pack(side="left", padx=4)
+        self.lbl_miss = ttk.Label(top)  # rc13.11.32
+        self.lbl_miss.pack(side="left", padx=(16, 0))
+        ttk.Spinbox(top, from_=0, to=60, increment=1, textvariable=self.miss_warn, width=4,
+                    command=self.tab.request_save).pack(side="left", padx=4)
+        Tooltip(self.lbl_miss, lambda: self.t("support_heal_miss_tip"))
+        top2 = ttk.Frame(self.frame)  # rc13.11.32
+        top2.pack(fill="x", pady=(4, 0))
+        self.lbl_max_wait, self.lbl_dead_retry = ttk.Label(top2), ttk.Label(top2)
+        for lbl, var, top, tip in ((self.lbl_max_wait, self.max_wait, 600, "support_max_wait_tip"),
+                                   (self.lbl_dead_retry, self.dead_retry, 120, "support_dead_retry_tip")):
+            lbl.pack(side="left", padx=(0 if lbl is self.lbl_max_wait else 16, 0))
+            ttk.Spinbox(top2, from_=0, to=top, increment=1, textvariable=var, width=4,
+                        command=self.tab.request_save).pack(side="left", padx=4)
+            Tooltip(lbl, lambda k=tip: self.t(k))
         self.lbl_migrated = ttk.Label(self.frame, foreground="#1a7f1a")
         self.lbl_owned = ttk.Label(self.frame, foreground="#b8860b", wraplength=760, justify="left")  # rc13.11.1
         self.lbl_owned.pack(anchor="w")
@@ -97,8 +114,8 @@ class SupportPanel(Panel):
         self.btn_clean.pack(side="left", padx=(8, 0))
         self.lbl_absent = ttk.Label(self.mframe, foreground="#c00000", wraplength=760, justify="left")
         self.lbl_absent.pack(anchor="w")
-        self.lbl_only = ttk.Label(self.mframe, foreground="#e65100", wraplength=760, justify="left")  # rc13.11.17
-        self.lbl_only.pack(anchor="w")
+        self.lbl_cfg = ttk.Label(self.mframe, foreground="#e65100", wraplength=760, justify="left")  # rc13.11.32
+        self.lbl_cfg.pack(anchor="w")
         self.lbl_hidden = ttk.Label(self.mframe, foreground="#e65100", wraplength=760, justify="left")  # rc13.11.21
         self.lbl_hidden.pack(anchor="w")
         self.lbl_mhint = ttk.Label(self.mframe, foreground="#555", wraplength=760, justify="left")
@@ -318,14 +335,18 @@ class SupportPanel(Panel):
             self._pics.append(pic)
             ttk.Label(head, image=pic or "", text="" if pic else "?").pack(side="left")
             v = {"m": m, "name": tk.StringVar(value=m.name), "heal": tk.IntVar(value=m.heal_pct), "buffs": [],
-                 "add": tk.StringVar(), "only": tk.BooleanVar(value=m.only)}
-            ttk.Checkbutton(head, text=self.t("support_member_only"), variable=v["only"],
-                            command=self._member_store).pack(side="left", padx=(8, 0))
+                 "add": tk.StringVar(), "only": tk.BooleanVar(value=m.no_shared)}
+            only = ttk.Checkbutton(head, text=self.t("support_member_only"), variable=v["only"],
+                                   command=self._member_store)
+            only.pack(side="left", padx=(8, 0))
+            Tooltip(only, lambda: self.t("support_member_only_tip"))  # rc13.11.32
             ttk.Label(head, text=self.t("support_member_name")).pack(side="left", padx=(6, 0))
             ent = ttk.Entry(head, textvariable=v["name"], width=12)
             ent.pack(side="left", padx=4)
             ent.bind("<FocusOut>", lambda _e: self._member_store())
-            ttk.Label(head, text=self.t("support_member_heal")).pack(side="left", padx=(6, 0))
+            heal_lbl = ttk.Label(head, text=self.t("support_member_heal"))
+            heal_lbl.pack(side="left", padx=(6, 0))
+            Tooltip(heal_lbl, lambda: self.t("support_member_heal_tip"))  # rc13.11.32: only raises the row's limit
             ttk.Spinbox(head, from_=0, to=95, increment=5, textvariable=v["heal"], width=4,
                         command=self._member_store).pack(side="left", padx=4)
             add = ttk.Combobox(head, textvariable=v["add"], values=choices, width=13, state="readonly")
@@ -374,8 +395,8 @@ class SupportPanel(Panel):
             m = v["m"]
             buffs = [[b["icon"], float(_num(b["every"], 0, 0, 7200)), _num(b["hp"], 0, 0, 100)] for b in v["buffs"]]
             new = (v["name"].get().strip(), _num(v["heal"], m.heal_pct, 0, 95), buffs, v["only"].get())
-            if new != (m.name, m.heal_pct, m.buffs, m.only):
-                m.name, m.heal_pct, m.buffs, m.only = new
+            if new != (m.name, m.heal_pct, m.buffs, m.no_shared):
+                m.name, m.heal_pct, m.buffs, m.no_shared = new
                 changed = True
         if changed:
             self.tab.request_save()
@@ -432,6 +453,10 @@ class SupportPanel(Panel):
         self.tab.request_save()
 
     # ---------------------------------------------------------------- C. status
+    def member_buff_lines(self, items):
+        """rc13.11.32: one line per skill of a member's own list - why it does (not) go out."""
+        return [self.t(f"support_mb_{st}", skill=skill, who=who, v=v) for skill, who, st, v in items or ()]
+
     def status_lines(self, status):
         lines = []
         for page, key, name, state, who, sec in status or ():
@@ -449,6 +474,9 @@ class SupportPanel(Panel):
         self.enabled.set(s.enabled)
         self.danger.set(s.danger_pct)
         self.between.set(s.buff_between_sec)
+        self.miss_warn.set(s.heal_miss_warn_sec)
+        self.dead_retry.set(s.buff_dead_retry_sec)
+        self.max_wait.set(s.buff_max_wait_sec)
         self._draw(s.spells)
         self._member_draw()
         self._migrated()
@@ -469,6 +497,9 @@ class SupportPanel(Panel):
         s.enabled = self.enabled.get()
         s.danger_pct = _num(self.danger, s.danger_pct, 0, 95)
         s.buff_between_sec = _num(self.between, s.buff_between_sec, 0, 600)
+        s.heal_miss_warn_sec = _num(self.miss_warn, s.heal_miss_warn_sec, 0, 60, float)
+        s.buff_dead_retry_sec = _num(self.dead_retry, s.buff_dead_retry_sec, 1, 120, float)
+        s.buff_max_wait_sec = _num(self.max_wait, s.buff_max_wait_sec, 0, 600, float)
         s.spells = self._spells()
         self._member_store()
 
@@ -477,6 +508,9 @@ class SupportPanel(Panel):
         self.chk_enabled.config(text=self.t("support_enabled"))
         self.lbl_danger.config(text=self.t("support_danger"))
         self.lbl_between.config(text=self.t("support_between"))
+        self.lbl_miss.config(text=self.t("support_heal_miss"))
+        self.lbl_max_wait.config(text=self.t("support_max_wait"))
+        self.lbl_dead_retry.config(text=self.t("support_dead_retry"))
         self.btn_add.config(text=self.t("support_add"))
         self.lbl_hint.config(text=self.t("support_hint"))
         self._draw(self._spells() if self.rows else self.account.support.spells)
@@ -491,10 +525,12 @@ class SupportPanel(Panel):
 
     def set_busy(self, running):
         state = self.tab.session.ctx.state
-        self.lbl_status.config(text="\n".join(self.status_lines(state.get("support_status"))))
+        self.lbl_status.config(text="\n".join(self.status_lines(state.get("support_status"))
+                                              + self.member_buff_lines(state.get("support_member_buffs"))))
         self._draw_members(state.get("support_members"), state.get("support_match") or ())
-        self.lbl_only.config(text=self.t("support_only_no_match") if running and state.get("support_only_no_match")
-                             else "")
+        low, hp = config_warnings(self.account.support)  # rc13.11.32
+        self.lbl_cfg.config(text="\n".join(([self.t("support_warn_heal_low", names=", ".join(low))] if low else [])
+                                           + [self.t("support_warn_buff_hp", member=m, skill=k, pct=p) for m, k, p in hp]))
         if [id(v["m"]) for v in self.mvars] != [id(m) for m in self._members()]:
             self._member_store()
             self._member_draw()  # the hunt met a new member or merged two

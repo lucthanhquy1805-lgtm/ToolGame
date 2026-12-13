@@ -25,7 +25,7 @@ from ..winapi.cursor import CursorProbe
 from ..winapi.hotkeys import poll_escape
 from . import weapon
 from .base import Feature
-from .leader import MOB_FOOT_DY, LeaderHome, standing
+from .leader import MOB_FOOT_DY, LeaderHome, mob_foot, standing
 
 MOTION_SETTLE = 0.05
 # Gap between the two frames of the (legacy) motion grab.
@@ -808,12 +808,25 @@ class TargetingFeature(Feature):
     def is_band(self, p):
         return any(math.hypot(p[0] - q[0], p[1] - q[1]) <= 1.0 for q in getattr(self, "_band_pts", ()))
 
+    def _note_zone_skip(self, p):
+        """rc13.11.32: idle_reason zone_d - how far a box skipped as "zone" stood from the zone centre of THIS decision."""
+        zl = getattr(self, "zone_lead", None)
+        lead = zl() if callable(zl) else None
+        if lead is None:
+            return
+        w = self.ctx.rect().w
+        c, d = lead.zone_center(w), lead.guard_dist(p, w)
+        if self.last_zone is None:
+            self.last_zone = ([round(c[0]), round(c[1])] if c else None, [])
+        if d is not None:
+            self.last_zone[1].append(round(d))
+
     def note_zone_busy(self):
         self._zone_busy_t = self.clock()
 
     def skip_why(self, p, char=None, zone=True):
         """rc13.11.31: why targeting would never take the box ``p`` (None = it would): self / wall_ban / member /
-        the out_of_range sub reason (zone, half, crown, hand_reach, ...). ``zone`` False = everything but the range."""
+        the out_of_range sub reason (zone, crown, hand_reach, ...). ``zone`` False = everything but the range."""
         char = char or self.char
         if char is not None and in_self(p, char):
             return "self"
@@ -919,6 +932,8 @@ class TargetingFeature(Feature):
                            "stop": round(lead.stop_px(w), 1), "crown": list(lead.point) if lead.point else None,
                            "foot_dy": round(MOB_FOOT_DY * w / 1280.0, 1), "guard": bool(lead.guard_on),
                            "lock": list(lock) if lock else None}
+            out["zone"]["mobs"] = [[round(f[0]), round(f[1]), lead.in_guard(p, w)]  # rc13.11.32: the decision's feet
+                                   for p in self.ctx.state.get("mobs_seen") or () for f in (mob_foot(p, None, w),)]
             # rc13.11.30 (13): the leader's view frame (pull_view_pct), the lure target, the followers, other guards
             from .pull_trip import CHASE_READS, VIEW_DOWN, VIEW_HALF_W, VIEW_UP
             k = w / 1280.0 * self.scan.pull_view_pct / 100.0
@@ -927,7 +942,6 @@ class TargetingFeature(Feature):
             if trip is not None:
                 out["zone"]["pull_target"] = [round(v) for v in trip.target] if trip.target else None
                 out["zone"]["followers"] = [[round(b[0]), round(b[1])] for b, st in trip._prev if st >= CHASE_READS]
-            out["zone"]["guards"] = [list(m) for m in self.ctx.state.get("pull_guards") or ()]
         return out
 
     def note_lock(self, local_xy):
@@ -1137,7 +1151,8 @@ class TargetingFeature(Feature):
         self.note_snap(hits)
         skipped_px, skipped_iso = [], []  # PLAN 1.11: how far the boxes the range dropped really were, to measure the reach later
         reasons = self.last_reasons = []  # rc13.5: (px from us, why) of every box not taken (event idle_reason)
-        subs = self.last_reason_subs = []  # rc13.11.31: the same boxes' sub reason (zone / half / crown / wall_ban ...)
+        subs = self.last_reason_subs = []  # rc13.11.31: the same boxes' sub reason (zone / crown / wall_ban ...)
+        self.last_zone = None  # rc13.11.32: (zone centre, [feet px off it]) of the boxes dropped as "zone", this decision
         self._band_pts = []
         self.last_out_points = []  # rc13.7: the boxes dropped as out of range (session._reach_step)
         for tx, ty in hits:
@@ -1155,6 +1170,8 @@ class TargetingFeature(Feature):
                 self.last_skipped += 1
                 reasons.append((round(dist((tx, ty))), "out_of_range"))
                 subs.append(self.last_range_why or "out_of_range")
+                if subs[-1] == "zone":
+                    self._note_zone_skip((tx, ty))
                 self.last_out_points.append((tx, ty))
                 if rec:
                     rec.count("out_of_range_skip")
@@ -1937,19 +1954,20 @@ def _range_why(self, local, char=None, keep=False):
         if self.hitting_us(local, char) and not self.ctx.state.get("pull_trip"):
             return None  # rc13.11.30: never out on a lure trip - it follows us into the zone
         w, h = self.ctx.rect().w, self.ctx.rect().h
-        if not lead.mine(local, w):
-            return "half"  # rc13.11.30 F6: the other melee's half of the zone
         from .pull_trip import crown_kept
-        if not lead.in_guard(local, w):
-            band = hasattr(lead, "in_band") and lead.in_band(local, w, getattr(self.scan, "pull_min_gap_px", 0))
-            # a lock is kept in the band only when it was TAKEN there (a zone lock that runs out = fled on time, e2e w2)
-            if not (band and ((keep and getattr(self, "band_lock", False))
-                              or (not keep and hasattr(self, "band_open") and self.band_open()))):
-                return "zone"
-            if not keep and hasattr(self, "_band_pts"):
-                self._band_pts.append(tuple(local))  # rc13.11.31: band_wait_sec idle - fought like the zone
+        if lead.in_guard(local, w):
+            # rc13.11.32 (user: "every monster in the leader's zone is fought, shared with nobody"): no half split, no
+            # crown_kept - standing at a monster within the zone of the leader keeps the leader within the zone of us
+            return None
+        band = hasattr(lead, "in_band") and lead.in_band(local, w, getattr(self.scan, "pull_min_gap_px", 0))
+        # a lock is kept in the band only when it was TAKEN there (a zone lock that runs out = fled on time, e2e w2)
+        if not (band and ((keep and getattr(self, "band_lock", False))
+                          or (not keep and hasattr(self, "band_open") and self.band_open()))):
+            return "zone"
+        if not keep and hasattr(self, "_band_pts"):
+            self._band_pts.append(tuple(local))  # rc13.11.31: band_wait_sec idle - fought like the zone
         if char is not None and lead.point is not None and not crown_kept(lead.point, local, char, w, h):
-            return "crown"
+            return "crown"  # the band only: a fight there must not take the crown off our screen
         return None
     if standing(self) and not self.ranged():
         # rc13.11.23: a sword standing by the leader hits only what stands next to it / comes to it - never a step
