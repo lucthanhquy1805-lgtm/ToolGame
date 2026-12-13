@@ -1810,9 +1810,11 @@ class AccountSession:
         sk = getattr(tg, "skip_why", None)
         if zone is None:
             return []
-        char = char or self.ctx.char_pos(rect)
+        cp = getattr(self.ctx, "char_pos", None)
+        char = char or (cp(rect) if callable(cp) else None)
         return [p for p in self.ctx.state.get("mobs_seen") or ()
-                if zone.in_guard(p, rect.w) and not in_self(p, char) and not (callable(sk) and sk(p, char, zone=False))]
+                if zone.in_guard(p, rect.w) and not (char and in_self(p, char))
+                and not (callable(sk) and sk(p, char, zone=False))]
 
     def _zone_fight(self, rect, lead, char=None):
         """rc13.11.34 (4) (231747: kill -> next 19.2 / 19.1 / 8.8 s "follow"): a box we would fight in the leader's zone
