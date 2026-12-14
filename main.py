@@ -31,7 +31,9 @@ def main():
         sys.stderr = sys.stderr or sys.stdout
         from lineage_auto.ui import selfcheck  # before the log setup: nothing is written next to the exe
 
-        sys.exit(selfcheck.main(sys.argv[2]))
+        code = selfcheck.main(sys.argv[2])
+        sys.stdout.flush()
+        os._exit(code or 0)  # rc13.11.38: not sys.exit - the `keyboard` hook outlives the interpreter (tests/test_ui.py)
     logging_setup.install()
     from lineage_auto.runtime import crash_guard
 

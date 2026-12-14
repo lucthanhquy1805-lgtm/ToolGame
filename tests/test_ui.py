@@ -295,3 +295,9 @@ def pull_box():
 if __name__ == "__main__":
     main()
     pull_box()
+    # rc13.11.38 (exit 127 in Git Bash = 0xC000041D, after every check passed): the `keyboard` package never removes its
+    # WH_KEYBOARD_LL hook (its atexit passes the callback, not the hook) - a key typed while Python shuts down calls into
+    # a dead interpreter. The app leaves by os._exit (main_window.run); so does this test. A failed check raised above.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)

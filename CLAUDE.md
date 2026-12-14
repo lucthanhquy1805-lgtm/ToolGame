@@ -867,6 +867,37 @@ The dev machine has no game; the bot will run on a separate game PC.
   Summary `abandoned_alive` (+ `_by` outcome: a left lock with a box within `ABANDON_PX` 40 of its spot - feet off the
   leader's - `ABANDON_SEC` 2 later), `fight_end_by_outcome`. e2e FakeGame `Monster.block` (stops a ground walk within
   `BLOCK_PX`); every `_guard_run` checks abandoned_alive 0 (g6's fenced one excepted) and check_record.py.
+- rc13.11.37: `python tests/test_rc13_11_37.py` (build.ps1 runs it) + `tests/test_combat_e2e.py g13 g14 g6` (prince sword
+  mG1RN30H/rc131136_1214_2119: 17 approach_stuck, every one a drag that never walked us, 45 of 241 s standing) - a sword
+  walks by ground clicks (`_walk_approach(stop_px=)`) to a monster whose feet are past `scan.drag_direct_px` 150 (Hunt
+  tab "Tầm kéo đánh thẳng", drag mode; walk mode keeps melee_engage_px) and drags it only within; a guarding sword whose
+  drag left us standing `combat.DRAG_STILL_SEC` 0.6 before the first hit = `combat.drag_stall`: feet past melee_reach_px
+  -> ground clicks to melee_engage_px then a new drag (event drag_no_walk, `WALK_SWITCH_MAX` 3 a fight; the non-guard
+  screen rule does the same), within it -> drag again (event redrag) `REDRAG_MAX` 3 x `REDRAG_GAP_SEC` 0.5 while no swing
+  was read this fight (SelfActive.last_swing, calibrated or not), then no_sword_lock. approach_stuck only on the ground
+  walk. FakeGame `drag_walk_max` / `drag_ignore`.
+- rc13.11.38: `python tests/test_rc13_11_38.py` (build.ps1 runs it) + `tests/test_combat_e2e.py g15 g16 g17 g18` (prince sword
+  mG1RN30H/rc131137_1214_2235/20261215_003310_hunt, json only; `char` is always the screen centre - our walk shows in the
+  crown / boxes sliding; fight_end `clicks` = drags only, + `walk_clicks`) - B: 20 of 21 picks read ground on the FIRST hover
+  after a fight, then the sword (t 65.4 same point 0.26 s later), so the monster nearest the leader was skipped 3 s each time:
+  `MeleeGuard._hover` = `scan.hover_tries` 3 (box, newest centre, upper half), then skipped `MISS_SKIP_SEC` 1 s; a corpse
+  cursor is one hover + wall_ban_sec; target_pick `hovers`, skipped `lead` (the ones nearer the leader too). A: a guarding
+  sword's first walk whose clicks do not move us `DRAG_STILL_SEC` hands over to the drag (event walk_no_move,
+  `_walk_approach(handoff=)`, only past melee_reach_px), the fight clocks start at arrival (t 85.78: "box gone 2.3s" on the first
+  beat), the walk follows the nearest box (`follow_px`). C: `combat.redrag_why` = the drag again on an EXP tick with the sword
+  still on the lock / `scan.redrag_drift_px` 40 off the last drag / `scan.redrag_no_hit_sec` 2.0 (event redrag {why}); after
+  exp_tick / drift leader_switch may act until the next hit, not after no_hit. FakeGame `walk_dead`, Monster `hover_lag` /
+  `blind_until` / `silent`.
+  D (bosung2; e2e g18 g19, g20 = walk / clock cases): the order was right, the hover miss hid it - skipped `why` hover_miss /
+  corpse / no_target / wall_ban / leader_order (was "priority": no hitting-us rule exists), leader_nearest leaves corpses out.
+  Zone boxes on us = `targeting.in_self` (was a 45 px circle that hid the next tiles: 88-95 % of those boxes were
+  monsters). `scan.leader_memory_sec` 3.0 = LeaderHome.zone_center's hold. `MeleeGuard._clean`: the clean time counts only in
+  pictures with the crown seen and no EXP tick; event state clear -> pull + clean_frames / clean_s / leader_seen_s.
+  bosung3: no_hit = no swing of ours (`SelfActive.last_swing`) since the last order for redrag_no_hit_sec (no monster HP bar, no
+  damage chat exists; the attack cursor is no sign); target_pick skipped = every zone box left before, + `hovers`; e2e g21
+  (boxes on our own sprite never hovered / pressed). build.ps1 stops on tracked files that differ from HEAD. test_ui / `--ui-check`
+  end by os._exit: the `keyboard` package leaves its hook in, a key typed during shutdown = 0xC000041D (127 in Git Bash).
+  The json of mG1RN30H/rc131135..37 is committed (the replays read it).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

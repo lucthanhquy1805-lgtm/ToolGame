@@ -115,6 +115,11 @@ FIELDS = (
     # rc13.11.34: melee approach (walk by ground clicks / drag from afar), nearest first, the fight loop's slow checks
     ("melee_approach", "scan_melee_approach", 0, 1, 1, 1),  # index of config.MELEE_APPROACHES (walk / drag)
     ("melee_engage_px", "scan_melee_engage", 30, 200, 5, 1),
+    ("drag_direct_px", "scan_drag_direct", 40, 600, 10, 1),  # rc13.11.37
+    ("redrag_drift_px", "scan_redrag_drift", 0, 300, 10, 1),  # rc13.11.38
+    ("redrag_no_hit_sec", "scan_redrag_no_hit", 0.0, 30.0, 0.5, 1),
+    ("hover_tries", "scan_hover_tries", 1, 5, 1, 1),
+    ("leader_memory_sec", "scan_leader_memory", 0.5, 15.0, 0.5, 1),
     ("melee_stop_short_px", "scan_melee_stop_short", 0, 100, 5, 1),
     ("walk_reclick_sec", "scan_walk_reclick", 0.1, 2.0, 0.05, 1),
     ("near_switch_px", "scan_near_switch", 0, 300, 10, 1),

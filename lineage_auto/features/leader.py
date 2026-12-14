@@ -70,7 +70,7 @@ PULL_QUIET_SEC = 10.0  # rc13.11.26: no step out of the ring this long after a p
 # rc13.11.29 (user: "melee leans to PROTECTING the leader, the zone is a radius FROM THE LEADER, no error"): the zone's
 # centre = the leader's feet (crown + bar_dy), a monster's point = its box's feet; the last crown read holds the zone
 # ZONE_HOLD_SEC after the crown hides (a fight under way is not dropped), past it = no zone.
-ZONE_HOLD_SEC = 3.0
+ZONE_HOLD_SEC = 3.0  # rc13.11.38: the default of scan.leader_memory_sec
 # shortcut: the detector gives box centres only (no height) - a monster's feet = centre + MOB_FOOT_DY px (orc boxes
 # ~60 px tall at 1280); pass box= when a real box is at hand. Upgrade: carry box bottoms through yolox_mobs.detect.
 MOB_FOOT_DY = 30
@@ -379,7 +379,8 @@ class LeaderHome:
         any update() yet (test doubles): ``point`` + bar_dy."""
         held = getattr(self, "_feet_t", None)
         now = self.clock() if now is None else now
-        if held is not None and now - held[1] <= ZONE_HOLD_SEC:
+        keep = getattr(getattr(getattr(self.ctx, "account", None), "scan", None), "leader_memory_sec", ZONE_HOLD_SEC)
+        if held is not None and now - held[1] <= keep:
             return held[0]  # the median of the screen reads (a jump never moves it), held while the crown hides
         p = getattr(self, "point", None)
         if p is None or held is not None:  # hidden past ZONE_HOLD_SEC = no zone

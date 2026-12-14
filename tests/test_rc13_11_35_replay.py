@@ -21,18 +21,19 @@ from lineage_auto.features import melee_guard  # noqa: E402
 RECS = ["records_game/mG1RN30H/rc131134_1214_1948/20261214_194817_hunt",
         "records_game/mG1RN30H/rc131133_1213_2144/20261213_232611_hunt",
         "records_game/mG1RN30H/rc131132_1213_1429/20261213_161941_hunt"]
-SELF_PX = 45.0
+SELF_W, SELF_UP, SELF_DOWN = 30.0, 70.0, 15.0  # rc13.11.38: our body, an ellipse (was a 45 px circle: hid the next tiles)
 TIE = 20.0  # melee_guard.TIE_PX
 CLEAN = 1.0
 
 
 def expected_zone(fr):
-    """The circle, written apart from melee_guard.zone_mobs (what check_record.py counts)."""
+    """The circle, written apart from melee_guard.zone_mobs (check_record.py still leaves out a 45 px circle round us)."""
     z = fr["zone"]
     c, r, dy, ch = z["c"], z["r"], z.get("foot_dy", 30.0), fr.get("char") or [640, 380]
     out = []
     for h in fr.get("hits") or ():
-        if math.hypot(h[0] - ch[0], h[1] - ch[1]) <= SELF_PX:
+        sx, sy = h[0] - ch[0], h[1] - (ch[1] + (SELF_DOWN - SELF_UP) / 2)
+        if (sx / SELF_W) ** 2 + (sy / ((SELF_UP + SELF_DOWN) / 2)) ** 2 <= 1.0:
             continue
         if math.hypot(h[0] - c[0], h[1] + dy - c[1]) <= r:
             out.append(tuple(h))

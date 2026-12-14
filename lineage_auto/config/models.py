@@ -468,6 +468,14 @@ class ScanSettings:
     near_tie_px: int = 30
     melee_approach: str = "drag"  # rc13.11.36
     melee_engage_px: int = 70
+    # rc13.11.37: a sword monster's feet farther than this from ours = ground clicks first, the drag only within it
+    drag_direct_px: int = 150
+    # rc13.11.38: a guarding sword drags its lock again when the lock drifted this far from the last drag (our own walk
+    # taken out) / this long without a swing of ours (0 = off); hovers of a zone box before it is skipped
+    redrag_drift_px: int = 40
+    redrag_no_hit_sec: float = 2.0
+    hover_tries: int = 3
+    leader_memory_sec: float = 3.0  # rc13.11.38: the crown hidden = its last spot this long (fight order, never "clean")
     melee_stop_short_px: int = 30
     walk_reclick_sec: float = 0.35
     near_switch_px: int = 60
@@ -649,6 +657,11 @@ class ScanSettings:
             near_tie_px=min(200, max(0, int(data.get("near_tie_px", 30)))),
             melee_approach=(data.get("melee_approach") if data.get("melee_approach") in MELEE_APPROACHES else "drag"),
             melee_engage_px=min(200, max(30, int(data.get("melee_engage_px", 70)))),
+            drag_direct_px=min(600, max(40, int(data.get("drag_direct_px", 150)))),
+            redrag_drift_px=min(300, max(0, int(data.get("redrag_drift_px", 40)))),
+            redrag_no_hit_sec=min(30.0, max(0.0, float(data.get("redrag_no_hit_sec", 2.0)))),
+            leader_memory_sec=min(15.0, max(0.5, float(data.get("leader_memory_sec", 3.0)))),
+            hover_tries=min(5, max(1, int(data.get("hover_tries", 3)))),
             melee_stop_short_px=min(100, max(0, int(data.get("melee_stop_short_px", 30)))),
             walk_reclick_sec=min(2.0, max(0.1, float(data.get("walk_reclick_sec", 0.35)))),
             near_switch_px=min(300, max(0, int(data.get("near_switch_px", 60)))),

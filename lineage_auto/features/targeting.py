@@ -1613,8 +1613,9 @@ class TargetingFeature(Feature):
                 seen.add(cursor, CursorProbe.last_legacy, CursorProbe.last_image, local_xy,
                          record=rec.path, frame=rec._scan_frame)
 
-    def probe(self, points, rect):
+    def probe(self, points, rect, spots=True):
         """Hover each point until the attack cursor shows up."""
+        self.last_cursor = None  # rc13.11.38: what the last point read (melee_guard: a corpse is not hovered again)
         for local_x, local_y in points:
             poll_escape(self.ctx)
             if not self.ctx.running:
@@ -1625,10 +1626,12 @@ class TargetingFeature(Feature):
             self.input.move(screen_x, screen_y)
             cursor = self._hash_after_hover()
             self._record_hover((local_x, local_y), cursor)
+            self.last_cursor = cursor
             if not self.ctx.cursors.is_attack(cursor) and not getattr(self.ctx.cursors, "is_corpse", lambda c: False)(cursor):
-                spot = self._near_spots((local_x, local_y))  # rc13.11.9 A1: a box next to us, up its body
+                spot = self._near_spots((local_x, local_y)) if spots else None  # rc13.11.9 A1: a box next to us, up its body
                 if spot is not None:
                     (local_x, local_y), cursor = spot
+                    self.last_cursor = cursor
                     screen_x, screen_y = rect.to_screen(local_x, local_y)
                 elif (self._at_feet((local_x, local_y)) and self.ctx.state.get("hp_falling")
                       and not self.bow()):  # rc13.11.15: a bow never presses without the attack cursor (101410 t 126.6: it walked)

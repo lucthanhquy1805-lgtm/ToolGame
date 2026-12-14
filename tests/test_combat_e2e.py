@@ -134,6 +134,9 @@ class Monster:
         self.plate_bgr = plate_bgr  # rc13.10.3: (255, 0, 0) = a player's blue name
         self.hidden = False  # rc13.11.2: never drawn (no box): only the cursor finds it
         self.hit = (CURSOR_R, CURSOR_H)  # rc13.11.2: half width / height where the attack cursor shows
+        self.hover_lag, self.hover_t = 0.0, None  # rc13.11.38: ground until this long after the first hover on it
+        self.blind_until = 0.0  # rc13.11.38: the cursor reads ground on it until then
+        self.silent = False  # rc13.11.38: dies without a kill line and without a corpse (EXP only)
         self.block = False  # rc13.11.36: stands in the way - a ground walk (no attack) never comes within BLOCK_PX of it
 
 
@@ -171,6 +174,10 @@ class FakeGame:
         self.drags = 0
         self.dragged = []  # ids pressed + released on (each drag)
         self.drag_t = []  # rc13.11.35: game time of each drag on a monster
+        self.drag_walk_max = None  # rc13.11.37: a drag on a monster farther than this (world px) does not walk us
+        self.hide_crown = False  # rc13.11.38: the leader's crown is covered
+        self.walk_dead = False  # rc13.11.38: a ground click does not move us (003310 t 56.9 / 58.65)
+        self.drag_ignore = 0  # rc13.11.37: this many drags on a monster start nothing
         self.safety = False  # rc13.10.2: the HUD label reads "Safety zone" (blue)
         self.walk_clicks = []  # (t, direction index of the click, world point)
         self.t = 0.0
@@ -246,7 +253,8 @@ class FakeGame:
                     m.dead_t = self.t
                     self.kills.append(m.id)
                     self.kill_t.append(self.t)
-                    self.lines.append(m.name)
+                    if not m.silent:
+                        self.lines.append(m.name)
                     self.exp += 1
                     self.target = None
         elif self.walk_to is not None:
@@ -390,8 +398,11 @@ class FakeGame:
             sx, sy = self.screen((mo.x, mo.y))
             if abs(mx - sx) <= mo.hit[0] and abs(my - sy) <= mo.hit[1]:
                 if mo.dead_t is None:
+                    mo.hover_t = self.t if mo.hover_t is None else mo.hover_t
+                    if self.t < max(mo.hover_t + mo.hover_lag, mo.blind_until):
+                        return HASH["ground"]
                     return HASH["attack_bow" if self.weapon == "bow" else "attack_sword"]
-                if self.t - mo.dead_t <= CORPSE_SEC:
+                if self.t - mo.dead_t <= CORPSE_SEC and not mo.silent:
                     return HASH["corpse"]
         return HASH["ground"]
 
@@ -416,13 +427,17 @@ class FakeGame:
             self.drags += 1
             self.dragged.append(mo.id)
             self.drag_t.append(self.t)
+            if self.drag_ignore > 0 or (self.drag_walk_max is not None
+                                        and math.hypot(mo.x - self.P[0], mo.y - self.P[1]) > self.drag_walk_max):
+                self.drag_ignore = max(0, self.drag_ignore - 1)
+                self.target = None  # rc13.11.37: the game took the drag but we stand
             return
         if s[1] > 740:  # the chat / HUD: no walk
             return
         self.target = None
-        self.walk_to = self.world(s)
+        self.walk_to = None if self.walk_dead else self.world(s)
         from lineage_auto.vision.geometry import direction_index
-        self.walk_clicks.append((self.t, direction_index(s[0] - self.char[0], s[1] - self.char[1]), self.walk_to))
+        self.walk_clicks.append((self.t, direction_index(s[0] - self.char[0], s[1] - self.char[1]), self.world(s)))
 
 
 class FakeBackend:
@@ -534,6 +549,9 @@ READ_COST_SEC = 0.0  # rc13.11.35: fake seconds one cursor read costs (0 = free)
 FAKE_DET_FPS = 0  # rc13.11.34 (2): > 0 = a detector THREAD at this rate (its own time: the beat never pays a detection)
 
 
+SELF_BOXES = ()  # rc13.11.38: (dx, dy) of boxes the detector always gives on our own sprite
+
+
 def fake_detect(frame_bgr, cx, cy, radius, *a, **k):
     if frame_bgr is None or frame_bgr.size == 0:
         return [], [], []
@@ -542,7 +560,7 @@ def fake_detect(frame_bgr, cx, cy, radius, *a, **k):
     mask = cv2.inRange(frame_bgr[:, :, :3], np.array(MAGENTA), np.array(MAGENTA))
     n, _lab, stats, cent = cv2.connectedComponentsWithStats(mask)
     pts = [(int(cent[i][0]), int(cent[i][1])) for i in range(1, n) if stats[i][4] >= 80]
-    pts = [p for p in pts if math.hypot(p[0] - cx, p[1] - cy) <= radius]
+    pts = [p for p in pts if math.hypot(p[0] - cx, p[1] - cy) <= radius] + [(cx + dx, cy + dy) for dx, dy in SELF_BOXES]
     pts.sort(key=lambda p: math.hypot(p[0] - cx, p[1] - cy))
     return pts, [], []
 
@@ -576,7 +594,7 @@ def install_vision(game, real_vision=False):
         setp(sess_mod, "ensure_session", lambda *a, **k: None)
 
         def find(frame, char=None):
-            p = game.crown_point()
+            p = None if game.hide_crown else game.crown_point()
             if game.crowns:
                 game._crown_i += 1  # 031912: the crown read jumped between two places, read after read
             return p if p is not None and 0 <= p[0] < W and 0 <= p[1] < 760 else None
@@ -2523,8 +2541,7 @@ def sc_aj():
 
 def sc_ak():
     """rc13.11.34 A (232611: 16 picks past a takeable nearer box): one monster 60 px from us, a pack of 3 at ~200 px ->
-    the near one is dragged first; summary picked_not_nearest_pct < 10. (rc13.11.35: 60 px - a box within 45 px of us is
-    our own sprite by the zone's definition, melee_guard.SELF_PX)"""
+    the near one is dragged first; summary picked_not_nearest_pct < 10. (60 px: off our own body, targeting.in_self)"""
     lead = (120, 0)
     feet = [_mob_at(lead, -60, 8), _mob_at(lead, 190, -60), _mob_at(lead, 215, -40), _mob_at(lead, 200, -95)]
 
@@ -2866,9 +2883,19 @@ def sc_g6():
     g = r.game
     walled = g.monsters[0]
     stuck = r.kinds.get("approach_stuck", 0)
-    res.update(others_dead=sum(mo.dead_t is not None for mo in g.monsters[1:]), approach_stuck=stuck)
+    st = [(e.get("mode"), e.get("s")) for e in r.events if e["kind"] == "approach_stuck"]
+    res.update(others_dead=sum(mo.dead_t is not None for mo in g.monsters[1:]), approach_stuck=stuck, stuck_ev=st)
     check(all(mo.dead_t is not None for mo in g.monsters[1:]), "g6: the reachable ones killed")
-    check(stuck >= 2, f"g6: the fenced one tried again after the skip (approach_stuck {stuck})")
+    left = [e.get("outcome") for e in r.events if e["kind"] == "lock_left"
+            and e.get("outcome") in ("approach_stuck", "no_sword_lock", "cap")]
+    res.update(fenced_left=left)
+    # rc13.11.37: the retry (melee_guard's forced drag, 90 px = in reach) ends after 3 re-drags without a swing
+    # rc13.11.38: in reach it is never approach_stuck and never left without a drag (the walk 1.5 s, then the drags)
+    no_drag = [x for x in _fight_ends(r) if not x[1]]
+    check(not no_drag and len(left) >= 2 and "cap" not in left,
+          f"g6: the fenced one left by a walk, then tried again after the skip, never the cap ({left})")
+    check(all(m_ == "walk" and (s_ or 0) >= 1.5 for m_, s_ in st),
+          f"g6: approach_stuck only on a ground walk, after 1.5 s without a move ({st})")
     return r, res
 
 
@@ -2961,6 +2988,9 @@ def sc_g9():
     res.update(dead_t=mo.dead_t and round(mo.dead_t, 1), fight_ends=ends)
     check(mo.dead_t is not None and 18.0 <= mo.dead_t <= 26.0, f"g9: killed at ~20 s ({res['dead_t']})")
     check(len(ends) == 1, f"g9: one fight to the kill ({ends})")
+    # rc13.11.38: 20 s of normal attacking = no new attack order every redrag_no_hit_sec
+    res.update(redrags=[e.get("why") for e in r.events if e["kind"] == "redrag"])
+    check("no_hit" not in res["redrags"], f"g9: attacking normally = never dragged again for no_hit ({res['redrags']})")
     return r, res
 
 
@@ -3035,7 +3065,260 @@ def sc_g12():
     return r, dict(res, g12=out)
 
 
-SCENARIOS = {"g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
+def _still_watch(game, w):
+    """rc13.11.37: the longest time we neither moved nor attacked while a monster lives (w["max"])."""
+    prev = game.tick_fn
+    w.update(max=0.0, cur=0.0, p=None)
+
+    def tick(g):
+        if prev:
+            prev(g)
+        p = tuple(g.P)
+        hitting = g.attacking_t is not None and g.t - g.attacking_t < 0.06
+        if g.alive() and not hitting and w["p"] is not None and math.hypot(p[0] - w["p"][0], p[1] - w["p"][1]) < 0.5:
+            w["cur"] += g._dt
+            w["max"] = max(w["max"], w["cur"])
+        else:
+            w["cur"] = 0.0
+        w["p"] = p
+    game.tick_fn = tick
+
+
+def sc_g13():
+    """rc13.11.37 (rc131136_1214_2119: 17 drags that never walked us, then approach_stuck): a drag on a monster farther than
+    180 px does not walk us; one stands 305 px off -> walked to by ground clicks, dragged once near, killed; no
+    approach_stuck, abandoned_alive 0, never standing > 1.0 s."""
+    w = {}
+
+    def scene(acc, game, run, m):
+        game.drag_walk_max = 180.0
+        _feet(game, -60, -200, hp_sec=2.0, aggro_px=0)  # centre (-200, -230) from us: 305 px; feet 209 px from the leader
+        _still_watch(game, w)
+    r, res, m = _guard_run("g13", scene, seconds=20.0, real=True, mode="drag")
+    mo = r.game.monsters[0]
+    ap = [e.get("ms") for e in r.events if e["kind"] == "approach"]
+    res.update(dead=mo.dead_t and round(mo.dead_t, 1), approach_ms=ap, still_max=round(w["max"], 2),
+               walk_clicks=len(r.game.walk_clicks), stuck=r.kinds.get("approach_stuck", 0))
+    check(mo.dead_t is not None, f"g13: walked to and killed ({res['dead']})")
+    check(not res["stuck"], f"g13: no approach_stuck ({res['stuck']})")
+    check(w["max"] <= 1.0, f"g13: never standing > 1.0 s ({w['max']:.2f} s)")
+    return r, res
+
+
+def sc_g14():
+    """rc13.11.37 (t 38.73: feet 55 px, reach 110, left as approach_stuck): a monster 60 px off whose first drag starts
+    nothing -> dragged again, killed, no approach_stuck."""
+    def scene(acc, game, run, m):
+        game.drag_ignore = 1
+
+        def tick(g):  # shows at t 1 s: the hunt's own start-up is not this test's idle time
+            if g.t >= 1.0 and not g.monsters:
+                _feet(g, 80, 30, hp_sec=2.0, aggro_px=0)  # centre (-60, 0) from us
+        game.tick_fn = tick
+    r, res, m = _guard_run("g14", scene, seconds=15.0, real=True, mode="drag")
+    mo = r.game.monsters[0]
+    res.update(dead=mo.dead_t and round(mo.dead_t, 1), redrag=r.kinds.get("redrag", 0),
+               stuck=r.kinds.get("approach_stuck", 0), drags=r.game.drags)
+    check(mo.dead_t is not None and res["redrag"] >= 1, f"g14: dragged again and killed ({res})")
+    check(not res["stuck"], f"g14: no approach_stuck ({res['stuck']})")
+    return r, res
+
+
+def _fight_ends(r):
+    return [(e.get("outcome"), e.get("clicks"), e.get("walk_clicks")) for e in r.events if e["kind"] == "fight_end"]
+
+
+def sc_g15():
+    """rc13.11.38 A: one monster 330 px off and no clear ground to click (_walk_point None) -> dragged at once, the game
+    walks us, killed; never standing > 1.0 s."""
+    from lineage_auto.features.combat import CombatFeature
+    w = {}
+
+    def scene(acc, game, run, m):
+        _feet(game, -188, 0, hp_sec=2.0, aggro_px=0)  # its centre 330 px W of us, its feet 188 px from the leader's
+        _still_watch(game, w)
+    old = CombatFeature._walk_point
+    CombatFeature._walk_point = lambda self, char, anchor, client_w: None
+    try:
+        r, res, m = _guard_run("g15", scene, seconds=20.0, real=True, mode="drag")
+    finally:
+        CombatFeature._walk_point = old
+    mo = r.game.monsters[0]
+    res.update(dead=mo.dead_t and round(mo.dead_t, 1), still_max=round(w["max"], 2), ends=_fight_ends(r))
+    check(mo.dead_t is not None and not r.kinds.get("approach_stuck"), f"g15: dragged at once and killed ({res['ends']})")
+    check(w["max"] <= 1.0, f"g15: never standing > 1.0 s ({w['max']:.2f} s)")
+    return r, res
+
+
+def sc_g16():
+    """rc13.11.38 B (003310: the first hover after a fight read ground in 19 of 21 picks): 2 monsters near the leader whose
+    cursor shows the sword only 0.15 s after the first hover, one 330 px from us -> the 2 near ones first."""
+    def scene(acc, game, run, m):
+        _feet(game, -188, 0, hp_sec=1.5, aggro_px=0)
+        for dx, dy in ((10, 70), (50, 120)):
+            _feet(game, dx, dy, hp_sec=1.5, aggro_px=0).hover_lag = 0.15
+    r, res, m = _guard_run("g16", scene, seconds=25.0, real=True, mode="drag")
+    g = r.game
+    res.update(kills=list(g.kills), dragged=list(g.dragged), hovers=[e.get("hovers") for e in r.events
+                                                                    if e["kind"] == "target_pick"])
+    check(g.kills == [1, 2, 0] and list(dict.fromkeys(g.dragged)) == [1, 2, 0],
+          f"g16: the 2 near ones first, then the far one (dragged {g.dragged}, killed {g.kills})")
+    return r, res
+
+
+def sc_g17():
+    """rc13.11.38 C (003310 t 13.74: 26.7 s, 3 EXP ticks, 1 re-drag): A dies without a line or a corpse, B stands 40 px from
+    it and is attacked only on a drag of its own; SelfActive always reads "swinging" -> B dragged <= 0.5 s after A's EXP."""
+    from lineage_auto.features.self_active import SelfActive
+
+    def scene(acc, game, run, m):
+        game._a = _feet(game, 60, -20, hp_sec=2.0, aggro_px=0)  # nearest the leader: first
+        game._b = _feet(game, 60, -60, hp_sec=2.0, aggro_px=0)
+        game._a.silent = True
+
+    def read(self, frame, char, now, since_drag=None):
+        self.last_active = self.last_swing = now
+        return 50.0
+    old = SelfActive.read, SelfActive.calibrated
+    SelfActive.read, SelfActive.calibrated = read, lambda self: True
+    try:
+        r, res, m = _guard_run("g17", scene, seconds=20.0, real=True, mode="drag")
+    finally:
+        SelfActive.read, SelfActive.calibrated = old
+    g = r.game
+    a, b = g._a, g._b
+    nxt = min((t for t, i in zip(g.drag_t, g.dragged) if a.dead_t is not None and i == b.id and t >= a.dead_t), default=None)
+    res.update(a_dead=a.dead_t, b_drag_s=nxt and round(nxt - a.dead_t, 2), b_dead=b.dead_t, ends=_fight_ends(r),
+               redrag=[e.get("why") for e in r.events if e["kind"] == "redrag"])
+    check(nxt is not None and nxt - a.dead_t <= 0.5, f"g17: B dragged <= 0.5 s after A's EXP tick ({res['b_drag_s']} s)")
+    check(b.dead_t is not None, f"g17: B killed ({res['ends']}, redrag {res['redrag']})")
+    return r, res
+
+
+def sc_g20():
+    """rc13.11.38: what 003310 really showed at t 56.9 / 58.65 - ground clicks do not move us, a drag does -> the drag
+    takes over, killed, no approach_stuck, never standing > 1.4 s (pick + 0.6 s of clicks + the drag). And t 85.78: a walk over 2 s, the sword missing when
+    we arrive -> not "box gone" on the first beat, the same fight kills it."""
+    out = {}
+    def fence(acc, game, run, m):
+        game.wall = -20.0  # we (0) never cross it, the monster stands 310 px behind it
+        _feet(game, -188, 0, hp_sec=2.0, aggro_px=0)
+    r, res, m = _guard_run("g20_fence", fence, seconds=12.0, real=True, mode="drag", abandon_ok=True)
+    ends = [(e["outcome"], e["clicks"], e["walk_clicks"], e["seconds"]) for e in r.events if e["kind"] == "fight_end"]
+    check(bool(ends) and ends[0][0] == "approach_stuck" and ends[0][1] and ends[0][2] and ends[0][3] <= 5.0,
+          f"g20 fence: approach_stuck only after the clicks AND a drag did not move us ({ends[:2]})")
+    r.cleanup()
+    for case in ("dead_clicks", "late_sword"):
+        w = {}
+
+        def scene(acc, game, run, m, case=case):
+            game.walk_dead = case == "dead_clicks"
+
+            def tick(g):
+                if g.t < 1.0:  # the hunt's own start-up is not this test's standing
+                    return
+                mo = g.monsters[0] if g.monsters else _feet(g, -188, 0, hp_sec=2.0, aggro_px=0)
+                if case == "late_sword" and not mo.blind_until and math.hypot(mo.x - g.P[0], mo.y - g.P[1]) < 180:
+                    mo.blind_until = g.t + 0.6
+            game.tick_fn = tick
+            _still_watch(game, w)
+        r, res, m = _guard_run(f"g20_{case}", scene, seconds=20.0, real=True, mode="drag")
+        mo = r.game.monsters[0]
+        out[case] = dict(dead=mo.dead_t and round(mo.dead_t, 1), still=round(w["max"], 2), ends=_fight_ends(r))
+        check(mo.dead_t is not None and len(out[case]["ends"]) == 1 and w["max"] <= 1.4 and not
+              r.kinds.get("approach_stuck"), f"g20 {case}: one fight to the kill, never standing > 1.4 s ({out[case]})")
+        r.cleanup()
+    return r, dict(res, g20=out)
+
+
+def sc_g18():
+    """rc13.11.38 D: 3 zone monsters 40 / 110 / 160 px from the leader, the 160 one next to us while our HP falls ->
+    killed 40, 110, 160; the one outside is pulled only after that and pull_clean_sec of an empty zone."""
+    def scene(acc, game, run, m):
+        _feet(game, 40, 10, hp_sec=2.0, aggro_px=0)
+        _feet(game, -60, 92, hp_sec=2.0, aggro_px=0)
+        hitter = _feet(game, 120, 106, hp_sec=2.0, aggro_px=0)  # its centre 78 px from us
+        # it follows to our right side (straight above us = on our own sprite, no box there)
+        _feet(game, 340, 0, hp_sec=2.0, aggro_px=120).chase = (50, 0)
+
+        def tick(g):
+            if hitter.dead_t is None:
+                g.hp = max(80, g.hp - 2.0 * g._dt)
+        game.tick_fn = tick
+    r, res, m = _guard_run("g18", scene, seconds=40.0, real=True, mode="drag")
+    g = r.game
+    out = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "pull_out"]
+    st = next((e for e in r.events if e["kind"] == "state" and e["to"] == "pull"), {})
+    last = max((mo.dead_t or 99.0) for mo in g.monsters[:3])
+    res.update(kills=list(g.kills), clean_wait=out and round(out[0] - last, 2), pull_state=st)
+    check(g.kills[:3] == [0, 1, 2], f"g18: killed by the distance to the leader ({g.kills})")
+    check(bool(out) and out[0] >= last + 1.0 and st.get("clean_s", 0) >= 1.0 and st.get("clean_frames", 0) >= 2
+          and st.get("leader_seen_s") is not None, f"g18: pulled {res['clean_wait']} s after the last kill ({st})")
+    return r, res
+
+
+def sc_g19():
+    """rc13.11.38 D: the leader's crown covered for 2 s from the first kill -> the fight goes on by its last spot, no pull
+    trip before it is seen again pull_clean_sec long."""
+    w = {"hid": None}
+
+    def scene(acc, game, run, m):
+        for dx, dy in ((60, 20), (20, 110)):
+            _feet(game, dx, dy, hp_sec=0.6, aggro_px=0)
+        _feet(game, 340, 0, hp_sec=2.0, aggro_px=120)
+
+        def tick(g):
+            if w["hid"] is None and g.kills:
+                w["hid"] = g.t
+            g.hide_crown = w["hid"] is not None and g.t < w["hid"] + 2.0
+        game.tick_fn = tick
+    r, res, m = _guard_run("g19", scene, seconds=30.0, real=True, mode="drag")
+    g = r.game
+    out = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "pull_out"]
+    b = g.monsters[1].dead_t
+    res.update(hidden_from=w["hid"], second_dead=b, pull_out=out[:1])
+    check(b is not None and b <= w["hid"] + 2.0, f"g19: the second one killed while the leader is hidden ({b}, {w['hid']})")
+    check(bool(out) and out[0] >= w["hid"] + 2.0 + 1.0, f"g19: no pull before the leader is seen again ({out[:1]})")
+    return r, res
+
+
+def sc_g21():
+    """rc13.11.38: the detector always gives 2 boxes on OUR sprite (its centre, its chest 35 px up), one monster stands 35 px
+    beside us -> the monster is killed; the mouse never stops on our own boxes, nothing is ever pressed on our body."""
+    global SELF_BOXES
+    from lineage_auto.features.targeting import in_self
+    pressed, stops = [], []
+
+    def scene(acc, game, run, m):
+        _feet(game, 175, 30, hp_sec=3.0, aggro_px=0).hit = (16, 26)  # its centre (35, 0) from us, narrow: off our middle
+        own = [(round(game.char[0] + dx), round(game.char[1] + dy)) for dx, dy in SELF_BOXES]
+        press, cursor = game.press_at, game.cursor
+
+        def press_at(s):
+            if game.alive():  # (the stop of the hunt clicks our feet once: no monster alive then)
+                pressed.append((round(s[0]), round(s[1])))
+            press(s)
+
+        def read():
+            p = (round(game.mouse[0]), round(game.mouse[1]))
+            if any(math.hypot(p[0] - q[0], p[1] - q[1]) <= 5 for q in own):
+                stops.append(p)
+            return cursor()
+        game.press_at, game.cursor = press_at, read
+    SELF_BOXES = ((0, 0), (0, -35))
+    try:
+        r, res, m = _guard_run("g21", scene, seconds=15.0, real=True, mode="drag")
+    finally:
+        SELF_BOXES = ()
+    mo, char = r.game.monsters[0], r.game.char
+    on_us = [p for p in pressed if in_self(p, char)]
+    res.update(dead=mo.dead_t and round(mo.dead_t, 1), pressed=pressed, hover_on_us=len(stops), press_on_us=on_us)
+    check(mo.dead_t is not None, f"g21: the monster 35 px beside us is killed ({res['dead']})")
+    check(not on_us and not stops, f"g21: our own sprite never pressed ({on_us}) nor hovered ({stops[:3]})")
+    return r, res
+
+
+SCENARIOS = {"g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
              "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "g12": sc_g12, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "f2": sc_f2,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5,

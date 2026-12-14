@@ -22,7 +22,13 @@ $taken = @(Get-ChildItem (Join-Path $root "dist") -Filter "LineageAuto_*_v21$bui
            Where-Object { $_.Name -match "_v21$([regex]::Escape($build))(\.zip)?$" })
 if ($taken) { throw "build $build already in dist ($($taken.Name -join ', ')) - raise lineage_auto.BUILD, never rebuild a name" }
 $commit = (git rev-parse --short HEAD).Trim()
-if (git status --porcelain -- lineage_auto main.py main.spec) { Write-Warning "uncommitted changes in the shipped code: BUILD names $commit" }
+# rc13.11.38: the BUILD file names HEAD, so HEAD must be what is built (the rc13.11.37 zip named rc13.11.36's commit)
+function Assert-Committed {
+    git diff --quiet --ignore-cr-at-eol HEAD
+    if ($LASTEXITCODE -ne 0) { git diff --stat --ignore-cr-at-eol HEAD; throw "chua commit - no build (tracked files differ from HEAD)" }
+    if ((git rev-parse --short HEAD).Trim() -ne $commit) { throw "HEAD moved during the build - no build" }
+}
+Assert-Committed
 
 if (-not $SkipE2E) {
     Write-Host "== e2e attack tests (tests\test_combat_e2e.py)"
@@ -124,8 +130,15 @@ if (-not $SkipE2E) {
     Write-Host "== trip back fights the zone / fight to death / order by the leader on real frames (tests\test_rc13_11_36.py)"
     & $py -u tests\test_rc13_11_36.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_36 failed - no build" }
+    Write-Host "== a drag that did not walk us = walk / re-drag, never dropped, on the real record (tests\test_rc13_11_37.py)"
+    & $py -u tests\test_rc13_11_37.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_37 failed - no build" }
+    Write-Host "== walk clocks / hover again / attack order again on the real record (tests\test_rc13_11_38.py)"
+    & $py -u tests\test_rc13_11_38.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_38 failed - no build" }
 }
 
+Assert-Committed  # again: the tests took a quarter of an hour
 Write-Host "== pyinstaller"
 & (Join-Path $root ".venv\Scripts\pyinstaller.exe") --noconfirm main.spec
 if ($LASTEXITCODE -ne 0) { throw "pyinstaller failed" }
