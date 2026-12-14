@@ -206,8 +206,13 @@ def test_metrics():
 def test_settings():
     from lineage_auto.ui.panels import scan_panel as sp
     sc = ScanSettings.from_dict({"melee_approach": "fly", "melee_reach_px": 5, "fight_slow_every": 99})
-    check(sc.melee_approach == "walk" and sc.melee_reach_px == 40 and sc.fight_slow_every == 10,
-          "settings: an unknown approach = walk, numbers clamped")
+    check(sc.melee_approach == "drag" and sc.melee_reach_px == 40 and sc.fight_slow_every == 10,
+          "settings: an unknown approach = drag (rc13.11.36), numbers clamped")
+    # rc13.11.36 MELEE_REV: the old default values saved by an older build become the new ones once; a choice stays
+    old = ScanSettings.from_dict({"melee_approach": "walk", "lock_lost_sec": 0.4, "approach_stuck_sec": 0.6})
+    kept = ScanSettings.from_dict({"melee_approach": "walk", "lock_lost_sec": 0.7, "melee_rev": 1})
+    check((old.melee_approach, old.lock_lost_sec, old.approach_stuck_sec, kept.melee_approach, kept.lock_lost_sec)
+          == ("drag", 1.0, 1.5, "walk", 0.7), "settings: MELEE_REV moves the old defaults once, keeps a saved choice")
     check(ScanSettings.from_dict({"melee_approach": "drag"}).melee_approach == "drag", "settings: drag kept")
     new = ("melee_reach_px", "fight_slow_every", "pull_room_min_px", "near_tie_px", "melee_approach",
            "melee_engage_px", "melee_stop_short_px", "walk_reclick_sec", "near_switch_px")

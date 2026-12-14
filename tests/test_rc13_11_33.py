@@ -359,7 +359,8 @@ def test_settings():
     check((d.iso_y_factor, d.zone_exit_margin_px, d.approach_stuck_sec, d.next_box_fresh_ms, d.lock_track_px,
            d.lock_lost_sec, d.pull_abort_on_zone_mob, d.pull_abort_leader_hp, d.follow_track_px, d.pull_success_sec,
            d.pull_follow_min_pct, d.lure_aggro_px, d.lure_show_sec)
-          == (1.0, 30, 0.6, 300, 60, 0.4, True, 80, 40, 6.0, 20, 80, 0.8), "settings: the prompt's defaults (iso 1.0: rc13.11.35)")
+          == (1.0, 30, 1.5, 300, 60, 1.0, True, 80, 40, 6.0, 20, 80, 0.8),
+          "settings: the prompt's defaults (iso 1.0: rc13.11.35; approach_stuck 1.5 / lock_lost 1.0: rc13.11.36)")
     from lineage_auto.ui.panels import scan_panel as sp
     from lineage_auto.ui.i18n import I18N
     names = {f[0] for f in sp.FIELDS}

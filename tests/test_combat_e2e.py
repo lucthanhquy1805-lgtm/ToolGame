@@ -47,6 +47,7 @@ CORPSE_SEC = 2.0
 SPELL_MP = 6  # MP a slot press costs when there is enough (regen MP_REGEN / s)
 MP_REGEN = 1.0
 AGGRO_PX = 80  # an orc comes for a character that walks this close
+BLOCK_PX = 35  # rc13.11.36: a Monster.block one stops a ground walk this close
 CURSOR_R = 24  # the attack cursor shows over the whole sprite: +-24 px wide, +-36 px tall
 CURSOR_H = 36
 REAL_TIME = time.time
@@ -133,6 +134,7 @@ class Monster:
         self.plate_bgr = plate_bgr  # rc13.10.3: (255, 0, 0) = a player's blue name
         self.hidden = False  # rc13.11.2: never drawn (no box): only the cursor finds it
         self.hit = (CURSOR_R, CURSOR_H)  # rc13.11.2: half width / height where the attack cursor shows
+        self.block = False  # rc13.11.36: stands in the way - a ground walk (no attack) never comes within BLOCK_PX of it
 
 
 class FakeGame:
@@ -219,6 +221,8 @@ class FakeGame:
         nx, ny = self.P[0] + dx * k, self.P[1] + dy * k
         if self.wall is not None and (self.P[0] - self.wall) * (nx - self.wall) <= 0:
             return False  # the fence: stuck where we are
+        if self.target is None and any(mo.block and math.hypot(mo.x - nx, mo.y - ny) < BLOCK_PX for mo in self.alive()):
+            return False  # rc13.11.36: a monster standing in the way of a ground walk
         self.P = [nx, ny]
         return False
 
@@ -2658,17 +2662,17 @@ def _g_zone(g):
     return [m for m in g.alive() if not m.pet and math.hypot(m.x - lx, m.y + 30 - ly) <= G_ZONE]
 
 
-def _guard_run(name, scene, seconds=60.0, real=False, move_range=3):
+def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk", abandon_ok=False, det_fps=0):
     """rc13.11.35: knight-style sword prince, pull on, the leader's feet 140 px W of us, zone 250 / stop 140, walk
     approach. ``scene(acc, game, run, m)`` adds monsters / a tick hook. ``real`` = 30 ms a picture, 70 ms a detection,
     30 ms a cursor read. -> (run, res, m): m["idle_max"] = the longest time with a monster in the zone and neither a
     fight nor a walk; m["dist"] = [(t, our px from the leader's feet)]."""
-    global GRAB_COST_SEC, DETECT_COST_SEC, READ_COST_SEC
+    global GRAB_COST_SEC, DETECT_COST_SEC, READ_COST_SEC, FAKE_DET_FPS
     m = {"idle": 0.0, "idle_max": 0.0, "zone_n": [], "dist": []}
 
     def setup(acc, game, run):
         sc = acc.scan
-        sc.melee_pull, sc.leader_stop_px, sc.pull_zone_px, sc.melee_approach = True, G_STOP, G_ZONE, "walk"
+        sc.melee_pull, sc.leader_stop_px, sc.pull_zone_px, sc.melee_approach = True, G_STOP, G_ZONE, mode
         sc.lure_max_sec, sc.pull_empty_stop, sc.pull_pause_sec, sc.lure_aggro_px = G_LURE_MAX, 2, 60.0, 80
         sc.lure_show_sec, sc.pull_clean_sec, sc.pull_min_hp = 0.8, 1.0, 50
         scene(acc, game, run, m)
@@ -2686,14 +2690,15 @@ def _guard_run(name, scene, seconds=60.0, real=False, move_range=3):
             m["zone_n"].append((g.t, len(z)))
             m["dist"].append((g.t, math.hypot(g.P[0] - g.leader[0], g.P[1] - g.leader[1])))
         game.tick_fn = tick
-    old = (GRAB_COST_SEC, DETECT_COST_SEC, READ_COST_SEC)
+    old = (GRAB_COST_SEC, DETECT_COST_SEC, READ_COST_SEC, FAKE_DET_FPS)
     if real:
         GRAB_COST_SEC, DETECT_COST_SEC, READ_COST_SEC = 0.03, 0.07, 0.03
+    FAKE_DET_FPS = det_fps
     try:
         r = Run("prince", "sword", move_range=move_range, leader_steps=_px_steps(140), leader_dir=(-1, 0),
                 setup=setup, seconds=seconds)
     finally:
-        GRAB_COST_SEC, DETECT_COST_SEC, READ_COST_SEC = old
+        GRAB_COST_SEC, DETECT_COST_SEC, READ_COST_SEC, FAKE_DET_FPS = old
     res = r.general(name)
     g = r.game
     acts = sorted(g.drag_t + [t for t, _d, _w in g.walk_clicks])
@@ -2702,14 +2707,26 @@ def _guard_run(name, scene, seconds=60.0, real=False, move_range=3):
     p90 = kn[int(0.9 * (len(kn) - 1))] if kn else 0.0
     trips = [e for e in r.events if e["kind"] == "pull_home"]
     dist_at = lambda t: next((d for tt, d in m["dist"] if tt >= t), None)  # noqa: E731
-    homes = [(e.get("home_err_px"), e.get("s"), round(abs(dist_at(r.rec_t0 + e["t"]) - G_STOP)))
+    # rc13.11.36: a trip cut short for a fight (end zone_fight / no_progress) is checked by the scenario, not here
+    homes = [(e.get("home_err_px"), e.get("s"), round(abs(dist_at(r.rec_t0 + e["t"]) - G_STOP)), e.get("end"))
              for e in trips]
+    sm = r.summary or {}
+    fights = sum((sm.get("fight_end_by_outcome") or {}).values())
     res.update(zone_idle_max=round(m["idle_max"], 2), kill_next_p90=round(p90, 2), trips=len(trips),
-               homes=homes, states=Counter(e["to"] for e in r.events if e["kind"] == "state"))
+               homes=homes, states=Counter(e["to"] for e in r.events if e["kind"] == "state"),
+               abandoned_alive=sm.get("abandoned_alive"), abandoned_by=sm.get("abandoned_alive_by"),
+               outcomes=sm.get("fight_end_by_outcome"),
+               refresh_per_fight=round(r.kinds.get("attack_refresh", 0) / fights, 2) if fights else None)
     check(m["idle_max"] <= 1.5, f"{name}: never 1.5 s idle with a monster in the zone ({m['idle_max']:.2f} s)")
     check(p90 <= 1.5, f"{name}: kill -> next p90 <= 1.5 s ({p90:.2f} s, {[round(x, 2) for x in kn]})")
-    check(all(h[0] is not None and h[0] <= 40 and h[1] <= G_LURE_MAX + 5 and h[2] <= 40 for h in homes),
+    check(all(h[0] is not None and h[0] <= 40 and h[1] <= G_LURE_MAX + 5 and h[2] <= 40 for h in homes
+              if h[3] in (None, "home", "overrun")),
           f"{name}: every trip home within 40 px of the guard spot, under lure_max_sec + 5 (err, s, world err {homes})")
+    if not abandon_ok:
+        check(sm.get("abandoned_alive") == 0, f"{name}: abandoned_alive 0 ({sm.get('abandoned_alive')} "
+                                              f"{sm.get('abandoned_alive_by')})")
+    res["check_record"] = _check_record(r, name)
+    check(res["check_record"] is not False, f"{name}: check_record.py ĐẠT")
     return r, res, m
 
 
@@ -2747,7 +2764,6 @@ def sc_g1():
     res.update(dead=sum(t is not None for t in dead), last_kill=round(max(t or 999 for t in dead), 1),
                first_pull=first_out and round(first_out, 1))
     check(ok, f"g1: all 6 killed before the first pull ({dead}, first pull_out {first_out})")
-    res["check_record"] = _check_record(r, "g1")
     return r, res
 
 
@@ -2766,7 +2782,6 @@ def sc_g2():
     check(kinds[:4] == ["pull_out", "lure_reach", "pull_back", "pull_home"], f"g2: out -> stand -> back -> home ({kinds})")
     check(fol and fol[0] >= 1, f"g2: the monster followed ({fol})")
     check(where is not None and where <= G_ZONE + 30, f"g2: killed in the zone ({where} px from the leader's feet)")
-    res["check_record"] = _check_record(r, "g2")
     return r, res
 
 
@@ -2790,7 +2805,6 @@ def sc_g3():
     check(len(outs) >= 2 and paused and not [t for t in outs if t > paused[0]],
           f"g3: 2 empty trips, then paused and no trip after ({outs}, paused {paused})")
     check(late.dead_t is not None, "g3: a zone monster during the pause is killed")
-    res["check_record"] = _check_record(r, "g3")
     return r, res
 
 
@@ -2811,7 +2825,6 @@ def sc_g4():
     res.update(back=backs, late_dead=late and late.dead_t, lured_dead=r.game.monsters[0].dead_t)
     check(backs and backs[0] == "zone_mob", f"g4: back at once for the zone monster ({backs})")
     check(late is not None and late.dead_t is not None, "g4: then it is killed")
-    res["check_record"] = _check_record(r, "g4")
     return r, res
 
 
@@ -2849,7 +2862,7 @@ def sc_g6():
         _feet(game, 240, 40, hp_sec=2.0, aggro_px=0)  # 100 px E of us, 90 px behind the fence, in the zone
         _feet(game, -150, -120, hp_sec=2.0, aggro_px=0)
         _feet(game, -120, 150, hp_sec=2.0, aggro_px=0)
-    r, res, m = _guard_run("g6", scene, seconds=40.0)
+    r, res, m = _guard_run("g6", scene, seconds=40.0, abandon_ok=True)  # the fenced one: rule 3, left alive
     g = r.game
     walled = g.monsters[0]
     stuck = r.kinds.get("approach_stuck", 0)
@@ -2859,17 +2872,185 @@ def sc_g6():
     return r, res
 
 
-SCENARIOS = {"g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
+def _lead_d(g, mo):
+    """A monster's feet (centre + 30) to the leader's feet, world px."""
+    return math.hypot(mo.x - g.leader[0], mo.y + 30 - g.leader[1])
+
+
+def sc_g7():
+    """rc13.11.36 (215233 t 322.6: 16.3 s walking home past 1-4 zone monsters, real delays): a pull trip, 2 aggressive
+    monsters follow; on the way BACK they enter the zone and stop in the way (Monster.block) -> once we stand in the zone
+    the first is hit within 0.6 s, never 1.5 s in the zone with a zone monster and no fight, both die in the zone, then
+    the guard spot (<= 40 px)."""
+    w = {"t_in": None, "idle": 0.0, "idle_max": 0.0}
+
+    def scene(acc, game, run, m):
+        a = _feet(game, 330, -40, hp_sec=2.0, aggro_px=120)
+        b = _feet(game, 330, 40, hp_sec=2.0, aggro_px=120)
+
+        def tick(g):
+            guard = getattr(getattr(run, "s", None), "guard", None)
+            back = guard is not None and guard._back_t is not None
+            inside = math.hypot(g.P[0] - g.leader[0], g.P[1] - g.leader[1]) <= G_ZONE
+            zone = [mo for mo in (a, b) if mo.dead_t is None and _lead_d(g, mo) <= G_ZONE]
+            for mo in zone:  # in the zone on the way back: they stop and stand in the way
+                if back and inside and not mo.block:
+                    mo.block, mo.aggro, mo.aggro_px = True, False, 0
+            if zone and inside and (back or w["t_in"] is not None):
+                w["t_in"] = w["t_in"] if w["t_in"] is not None else g.t
+                if g.target is None:
+                    w["idle"] += g._dt
+                    w["idle_max"] = max(w["idle_max"], w["idle"])
+                else:
+                    w["idle"] = 0.0
+            else:
+                w["idle"] = 0.0
+        game.tick_fn = tick
+    r, res, m = _guard_run("g7", scene, seconds=40.0, real=True)
+    g = r.game
+    a, b = g.monsters[:2]
+    first_hit = min((t for t in g.drag_t if w["t_in"] is not None and t >= w["t_in"]), default=None)
+    ends = [e.get("end") for e in r.events if e["kind"] == "pull_home"]
+    where = [round(_lead_d(g, mo)) if mo.dead_t is not None else None for mo in (a, b)]
+    end_px = m["dist"][-1][1]
+    res.update(t_in=w["t_in"] and round(w["t_in"], 2), first_hit_s=first_hit and round(first_hit - w["t_in"], 2),
+               zone_no_fight_max=round(w["idle_max"], 2), pull_home_end=ends, died_px_from_leader=where,
+               end_px=round(end_px))
+    check(w["t_in"] is not None, "g7: on the way back we stood in the zone with a zone monster")
+    check(first_hit is not None and first_hit - w["t_in"] <= 0.6,
+          f"g7: the first hit <= 0.6 s after we stood in the zone ({res['first_hit_s']} s)")
+    check(w["idle_max"] <= 1.5, f"g7: never 1.5 s in the zone with a zone monster and no fight ({w['idle_max']:.2f} s)")
+    check(ends[:1] == ["zone_fight"], f"g7: pull_home end zone_fight ({ends})")
+    check(all(x is not None and x <= G_ZONE + 10 for x in where), f"g7: both died in the zone ({where} px)")
+    check(abs(end_px - G_STOP) <= 40, f"g7: back on the guard spot at the end ({end_px:.0f} px, stop {G_STOP})")
+    return r, res
+
+
+def sc_g8():
+    """rc13.11.36: a passive monster 250 px off, the screen slides with us at 120 px/s, detections 3/s (real delays):
+    walked to (walk and drag) and killed - the lock is never lost, abandoned_alive 0."""
+    global SPEED
+    out = {}
+    for mode in ("walk", "drag"):
+        def scene(acc, game, run, m):
+            _feet(game, -60, -120, hp_sec=3.0, aggro_px=0)  # its centre (-200, -150): 250 px from us
+        old = SPEED
+        SPEED = 120.0
+        try:
+            r, res, m = _guard_run(f"g8_{mode}", scene, seconds=20.0, real=True, mode=mode, det_fps=3)
+        finally:
+            SPEED = old
+        mo = r.game.monsters[0]
+        lost = {o: n for o, n in (res["outcomes"] or {}).items() if o in ("gone", "vanished", "lost", "approach_stuck")}
+        ap = [e for e in r.events if e["kind"] == "approach"]
+        out[mode] = dict(dead=mo.dead_t and round(mo.dead_t, 1), lost=lost, approach_ms=[e.get("ms") for e in ap],
+                         refresh_per_fight=res["refresh_per_fight"])
+        check(mo.dead_t is not None and not lost, f"g8 {mode}: killed, never lost ({out[mode]})")
+        r.cleanup()
+    return r, dict(res, g8=out)
+
+
+def sc_g9():
+    """rc13.11.36 (215233: 5 fights cut by "hard cap 8s" under the attack cursor): a monster that takes 20 s to kill
+    is not cut at 8 s - it dies at ~20 s, one fight."""
+    def scene(acc, game, run, m):
+        _feet(game, -40, -150, hp_sec=20.0, aggro_px=0)
+    r, res, m = _guard_run("g9", scene, seconds=40.0, real=True)
+    mo = r.game.monsters[0]
+    ends = [(e.get("outcome"), e.get("seconds")) for e in r.events if e["kind"] == "fight_end"]
+    res.update(dead_t=mo.dead_t and round(mo.dead_t, 1), fight_ends=ends)
+    check(mo.dead_t is not None and 18.0 <= mo.dead_t <= 26.0, f"g9: killed at ~20 s ({res['dead_t']})")
+    check(len(ends) == 1, f"g9: one fight to the kill ({ends})")
+    return r, res
+
+
+def sc_g10():
+    """rc13.11.36: fighting A (hit), B appears nearer us AND the leader -> no switch until A dies, then B."""
+    def scene(acc, game, run, m):
+        game._a = _feet(game, 100, -170, hp_sec=6.0, aggro_px=0)
+
+        def tick(g):
+            a = g._a
+            if a.hp < 5.0 and not getattr(g, "_b", None):  # A has taken a second of hits
+                g._b = _feet(g, 30, -120, hp_sec=2.0, aggro_px=0)  # 124 px from the leader (A 197), ~70 from us
+                g._b_t = g.t
+        game.tick_fn = tick
+    r, res, m = _guard_run("g10", scene, seconds=30.0)
+    g = r.game
+    a, b = g._a, getattr(g, "_b", None)
+    on_b = [t for t, i in zip(g.drag_t, g.dragged) if b is not None and i == b.id]
+    res.update(a_dead=a.dead_t and round(a.dead_t, 1), b_first_drag=on_b and round(on_b[0], 1),
+               b_dead=b and b.dead_t and round(b.dead_t, 1))
+    check(b is not None and a.dead_t is not None and on_b and on_b[0] >= a.dead_t,
+          f"g10: B dragged only after A died (A {res['a_dead']}, first drag on B {res['b_first_drag']})")
+    check(b is not None and b.dead_t is not None, "g10: then B killed")
+    return r, res
+
+
+def sc_g11():
+    """rc13.11.36 (user: "next the one pressing closest on the leader"): A 76 px from us / 219 px from the leader, B 182
+    px from us / 40 px from the leader -> B first, then A."""
+    def scene(acc, game, run, m):
+        game._b = _feet(game, -40, 0, hp_sec=2.0, aggro_px=0)
+        game._a = _feet(game, 215, 40, hp_sec=2.0, aggro_px=0)
+    r, res, m = _guard_run("g11", scene, seconds=20.0)
+    g = r.game
+    order = [i for i in g.kills]
+    res.update(kill_order=["B" if i == g._b.id else "A" for i in order],
+               first_drag="B" if g.dragged and g.dragged[0] == g._b.id else "A")
+    check(order[:2] == [g._b.id, g._a.id] and res["first_drag"] == "B", f"g11: B then A ({res['kill_order']}, "
+                                                                        f"first drag {res['first_drag']})")
+    return r, res
+
+
+def sc_g12():
+    """rc13.11.36: on the way to A (not hit yet) C shows at the leader's feet (>= 60 px nearer the leader) -> C at once
+    (< 0.5 s, drag approach), then A; the same C after A was hit -> A to its death first."""
+    out = {}
+    for case in ("before_hit", "after_hit"):
+        def scene(acc, game, run, m, case=case):
+            game._a = _feet(game, 180, -140, hp_sec=3.0, aggro_px=0)  # 228 px from the leader's feet
+
+            def tick(g):
+                a = g._a
+                if getattr(g, "_c", None) is None and g.target is a and (
+                        (case == "before_hit" and a.hp >= 3.0 and math.hypot(a.x - g.P[0], a.y - g.P[1]) > 120)
+                        or (case == "after_hit" and a.hp < 2.5)):
+                    g._c, g._c_t = _feet(g, 20, 20, hp_sec=2.0, aggro_px=0), g.t
+            game.tick_fn = tick
+        r, res, m = _guard_run(f"g12_{case}", scene, seconds=25.0, real=True, mode="drag")
+        g = r.game
+        a, c = g._a, getattr(g, "_c", None)
+        on_c = [t for t, i in zip(g.drag_t, g.dragged) if c is not None and i == c.id]
+        gap = on_c[0] - g._c_t if on_c else None
+        out[case] = dict(c_shown=c and round(g._c_t, 2), gap_s=gap and round(gap, 2), kills=[
+            "C" if c is not None and i == c.id else "A" for i in g.kills], a_hp_at_c=None)
+        if case == "before_hit":
+            check(c is not None and gap is not None and gap < 0.5 and g.kills[:2] == [c.id, a.id],
+                  f"g12 before the hit: C dragged at once (< 0.5 s), C then A ({out[case]})")
+        else:
+            check(c is not None and on_c and a.dead_t is not None and on_c[0] >= a.dead_t,
+                  f"g12 after the hit: A killed before C is dragged ({out[case]})")
+        r.cleanup()
+    return r, dict(res, g12=out)
+
+
+SCENARIOS = {"g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
+             "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "g12": sc_g12, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "f2": sc_f2,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5,
-             "w": sc_w, "x": sc_x,
-             "aa": sc_aa, "ab": sc_ab, "ac": sc_ac, "ad": sc_ad, "ae": sc_ae, "ah": sc_ah, "ai": sc_ai, "ai2": sc_ai2, "aj": sc_aj, "ak": sc_ak, "al": sc_al, "am": sc_am, "an": sc_an,
+             "x": sc_x,
+             "aa": sc_aa, "ab": sc_ab, "ac": sc_ac, "ad": sc_ad, "ah": sc_ah, "ai": sc_ai, "ai2": sc_ai2, "aj": sc_aj, "al": sc_al, "an": sc_an,
              "ao": sc_ao}
 # rc13.11.35: the sword-with-leader rules these checked (STAND by the leader, lure trips with M followers / step S /
 # pull_blocked / intercept / pull_result / the old pull aborts) left the decision - features/melee_guard replaced them
 # (sc_g1..g6). Still runnable by name: python tests/test_combat_e2e.py r
 RETIRED = {"f": sc_f, "u": sc_u, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "s": sc_s, "s2": sc_s2, "s3": sc_s3, "t6": sc_t6,
-           "v": sc_v, "y": sc_y, "z": sc_z, "ag": sc_ag}
+           "v": sc_v, "y": sc_y, "z": sc_z, "ag": sc_ag,
+           # rc13.11.36 (fight to death, order by the leader): w2 left a lock that fled the zone, ae wanted the next drag
+           # 400 ms after a loss (lock_lost_sec is 1.0 now), ak took the box nearest US first, am the walk_switch
+           # "nearer" - g8..g12 check the new rules
+           "w": sc_w, "ae": sc_ae, "ak": sc_ak, "am": sc_am}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays

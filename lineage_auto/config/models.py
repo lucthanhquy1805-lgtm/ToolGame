@@ -262,6 +262,9 @@ GUARD_PX_MIN, GUARD_PX_MAX = 100, 600  # rc13.5: guard zone around the leader, s
 PULL_ROLES = ("rotate", "always", "guard")  # rc13.11.30 scan.pull_role
 MELEE_APPROACHES = ("walk", "drag")  # rc13.11.34 scan.melee_approach
 PULL_REV = 1  # rc13.5: configs before it had pull_mode on with home_mode leader (021116 / 005134) -> off once
+# rc13.11.36: a config saved before it with the old defaults (lock_lost_sec 0.4, approach_stuck_sec 0.6, melee_approach
+# "walk") gets the new ones once (1.0 / 1.5 / "drag": 215233 drag 725 ms vs walk 1916 ms); a value the user changed stays
+MELEE_REV = 1
 MOVE_RANGE_MELEE = 8  # a knight / prince guards the leader this close when nothing says otherwise
 # rc12.4 (mG1RN30H/r235758: 215 boxes skipped at ~177 px with 5): a melee config saved before this rev with the
 # old default 5 reads as 8, once (ScanSettings.move_range_rev)
@@ -449,10 +452,10 @@ class ScanSettings:
     # lock with no box within lock_track_px for lock_lost_sec (and no attack cursor read on it) = lost, the next one
     iso_y_factor: float = 1.0  # rc13.11.35: the zone is a circle again - the box left the UI, a saved value is ignored
     zone_exit_margin_px: int = 30
-    approach_stuck_sec: float = 0.6
+    approach_stuck_sec: float = 1.5  # rc13.11.36: our own position, not the screen distance (combat STUCK_MOVE_PX)
     next_box_fresh_ms: int = 300
     lock_track_px: int = 60
-    lock_lost_sec: float = 0.4
+    lock_lost_sec: float = 1.0  # rc13.11.36
     # rc13.11.34 (mG1RN30H/rc131133_1213_2144/20261213_232611_hunt): approach_stuck only while walking to a lock farther
     # than melee_reach_px (feet to feet) that shows no sign of being hit; the slow fight checks run every
     # fight_slow_every beats; the Hunt tab warns when the pull frame leaves under pull_room_min_px past the zone on
@@ -463,11 +466,15 @@ class ScanSettings:
     fight_slow_every: int = 3
     pull_room_min_px: int = 60
     near_tie_px: int = 30
-    melee_approach: str = "walk"
+    melee_approach: str = "drag"  # rc13.11.36
     melee_engage_px: int = 70
     melee_stop_short_px: int = 30
     walk_reclick_sec: float = 0.35
     near_switch_px: int = 60
+    # rc13.11.36: a guarding sword (melee_guard) switches before the first hit to a zone monster this much nearer the
+    # leader's feet than its lock
+    leader_switch_px: int = 60
+    melee_rev: int = MELEE_REV
     # the lure (melee pull): back for the leader (a fightable monster in its zone / its party bar under this %), who
     # follows on the way home, a trip "works" when a monster from that way enters the zone and dies in
     # pull_success_sec; a monster kind followed < pull_follow_min_pct of 5+ lures is lured no more; walk within
@@ -529,6 +536,9 @@ class ScanSettings:
         move_range, pull_mode = cls._ranges_a(data, ranged)
         if int(data.get("pull_rev", 0)) < PULL_REV and data.get("home_mode") != "start":
             pull_mode = False  # rc13.5: gather trips off with a leader; switched on again only by hand (warning)
+        if int(data.get("melee_rev", 0) or 0) < MELEE_REV:
+            old = {"lock_lost_sec": 0.4, "approach_stuck_sec": 0.6, "melee_approach": "walk"}
+            data = {k: v for k, v in data.items() if not (k in old and v == old[k])}  # MELEE_REV: old defaults out
         return cls(
             misses_before_wander=max(1, int(data.get("misses_before_wander", 2))),
             max_probe_points=min(MAX_PROBE_POINTS, max(1, int(data.get("max_probe_points", 2)))),
@@ -629,19 +639,21 @@ class ScanSettings:
             rehover_max_sec=min(10.0, max(0.2, float(data.get("rehover_max_sec", 1.0)))),
             iso_y_factor=1.0,  # rc13.11.35: always a circle
             zone_exit_margin_px=min(200, max(0, int(data.get("zone_exit_margin_px", 30)))),
-            approach_stuck_sec=min(10.0, max(0.2, float(data.get("approach_stuck_sec", 0.6)))),
+            approach_stuck_sec=min(10.0, max(0.2, float(data.get("approach_stuck_sec", 1.5)))),
             next_box_fresh_ms=min(2000, max(0, int(data.get("next_box_fresh_ms", 300)))),
             lock_track_px=min(300, max(10, int(data.get("lock_track_px", 60)))),
-            lock_lost_sec=min(5.0, max(0.1, float(data.get("lock_lost_sec", 0.4)))),
+            lock_lost_sec=min(5.0, max(0.1, float(data.get("lock_lost_sec", 1.0)))),
             melee_reach_px=min(400, max(40, int(data.get("melee_reach_px", 110)))),
             fight_slow_every=min(10, max(1, int(data.get("fight_slow_every", 3)))),
             pull_room_min_px=min(300, max(0, int(data.get("pull_room_min_px", 60)))),
             near_tie_px=min(200, max(0, int(data.get("near_tie_px", 30)))),
-            melee_approach=(data.get("melee_approach") if data.get("melee_approach") in MELEE_APPROACHES else "walk"),
+            melee_approach=(data.get("melee_approach") if data.get("melee_approach") in MELEE_APPROACHES else "drag"),
             melee_engage_px=min(200, max(30, int(data.get("melee_engage_px", 70)))),
             melee_stop_short_px=min(100, max(0, int(data.get("melee_stop_short_px", 30)))),
             walk_reclick_sec=min(2.0, max(0.1, float(data.get("walk_reclick_sec", 0.35)))),
             near_switch_px=min(300, max(0, int(data.get("near_switch_px", 60)))),
+            leader_switch_px=min(300, max(0, int(data.get("leader_switch_px", 60)))),
+            melee_rev=MELEE_REV,
             pull_abort_on_zone_mob=bool(data.get("pull_abort_on_zone_mob", True)),
             pull_abort_leader_hp=min(100, max(0, int(data.get("pull_abort_leader_hp", 80)))),
             follow_track_px=min(200, max(5, int(data.get("follow_track_px", 40)))),

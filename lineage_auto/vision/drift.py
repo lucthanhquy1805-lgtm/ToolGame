@@ -75,6 +75,23 @@ def screen_shift(prev, curr):
     return dx / SCALE, dy / SCALE
 
 
+class Slide:
+    """rc13.11.36: the ground's slide on screen since the first picture (screen_shift summed over consecutive pictures).
+    A ground point seen at screen p when the sum was s0 shows at p + (pos - s0) now; our own walk = -(pos - s0)."""
+
+    def __init__(self):
+        self.prev, self.pos = None, (0.0, 0.0)
+
+    def update(self, frame):
+        """-> this picture's (dx, dy) or None (no picture / no match: nothing is known about this step)."""
+        s = screen_shift(self.prev, frame) if frame is not None else None
+        if frame is not None:
+            self.prev = frame
+        if s is not None:
+            self.pos = (self.pos[0] + s[0], self.pos[1] + s[1])
+        return s
+
+
 def drift_steps(prev, curr):
     """Steps the character walked between two frames (0 standing), None when the frames do not match."""
     shift = screen_shift(prev, curr)

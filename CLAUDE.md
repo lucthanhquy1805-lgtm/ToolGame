@@ -847,6 +847,26 @@ The dev machine has no game; the bot will run on a separate game PC.
   pull_room_min_px + the "forget directions" button. e2e: old sword-with-leader scenarios moved to `RETIRED` (f u r r2 r3
   s s2 s3 t6 v y z ag, runnable by name); t9 / t11 bow only; t5b = the sword kills the zone monster; ak near box 60 px.
   `READ_COST_SEC` (a cursor read) + g1 = 30 ms picture / 70 ms detection / 30 ms read; g1-g4 run `C:\Tool\check_record.py`.
+- rc13.11.36: `python tests/test_rc13_11_36.py` (build.ps1 runs it) + `tests/test_combat_e2e.py g7..g12` (prince sword
+  mG1RN30H/rc131135_1214_2000/20261214_215233_hunt: a trip walked home 16.3 s past 1-4 zone monsters; 50 of 99 fights left
+  a living monster; 42 % of picks not the one nearest the leader) - melee_guard: on the way BACK `back_end` (a zone
+  monster while we stand in the zone) ends the trip (pull_home `end` zone_fight; home_err_px only for end home /
+  overrun, `err_px` always), `BACK_STUCK_PX` 10 no nearer the guard spot in `BACK_STUCK_SEC` 1.5 = end no_progress;
+  `order` = feet nearest the leader's feet (`TIE_PX` 20: then nearest us), target_pick leader_dist / leader_nearest;
+  walk clicks (`MeleeGuard.walk`) again only when the goal moved `GOAL_MOVED_PX` 40 on the ground, we came within
+  `NEAR_CLICK_PX` of the click or stopped `STOPPED_SEC` (ground = screen - `vision/drift.Slide`). combat, a guarding sword
+  (`_guard()`: melee_guard on): the lock's spot slides with the ground (Slide per beat, only a NEW detection moves it,
+  track radius + our walk since the box), left only dead / lost (`lock_lost_sec` 1.0) / stuck before the first hit (our
+  ground position under `STUCK_MOVE_PX` 10 for `approach_stuck_sec` 1.5, from `DRAG_START_SEC` 0.8 after the drag; a hit
+  needs a swing, or <= MELEE_DIST while SelfActive is uncalibrated) / `melee_hard_cap_sec`; FORCED_CAP_SEC, walk_switch
+  nearer, no_sword_lock, the no-damage cap under the attack cursor, fled / unreachable / no_progress / rescue are off for
+  it; before the first hit `scan.leader_switch_px` 60 (Hunt tab) nearer the leader = event leader_switch + a new drag;
+  attack_refresh after `GUARD_REFRESH_SEC` 1.5 still. Walk approach (every sword): one click, again only when the lock
+  moved `WALK_LOCK_MOVED_PX` 40 on the ground or we stopped `WALK_STOPPED_SEC` 0.3. Defaults lock_lost_sec 1.0,
+  approach_stuck_sec 1.5, melee_approach "drag" (`MELEE_REV`: a config with the old default values gets them once).
+  Summary `abandoned_alive` (+ `_by` outcome: a left lock with a box within `ABANDON_PX` 40 of its spot - feet off the
+  leader's - `ABANDON_SEC` 2 later), `fight_end_by_outcome`. e2e FakeGame `Monster.block` (stops a ground walk within
+  `BLOCK_PX`); every `_guard_run` checks abandoned_alive 0 (g6's fenced one excepted) and check_record.py.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

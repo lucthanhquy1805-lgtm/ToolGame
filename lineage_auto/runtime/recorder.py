@@ -458,6 +458,11 @@ class Recorder:
             "fights_per_kill": (round(sum(n for n, _t, _k in self._fights.values()) / kill_n, 2)
                                 if kill_n else None),
             "lock_leave": {o: n for o, (n, _t, k) in self._fights.items() if not k},
+            # rc13.11.36: every ending; a lock left alive with its box still there 2 s later (melee_guard; goal 0)
+            "fight_end_by_outcome": {o: n for o, (n, _t, _k) in self._fights.items()},
+            "abandoned_alive": self.counts.get("abandoned_alive", 0),
+            "abandoned_alive_by": {k.split(":", 1)[1]: v for k, v in self.counts.items()
+                                   if k.startswith("abandoned_alive:")},
             # rc13.7: hand attacks are drags into the chat - share of those fights that ended in a kill, walks
             "hold_kill_pct": (round(100 * self.counts.get("hold_kill_fights", 0) / self.counts["hold_fights"], 1)
                               if self.counts.get("hold_fights") else None),

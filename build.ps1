@@ -121,6 +121,9 @@ if (-not $SkipE2E) {
     Write-Host "== melee guard decision on real frames (tests\test_rc13_11_35_replay.py)"
     & $py -u tests\test_rc13_11_35_replay.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_35_replay failed - no build" }
+    Write-Host "== trip back fights the zone / fight to death / order by the leader on real frames (tests\test_rc13_11_36.py)"
+    & $py -u tests\test_rc13_11_36.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_36 failed - no build" }
 }
 
 Write-Host "== pyinstaller"
