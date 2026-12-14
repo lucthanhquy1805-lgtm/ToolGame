@@ -447,7 +447,7 @@ class ScanSettings:
     # isometric: a screen dy counts iso_y_factor times), a monster leaves it only past zone_exit_margin_px; a walk to a
     # lock that gets no nearer approach_stuck_sec = the next one; a next box this fresh is dragged without a hover; a
     # lock with no box within lock_track_px for lock_lost_sec (and no attack cursor read on it) = lost, the next one
-    iso_y_factor: float = 2.0
+    iso_y_factor: float = 1.0  # rc13.11.35: the zone is a circle again - the box left the UI, a saved value is ignored
     zone_exit_margin_px: int = 30
     approach_stuck_sec: float = 0.6
     next_box_fresh_ms: int = 300
@@ -479,6 +479,7 @@ class ScanSettings:
     pull_follow_min_pct: int = 20
     lure_aggro_px: int = 80
     lure_show_sec: float = 0.8
+    pull_clean_sec: float = 1.0  # rc13.11.35: the zone clean this long before a pull trip (features/melee_guard)
     # rc13.11.25 "săn theo bước" (features/pull_trip.Trip(step=True), bow and sword): the whole screen without a
     # monster for STEP_HUNT_WAIT_SEC -> walk step_hunt_steps out (all of it, no fight), back to the leader's ring, then
     # fight what came. Never together with the melee pull / the free hunt (step hunt wins).
@@ -626,7 +627,7 @@ class ScanSettings:
             zone_hold_sec=min(10.0, max(0.0, float(data.get("zone_hold_sec", 1.5)))),
             wall_ban_sec=min(60.0, max(0.0, float(data.get("wall_ban_sec", 3.0)))),
             rehover_max_sec=min(10.0, max(0.2, float(data.get("rehover_max_sec", 1.0)))),
-            iso_y_factor=min(3.0, max(1.0, float(data.get("iso_y_factor", 2.0)))),
+            iso_y_factor=1.0,  # rc13.11.35: always a circle
             zone_exit_margin_px=min(200, max(0, int(data.get("zone_exit_margin_px", 30)))),
             approach_stuck_sec=min(10.0, max(0.2, float(data.get("approach_stuck_sec", 0.6)))),
             next_box_fresh_ms=min(2000, max(0, int(data.get("next_box_fresh_ms", 300)))),
@@ -648,6 +649,7 @@ class ScanSettings:
             pull_follow_min_pct=min(100, max(0, int(data.get("pull_follow_min_pct", 20)))),
             lure_aggro_px=min(300, max(20, int(data.get("lure_aggro_px", 80)))),
             lure_show_sec=min(5.0, max(0.0, float(data.get("lure_show_sec", 0.8)))),
+            pull_clean_sec=min(30.0, max(0.0, float(data.get("pull_clean_sec", 1.0)))),
             pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             **cls._detect_v15(data),

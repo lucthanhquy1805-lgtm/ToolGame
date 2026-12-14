@@ -118,6 +118,9 @@ if (-not $SkipE2E) {
     Write-Host "== approach_stuck while hitting / one picture a beat / pull room / nearest first / walk approach (tests\test_rc13_11_34.py)"
     & $py -u tests\test_rc13_11_34.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_34 failed - no build" }
+    Write-Host "== melee guard decision on real frames (tests\test_rc13_11_35_replay.py)"
+    & $py -u tests\test_rc13_11_35_replay.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_35_replay failed - no build" }
 }
 
 Write-Host "== pyinstaller"

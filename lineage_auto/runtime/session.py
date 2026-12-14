@@ -23,6 +23,7 @@ from ..features.loot import LootFeature
 from ..features import leader as leader_mod
 from ..features.leader import ARRIVE_STEPS, FIGHT_SLACK, standing
 from ..features.lure import LureFeature
+from ..features.melee_guard import MeleeGuard
 from ..features.support import SupportFeature
 from ..features.survival import HealthFeature
 from ..features.targeting import TargetingFeature, in_self, iso_dist, reach_toward
@@ -126,7 +127,7 @@ STEP_HUNT_WAIT_SEC = 2.0  # rc13.11.25: the screen empty this long (not one dete
 SUPPORT_LOOK_SEC = 0.5  # rc13.11.25: 1 s lagged the follow 3 s, 0.25 s cost the buff queue (e2e h3 22.9 s late)  # rc13.11.15
 CLASS_CHECK_SEC = 30.0  # rc13.1: party panel row 1 = MP + crown while the class is not wizard -> red UI line
 STOP_JOIN_SEC = 3.0  # rc13.11.30: stop() waits this long for the loop thread to end
-STALL_FREE = ("engage", "walk_home", "wander", "support", "tank_pull", "step_hunt")  # support waits the shared countdown; a pull walks
+STALL_FREE = ("guard", "engage", "walk_home", "wander", "support", "tank_pull", "step_hunt")  # support waits the shared countdown; a pull walks
 HP_DROP_SEC = 2.0  # HP lower than a read this recent = being hit
 # rc13.10.1 (20261204_031912 / 052106: 126k leader_return a run, 1 frame, 0 kills): a follow decision always clicks
 # or sleeps FOLLOW_IDLE_SEC; a monster in reach is fought first while the leader is within leash + FOLLOW_FIGHT_SLACK;
@@ -234,6 +235,7 @@ class AccountSession:
         # PLAN 0.46 B2.3: the cursor ring - the only sensor that sees a monster the model has no box for.
         self.ring = RingProbeFeature(self.ctx)
         self.ring.targeting = self.targeting
+        self.guard = MeleeGuard(self)  # rc13.11.35: a sword with a leader on screen - CLEAR / PULL / FOLLOW only
         self.on_state_change = on_state_change
         self.state = SessionState.STOPPED
         self.yolox_device = None
@@ -410,6 +412,8 @@ class AccountSession:
             feature.on_start()
         if getattr(self, "ring", None) is not None:  # rc12.1: phantom spots are per hunt (bare test doubles: none)
             self.ring.on_start()
+        if getattr(self, "guard", None) is not None:
+            self.guard.on_start()
         if not self.ctx.running:
             # ESC during the opening buffs.
             for feature in self._features():
@@ -2113,6 +2117,15 @@ class AccountSession:
                             if not acted:
                                 self.ctx.sleep(self.support.idle_sleep())  # rc13.11.8
                             continue
+                        guard = getattr(self, "guard", None)  # bare test doubles have none
+                        if guard is not None and guard.active(rect, char):
+                            # rc13.11.35: the sword's whole decision with a leader on screen - no other rule is asked
+                            acted = guard.tick(rect, char)
+                            mark("guard")
+                            self._stall_check(steps)
+                            if not acted:
+                                time.sleep(IDLE_PAUSE)
+                            continue
                         if self._leader_return(rect):
                             mark("walk_home")
                             self._stall_check(steps)
@@ -2256,6 +2269,8 @@ class AccountSession:
                 self.targeting.detector = None
             for feature in self._features():
                 feature.on_stop()
+            if getattr(self, "guard", None) is not None:
+                self.guard.flush()
             self._close_recorder()
             self.ctx.request_stop()
             self.ctx.grabber.close_thread()

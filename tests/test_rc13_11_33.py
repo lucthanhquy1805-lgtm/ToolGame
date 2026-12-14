@@ -45,7 +45,7 @@ def test_ellipse():
     feet = (700.0, 400.0)
     _put_feet(lead, t, feet)
     sc = ctx.account.scan
-    check(ScanSettings().iso_y_factor == 2.0, "7: iso_y_factor defaults to the code's iso factor 2 (targeting.iso_dist)")
+    check(ScanSettings().iso_y_factor == 1.0, "7: rc13.11.35 - iso_y_factor is 1.0 (the zone is a circle again)")
     sc.iso_y_factor = 2.0  # (_lead pins the old round zone for the rc13.11.23-32 tests)
     side, below = _foot((feet[0] + 240, feet[1])), _foot((feet[0], feet[1] + 150))
     check(lead.in_guard(side, 1280) and not lead.in_guard(below, 1280),
@@ -353,12 +353,13 @@ def test_settings():
     check((sc.iso_y_factor, sc.zone_exit_margin_px, sc.approach_stuck_sec, sc.next_box_fresh_ms, sc.lock_track_px,
            sc.lock_lost_sec, sc.pull_abort_on_zone_mob, sc.pull_abort_leader_hp, sc.follow_track_px,
            sc.pull_success_sec, sc.pull_follow_min_pct, sc.lure_aggro_px, sc.lure_show_sec)
-          == (3.0, 0, 0.2, 2000, 10, 5.0, False, 100, 5, 1.0, 0, 20, 5.0), "settings: every new number is clamped")
+          == (1.0, 0, 0.2, 2000, 10, 5.0, False, 100, 5, 1.0, 0, 20, 5.0),
+          "settings: every new number is clamped (rc13.11.35: a saved iso_y_factor is ignored = 1.0)")
     d = ScanSettings()
     check((d.iso_y_factor, d.zone_exit_margin_px, d.approach_stuck_sec, d.next_box_fresh_ms, d.lock_track_px,
            d.lock_lost_sec, d.pull_abort_on_zone_mob, d.pull_abort_leader_hp, d.follow_track_px, d.pull_success_sec,
            d.pull_follow_min_pct, d.lure_aggro_px, d.lure_show_sec)
-          == (2.0, 30, 0.6, 300, 60, 0.4, True, 80, 40, 6.0, 20, 80, 0.8), "settings: the prompt's defaults")
+          == (1.0, 30, 0.6, 300, 60, 0.4, True, 80, 40, 6.0, 20, 80, 0.8), "settings: the prompt's defaults (iso 1.0: rc13.11.35)")
     from lineage_auto.ui.panels import scan_panel as sp
     from lineage_auto.ui.i18n import I18N
     names = {f[0] for f in sp.FIELDS}

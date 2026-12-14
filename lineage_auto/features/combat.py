@@ -51,6 +51,7 @@ RING_STRIKES_KEEP = 3  # lock_keep: cursor reads without a sword AND no box at t
 # cursor on the anchor, or HP falling) -> keep it this long on the cursor alone. 20261128_001015: 21 of 59
 # fights ended "gone" after 1.2-1.4 s at 45-80 px while HP fell 173 -> 159.
 NEAR_HOLD_SEC = 4.0
+FORCED_CAP_SEC = 8.0  # rc13.11.35: melee_guard's last-resort drag (every zone monster stuck) holds this long at most
 # PLAN 1.10: endings that mean "we walked away from this monster" (as opposed to a kill / a deliberate switch).
 BAN_OUTCOMES = ("wall", "unreachable")  # rc12.7: targeting.ban (15 s, 40 px, near too)
 GIVE_UP_NEAR_OUTCOMES = ("gone", "vanished", "lost", "unreachable", "no_progress", "ring_gone", "wall")
@@ -1792,6 +1793,8 @@ class CombatFeature(Feature):
         lead = getattr(self.targeting, "leader", None)
         if lead is None or not callable(getattr(lead, "want_follow", None)) or not lead.wanted():
             return False
+        if self.ctx.state.get("melee_guard"):
+            return False  # rc13.11.35: a guarding sword fights to the death, melee_guard follows when the zone is clean
         zl = getattr(self.targeting, "zone_lead", None)
         zone = zl() if callable(zl) and anchor is not None else None
         if zone is not None and zone.in_guard(anchor):
@@ -2533,7 +2536,8 @@ class CombatFeature(Feature):
 
     def _walk_mode(self):
         """rc13.11.34 B: a sword walks to its target by ground clicks (scan.melee_approach "walk")."""
-        return self._sword_fighter() and getattr(self.account.scan, "melee_approach", "drag") == "walk"
+        return (self._sword_fighter() and getattr(self.account.scan, "melee_approach", "drag") == "walk"
+                and not getattr(self, "_force_drag", False))  # rc13.11.35: every zone monster stuck = drag, the game walks
 
     @staticmethod
     def _foot_dist(char, p, client_w):
@@ -2579,6 +2583,9 @@ class CombatFeature(Feature):
                     or (callable(sk) and sk(p, char) is not None)):
                 continue
             hit = tg.hitting_us(p, char) if hasattr(tg, "hitting_us") else False
+            skipped = self.ctx.state.get("guard_skip")
+            if callable(skipped) and skipped(p):
+                continue  # rc13.11.35: a zone box melee_guard skips (walled in) stays skipped
             d = self._foot_dist(char, p, w)
             if (hit or d < lock_d - gap) and (best is None or (hit, -d) > (best[2], -best[1])):
                 best = (p, d, hit)
@@ -2698,6 +2705,8 @@ class CombatFeature(Feature):
                         steps=round((self.targeting.from_home(anchor, char) or 0) / self.targeting.step_px(), 1))
         melee_max = self.account.scan.melee_max_sec or MELEE_NO_DAMAGE_SEC  # rc13.11.30: seconds without damage
         hard_cap = getattr(self.account.scan, "melee_hard_cap_sec", 40.0) or 40.0
+        if getattr(self, "_force_drag", False):  # rc13.11.35: every zone box stuck, a drag for the game's own path
+            hard_cap = min(hard_cap, FORCED_CAP_SEC)
         # rc13.7: a hold must not walk - rc13.10: a sword fighter walks to its monster (004836: 2 fights let go)
         stand = not self.account.scan.move_range and not self.account.scan.roam and not self._sword_fighter()
         keep = self._keeping() and not pull  # rc13.5: every hand class keeps its lock until it dies

@@ -49,6 +49,7 @@ FIELDS = (
     ("pull_abort_hp", "scan_pull_abort_hp", 10, 90, 5, 1),
     ("pull_burst_pct", "scan_pull_burst", 5, 90, 5, 1),  # rc13.11.26 C2
     ("pull_min_hp", "scan_pull_min_hp", 0, 100, 5, 1),  # rc13.11.26 C3
+    ("pull_clean_sec", "scan_pull_clean", 0.0, 30.0, 0.5, 1),  # rc13.11.35 features/melee_guard
     ("pull_party_hp", "scan_pull_party_hp", 0, 100, 5, 1),
     ("pull_leash_px", "scan_pull_leash", 0, 2000, 50, 1),  # rc13.11.26 C5: 0 = the crown's screen
     ("rescue_hp_pct", "scan_rescue_hp", 0, 100, 5, 1),  # rc13.11.29 F1
@@ -157,13 +158,20 @@ def blind_spots(stop, zone, ky):
         if need > room:
             out.append((side, int(round(need - room))))
     return out
-PULL_FIELDS = ("melee_pull", "pull_zone_px", "pull_mobs", "pull_view_pct", "pull_min_gap_px", "pull_cluster_px",
+PULL_FIELDS = ("melee_pull", "pull_clean_sec", "pull_zone_px", "pull_mobs", "pull_view_pct", "pull_min_gap_px", "pull_cluster_px",
                "pull_follow_wait_sec", "pull_empty_stop", "pull_pause_sec", "pull_role", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
                "rescue_hp_pct", "guard_side", "guard_idle_release_sec", "band_wait_sec", "lock_keep_near_px", "zone_hold_sec",
                "pull_abort_leader_steps", "iso_y_factor", "zone_exit_margin_px", "pull_abort_on_zone_mob",
                "pull_abort_leader_hp", "lure_aggro_px", "lure_show_sec", "follow_track_px", "pull_success_sec",
                "pull_follow_min_pct", "pull_room_min_px",
                "lure_max_sec")  # rc13.11.20: their own box, shown while the weapon is a sword
+
+# rc13.11.35 (user: "nothing that makes it complicated"): rows features/melee_guard does not read - kept in the config
+# (an old file still loads), never shown
+HIDDEN = ("iso_y_factor", "pull_role", "guard_side", "band_wait_sec", "guard_idle_release_sec", "pull_min_gap_px",
+          "pull_follow_min_pct", "pull_success_sec", "follow_track_px", "pull_abort_leader_steps", "pull_mobs",
+          "pull_cluster_px", "pull_follow_wait_sec", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct",
+          "pull_party_hp", "pull_leash_px", "pull_abort_on_zone_mob", "pull_room_min_px")
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
 # follows the minimap. Auto-walking cannot do it: a walk click is given in px, which is what we measure.
@@ -260,11 +268,18 @@ class ScanPanel(Panel):
                         "pull_view_pct", "zone_exit_margin_px", "pull_room_min_px"):
                 spin.config(command=lambda: (self.tab.request_save(), self.pull_label()))
                 spin.bind("<KeyRelease>", lambda _e: self.pull_label())
+            if name in HIDDEN:
+                for w in (self.labels[key], spin, getattr(self, "lbl_pull_px", None) if name == "pull_steps" else None,
+                          getattr(self, "lbl_guard_side", None) if name == "guard_side" else None,
+                          getattr(self, "lbl_pull_role", None) if name == "pull_role" else None):
+                    if w is not None:
+                        w.grid_remove()
             if name in TANK_FIELDS:
                 self._tank_widgets = getattr(self, "_tank_widgets", []) + [self.labels[key], spin]
         # rc13.11.26 C4: the pull's direction memory (pull_dirs.json next to the config) - forget it
         self.btn_pull_mem = ttk.Button(self.pull_box, text="", command=self.clear_pull_mem)
         self.btn_pull_mem.grid(row=rows["pull"], column=0, columnspan=3, sticky="w", pady=(4, 0))
+        self.btn_pull_mem.grid_remove()  # rc13.11.35: no side memory any more
         # PLAN 0.36: which model of this ground (orc_v1 / orc_v2), switchable without a new build
         self.model = tk.StringVar()
         self.labels["scan_model"] = ttk.Label(self.advanced, text="")

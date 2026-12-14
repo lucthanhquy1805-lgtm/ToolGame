@@ -1736,7 +1736,8 @@ class TargetingFeature(Feature):
         the crown on screen or read within leader.ZONE_HOLD_SEC), else None."""
         lead = getattr(self, "leader", None)
         tank = getattr(self, "tank", None)
-        if (not callable(tank) or not tank() or not self.scan.melee_pull or not hasattr(lead, "zone_center")
+        if (not callable(tank) or not tank() or not (self.scan.melee_pull or self.ctx.state.get("melee_guard"))
+                or not hasattr(lead, "zone_center")
                 or (getattr(self, "lure", None) is not None and self.lure.active)):
             return None
         return lead if lead.zone_center(self.ctx.rect().w) is not None else None

@@ -132,6 +132,8 @@ class ControlPanel(Panel):
                 key = f"idle_why_{why}"
                 red.append(self.t("warn_idle_boxes", s=iw.get("s"), boxes=iw.get("boxes"),
                                   why=self.t(key) if self.t(key) != key else why))
+            if running and (st.get("lure_paused_until") or 0) > time.time():  # rc13.11.35: melee_guard's pull pause
+                warnings.append(self.t("warn_lure_paused"))
             if st.get("pull_ineffective"):  # rc13.11.33 E4: 10 lure trips in a row brought nothing - the pause doubled
                 warnings.append(self.t("warn_pull_ineffective", s=st["pull_ineffective"]))
             if st.get("mana_wait"):  # rc13.10: spells held back until the MP pays for them (features/mana.py)

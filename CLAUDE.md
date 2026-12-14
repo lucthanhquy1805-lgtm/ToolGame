@@ -822,6 +822,31 @@ The dev machine has no game; the bot will run on a separate game PC.
   summary approach_ms {p50, p90, by_mode} / walk_clicks_per_target / walk_switch (e2e al: walk 1333 / drag 829 ms p50 - the
   fake game walks both at one speed). (5) the lure name read again `LURE_NAME_RETRY_SEC` 0.12 later (every rc131133
   pull_result mob was null: pull_mobs.json got nothing per kind, pull_type_skip could never fire), event lure_name.
+- rc13.11.35: `python tests/test_rc13_11_35_replay.py` (build.ps1 runs it) + `tests/test_combat_e2e.py g1..g6` (user: "the knight
+  clears every monster round the wizard, then pulls; a pull walks out and ALWAYS comes back; nothing more") -
+  `features/melee_guard.MeleeGuard`: a sword (not a wizard) following a leader whose feet are known runs ONLY this
+  (`session._run` -> `guard.active` / `tick`; no _leader_return / ring / intercept / band / _tank_pull / step hunt /
+  pull_turn for that case; the crown lost past ZONE_HOLD_SEC = the old path). The zone = `melee_guard.zone_mobs`: a CIRCLE
+  of `pull_zone_px` round the leader's feet, feet = box centre + MOB_FOOT_DY, boxes within SELF_PX 45 of us / on a
+  player (`on_player`) / on a corpse out; frames.jsonl zone (ky 1.0, `state`) + zone/ pictures from it. States CLEAR (fight
+  hitting us > at the leader's / a member's feet > nearest us, combat.engage to death, the next at once; a box not reached
+  (STUCK_OUTCOMES / no attack cursor) skipped `wall_ban_sec` by its feet off the leader's feet - combat's walk switch asks
+  `ctx.state["guard_skip"]`; all skipped = one drag (`combat._force_drag`, FORCED_CAP_SEC 8); nothing: stand on the guard
+  spot leader_stop_px off the leader's feet, walk back past HOME_PX 30), PULL (zone clean `scan.pull_clean_sec` 1.0 (new
+  box), HP >= pull_min_hp, crown seen, the box nearest the leader outside the zone inside pull_view_pct: walk to
+  lure_aggro_px of it, stand lure_show_sec, back to the guard spot always; zone monster / leader bar < pull_abort_leader_hp
+  / lure_max_sec = back; `lure_max_sec + OVERRUN_SEC` ends the walk back; followers = boxes within 150 px of us at home +
+  zone monsters within AFTER_HOME_SEC 5; pull_empty_stop empty trips = pause pull_pause_sec, orange `warn_lure_paused`),
+  FOLLOW (zone clean, guard spot past move_range x 20 px, kept till there). Events state {from, to, why}, target_pick
+  (via guard, skipped), pull_out / lure_reach / pull_back / pull_home / pull_trip {s, followers, back_why} / pull_paused,
+  idle_detail. combat: `_leader_far` off while `state["melee_guard"]`; `targeting.zone_lead` also for melee_guard.
+  `scan.iso_y_factor` is always 1.0 (loader ignores the saved value). Hunt tab `scan_panel.HIDDEN` rows (config kept, not
+  shown): iso_y_factor, pull_role, guard_side, band_wait_sec, guard_idle_release_sec, pull_min_gap_px, pull_follow_min_pct,
+  pull_success_sec, follow_track_px, pull_abort_leader_steps, pull_mobs, pull_cluster_px, pull_follow_wait_sec,
+  pull_wait_sec, pull_steps, pull_abort_hp, pull_burst_pct, pull_party_hp, pull_leash_px, pull_abort_on_zone_mob,
+  pull_room_min_px + the "forget directions" button. e2e: old sword-with-leader scenarios moved to `RETIRED` (f u r r2 r3
+  s s2 s3 t6 v y z ag, runnable by name); t9 / t11 bow only; t5b = the sword kills the zone monster; ak near box 60 px.
+  `READ_COST_SEC` (a cursor read) + g1 = 30 ms picture / 70 ms detection / 30 ms read; g1-g4 run `C:\Tool\check_record.py`.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`
