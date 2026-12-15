@@ -27,8 +27,8 @@ from ..vision.geometry import play_max_radius
 from ..winapi.hotkeys import poll_escape
 from .combat import KILL_OUTCOMES
 from .leader import MOB_FOOT_DY
-from .self_active import SelfActive
-from .targeting import PLAN_FRESH_SEC, PLAN_MATCH_PX, Target, in_self
+from .self_active import SelfActive, note_still
+from .targeting import MEMBER_HIT_PX, PLAN_FRESH_SEC, PLAN_MATCH_PX, Target, in_self
 
 CLEAR, PULL, FOLLOW = "clear", "pull", "follow"
 HOME_PX = 30  # the guard spot is reached within this (the user's 40 px less the crown read's ~10 px wobble)
@@ -62,6 +62,7 @@ IDLE_SWING_STAND_SEC = 0.5  # rc13.11.40 J: standing this long at home with no l
 NEWEST_PX = 60  # the same box in the newest detection
 HOVER_MAX_SEC = 1.0  # a beat's hovers: then the next beat (HP, a new picture) goes on with the others
 IDLE_LOG_SEC = 5.0
+CROWN_BOX_PX = 20  # rc13.11.41 Q: a box this close across / above (half that below) the crown read is the crown's own box
 STUCK_OUTCOMES = ("approach_stuck", "unreachable", "wall", "no_progress", "no_sword_lock", "lost")
 # rc13.11.39 bosung (user: "mark the next monsters so the knight knows which one to hit next"): during a fight the first
 # scan.mark_n zone monsters (the CLEAR order, the lock left out) are hovered - one every scan.mark_sec, no click - and the
@@ -208,24 +209,39 @@ class MeleeGuard:
         frame, hits, _f, dies, ms = self.tg._detect(rect, char, play_max_radius(rect.w, rect.h, char[0], char[1]))
         return frame, hits, dies, ms
 
-    def _skip_box(self, rect, dies):
-        """A member's body / the leader / a corpse: no monster."""
+    def _skip_box(self, rect, dies, players=True):
+        """A corpse / the crown's own box: no monster; ``players`` (the pull target) - a member's / the leader's body too.
+        rc13.11.41 Q (235529: 22 frames with a box on the wizard's body column, t 177.7 (722, 311) under the crown (720,
+        253)): in the zone a box on a body IS a monster until the hover says otherwise (_fight: no attack cursor / a blue
+        name = a person, skipped pet_skip_sec and followed)."""
         k = self._k(rect)
         on_player = getattr(self.tg, "on_player", None)
+        crown = getattr(self.lead, "point", None)
 
         def skip(p):
             if any(math.hypot(p[0] - d[0], p[1] - d[1]) < 30 * k for d in dies or ()):
                 return True
-            return bool(callable(on_player) and on_player(p))
+            if (crown is not None and abs(p[0] - crown[0]) <= CROWN_BOX_PX * k
+                    and -CROWN_BOX_PX * k <= p[1] - crown[1] <= CROWN_BOX_PX * k / 2):
+                return True  # the crown itself (leader_feet_dy over the feet); a monster farther up is no crown (e2e g1)
+            return bool(players and callable(on_player) and on_player(p))
         return skip
 
     def mobs(self, rect, char, hits, dies):
         """The zone's monsters; rc13.11.39 G: a box a hover proved no target (a pet, a player: "no_target") is no monster
         while its skip runs (122124 t 533: the pet alone in the zone was hovered 18 times in 0.5 s, kill_next 12.1 s)."""
         c, k = self._zc(rect.w), self._k(rect)
-        skip = self._skip_box(rect, dies)
+        skip = self._skip_box(rect, dies, players=False)
         return zone_mobs(hits, c, self.scan.pull_zone_px * k, char, k,
                          lambda p: skip(p) or self._skip_why(p, k) == "no_target")
+
+    def _on_body(self, p):
+        """A box on a person: the leader's / a member's body column (targeting.on_player), or within MEMBER_HIT_PX of a
+        member's party-bar anchor (targeting._team, the probe's member_ban test)."""
+        on_player = getattr(self.tg, "on_player", None)
+        if callable(on_player) and on_player(p):
+            return True
+        return any(math.hypot(p[0] - m[0], p[1] - m[1]) <= MEMBER_HIT_PX for m in getattr(self.tg, "_team", ()) or ())
 
     def _ring(self, k):
         return (getattr(self.scan, "leader_ring_px", 0) or 0) * k
@@ -312,6 +328,8 @@ class MeleeGuard:
                          "crown": list(lead.point) if lead.point else None, "foot_dy": round(MOB_FOOT_DY * k, 1),
                          "guard": False, "lock": list(lock) if lock else None, "ky": 1.0, "state": self.state,
                          "marks": [[round(m["p"][0]), round(m["p"][1])] for m in self.marks],
+                         # rc13.11.41 Q: zone boxes on a person's body (hovered: the cursor decides)
+                         "on_player": [[round(p[0]), round(p[1])] for p in inside if self._on_body(p)],
                          "mobs": [[round(p[0]), round(foot(p, k)[1]), tuple(p) in inside] for p in hits]}
         rec.frame(frame, hits, char=char, extra=extra)
 
@@ -360,6 +378,9 @@ class MeleeGuard:
         if self._zc(rect.w) is None:
             return False
         self._follow_skips(hits, self._k(rect))
+        rt = getattr(self.tg, "_read_team", None)
+        if callable(rt) and frame is not None:
+            rt(frame, char)  # rc13.11.41 Q: the members' bodies (targeting._players) - only the old path read them
         mobs = self.mobs(rect, char, hits, dies)
         self._record(rect, char, frame, hits, dies, mobs)
         self._after_home(now, mobs)
@@ -422,16 +443,8 @@ class MeleeGuard:
         if not isinstance(sa, SelfActive):
             sa = self.ctx.state["self_active"] = SelfActive()
         active = sa.read_idle(frame, char, now)
-        if active is None:
-            return
-        rec = self.ctx.recorder
-        if rec:
-            rec.count("self_idle_reads")
-            rec.count("self_idle_active", 1 if active else 0)
-        bad = sa.unreliable(getattr(self.scan, "swing_false_pct", 50))
-        if bad != bool(self.ctx.state.get("swing_unreliable")):
-            self.ctx.state["swing_unreliable"] = bad
-            self._event("swing_unreliable", on=bad, idle_pct=round(sa.idle_pct() or 0.0, 1), reads=len(sa.idle))
+        if active is not None:
+            note_still(self.ctx, sa, active, getattr(self.scan, "swing_false_pct", 50))
 
     def _idle(self, now, rect, char, hits, mobs, why):
         self.stand_t = self.stand_t if self.stand_t is not None else now
@@ -507,17 +520,26 @@ class MeleeGuard:
         self.ctx.state["guard_better"] = lambda p: self._better(rect, char, p)
         self.ctx.state["guard_mark"] = self.mark_tick  # rc13.11.39 bosung: combat hovers the next ones while it fights
         self.ctx.state["guard_shift"] = self.ground_shift  # rc13.11.40 bosung2: the fight's own slide moves our ground
+        self.ctx.state["guard_center"] = self._zc  # rc13.11.41 R: combat's detour round the group
         target, via, force, tries, t0 = None, "guard", False, 0, time.time()
         while True:
             ordered = [p for p, _d in order(mobs, char, TIE_PX * k, self._ring(k))]
             if target is None:
+                # rc13.11.41 R (235529 t 359.49: the stuck one forced again 0.2 s after approach_stuck, left alive; e2e
+                # g34: a member's box forced every beat): no forced drag - a skipped box waits out its skip
+                # (zone_stuck_ban_sec / the hover-miss cap), the others are fought meanwhile
                 free = [p for p in ordered if not self.skipped(p, k)]
-                force = not free  # every one could not be reached: drag the first, the game finds the way
-                for p in (free or ordered)[:TRY_N]:
+                if not free:
+                    return False
+                for p in free[:TRY_N]:
                     target, n, skip_sec, skip_why = self._hover(p, rect, char, k)
                     tries += n
                     if target is not None:
                         break
+                    if skip_why == "hover_miss" and self._on_body(p):
+                        # rc13.11.41 Q: a box on a person's body with no attack cursor is that person (pet_skip_sec,
+                        # followed, out of the zone count meanwhile: a member standing in the zone blocks no pull)
+                        skip_sec, skip_why = getattr(self.scan, "pet_skip_sec", 10.0), "no_target"
                     self._skip(p, k, skip_sec, skip_why, n)
                     if time.time() - t0 >= HOVER_MAX_SEC:
                         break
@@ -778,8 +800,11 @@ class MeleeGuard:
         if c is None:
             return None
         f = foot(p, k)
+        lock_us = math.hypot(p[0] - char[0], p[1] - char[1])
+        # rc13.11.41 bosung3 (005234 t 626.27: to a monster farther from us, then 4.3 s of walking): never farther from US
         mobs = [m for m in self.mobs(rect, char, getattr(self.tg, "last_monsters", None) or (), ())
-                if math.hypot(m[0][0] - p[0], m[0][1] - p[1]) > SKIP_PX * k and not self.skipped(m[0], k)]
+                if math.hypot(m[0][0] - p[0], m[0][1] - p[1]) > SKIP_PX * k and not self.skipped(m[0], k)
+                and math.hypot(m[0][0] - char[0], m[0][1] - char[1]) <= lock_us]
         q = better_lock(math.hypot(f[0] - c[0], f[1] - c[1]), mobs, getattr(self.scan, "leader_switch_px", 60) * k,
                         self._ring(k))
         if q is None:

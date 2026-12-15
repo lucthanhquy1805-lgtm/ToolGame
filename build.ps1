@@ -142,6 +142,9 @@ if (-not $SkipE2E) {
     Write-Host "== guard hover wait / zone miss cap / swing reader trust / leader feet / no crown / old paths off (tests\test_rc13_11_40.py)"
     & $py -u tests\test_rc13_11_40.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_40 failed - no build" }
+    Write-Host "== swing check counters / leader switch limits / detour round the party / body-column boxes (tests\test_rc13_11_41.py)"
+    & $py -u tests\test_rc13_11_41.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_41 failed - no build" }
 }
 
 Assert-Committed  # again: the tests took a quarter of an hour

@@ -135,6 +135,8 @@ FIELDS = (
     ("walk_reclick_sec", "scan_walk_reclick", 0.1, 2.0, 0.05, 1),
     ("near_switch_px", "scan_near_switch", 0, 300, 10, 1),
     ("leader_switch_px", "scan_leader_switch", 0, 300, 10, 1),  # rc13.11.36
+    ("leader_switch_max", "scan_leader_switch_max", 0, 5, 1, 1),  # rc13.11.41 O
+    ("detour_r_px", "scan_detour_r", 0, 400, 10, 1),  # rc13.11.41 R
     ("melee_reach_px", "scan_melee_reach", 40, 400, 10, 1),
     ("near_tie_px", "scan_near_tie", 0, 200, 5, 1),
     ("fight_slow_every", "scan_fight_slow_every", 1, 10, 1, 1),

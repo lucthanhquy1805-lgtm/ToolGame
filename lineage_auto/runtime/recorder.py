@@ -76,6 +76,8 @@ def draw_zone(frame_bgr, zone, hits):
     tgt = zone.get("pull_target")
     if tgt:
         cv2.drawMarker(img, (int(tgt[0]), int(tgt[1])), (255, 0, 255), cv2.MARKER_TILTED_CROSS, 18, 2)
+    for p in zone.get("on_player") or ():  # rc13.11.41 Q: a zone box on a person's body, hovered to decide
+        cv2.rectangle(img, (int(p[0]) - 14, int(p[1]) - 14), (int(p[0]) + 14, int(p[1]) + 14), (255, 128, 0), 1)
     for i, p in enumerate(zone.get("followers") or (), 1):
         cv2.putText(img, str(i), (int(p[0]) + 6, int(p[1]) - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 165, 255), 2)
     cv2.putText(img, text, (140, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1, cv2.LINE_AA)
@@ -485,6 +487,8 @@ class Recorder:
             # rc13.11.40 J: the swing reader's "swinging" share while we surely stood still (should be near 0)
             "self_active_idle_pct": (round(100 * self.counts.get("self_idle_active", 0) / self.counts["self_idle_reads"], 1)
                                      if self.counts.get("self_idle_reads") else None),
+            # rc13.11.41 N: the same counters the J rule reads - it needs self_active.IDLE_MIN_READS of them
+            "self_active_idle_reads": self.counts.get("self_idle_reads", 0),
             "attack_refresh_n": self.counts.get("attack_refresh", 0),
             "spell_wait_mp_n": self.counts.get("spell_wait_mp", 0),
             "spell_fail_n": self.counts.get("spell_fail", 0),

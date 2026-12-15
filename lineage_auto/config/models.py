@@ -502,6 +502,12 @@ class ScanSettings:
     # rc13.11.36: a guarding sword (melee_guard) switches before the first hit to a zone monster this much nearer the
     # leader's feet than its lock
     leader_switch_px: int = 60
+    # rc13.11.41 O (235529: 4 chains of 2 switches in < 2 s, no blow struck): at most this many such switches a fight
+    leader_switch_max: int = 1
+    # rc13.11.41 R (235529 t 357-361: a monster behind the wizard and 2 members, neither the drag nor the clicks moved us):
+    # a guarding sword whose walk to a zone monster stands walks round the group once - a point this far from the
+    # leader's feet on the monster's side - then drags it again
+    detour_r_px: int = 120
     melee_rev: int = MELEE_REV
     # the lure (melee pull): back for the leader (a fightable monster in its zone / its party bar under this %), who
     # follows on the way home, a trip "works" when a monster from that way enters the zone and dies in
@@ -697,6 +703,8 @@ class ScanSettings:
             walk_reclick_sec=min(2.0, max(0.1, float(data.get("walk_reclick_sec", 0.35)))),
             near_switch_px=min(300, max(0, int(data.get("near_switch_px", 60)))),
             leader_switch_px=min(300, max(0, int(data.get("leader_switch_px", 60)))),
+            leader_switch_max=min(5, max(0, int(data.get("leader_switch_max", 1)))),
+            detour_r_px=min(400, max(0, int(data.get("detour_r_px", 120)))),
             melee_rev=MELEE_REV,
             pull_abort_on_zone_mob=bool(data.get("pull_abort_on_zone_mob", True)),
             pull_abort_leader_hp=min(100, max(0, int(data.get("pull_abort_leader_hp", 80)))),

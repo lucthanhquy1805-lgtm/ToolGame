@@ -232,8 +232,21 @@ class FakeGame:
             return False  # the fence: stuck where we are
         if self.target is None and any(mo.block and math.hypot(mo.x - nx, mo.y - ny) < BLOCK_PX for mo in self.alive()):
             return False  # rc13.11.36: a monster standing in the way of a ground walk
-        if self.target is None and any(math.hypot(bx - nx, by - ny) < br for bx, by, br in self.blockers):
-            return False  # rc13.11.39: a player's body in the way of a ground walk (a drag: the game walks round it)
+        hit = next(((bx, by, br) for bx, by, br in self.blockers if math.hypot(bx - nx, by - ny) < br), None)
+        if self.target is None and hit is not None:
+            # rc13.11.39: a player's body in the way of a ground walk (a drag: the game walks round it). rc13.11.41: the
+            # walk slides along the body (the step less its part toward the body's centre); straight at it = stuck
+            bx, by, br = hit
+            rx, ry = self.P[0] - bx, self.P[1] - by
+            rn = math.hypot(rx, ry) or 1.0
+            sx, sy = nx - self.P[0], ny - self.P[1]
+            inward = min(0.0, (sx * rx + sy * ry) / rn)
+            tx, ty = sx - inward * rx / rn, sy - inward * ry / rn
+            if math.hypot(tx, ty) < 0.5 * math.hypot(sx, sy):
+                return False
+            nx, ny = self.P[0] + tx, self.P[1] + ty
+            if any(math.hypot(bx2 - nx, by2 - ny) < br2 - 0.5 for bx2, by2, br2 in self.blockers):
+                return False
         self.P = [nx, ny]
         return False
 
@@ -3438,7 +3451,7 @@ def sc_g27():
 def sc_g29():
     """rc13.11.40 J (220627: self_active 94.7 %, 25 s next to a monster with 1 re-order): our sprite reads "swinging" all
     the time, a monster is hit only after a NEW attack order (the first drag starts nothing) -> swing_unreliable while
-    we stand at home, then the order again <= 2.5 s after the first, killed."""
+    we stand at home, then the order again <= 6.5 s after the first (rc13.11.41 bosung2: 3 x redrag_no_hit_sec), killed."""
     def scene(acc, game, run, m):
         game.always_swing = True
 
@@ -3447,7 +3460,7 @@ def sc_g29():
             g._a = _feet(g, 100, 40, hp_sec=2.0, aggro_px=0)
         _at_t(game, 7.0, add)
     # the first order starts nothing by design: we stand until the order goes again (redrag_no_hit_sec 2 s)
-    r, res, m = _guard_run("g29", scene, seconds=16.0, mode="drag", record_ok=False, idle_max=2.5)
+    r, res, m = _guard_run("g29", scene, seconds=20.0, mode="drag", record_ok=False, idle_max=6.5)
     g = r.game
     unrel = [e for e in r.events if e["kind"] == "swing_unreliable"]
     drags = [t for t, mid in zip(g.drag_t, g.dragged) if mid == g._a.id]
@@ -3458,7 +3471,8 @@ def sc_g29():
                idle_pct=(r.summary or {}).get("self_active_idle_pct"))
     check(unrel and unrel[0].get("on") and r.rec_t0 + unrel[0]["t"] < 7.0,
           f"g29: swing_unreliable before the monster came ({res['unreliable']})")
-    check(len(drags) >= 2 and drags[1] - drags[0] <= 2.5, f"g29: the order again <= 2.5 s after the first ({res['drags']})")
+    check(len(drags) >= 2 and 5.5 <= drags[1] - drags[0] <= 6.5,
+          f"g29: the order again 6 s (3 x 2 s) after the first, not every 2 s ({res['drags']})")
     check(g._a.dead_t is not None, f"g29: killed ({res['dead']})")
     check((res["idle_pct"] or 0) > 50, f"g29: summary self_active_idle_pct ({res['idle_pct']})")
     return r, res
@@ -3662,7 +3676,157 @@ def sc_g26():
     return r, res
 
 
-SCENARIOS = {"g22": sc_g22, "g23": sc_g23, "g24": sc_g24, "g25": sc_g25, "g26": sc_g26, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
+# ------------------------------------------------------------------------------------------------ rc13.11.41
+def _orc_plate():
+    """A readable monster name (오크 전사, 4 syllables): the hover's name proof for a box on a person's body."""
+    return cv2.imread(os.path.join(ROOT, "lineage_auto", "data", "monsters", "names", "blessed_orc", "orc_warrior.png"),
+                      cv2.IMREAD_GRAYSCALE)
+
+
+def _fight_spans(r):
+    """[(start, end)] record-time of every fight: target_pick .. its fight_end."""
+    out, start = [], None
+    for e in r.events:
+        if e["kind"] == "target_pick" and start is None:
+            start = e["t"]
+        elif e["kind"] == "fight_end" and start is not None:
+            out.append((start, e["t"]))
+            start = None
+    return out
+
+
+def _switches_per_fight(r):
+    sw = [e["t"] for e in r.events if e["kind"] == "leader_switch"
+          or (e["kind"] == "walk_switch" and e.get("why") == "leader")]
+    return [sum(1 for t in sw if a <= t <= b) for a, b in _fight_spans(r)]
+
+
+def sc_g32():
+    """rc13.11.41 O (235529: 4 chains of 2 leader_switch in < 2 s, 2.7 s without a blow): 3 monsters come in 0.5 s apart,
+    each 70 px nearer the leader than the one before and not farther from us -> at most 1 switch a fight, all 3 killed."""
+    def scene(acc, game, run, m):
+        for i, (t, dx, dy) in enumerate(((2.0, 60, -220), (2.5, 40, -150), (3.0, 20, -82))):
+            _at_t(game, t, (lambda dx, dy: lambda g: _feet(g, dx, dy, hp_sec=2.0, aggro_px=0))(dx, dy))
+    r, res, m = _guard_run("g32", scene, seconds=25.0, mode="drag")
+    g = r.game
+    per = _switches_per_fight(r)
+    dead = [mo.dead_t is not None for mo in g.monsters[:3]]
+    res.update(switches_per_fight=per, dead=dead)
+    check(per and max(per) <= 1, f"g32: at most 1 leader switch a fight ({per})")
+    check(len(g.monsters) >= 3 and all(dead), f"g32: all 3 killed ({dead})")
+    return r, res
+
+
+def sc_g33():
+    """rc13.11.41 Q (235529 t 177.7: a box on the wizard's body column under the crown was no monster to melee_guard):
+    a monster right behind the wizard - its box 30 px under the crown, in the crown -> feet column -> hovered (the sword +
+    its name), killed; the zone is never clean (no pull trip) while it lives."""
+    from lineage_auto.vision.party_screen import BAR_DY
+
+    def scene(acc, game, run, m):
+        def add(g):
+            g._a = _feet(g, 0, -(BAR_DY - 30) + 30, hp_sec=2.0, aggro_px=0, plate=_orc_plate())
+        _at_t(game, 2.0, add)
+        _feet(game, 330, 0, hp_sec=2.0, aggro_px=0)  # outside: a lure target once the zone is clean
+    r, res, m = _guard_run("g33", scene, seconds=20.0, mode="drag")
+    a = r.game._a
+    fj = sorted(glob.glob(os.path.join(r.tmp, "*_hunt", "frames.jsonl")))
+    rows = [json.loads(x) for x in open(fj[-1], encoding="utf-8") if x.strip()] if fj else []
+    zone = [e for e in rows if (e.get("zone") or {}).get("on_player")]
+    outs = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "pull_out"]
+    res.update(dead=a.dead_t and round(a.dead_t, 2), on_player_frames=len(zone), pull_out=[round(t, 2) for t in outs[:2]])
+    check(a.dead_t is not None, f"g33: the monster behind the wizard killed ({res['dead']})")
+    check(not any(2.0 <= t < (a.dead_t or 99) for t in outs), f"g33: no pull trip while it lives ({res['pull_out']})")
+    # zone.on_player itself: tests/test_rc13_11_41.py (a frame is saved once a second, the fight's beats save none)
+    return r, res
+
+
+def sc_g34():
+    """rc13.11.41 Q: a party member stands in the zone (its box reads ground) -> never pressed on, the zone still goes
+    clean (the lure trip to the monster outside happens), the zone monster is killed."""
+    w = {"on_member": 0}
+
+    def scene(acc, game, run, m):
+        lx, ly = game.leader
+        game.players = [(lx + 60, ly - 70)]
+        _feet(game, -120, 90, hp_sec=2.0, aggro_px=0)
+        _feet(game, 330, 0, hp_sec=2.0, aggro_px=0)
+        press = game.press_at
+
+        def press_at(s_):
+            ms = game.screen(game.players[0])
+            if math.hypot(s_[0] - ms[0], s_[1] - ms[1]) <= 30:
+                w["on_member"] += 1
+            press(s_)
+        game.press_at = press_at
+    # record_ok False: C:\Tool\check_record.py counts every box in the zone (the member's too) as a monster
+    r, res, m = _guard_run("g34", scene, seconds=25.0, mode="drag", record_ok=False)
+    outs = [e for e in r.events if e["kind"] == "pull_out"]
+    res.update(on_member=w["on_member"], pull_out=len(outs), zone_dead=r.game.monsters[0].dead_t is not None)
+    check(w["on_member"] == 0, f"g34: no press on the member ({w['on_member']})")
+    check(res["zone_dead"], "g34: the zone monster killed")
+    check(outs, f"g34: the member does not keep the zone 'busy' - a lure trip went out ({len(outs)})")
+    return r, res
+
+
+def sc_g35():
+    """rc13.11.41 R (235529 t 357-361: a monster behind the wizard and 2 members, neither the drag nor the clicks moved us,
+    approach_stuck, the same one forced again 0.2 s later, left alive): a row of 3 bodies between us and it, a drag from
+    that far does not walk us -> a detour round the group, then the drag from its side kills it; no stuck re-pick."""
+    def scene(acc, game, run, m):
+        lx, ly = game.leader
+        # the row of 3 = one body 90 px across (three touching circles leave notches the fake walk sticks in: FakeGame
+        # slides round one body, it does not find a way)
+        game.blockers = [(lx + 70, ly, 45)]
+        game.drag_walk_max = 170
+
+        def add(g):
+            g._a = _feet(g, -90, 0, hp_sec=2.0, aggro_px=0)
+        _at_t(game, 2.0, add)
+    r, res, m = _guard_run("g35", scene, seconds=20.0, mode="drag", idle_max=2.5)
+    a = r.game._a
+    det = [e for e in r.events if e["kind"] == "detour"]
+    stuck = [e["t"] for e in r.events if e["kind"] == "approach_stuck"]
+    repick = [t for t in stuck if any(e["kind"] == "target_pick" and t < e["t"] <= t + 1.4 for e in r.events)]
+    res.update(dead=a.dead_t and round(a.dead_t, 2), detours=[(e.get("moved"), e.get("arrived")) for e in det],
+               stuck=len(stuck), repick=len(repick))
+    check(det and det[0].get("moved", 0) > 10, f"g35: a detour round the group that moved us ({res['detours']})")
+    check(a.dead_t is not None, f"g35: killed ({res['dead']})")
+    check(not repick, f"g35: nothing re-picked within 1.4 s of an approach_stuck ({stuck})")
+    return r, res
+
+
+def sc_g36():
+    """rc13.11.41 S (235529: 11 of 15 leader_switch AFTER the fight's first melee_attack, t 71.11: one blow on A, then B,
+    A left alive): A hit, then B walks in next to the leader -> no switch, A dies first, then B."""
+    def scene(acc, game, run, m):
+        def add_a(g):
+            g._a = _feet(g, 110, -40, hp_sec=4.0, aggro_px=0)
+
+        def add_b(g):
+            if g._a.aggro and not hasattr(g, "_b"):
+                g._b = _feet(g, -10, 10, hp_sec=2.0, aggro_px=0)
+        _at_t(game, 2.0, add_a)
+        prev = game.tick_fn
+
+        def tick(g):
+            if prev:
+                prev(g)
+            if hasattr(g, "_a") and g.t >= 3.0:
+                add_b(g)
+        game.tick_fn = tick
+    r, res, m = _guard_run("g36", scene, seconds=20.0, mode="drag")
+    g = r.game
+    a, b = g._a, getattr(g, "_b", None)
+    sw = [e["t"] for e in r.events if e["kind"] == "leader_switch"]
+    res.update(a_dead=a.dead_t and round(a.dead_t, 2), b_dead=b and b.dead_t and round(b.dead_t, 2), switches=len(sw))
+    check(b is not None and a.dead_t is not None and b.dead_t is not None and a.dead_t < b.dead_t,
+          f"g36: A (hit first) dies before B ({res['a_dead']}, {res['b_dead']})")
+    check(not sw, f"g36: no leader_switch after the first blow ({sw})")
+    return r, res
+
+
+SCENARIOS = {"g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g22": sc_g22, "g23": sc_g23, "g24": sc_g24, "g25": sc_g25, "g26": sc_g26, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
              "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "g12": sc_g12, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "f2": sc_f2,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5,

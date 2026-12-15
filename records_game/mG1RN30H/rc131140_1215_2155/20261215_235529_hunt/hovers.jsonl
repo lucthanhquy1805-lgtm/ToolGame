@@ -1,0 +1,645 @@
+{"t": 3.41, "scan": 1, "frame": "f_00001.jpg", "point": [720, 389], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 3.84, "scan": 1, "frame": "f_00001.jpg", "point": [769, 362], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 4.45, "scan": 1, "frame": "f_00002.jpg", "point": [769, 362], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 8.56, "scan": 1, "frame": "f_00005.jpg", "point": [766, 368], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 9.22, "scan": 1, "frame": "f_00006.jpg", "point": [828, 165], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 9.72, "scan": 1, "frame": "f_00006.jpg", "point": [758, 408], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 10.64, "scan": 4, "frame": null, "point": [694, 395], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 12.75, "scan": 4, "frame": "f_00009.jpg", "point": [596, 80], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 13.4, "scan": 4, "frame": "f_00010.jpg", "point": [598, 107], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 14.14, "scan": 4, "frame": "f_00010.jpg", "point": [599, 130], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 17.15, "scan": 4, "frame": "f_00013.jpg", "point": [681, 526], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 17.59, "scan": 4, "frame": "f_00013.jpg", "point": [956, 337], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 18.06, "scan": 4, "frame": "f_00014.jpg", "point": [680, 255], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 18.45, "scan": 4, "frame": "f_00014.jpg", "point": [880, 349], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 18.87, "scan": 4, "frame": "f_00014.jpg", "point": [937, 353], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 19.37, "scan": 4, "frame": "f_00015.jpg", "point": [832, 379], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 19.89, "scan": 4, "frame": "f_00015.jpg", "point": [881, 375], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 20.37, "scan": 4, "frame": "f_00016.jpg", "point": [772, 402], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 20.77, "scan": 4, "frame": "f_00016.jpg", "point": [815, 376], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 21.27, "scan": 4, "frame": "f_00017.jpg", "point": [763, 405], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 22.42, "scan": 4, "frame": "f_00017.jpg", "point": [766, 411], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 22.82, "scan": 4, "frame": "f_00018.jpg", "point": [693, 378], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 22.94, "scan": 4, "frame": "f_00018.jpg", "point": [724, 376], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 23.34, "scan": 4, "frame": "f_00018.jpg", "point": [765, 415], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 23.94, "scan": 4, "frame": "f_00019.jpg", "point": [608, 383], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 24.27, "scan": 4, "frame": "f_00019.jpg", "point": [756, 416], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 25.55, "scan": 5, "frame": null, "point": [756, 416], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 26.28, "scan": 5, "frame": "f_00021.jpg", "point": [585, 294], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 27.56, "scan": 5, "frame": "f_00022.jpg", "point": [546, 303], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 28.22, "scan": 5, "frame": "f_00023.jpg", "point": [550, 294], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 29.57, "scan": 5, "frame": "f_00024.jpg", "point": [487, 357], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 30.22, "scan": 5, "frame": "f_00024.jpg", "point": [532, 381], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 30.73, "scan": 5, "frame": "f_00025.jpg", "point": [570, 260], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 34.1, "scan": 5, "frame": "f_00028.jpg", "point": [557, 300], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 34.55, "scan": 5, "frame": "f_00028.jpg", "point": [530, 383], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 35.05, "scan": 5, "frame": "f_00028.jpg", "point": [572, 270], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 35.75, "scan": 5, "frame": "f_00029.jpg", "point": [570, 287], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 36.58, "scan": 5, "frame": "f_00030.jpg", "point": [677, 189], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 37.03, "scan": 5, "frame": "f_00030.jpg", "point": [569, 274], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 37.9, "scan": 5, "frame": "f_00031.jpg", "point": [677, 251], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 38.93, "scan": 6, "frame": null, "point": [644, 277], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 39.31, "scan": 6, "frame": null, "point": [612, 303], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 43.18, "scan": 8, "frame": null, "point": [614, 326], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 43.22, "scan": 8, "frame": null, "point": [947, 412], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 45.26, "scan": 8, "frame": "f_00038.jpg", "point": [700, 414], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 45.63, "scan": 8, "frame": "f_00038.jpg", "point": [700, 396], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 46.57, "scan": 8, "frame": "f_00039.jpg", "point": [432, 310], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 47.02, "scan": 8, "frame": "f_00039.jpg", "point": [468, 300], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 47.6, "scan": 8, "frame": "f_00040.jpg", "point": [565, 313], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 48.7, "scan": 8, "frame": "f_00041.jpg", "point": [395, 137], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 49.32, "scan": 8, "frame": "f_00041.jpg", "point": [396, 173], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 49.93, "scan": 8, "frame": "f_00042.jpg", "point": [401, 205], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 50.9, "scan": 8, "frame": "f_00043.jpg", "point": [399, 216], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 51.55, "scan": 8, "frame": "f_00043.jpg", "point": [441, 267], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 53.55, "scan": 8, "frame": "f_00045.jpg", "point": [445, 388], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 54.47, "scan": 8, "frame": "f_00046.jpg", "point": [451, 388], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 55.28, "scan": 8, "frame": "f_00047.jpg", "point": [454, 385], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 55.88, "scan": 8, "frame": "f_00047.jpg", "point": [442, 383], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 56.78, "scan": 8, "frame": "f_00048.jpg", "point": [444, 383], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 57.27, "scan": 8, "frame": "f_00049.jpg", "point": [732, 263], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 57.73, "scan": 8, "frame": "f_00049.jpg", "point": [445, 382], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 58.33, "scan": 8, "frame": "f_00050.jpg", "point": [602, 327], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 58.6, "scan": 8, "frame": "f_00050.jpg", "point": [602, 336], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 59.17, "scan": 8, "frame": "f_00050.jpg", "point": [447, 376], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 59.77, "scan": 8, "frame": "f_00051.jpg", "point": [442, 385], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 61.37, "scan": 10, "frame": null, "point": [513, 314], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 61.84, "scan": 10, "frame": "f_00053.jpg", "point": [421, 402], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 62.81, "scan": 11, "frame": "f_00054.jpg", "point": [483, 401], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 64.47, "scan": 12, "frame": null, "point": [890, 196], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 65.31, "scan": 12, "frame": "f_00056.jpg", "point": [678, 327], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 65.36, "scan": 12, "frame": "f_00056.jpg", "point": [688, 312], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 65.88, "scan": 12, "frame": "f_00056.jpg", "point": [894, 245], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 67.95, "scan": 13, "frame": null, "point": [893, 345], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 69.66, "scan": 13, "frame": "f_00060.jpg", "point": [598, 546], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 70.53, "scan": 13, "frame": "f_00061.jpg", "point": [602, 488], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 70.98, "scan": 13, "frame": "f_00061.jpg", "point": [599, 404], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 71.06, "scan": 13, "frame": "f_00061.jpg", "point": [599, 404], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 71.8, "scan": 13, "frame": "f_00062.jpg", "point": [568, 431], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 72.23, "scan": 13, "frame": "f_00062.jpg", "point": [671, 404], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 72.53, "scan": 13, "frame": "f_00063.jpg", "point": [547, 424], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 75.01, "scan": 13, "frame": "f_00065.jpg", "point": [614, 429], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 76.15, "scan": 13, "frame": "f_00066.jpg", "point": [688, 362], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 79.3, "scan": 28, "frame": "f_00069.jpg", "point": [471, 340], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 80.6, "scan": 28, "frame": "f_00070.jpg", "point": [291, 257], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 82.11, "scan": 29, "frame": null, "point": [386, 310], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 85.16, "scan": 30, "frame": null, "point": [616, 260], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 85.43, "scan": 30, "frame": null, "point": [595, 300], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 85.8, "scan": 30, "frame": null, "point": [546, 205], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 86.55, "scan": 30, "frame": "f_00075.jpg", "point": [403, 356], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 86.98, "scan": 30, "frame": "f_00075.jpg", "point": [455, 250], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 87.41, "scan": 30, "frame": "f_00076.jpg", "point": [402, 360], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 87.85, "scan": 30, "frame": "f_00076.jpg", "point": [618, 499], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 88.33, "scan": 30, "frame": "f_00076.jpg", "point": [399, 352], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 89.52, "scan": 30, "frame": "f_00077.jpg", "point": [409, 352], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 89.93, "scan": 30, "frame": "f_00078.jpg", "point": [555, 510], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 90.33, "scan": 30, "frame": "f_00078.jpg", "point": [402, 355], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 90.77, "scan": 30, "frame": "f_00078.jpg", "point": [552, 504], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 91.25, "scan": 30, "frame": "f_00079.jpg", "point": [403, 355], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 91.68, "scan": 30, "frame": "f_00079.jpg", "point": [549, 504], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 92.16, "scan": 30, "frame": "f_00080.jpg", "point": [402, 350], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 92.47, "scan": 30, "frame": "f_00080.jpg", "point": [549, 500], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 92.77, "scan": 30, "frame": "f_00080.jpg", "point": [411, 352], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 93.22, "scan": 30, "frame": "f_00081.jpg", "point": [555, 509], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 93.67, "scan": 30, "frame": "f_00081.jpg", "point": [402, 349], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 93.97, "scan": 30, "frame": "f_00081.jpg", "point": [552, 504], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 94.61, "scan": 30, "frame": "f_00082.jpg", "point": [411, 352], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 95.05, "scan": 30, "frame": "f_00082.jpg", "point": [553, 519], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 95.53, "scan": 30, "frame": "f_00083.jpg", "point": [399, 356], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 97.19, "scan": 30, "frame": "f_00084.jpg", "point": [536, 520], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 97.85, "scan": 30, "frame": "f_00085.jpg", "point": [542, 500], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 98.94, "scan": 30, "frame": "f_00086.jpg", "point": [545, 362], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 100.12, "scan": 31, "frame": null, "point": [524, 406], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 100.51, "scan": 31, "frame": null, "point": [509, 365], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 103.26, "scan": 32, "frame": null, "point": [683, 330], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 104.03, "scan": 32, "frame": null, "point": [570, 362], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 105.63, "scan": 32, "frame": "f_00092.jpg", "point": [575, 352], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 106.98, "scan": 32, "frame": "f_00093.jpg", "point": [576, 332], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 108.65, "scan": 32, "frame": "f_00095.jpg", "point": [575, 353], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 109.05, "scan": 32, "frame": "f_00095.jpg", "point": [372, 425], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 110.46, "scan": 32, "frame": "f_00096.jpg", "point": [576, 355], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 110.98, "scan": 32, "frame": "f_00097.jpg", "point": [439, 386], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 111.08, "scan": 32, "frame": "f_00097.jpg", "point": [575, 346], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 111.55, "scan": 33, "frame": null, "point": [523, 353], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 111.84, "scan": 33, "frame": null, "point": [475, 360], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 113.46, "scan": 33, "frame": "f_00099.jpg", "point": [733, 334], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 114.7, "scan": 34, "frame": null, "point": [557, 379], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 114.91, "scan": 34, "frame": null, "point": [736, 327], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 115.33, "scan": 34, "frame": "f_00101.jpg", "point": [480, 404], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 115.73, "scan": 34, "frame": "f_00101.jpg", "point": [602, 375], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 116.36, "scan": 34, "frame": "f_00102.jpg", "point": [593, 372], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 118.41, "scan": 34, "frame": "f_00103.jpg", "point": [396, 392], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 118.85, "scan": 35, "frame": null, "point": [681, 343], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 119.25, "scan": 35, "frame": null, "point": [667, 277], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 120.47, "scan": 35, "frame": "f_00105.jpg", "point": [393, 401], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 121.24, "scan": 35, "frame": "f_00106.jpg", "point": [713, 333], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 121.72, "scan": 35, "frame": "f_00106.jpg", "point": [454, 404], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 122.35, "scan": 35, "frame": "f_00107.jpg", "point": [697, 363], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 122.78, "scan": 35, "frame": "f_00107.jpg", "point": [601, 319], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 123.38, "scan": 35, "frame": "f_00108.jpg", "point": [601, 345], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 124.21, "scan": 35, "frame": "f_00109.jpg", "point": [599, 356], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 125.5, "scan": 35, "frame": "f_00110.jpg", "point": [605, 346], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 126.48, "scan": 35, "frame": "f_00111.jpg", "point": [756, 412], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 126.98, "scan": 35, "frame": "f_00111.jpg", "point": [568, 399], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 127.45, "scan": 35, "frame": "f_00112.jpg", "point": [756, 412], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 127.89, "scan": 35, "frame": "f_00112.jpg", "point": [563, 395], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 128.35, "scan": 35, "frame": "f_00112.jpg", "point": [759, 406], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 128.81, "scan": 35, "frame": "f_00113.jpg", "point": [550, 396], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 129.25, "scan": 35, "frame": "f_00113.jpg", "point": [756, 416], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 129.81, "scan": 35, "frame": "f_00114.jpg", "point": [608, 445], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 130.19, "scan": 35, "frame": "f_00114.jpg", "point": [756, 416], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 130.83, "scan": 35, "frame": "f_00115.jpg", "point": [759, 416], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 131.24, "scan": 35, "frame": "f_00115.jpg", "point": [559, 395], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 131.69, "scan": 35, "frame": "f_00115.jpg", "point": [758, 427], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 132.01, "scan": 35, "frame": "f_00116.jpg", "point": [553, 398], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 132.66, "scan": 35, "frame": "f_00116.jpg", "point": [759, 418], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 133.15, "scan": 35, "frame": "f_00117.jpg", "point": [559, 398], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 133.59, "scan": 35, "frame": "f_00117.jpg", "point": [753, 411], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 134.56, "scan": 35, "frame": "f_00118.jpg", "point": [756, 415], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 134.95, "scan": 35, "frame": "f_00118.jpg", "point": [805, 411], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 135.48, "scan": 36, "frame": "f_00119.jpg", "point": [605, 379], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 137.9, "scan": 36, "frame": "f_00121.jpg", "point": [947, 126], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 138.51, "scan": 36, "frame": "f_00121.jpg", "point": [926, 130], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 139.11, "scan": 36, "frame": "f_00122.jpg", "point": [593, 385], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 143.16, "scan": 41, "frame": null, "point": [690, 326], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 144.2, "scan": 41, "frame": "f_00126.jpg", "point": [755, 349], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 144.58, "scan": 41, "frame": "f_00126.jpg", "point": [750, 450], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 145.11, "scan": 41, "frame": "f_00127.jpg", "point": [750, 451], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 145.5, "scan": 41, "frame": "f_00127.jpg", "point": [727, 353], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 150.23, "scan": 41, "frame": "f_00132.jpg", "point": [694, 281], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 151.11, "scan": 41, "frame": "f_00133.jpg", "point": [680, 322], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 151.79, "scan": 41, "frame": "f_00133.jpg", "point": [664, 281], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 152.96, "scan": 41, "frame": "f_00134.jpg", "point": [650, 265], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 153.45, "scan": 41, "frame": "f_00135.jpg", "point": [696, 290], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 154.3, "scan": 41, "frame": "f_00136.jpg", "point": [691, 288], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 155.35, "scan": 41, "frame": "f_00137.jpg", "point": [697, 290], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 156.25, "scan": 41, "frame": "f_00137.jpg", "point": [684, 297], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 156.67, "scan": 41, "frame": "f_00138.jpg", "point": [962, 314], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 157.46, "scan": 41, "frame": "f_00138.jpg", "point": [937, 297], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 158.09, "scan": 42, "frame": null, "point": [911, 291], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 161.02, "scan": 43, "frame": "f_00142.jpg", "point": [887, 290], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 163.01, "scan": 44, "frame": null, "point": [855, 447], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 164.48, "scan": 44, "frame": "f_00145.jpg", "point": [684, 339], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 165.36, "scan": 44, "frame": "f_00145.jpg", "point": [910, 268], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 165.85, "scan": 44, "frame": "f_00146.jpg", "point": [675, 359], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 166.83, "scan": 44, "frame": "f_00147.jpg", "point": [711, 388], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 167.32, "scan": 44, "frame": "f_00147.jpg", "point": [683, 229], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 167.86, "scan": 44, "frame": "f_00148.jpg", "point": [723, 392], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 168.31, "scan": 44, "frame": "f_00148.jpg", "point": [886, 486], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 169.93, "scan": 44, "frame": "f_00150.jpg", "point": [831, 431], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 170.33, "scan": 44, "frame": "f_00150.jpg", "point": [922, 211], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 170.65, "scan": 44, "frame": "f_00150.jpg", "point": [714, 388], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 171.01, "scan": 44, "frame": "f_00151.jpg", "point": [781, 418], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 171.46, "scan": 44, "frame": "f_00151.jpg", "point": [739, 399], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 172.31, "scan": 44, "frame": "f_00152.jpg", "point": [678, 416], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 172.74, "scan": 44, "frame": "f_00152.jpg", "point": [714, 391], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 173.21, "scan": 44, "frame": "f_00152.jpg", "point": [773, 281], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 173.51, "scan": 44, "frame": "f_00153.jpg", "point": [678, 409], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 173.91, "scan": 44, "frame": "f_00153.jpg", "point": [760, 304], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 174.53, "scan": 44, "frame": "f_00154.jpg", "point": [726, 307], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 174.99, "scan": 44, "frame": "f_00154.jpg", "point": [566, 320], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 175.84, "scan": 44, "frame": "f_00155.jpg", "point": [720, 317], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 177.11, "scan": 44, "frame": "f_00156.jpg", "point": [674, 324], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 178.4, "scan": 44, "frame": "f_00157.jpg", "point": [720, 309], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 179.09, "scan": 44, "frame": "f_00158.jpg", "point": [717, 314], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 179.17, "scan": 44, "frame": "f_00158.jpg", "point": [717, 314], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 179.56, "scan": 44, "frame": "f_00158.jpg", "point": [674, 382], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 180.2, "scan": 44, "frame": "f_00159.jpg", "point": [719, 310], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 180.27, "scan": 44, "frame": "f_00159.jpg", "point": [719, 310], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 180.65, "scan": 44, "frame": "f_00159.jpg", "point": [570, 317], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 181.56, "scan": 44, "frame": "f_00160.jpg", "point": [500, 219], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 182.46, "scan": 44, "frame": "f_00161.jpg", "point": [527, 255], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 185.55, "scan": 45, "frame": null, "point": [891, 350], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 185.87, "scan": 45, "frame": null, "point": [852, 353], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 186.09, "scan": 45, "frame": null, "point": [832, 332], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 186.48, "scan": 46, "frame": "f_00164.jpg", "point": [781, 340], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 186.72, "scan": 46, "frame": "f_00164.jpg", "point": [733, 355], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 187.1, "scan": 46, "frame": "f_00164.jpg", "point": [770, 480], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 187.67, "scan": 46, "frame": "f_00165.jpg", "point": [870, 149], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 188.57, "scan": 46, "frame": "f_00165.jpg", "point": [838, 155], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 188.98, "scan": 46, "frame": "f_00166.jpg", "point": [796, 156], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 189.61, "scan": 46, "frame": "f_00166.jpg", "point": [743, 150], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 189.91, "scan": 46, "frame": "f_00167.jpg", "point": [723, 149], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 190.4, "scan": 46, "frame": "f_00167.jpg", "point": [658, 267], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 191.03, "scan": 46, "frame": "f_00167.jpg", "point": [639, 277], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 191.63, "scan": 47, "frame": null, "point": [596, 157], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 191.9, "scan": 47, "frame": null, "point": [696, 326], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 200.14, "scan": 48, "frame": "f_00176.jpg", "point": [711, 369], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 208.0, "scan": 80, "frame": null, "point": [740, 275], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 208.38, "scan": 80, "frame": null, "point": [671, 130], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 209.12, "scan": 80, "frame": "f_00184.jpg", "point": [691, 168], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 209.73, "scan": 80, "frame": "f_00184.jpg", "point": [714, 228], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 210.34, "scan": 80, "frame": "f_00185.jpg", "point": [717, 231], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 210.98, "scan": 80, "frame": "f_00185.jpg", "point": [713, 229], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 211.68, "scan": 80, "frame": "f_00186.jpg", "point": [719, 255], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 212.34, "scan": 80, "frame": "f_00187.jpg", "point": [717, 275], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 212.96, "scan": 80, "frame": "f_00187.jpg", "point": [759, 273], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 215.29, "scan": 85, "frame": null, "point": [701, 310], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 216.81, "scan": 85, "frame": "f_00191.jpg", "point": [565, 393], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 219.15, "scan": 86, "frame": "f_00193.jpg", "point": [684, 199], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 219.44, "scan": 86, "frame": "f_00193.jpg", "point": [716, 193], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 221.48, "scan": 86, "frame": "f_00195.jpg", "point": [605, 488], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 221.56, "scan": 86, "frame": "f_00195.jpg", "point": [605, 488], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 221.89, "scan": 86, "frame": "f_00195.jpg", "point": [769, 297], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 222.03, "scan": 86, "frame": "f_00195.jpg", "point": [644, 519], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 223.21, "scan": 86, "frame": "f_00196.jpg", "point": [770, 222], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 223.68, "scan": 86, "frame": "f_00196.jpg", "point": [565, 470], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 223.95, "scan": 86, "frame": "f_00197.jpg", "point": [792, 178], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 224.39, "scan": 86, "frame": "f_00197.jpg", "point": [604, 415], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 225.07, "scan": 86, "frame": "f_00197.jpg", "point": [601, 415], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 225.73, "scan": 86, "frame": "f_00198.jpg", "point": [602, 388], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 226.12, "scan": 87, "frame": null, "point": [811, 129], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 231.6, "scan": 87, "frame": "f_00203.jpg", "point": [870, 503], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 232.1, "scan": 87, "frame": "f_00204.jpg", "point": [831, 511], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 232.53, "scan": 88, "frame": null, "point": [753, 513], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 232.82, "scan": 88, "frame": null, "point": [713, 514], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 235.51, "scan": 89, "frame": "f_00207.jpg", "point": [599, 425], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 235.96, "scan": 89, "frame": "f_00207.jpg", "point": [683, 257], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 236.78, "scan": 89, "frame": "f_00208.jpg", "point": [684, 258], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 237.39, "scan": 89, "frame": "f_00208.jpg", "point": [686, 250], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 238.09, "scan": 89, "frame": "f_00209.jpg", "point": [688, 254], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 238.8, "scan": 89, "frame": "f_00209.jpg", "point": [686, 255], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 239.48, "scan": 89, "frame": "f_00210.jpg", "point": [683, 257], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 240.13, "scan": 89, "frame": "f_00211.jpg", "point": [681, 252], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 240.98, "scan": 89, "frame": "f_00211.jpg", "point": [684, 258], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 241.3, "scan": 89, "frame": "f_00212.jpg", "point": [441, 326], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 242.27, "scan": 90, "frame": "f_00213.jpg", "point": [686, 255], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 242.73, "scan": 90, "frame": "f_00213.jpg", "point": [534, 294], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 243.2, "scan": 91, "frame": null, "point": [688, 345], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 243.24, "scan": 91, "frame": null, "point": [575, 326], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 243.7, "scan": 91, "frame": "f_00214.jpg", "point": [629, 268], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 244.09, "scan": 91, "frame": "f_00214.jpg", "point": [701, 416], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 244.86, "scan": 91, "frame": "f_00215.jpg", "point": [406, 445], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 245.52, "scan": 91, "frame": "f_00215.jpg", "point": [431, 448], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 246.41, "scan": 91, "frame": "f_00216.jpg", "point": [452, 465], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 248.68, "scan": 92, "frame": null, "point": [701, 319], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 250.75, "scan": 92, "frame": "f_00220.jpg", "point": [454, 463], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 256.79, "scan": 93, "frame": "f_00226.jpg", "point": [573, 401], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 258.55, "scan": 93, "frame": "f_00227.jpg", "point": [750, 496], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 259.11, "scan": 93, "frame": "f_00227.jpg", "point": [557, 388], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 259.45, "scan": 93, "frame": "f_00228.jpg", "point": [799, 494], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 259.84, "scan": 93, "frame": "f_00228.jpg", "point": [552, 408], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 260.31, "scan": 93, "frame": "f_00228.jpg", "point": [827, 480], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 260.95, "scan": 93, "frame": "f_00229.jpg", "point": [552, 347], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 261.59, "scan": 93, "frame": "f_00229.jpg", "point": [596, 389], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 262.28, "scan": 93, "frame": "f_00230.jpg", "point": [556, 313], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 263.01, "scan": 93, "frame": "f_00231.jpg", "point": [745, 257], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 263.46, "scan": 93, "frame": "f_00231.jpg", "point": [878, 408], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 263.94, "scan": 93, "frame": "f_00232.jpg", "point": [720, 303], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 264.76, "scan": 93, "frame": "f_00232.jpg", "point": [724, 319], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 265.17, "scan": 93, "frame": "f_00233.jpg", "point": [870, 424], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 265.59, "scan": 93, "frame": "f_00233.jpg", "point": [726, 316], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 266.11, "scan": 93, "frame": "f_00234.jpg", "point": [878, 409], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 267.26, "scan": 93, "frame": "f_00235.jpg", "point": [683, 314], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 267.66, "scan": 93, "frame": "f_00235.jpg", "point": [858, 421], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 268.13, "scan": 93, "frame": "f_00235.jpg", "point": [716, 317], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 268.58, "scan": 93, "frame": "f_00236.jpg", "point": [834, 412], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 269.03, "scan": 93, "frame": "f_00236.jpg", "point": [713, 317], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 269.72, "scan": 93, "frame": "f_00237.jpg", "point": [724, 306], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 270.34, "scan": 93, "frame": "f_00237.jpg", "point": [598, 342], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 271.02, "scan": 93, "frame": "f_00238.jpg", "point": [599, 342], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 271.46, "scan": 93, "frame": "f_00238.jpg", "point": [756, 332], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 271.76, "scan": 93, "frame": "f_00239.jpg", "point": [598, 340], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 272.22, "scan": 93, "frame": "f_00239.jpg", "point": [755, 333], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 272.66, "scan": 93, "frame": "f_00239.jpg", "point": [599, 345], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 273.13, "scan": 93, "frame": "f_00240.jpg", "point": [732, 349], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 273.61, "scan": 93, "frame": "f_00240.jpg", "point": [753, 375], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 273.91, "scan": 93, "frame": "f_00240.jpg", "point": [737, 382], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 274.37, "scan": 93, "frame": "f_00241.jpg", "point": [562, 317], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 274.86, "scan": 93, "frame": "f_00241.jpg", "point": [729, 350], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 275.17, "scan": 93, "frame": "f_00241.jpg", "point": [570, 319], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 275.49, "scan": 93, "frame": "f_00242.jpg", "point": [711, 346], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 275.98, "scan": 93, "frame": "f_00242.jpg", "point": [563, 313], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 276.38, "scan": 93, "frame": "f_00242.jpg", "point": [684, 322], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 277.08, "scan": 93, "frame": "f_00243.jpg", "point": [680, 334], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 277.51, "scan": 93, "frame": "f_00243.jpg", "point": [716, 355], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 278.23, "scan": 93, "frame": "f_00244.jpg", "point": [681, 326], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 278.67, "scan": 93, "frame": "f_00244.jpg", "point": [578, 343], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 279.38, "scan": 93, "frame": "f_00245.jpg", "point": [576, 369], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 279.86, "scan": 93, "frame": "f_00245.jpg", "point": [678, 327], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 280.17, "scan": 93, "frame": "f_00246.jpg", "point": [575, 356], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 281.7, "scan": 94, "frame": null, "point": [605, 388], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 282.63, "scan": 94, "frame": "f_00248.jpg", "point": [723, 353], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 283.41, "scan": 94, "frame": "f_00248.jpg", "point": [722, 352], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 283.73, "scan": 94, "frame": "f_00249.jpg", "point": [602, 330], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 284.14, "scan": 94, "frame": "f_00249.jpg", "point": [732, 360], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 284.6, "scan": 94, "frame": "f_00249.jpg", "point": [711, 334], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 285.12, "scan": 94, "frame": "f_00250.jpg", "point": [606, 336], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 285.57, "scan": 94, "frame": "f_00250.jpg", "point": [724, 357], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 286.04, "scan": 94, "frame": "f_00250.jpg", "point": [565, 396], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 286.57, "scan": 94, "frame": "f_00251.jpg", "point": [720, 353], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 287.43, "scan": 94, "frame": "f_00252.jpg", "point": [562, 395], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 288.79, "scan": 95, "frame": null, "point": [599, 396], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 288.84, "scan": 95, "frame": null, "point": [553, 395], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 289.67, "scan": 96, "frame": "f_00254.jpg", "point": [608, 385], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 290.74, "scan": 98, "frame": "f_00255.jpg", "point": [598, 376], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 291.99, "scan": 98, "frame": "f_00256.jpg", "point": [690, 291], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 292.61, "scan": 98, "frame": "f_00256.jpg", "point": [690, 298], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 293.28, "scan": 98, "frame": "f_00257.jpg", "point": [688, 300], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 293.96, "scan": 98, "frame": "f_00258.jpg", "point": [694, 303], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 294.44, "scan": 98, "frame": "f_00258.jpg", "point": [568, 247], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 294.76, "scan": 98, "frame": "f_00258.jpg", "point": [690, 297], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 295.33, "scan": 98, "frame": "f_00259.jpg", "point": [601, 245], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 295.89, "scan": 98, "frame": "f_00259.jpg", "point": [660, 221], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 296.34, "scan": 98, "frame": "f_00260.jpg", "point": [635, 251], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 298.97, "scan": 99, "frame": null, "point": [868, 513], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 302.07, "scan": 99, "frame": "f_00265.jpg", "point": [647, 234], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 302.51, "scan": 99, "frame": "f_00265.jpg", "point": [595, 224], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 305.11, "scan": 100, "frame": "f_00268.jpg", "point": [652, 228], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 305.53, "scan": 100, "frame": "f_00268.jpg", "point": [688, 216], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 306.41, "scan": 100, "frame": "f_00269.jpg", "point": [681, 278], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 306.49, "scan": 100, "frame": "f_00269.jpg", "point": [789, 486], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 306.86, "scan": 100, "frame": "f_00269.jpg", "point": [664, 232], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 308.81, "scan": 101, "frame": null, "point": [573, 405], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 309.24, "scan": 101, "frame": null, "point": [591, 248], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 309.84, "scan": 101, "frame": "f_00272.jpg", "point": [553, 248], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 312.15, "scan": 101, "frame": "f_00274.jpg", "point": [650, 224], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 312.61, "scan": 101, "frame": "f_00274.jpg", "point": [550, 313], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 313.07, "scan": 101, "frame": "f_00275.jpg", "point": [602, 237], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 314.19, "scan": 101, "frame": "f_00276.jpg", "point": [606, 224], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 314.6, "scan": 101, "frame": "f_00276.jpg", "point": [652, 216], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 315.5, "scan": 101, "frame": "f_00277.jpg", "point": [645, 216], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 315.97, "scan": 101, "frame": "f_00277.jpg", "point": [562, 320], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 317.21, "scan": 101, "frame": "f_00278.jpg", "point": [595, 345], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 317.92, "scan": 101, "frame": "f_00279.jpg", "point": [599, 343], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 318.35, "scan": 101, "frame": "f_00279.jpg", "point": [691, 247], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 319.56, "scan": 101, "frame": "f_00280.jpg", "point": [599, 339], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 320.53, "scan": 102, "frame": null, "point": [580, 357], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 320.57, "scan": 102, "frame": null, "point": [688, 245], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 320.99, "scan": 102, "frame": "f_00282.jpg", "point": [686, 540], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 321.42, "scan": 102, "frame": "f_00282.jpg", "point": [550, 385], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 322.72, "scan": 103, "frame": null, "point": [601, 491], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 323.34, "scan": 103, "frame": "f_00284.jpg", "point": [691, 507], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 324.59, "scan": 103, "frame": "f_00285.jpg", "point": [694, 136], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 325.06, "scan": 103, "frame": "f_00285.jpg", "point": [598, 306], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 325.58, "scan": 103, "frame": "f_00286.jpg", "point": [599, 288], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 325.97, "scan": 103, "frame": "f_00286.jpg", "point": [596, 258], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 326.07, "scan": 103, "frame": "f_00286.jpg", "point": [596, 258], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 326.74, "scan": 104, "frame": null, "point": [637, 222], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 327.14, "scan": 104, "frame": null, "point": [599, 386], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 327.82, "scan": 104, "frame": "f_00288.jpg", "point": [601, 375], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 328.66, "scan": 104, "frame": "f_00289.jpg", "point": [604, 375], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 329.11, "scan": 104, "frame": "f_00289.jpg", "point": [639, 228], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 330.6, "scan": 104, "frame": "f_00290.jpg", "point": [891, 376], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 332.02, "scan": 105, "frame": "f_00292.jpg", "point": [642, 237], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 336.2, "scan": 106, "frame": null, "point": [572, 332], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 339.42, "scan": 120, "frame": null, "point": [963, 198], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 341.75, "scan": 120, "frame": "f_00300.jpg", "point": [593, 540], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 343.22, "scan": 120, "frame": "f_00301.jpg", "point": [520, 588], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 344.35, "scan": 120, "frame": "f_00302.jpg", "point": [521, 578], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 345.01, "scan": 120, "frame": "f_00303.jpg", "point": [602, 421], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 345.11, "scan": 120, "frame": "f_00303.jpg", "point": [602, 421], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 345.44, "scan": 120, "frame": "f_00303.jpg", "point": [519, 481], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 346.42, "scan": 120, "frame": "f_00304.jpg", "point": [589, 316], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 346.5, "scan": 120, "frame": "f_00304.jpg", "point": [589, 316], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 346.89, "scan": 120, "frame": "f_00305.jpg", "point": [526, 458], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 347.75, "scan": 120, "frame": "f_00305.jpg", "point": [517, 450], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 348.77, "scan": 120, "frame": "f_00306.jpg", "point": [521, 473], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 349.43, "scan": 120, "frame": "f_00307.jpg", "point": [517, 491], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 350.12, "scan": 120, "frame": "f_00308.jpg", "point": [521, 511], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 350.99, "scan": 120, "frame": "f_00308.jpg", "point": [517, 490], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 351.67, "scan": 120, "frame": "f_00309.jpg", "point": [524, 500], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 352.11, "scan": 120, "frame": "f_00309.jpg", "point": [678, 435], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 352.42, "scan": 120, "frame": "f_00310.jpg", "point": [517, 491], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 352.72, "scan": 120, "frame": "f_00310.jpg", "point": [637, 425], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 353.36, "scan": 120, "frame": "f_00310.jpg", "point": [622, 415], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 354.73, "scan": 120, "frame": "f_00312.jpg", "point": [569, 327], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 355.19, "scan": 120, "frame": "f_00312.jpg", "point": [460, 349], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 356.75, "scan": 120, "frame": "f_00313.jpg", "point": [486, 381], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 357.39, "scan": 121, "frame": null, "point": [487, 369], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 359.43, "scan": 122, "frame": null, "point": [486, 366], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 361.55, "scan": 123, "frame": "f_00318.jpg", "point": [477, 353], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 362.3, "scan": 123, "frame": "f_00318.jpg", "point": [313, 192], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 362.82, "scan": 124, "frame": null, "point": [370, 333], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 363.11, "scan": 124, "frame": null, "point": [468, 369], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 364.39, "scan": 124, "frame": "f_00320.jpg", "point": [412, 239], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 364.97, "scan": 124, "frame": "f_00321.jpg", "point": [437, 270], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 366.16, "scan": 125, "frame": null, "point": [370, 336], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 367.31, "scan": 125, "frame": "f_00323.jpg", "point": [722, 333], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 367.74, "scan": 125, "frame": "f_00323.jpg", "point": [756, 339], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 368.22, "scan": 125, "frame": "f_00323.jpg", "point": [478, 232], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 368.54, "scan": 125, "frame": "f_00324.jpg", "point": [762, 334], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 370.07, "scan": 125, "frame": "f_00325.jpg", "point": [533, 332], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 372.38, "scan": 126, "frame": null, "point": [533, 319], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 373.28, "scan": 126, "frame": "f_00328.jpg", "point": [580, 215], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 373.67, "scan": 126, "frame": "f_00328.jpg", "point": [631, 248], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 374.17, "scan": 126, "frame": "f_00329.jpg", "point": [804, 362], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 374.27, "scan": 126, "frame": "f_00329.jpg", "point": [804, 362], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 374.99, "scan": 126, "frame": "f_00330.jpg", "point": [605, 286], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 375.43, "scan": 126, "frame": "f_00330.jpg", "point": [772, 245], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 375.87, "scan": 126, "frame": "f_00330.jpg", "point": [578, 306], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 376.17, "scan": 126, "frame": "f_00331.jpg", "point": [732, 264], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 376.62, "scan": 126, "frame": "f_00331.jpg", "point": [592, 330], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 377.09, "scan": 126, "frame": "f_00331.jpg", "point": [684, 296], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 377.39, "scan": 126, "frame": "f_00332.jpg", "point": [596, 327], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 378.42, "scan": 126, "frame": "f_00332.jpg", "point": [681, 286], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 379.85, "scan": 126, "frame": "f_00334.jpg", "point": [585, 324], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 380.71, "scan": 126, "frame": "f_00334.jpg", "point": [586, 326], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 381.23, "scan": 126, "frame": "f_00335.jpg", "point": [734, 333], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 381.62, "scan": 126, "frame": "f_00335.jpg", "point": [560, 314], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 382.57, "scan": 126, "frame": "f_00336.jpg", "point": [592, 343], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 383.01, "scan": 126, "frame": "f_00336.jpg", "point": [557, 326], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 383.31, "scan": 126, "frame": "f_00337.jpg", "point": [560, 329], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 383.72, "scan": 126, "frame": "f_00337.jpg", "point": [589, 281], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 384.85, "scan": 126, "frame": "f_00338.jpg", "point": [601, 314], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 385.72, "scan": 126, "frame": "f_00339.jpg", "point": [599, 320], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 386.46, "scan": 126, "frame": "f_00339.jpg", "point": [519, 375], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 386.81, "scan": 126, "frame": "f_00340.jpg", "point": [465, 382], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 387.28, "scan": 126, "frame": "f_00340.jpg", "point": [524, 386], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 387.82, "scan": 126, "frame": "f_00341.jpg", "point": [835, 263], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 388.32, "scan": 126, "frame": "f_00341.jpg", "point": [520, 385], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 388.77, "scan": 126, "frame": "f_00341.jpg", "point": [805, 284], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 389.07, "scan": 126, "frame": "f_00342.jpg", "point": [517, 379], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 389.74, "scan": 126, "frame": "f_00342.jpg", "point": [521, 383], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 390.17, "scan": 126, "frame": "f_00343.jpg", "point": [752, 304], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 390.8, "scan": 126, "frame": "f_00343.jpg", "point": [734, 313], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 391.49, "scan": 126, "frame": "f_00344.jpg", "point": [727, 330], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 392.14, "scan": 126, "frame": "f_00344.jpg", "point": [732, 330], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 392.83, "scan": 126, "frame": "f_00345.jpg", "point": [732, 329], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 393.48, "scan": 126, "frame": "f_00346.jpg", "point": [848, 245], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 393.96, "scan": 126, "frame": "f_00346.jpg", "point": [602, 337], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 394.35, "scan": 126, "frame": "f_00346.jpg", "point": [835, 301], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 394.67, "scan": 126, "frame": "f_00347.jpg", "point": [414, 405], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 396.29, "scan": 126, "frame": "f_00348.jpg", "point": [565, 363], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 396.79, "scan": 126, "frame": "f_00349.jpg", "point": [598, 277], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 397.22, "scan": 126, "frame": "f_00349.jpg", "point": [559, 360], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 397.69, "scan": 126, "frame": "f_00349.jpg", "point": [593, 287], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 398.14, "scan": 126, "frame": "f_00350.jpg", "point": [690, 416], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 398.59, "scan": 126, "frame": "f_00350.jpg", "point": [599, 300], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 399.11, "scan": 126, "frame": "f_00351.jpg", "point": [562, 355], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 399.82, "scan": 126, "frame": "f_00351.jpg", "point": [568, 360], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 400.27, "scan": 126, "frame": "f_00352.jpg", "point": [596, 286], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 400.74, "scan": 126, "frame": "f_00352.jpg", "point": [686, 412], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 401.37, "scan": 126, "frame": "f_00353.jpg", "point": [523, 370], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 401.82, "scan": 126, "frame": "f_00353.jpg", "point": [559, 258], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 402.67, "scan": 126, "frame": "f_00354.jpg", "point": [556, 270], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 403.14, "scan": 126, "frame": "f_00354.jpg", "point": [521, 340], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 404.02, "scan": 126, "frame": "f_00355.jpg", "point": [559, 257], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 404.42, "scan": 126, "frame": "f_00355.jpg", "point": [524, 342], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 405.19, "scan": 126, "frame": "f_00356.jpg", "point": [523, 342], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 405.64, "scan": 126, "frame": "f_00356.jpg", "point": [714, 120], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 405.94, "scan": 126, "frame": "f_00357.jpg", "point": [524, 342], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 407.32, "scan": 127, "frame": null, "point": [494, 332], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 407.69, "scan": 127, "frame": null, "point": [418, 359], "kind": "corpse", "src": "probe", "hash": "f0f0f03800000000"}
+{"t": 408.0, "scan": 127, "frame": null, "point": [553, 116], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 408.94, "scan": 127, "frame": "f_00359.jpg", "point": [382, 258], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 409.46, "scan": 127, "frame": "f_00360.jpg", "point": [452, 424], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 410.89, "scan": 127, "frame": "f_00361.jpg", "point": [447, 431], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 411.28, "scan": 127, "frame": "f_00361.jpg", "point": [490, 356], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 412.19, "scan": 127, "frame": "f_00362.jpg", "point": [501, 365], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 412.61, "scan": 127, "frame": "f_00362.jpg", "point": [445, 427], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 413.3, "scan": 127, "frame": "f_00363.jpg", "point": [500, 360], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 413.77, "scan": 127, "frame": "f_00363.jpg", "point": [447, 421], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 414.78, "scan": 127, "frame": "f_00364.jpg", "point": [553, 357], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 415.09, "scan": 127, "frame": "f_00365.jpg", "point": [521, 421], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 415.57, "scan": 127, "frame": "f_00365.jpg", "point": [553, 363], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 416.0, "scan": 127, "frame": "f_00365.jpg", "point": [530, 411], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 416.41, "scan": 127, "frame": "f_00366.jpg", "point": [562, 356], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 416.9, "scan": 127, "frame": "f_00366.jpg", "point": [523, 416], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 417.81, "scan": 128, "frame": null, "point": [569, 350], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 418.2, "scan": 128, "frame": null, "point": [521, 415], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 418.69, "scan": 128, "frame": "f_00368.jpg", "point": [817, 401], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 418.99, "scan": 128, "frame": "f_00368.jpg", "point": [530, 421], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 419.47, "scan": 128, "frame": "f_00368.jpg", "point": [766, 376], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 419.77, "scan": 128, "frame": "f_00369.jpg", "point": [517, 402], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 420.25, "scan": 128, "frame": "f_00369.jpg", "point": [756, 370], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 420.69, "scan": 128, "frame": "f_00369.jpg", "point": [527, 408], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 421.55, "scan": 128, "frame": "f_00370.jpg", "point": [753, 383], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 422.02, "scan": 128, "frame": "f_00371.jpg", "point": [573, 412], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 422.45, "scan": 128, "frame": "f_00371.jpg", "point": [753, 382], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 422.9, "scan": 128, "frame": "f_00371.jpg", "point": [573, 450], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 423.22, "scan": 128, "frame": "f_00372.jpg", "point": [753, 378], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 423.66, "scan": 128, "frame": "f_00372.jpg", "point": [572, 441], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 424.11, "scan": 128, "frame": "f_00372.jpg", "point": [755, 378], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 424.84, "scan": 128, "frame": "f_00373.jpg", "point": [595, 464], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 425.29, "scan": 128, "frame": "f_00373.jpg", "point": [565, 445], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 425.76, "scan": 128, "frame": "f_00374.jpg", "point": [635, 431], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 426.16, "scan": 128, "frame": "f_00374.jpg", "point": [565, 316], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 426.65, "scan": 128, "frame": "f_00375.jpg", "point": [637, 441], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 427.05, "scan": 128, "frame": "f_00375.jpg", "point": [578, 326], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 428.21, "scan": 128, "frame": "f_00376.jpg", "point": [575, 291], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 428.7, "scan": 128, "frame": "f_00377.jpg", "point": [573, 402], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 429.01, "scan": 128, "frame": "f_00377.jpg", "point": [586, 290], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 429.47, "scan": 128, "frame": "f_00377.jpg", "point": [572, 406], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 429.94, "scan": 128, "frame": "f_00378.jpg", "point": [592, 296], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 430.8, "scan": 128, "frame": "f_00379.jpg", "point": [599, 286], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 431.87, "scan": 128, "frame": "f_00380.jpg", "point": [631, 247], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 432.3, "scan": 128, "frame": "f_00380.jpg", "point": [835, 229], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 436.22, "scan": 129, "frame": "f_00384.jpg", "point": [804, 242], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 437.64, "scan": 129, "frame": "f_00385.jpg", "point": [638, 261], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 439.72, "scan": 130, "frame": null, "point": [801, 313], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 440.13, "scan": 130, "frame": null, "point": [614, 324], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 440.44, "scan": 130, "frame": null, "point": [595, 310], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 440.85, "scan": 130, "frame": "f_00388.jpg", "point": [570, 320], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 441.47, "scan": 130, "frame": "f_00388.jpg", "point": [560, 323], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 444.33, "scan": 130, "frame": "f_00391.jpg", "point": [880, 232], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 444.99, "scan": 130, "frame": "f_00392.jpg", "point": [851, 245], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 445.46, "scan": 130, "frame": "f_00392.jpg", "point": [824, 258], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 445.84, "scan": 131, "frame": null, "point": [598, 336], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 446.29, "scan": 131, "frame": "f_00393.jpg", "point": [798, 303], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 448.05, "scan": 131, "frame": "f_00394.jpg", "point": [678, 319], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 448.85, "scan": 132, "frame": null, "point": [424, 248], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 449.18, "scan": 133, "frame": null, "point": [808, 314], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 449.84, "scan": 133, "frame": "f_00396.jpg", "point": [913, 297], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 451.78, "scan": 134, "frame": null, "point": [509, 333], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 452.88, "scan": 134, "frame": "f_00398.jpg", "point": [756, 248], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 453.41, "scan": 134, "frame": "f_00399.jpg", "point": [798, 324], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 453.82, "scan": 134, "frame": "f_00399.jpg", "point": [734, 286], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 454.5, "scan": 134, "frame": "f_00400.jpg", "point": [714, 309], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 454.99, "scan": 134, "frame": "f_00400.jpg", "point": [451, 271], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 455.49, "scan": 134, "frame": "f_00401.jpg", "point": [719, 319], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 456.81, "scan": 134, "frame": "f_00402.jpg", "point": [717, 307], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 457.22, "scan": 134, "frame": "f_00402.jpg", "point": [808, 204], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 457.72, "scan": 134, "frame": "f_00403.jpg", "point": [727, 317], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 458.18, "scan": 134, "frame": "f_00403.jpg", "point": [745, 199], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 458.63, "scan": 134, "frame": "f_00403.jpg", "point": [719, 311], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 458.94, "scan": 134, "frame": "f_00404.jpg", "point": [716, 320], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 459.48, "scan": 134, "frame": "f_00404.jpg", "point": [729, 320], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 459.91, "scan": 135, "frame": "f_00405.jpg", "point": [596, 333], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 460.7, "scan": 135, "frame": "f_00405.jpg", "point": [638, 437], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 461.02, "scan": 135, "frame": "f_00406.jpg", "point": [687, 204], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 461.49, "scan": 135, "frame": "f_00406.jpg", "point": [638, 434], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 461.8, "scan": 135, "frame": "f_00406.jpg", "point": [688, 205], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 462.12, "scan": 135, "frame": "f_00407.jpg", "point": [638, 434], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 462.42, "scan": 135, "frame": "f_00407.jpg", "point": [688, 205], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 463.38, "scan": 135, "frame": "f_00408.jpg", "point": [688, 204], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 463.89, "scan": 135, "frame": "f_00408.jpg", "point": [451, 268], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 464.75, "scan": 135, "frame": "f_00409.jpg", "point": [687, 206], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 465.74, "scan": 135, "frame": "f_00410.jpg", "point": [688, 208], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 466.17, "scan": 135, "frame": "f_00410.jpg", "point": [688, 398], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 466.66, "scan": 135, "frame": "f_00410.jpg", "point": [687, 206], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 468.07, "scan": 136, "frame": "f_00412.jpg", "point": [632, 251], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 468.36, "scan": 136, "frame": "f_00412.jpg", "point": [592, 251], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 469.21, "scan": 136, "frame": "f_00413.jpg", "point": [688, 195], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 469.51, "scan": 136, "frame": "f_00413.jpg", "point": [523, 424], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 469.93, "scan": 136, "frame": "f_00413.jpg", "point": [734, 242], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 470.25, "scan": 136, "frame": "f_00414.jpg", "point": [530, 458], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 470.88, "scan": 136, "frame": "f_00414.jpg", "point": [529, 441], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 471.37, "scan": 136, "frame": "f_00415.jpg", "point": [798, 263], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 471.83, "scan": 136, "frame": "f_00415.jpg", "point": [578, 317], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 473.12, "scan": 136, "frame": "f_00416.jpg", "point": [529, 460], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 473.6, "scan": 136, "frame": "f_00417.jpg", "point": [599, 326], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 474.05, "scan": 136, "frame": "f_00417.jpg", "point": [524, 452], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 474.91, "scan": 136, "frame": "f_00418.jpg", "point": [602, 332], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 475.4, "scan": 137, "frame": null, "point": [598, 369], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 475.89, "scan": 137, "frame": "f_00419.jpg", "point": [530, 444], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 476.25, "scan": 137, "frame": "f_00419.jpg", "point": [756, 527], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 476.57, "scan": 137, "frame": "f_00419.jpg", "point": [513, 526], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 477.05, "scan": 137, "frame": "f_00420.jpg", "point": [758, 500], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 478.82, "scan": 137, "frame": "f_00421.jpg", "point": [762, 451], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 479.41, "scan": 138, "frame": "f_00422.jpg", "point": [720, 350], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 479.79, "scan": 138, "frame": "f_00422.jpg", "point": [720, 405], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 480.1, "scan": 138, "frame": "f_00422.jpg", "point": [769, 388], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 480.58, "scan": 138, "frame": "f_00422.jpg", "point": [683, 145], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 481.0, "scan": 138, "frame": "f_00423.jpg", "point": [758, 375], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 481.45, "scan": 138, "frame": "f_00423.jpg", "point": [651, 159], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 481.93, "scan": 138, "frame": "f_00424.jpg", "point": [763, 392], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 482.4, "scan": 138, "frame": "f_00424.jpg", "point": [624, 169], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 482.85, "scan": 138, "frame": "f_00424.jpg", "point": [760, 425], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 483.15, "scan": 138, "frame": "f_00425.jpg", "point": [598, 182], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 483.64, "scan": 138, "frame": "f_00425.jpg", "point": [756, 425], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 484.05, "scan": 138, "frame": "f_00425.jpg", "point": [562, 202], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 484.38, "scan": 138, "frame": "f_00426.jpg", "point": [759, 421], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 484.76, "scan": 138, "frame": "f_00426.jpg", "point": [842, 290], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 485.22, "scan": 138, "frame": "f_00426.jpg", "point": [755, 419], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 485.53, "scan": 138, "frame": "f_00427.jpg", "point": [802, 304], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 486.0, "scan": 138, "frame": "f_00427.jpg", "point": [755, 416], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 486.49, "scan": 138, "frame": "f_00427.jpg", "point": [755, 419], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 486.98, "scan": 138, "frame": "f_00428.jpg", "point": [704, 345], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 487.39, "scan": 138, "frame": "f_00428.jpg", "point": [681, 316], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 489.57, "scan": 138, "frame": "f_00430.jpg", "point": [684, 343], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 490.02, "scan": 138, "frame": "f_00430.jpg", "point": [488, 247], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 491.37, "scan": 139, "frame": "f_00432.jpg", "point": [553, 471], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 493.52, "scan": 139, "frame": "f_00433.jpg", "point": [552, 395], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 495.03, "scan": 141, "frame": null, "point": [592, 382], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 496.38, "scan": 141, "frame": "f_00436.jpg", "point": [687, 379], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 497.12, "scan": 141, "frame": "f_00437.jpg", "point": [694, 382], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 497.77, "scan": 141, "frame": "f_00437.jpg", "point": [703, 385], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 498.23, "scan": 141, "frame": "f_00438.jpg", "point": [873, 389], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 498.53, "scan": 141, "frame": "f_00438.jpg", "point": [690, 369], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 498.94, "scan": 141, "frame": "f_00438.jpg", "point": [688, 370], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 499.27, "scan": 141, "frame": "f_00439.jpg", "point": [852, 392], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 500.15, "scan": 141, "frame": "f_00439.jpg", "point": [796, 393], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 501.11, "scan": 141, "frame": "f_00440.jpg", "point": [713, 395], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 501.93, "scan": 141, "frame": "f_00441.jpg", "point": [809, 424], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 502.83, "scan": 141, "frame": "f_00442.jpg", "point": [809, 425], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 503.92, "scan": 141, "frame": "f_00443.jpg", "point": [723, 288], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 504.38, "scan": 141, "frame": "f_00443.jpg", "point": [709, 391], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 504.8, "scan": 141, "frame": "f_00444.jpg", "point": [825, 414], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 506.06, "scan": 141, "frame": "f_00445.jpg", "point": [711, 395], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 506.56, "scan": 141, "frame": "f_00445.jpg", "point": [817, 424], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 507.47, "scan": 141, "frame": "f_00446.jpg", "point": [711, 396], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 508.1, "scan": 141, "frame": "f_00447.jpg", "point": [713, 395], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 508.84, "scan": 141, "frame": "f_00447.jpg", "point": [671, 411], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 509.16, "scan": 141, "frame": "f_00448.jpg", "point": [768, 445], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 509.65, "scan": 141, "frame": "f_00448.jpg", "point": [671, 411], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 511.84, "scan": 141, "frame": "f_00450.jpg", "point": [873, 196], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 512.34, "scan": 141, "frame": "f_00450.jpg", "point": [605, 399], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 512.8, "scan": 141, "frame": "f_00451.jpg", "point": [850, 244], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 513.45, "scan": 141, "frame": "f_00451.jpg", "point": [831, 265], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 513.8, "scan": 141, "frame": "f_00451.jpg", "point": [605, 399], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 514.22, "scan": 141, "frame": "f_00452.jpg", "point": [837, 307], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 514.87, "scan": 141, "frame": "f_00452.jpg", "point": [837, 346], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}
+{"t": 515.38, "scan": 141, "frame": "f_00453.jpg", "point": [604, 398], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 515.86, "scan": 141, "frame": "f_00453.jpg", "point": [822, 381], "kind": "ground", "src": "probe", "hash": "80e0e0e060000000"}
+{"t": 516.38, "scan": 142, "frame": "f_00454.jpg", "point": [806, 395], "kind": "attack", "src": "probe", "hash": "c0e0783028000000", "weapon": "sword"}

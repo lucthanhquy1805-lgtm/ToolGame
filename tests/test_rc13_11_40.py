@@ -110,7 +110,9 @@ def units():
         img = np.full((200, 200, 3), 90, np.uint8)
         if i % 5 < 3:
             img[40:150, 60:140] = rng.integers(0, 255, (110, 80, 1), dtype=np.uint8)
-        sa.read_idle(img, (100, 120), float(i))
+        a = sa.read_idle(img, (100, 120), float(i))
+        if a is not None:
+            sa.note_idle(a)  # rc13.11.41: counted by note_still / note_idle
     check(sa.unreliable(50) and not sa.unreliable(80) and sa.last_swing is None,
           f"J: idle 'swinging' {sa.idle_pct():.0f} % -> unreliable at 50 %, not at 80 %; idle reads set no swing time")
 
@@ -192,14 +194,16 @@ def replay(path):
     end = next(e for e in ev if e["kind"] == "fight_end" and 49 < e["t"] < 50)
     drags = [e["t"] for e in ev if e["kind"] == "drag_chat" and 24.9 <= e["t"] <= end["t"]]
     gaps = [round(b - a, 2) for a, b in zip(drags, drags[1:])]
-    sec = ScanSettings().redrag_no_hit_sec
-    # with the reader not trusted every gap is cut at redrag_no_hit_sec (+ one fight beat, ~0.1 s)
+    from lineage_auto.features.combat import UNRELIABLE_NO_HIT_MULT
+    # rc13.11.41 bosung2: with the reader not trusted every gap is cut at redrag_no_hit_sec x UNRELIABLE_NO_HIT_MULT (the
+    # knight swings on without a new order - seq_104 / seq_146 - so not every 2 s)
+    sec = ScanSettings().redrag_no_hit_sec * UNRELIABLE_NO_HIT_MULT
     new_first = round(min(drags[1] - drags[0], sec), 2)
     print(f"   self_active_pct {sm.get('self_active_pct')} (the reader said 'swinging' nearly always); the fight "
           f"{drags[0]}-{end['t']} ({end['outcome']}, melee {end.get('melee')}): orders at {drags}, gaps {gaps}")
     print(f"   new: the order again {new_first} s after the lock, then every {sec} s until a hit / EXP tick "
           f"({sum(int(g // sec) for g in gaps)} extra orders over the 25.2 s)")
-    check(new_first <= 2.5, f"J: the t 24.6 lock ordered again <= 2.5 s ({new_first} s; the record: {gaps[0]} s)")
+    check(new_first <= sec + 0.5, f"J: the t 24.6 lock ordered again <= {sec + 0.5} s ({new_first} s; the record: {gaps[0]} s)")
     print("-- crown -> feet")
     f25 = next(f for f in fr if f.get("file") == "f_00025.jpg")
     z = f25["zone"]

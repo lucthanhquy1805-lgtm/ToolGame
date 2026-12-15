@@ -21,9 +21,10 @@ KEEP = 60  # reads kept for the calibration
 ATTACK_WINDOW = (0.5, 1.5)  # s after a drag: the game is attacking
 CALIB_GAP = 1.5  # attacking level >= this x the still level = calibrated
 # rc13.11.40 J (220627: self_active_pct 94.7 - "swinging" nearly always, redrag no_hit never fired): reads while we surely
-# stand still (no lock, no trip) - more than scan.swing_false_pct of them "active" = the reader is not trusted
-IDLE_MIN_READS = 10
-IDLE_KEEP = 60
+# stand still - more than scan.swing_false_pct of them "active" = the reader is not trusted. rc13.11.41 N (235529: 4 such
+# reads in 518 s, the rule needed 10, the summary printed 75 % of 4): the rule and the summary use the SAME hunt counters
+# (idle_reads / idle_active), and a guarding sword stuck out of its reach before the first hit reads them too (combat)
+IDLE_MIN_READS = 6
 
 
 class SelfActive:
@@ -33,8 +34,7 @@ class SelfActive:
         self.last_active = None
         self.last_swing = None  # rc13.11.30: a REAL swing read (reset() by a drag does not count): the damage sign
         self.reads = self.active_reads = 0
-        self.idle = []  # rc13.11.40 J: True / False per idle read (active while surely still), last IDLE_KEEP
-        self.idle_reads = self.idle_active = 0
+        self.idle_reads = self.idle_active = 0  # rc13.11.40 J: reads while surely still / of them "swinging"
 
     @staticmethod
     def roi(frame, char):
@@ -82,26 +82,28 @@ class SelfActive:
         return change
 
     def read_idle(self, frame, char, now):
-        """rc13.11.40 J: a read while we surely stand still - it trains nothing and moves no swing time. -> active or None."""
+        """rc13.11.40 J: a read while we surely stand still - it trains nothing and moves no swing time. -> active or None
+        (not counted: note_still / note_idle count it)."""
         keep = (self.last_active, self.last_swing, self.reads, self.active_reads)
         change = self.read(frame, char, now)
         self.last_active, self.last_swing, self.reads, self.active_reads = keep
         if change is None:
             return None
-        active = change >= self.threshold()
-        self.idle = (getattr(self, "idle", []) + [active])[-IDLE_KEEP:]
-        self.idle_reads = getattr(self, "idle_reads", 0) + 1
-        self.idle_active = getattr(self, "idle_active", 0) + active
-        return active
+        return change >= self.threshold()
+
+    def note_idle(self, active):
+        """One read taken while we surely stand still: ``active`` = it said "swinging"."""
+        self.idle_reads += 1
+        self.idle_active += bool(active)
+        return bool(active)
 
     def idle_pct(self):
-        idle = getattr(self, "idle", [])
-        return 100.0 * sum(idle) / len(idle) if idle else None
+        return 100.0 * self.idle_active / self.idle_reads if self.idle_reads else None
 
     def unreliable(self, false_pct):
         """rc13.11.40 J: 'swinging' on more than false_pct % of the (>= IDLE_MIN_READS) reads while surely still."""
         pct = self.idle_pct()
-        return pct is not None and len(self.idle) >= IDLE_MIN_READS and pct > false_pct
+        return pct is not None and self.idle_reads >= IDLE_MIN_READS and pct > false_pct
 
     def idle_s(self, now):
         return 0.0 if self.last_active is None else now - self.last_active
@@ -109,3 +111,18 @@ class SelfActive:
     def reset(self, now):
         """A new attack started (a drag): idle counts from here."""
         self.last_active, self.prev = now, None
+
+
+def note_still(ctx, sa, active, false_pct):
+    """rc13.11.41 N: count one surely-still read (recorder self_idle_reads / self_idle_active = the summary's
+    self_active_idle_pct) and set ctx.state["swing_unreliable"] from the same counters (event swing_unreliable)."""
+    sa.note_idle(active)
+    rec = getattr(ctx, "recorder", None)
+    if rec:
+        rec.count("self_idle_reads")
+        rec.count("self_idle_active", 1 if active else 0)
+    bad = sa.unreliable(false_pct)
+    if bad != bool(ctx.state.get("swing_unreliable")):
+        ctx.state["swing_unreliable"] = bad
+        if rec:
+            rec.event("swing_unreliable", on=bad, idle_pct=round(sa.idle_pct() or 0.0, 1), reads=sa.idle_reads)

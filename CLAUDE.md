@@ -944,6 +944,30 @@ The dev machine has no game; the bot will run on a separate game PC.
   `combat._plan_tick` / `preselect_next` / `queue_after`, and the session's old path (acquire / quick_next / ring_probe /
   standing hand_reach / tank / band / intercept) is never reached while `guard.active` (every sword with a leader); `_guard_run`
   asserts target_pick via guard / mark only and no ring_probe / plan_ready / queue_* / standing out_of_range_skip.
+- rc13.11.41 (+ bosung 1-3): `python tests/test_rc13_11_41.py` (build.ps1 runs it) + `tests/test_combat_e2e.py g32..g36` (prince sword
+  mG1RN30H/rc131140_1215_2155/20261215_235529_hunt + 20261216_005234_hunt_dangchay, json; audit_235529.md / seq_*.jpg there).
+  N: J never turned on - 4 surely-still reads in 518 s (005234: 9), the rule wanted 10. The rule, the event and the summary use
+  ONE set of counters (`self_active.note_still`: SelfActive.idle_reads / idle_active = recorder self_idle_reads / _active,
+  summary + `self_active_idle_reads`), `IDLE_MIN_READS` 6, and a guarding sword stuck before its first hit (ground still
+  `combat.STILL_PROOF_SEC` 0.4, lock feet past melee_reach_px, `SWING_CARRY_SEC` after the start) reads them too
+  (`_still_proof` -> `_keep_attacking`). J on = no_hit only after `UNRELIABLE_NO_HIT_MULT` 3 x redrag_no_hit_sec (bosung2:
+  seq_104 / seq_146 swing on without a new order; a long gap without an order is no bug). O / S: `scan.leader_switch_max` 1
+  (Hunt tab) switches a fight - leader_switch AND walk_switch "leader" (`combat._lead_switches` / `_may_lead_switch`), only
+  before the fight's first melee_attack (`melee_ever`, never reset; the rc13.11.38 `reopen` after exp_tick / drift is gone),
+  never to a box farther from US than the lock (`MeleeGuard._better`, bosung3 005234 t 626.27). R: a guarding sword whose
+  drag stood AND whose ground walk stood (`_walk_approach(detour=True)`, the walk after drag_no_walk) walks once round the
+  group: `combat._detour_point` = `scan.detour_r_px` 120 (Hunt tab) off the leader's feet (`state["guard_center"]` =
+  MeleeGuard._zc), square to our line, the side nearer the monster; `DETOUR_SEC` 1 / arrived within `DETOUR_ARRIVE_PX` /
+  `DETOUR_STILL_SEC` 0.4 not moving; event detour {point, moved, arrived, s, dist}; then the drag, approach_stuck only if
+  that stands too. melee_guard has NO forced drag any more (all zone boxes skipped = the beat waits: 235529 t 359.49 forced
+  the stuck one again 0.2 s later). Q: in the zone a box on the leader's / a member's body is a monster
+  (`_skip_box(players=False)`; only the crown's own box, `CROWN_BOX_PX` 20 round the crown read, is out; the pull target
+  still skips bodies); a hover miss on a body (`_on_body`: on_player or within MEMBER_HIT_PX of a member's bar anchor in
+  `targeting._team`, read every guard beat by `_read_team`) = a person (no_target, pet_skip_sec, followed: a member in the
+  zone blocks no pull); combat's drag never refuses a guarding sword's proven lock (`_on_player`); frames.jsonl
+  `zone.on_player`, drawn in zone/ pictures. P (report only): 17 approach_stuck, 8 behind the leader from our side, 6 beside,
+  3 ours; compass E 8 / W 5 / N 2 / S 2 = the party in the way, not one fence side. FakeGame: a ground walk slides along a
+  blocker (straight at it = stuck); C:\Tool\check_record.py counts a member's box as a zone monster (g34 record_ok False).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`
