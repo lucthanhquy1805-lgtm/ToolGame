@@ -476,6 +476,17 @@ class ScanSettings:
     redrag_no_hit_sec: float = 2.0
     hover_tries: int = 3
     leader_memory_sec: float = 3.0  # rc13.11.38: the crown hidden = its last spot this long (fight order, never "clean")
+    # rc13.11.39 (122124: 17 approach_stuck next to the wizard, 7 left alive): a ZONE monster we could not reach is skipped
+    # this long (one outside the zone: wall_ban_sec); the walk point keeps leader_avoid_px off the leader's feet; every
+    # zone monster within leader_ring_px of them is one rank (the nearest US first); a pet / no_attack box skipped
+    # pet_skip_sec, followed; mark_n zone monsters hovered every mark_sec during a fight (taken at once on the kill)
+    zone_stuck_ban_sec: float = 1.5
+    pull_out_stuck_sec: float = 1.5  # rc13.11.39 H: a lure walk OUT not moving us this long = back (melee_guard)
+    leader_avoid_px: int = 35
+    leader_ring_px: int = 80
+    pet_skip_sec: float = 10.0
+    mark_n: int = 2
+    mark_sec: float = 0.3
     melee_stop_short_px: int = 30
     walk_reclick_sec: float = 0.35
     near_switch_px: int = 60
@@ -662,6 +673,13 @@ class ScanSettings:
             redrag_no_hit_sec=min(30.0, max(0.0, float(data.get("redrag_no_hit_sec", 2.0)))),
             leader_memory_sec=min(15.0, max(0.5, float(data.get("leader_memory_sec", 3.0)))),
             hover_tries=min(5, max(1, int(data.get("hover_tries", 3)))),
+            zone_stuck_ban_sec=min(30.0, max(0.0, float(data.get("zone_stuck_ban_sec", 1.5)))),
+            pull_out_stuck_sec=min(30.0, max(0.5, float(data.get("pull_out_stuck_sec", 1.5)))),
+            leader_avoid_px=min(200, max(0, int(data.get("leader_avoid_px", 35)))),
+            leader_ring_px=min(400, max(0, int(data.get("leader_ring_px", 80)))),
+            pet_skip_sec=min(120.0, max(0.0, float(data.get("pet_skip_sec", 10.0)))),
+            mark_n=min(5, max(0, int(data.get("mark_n", 2)))),
+            mark_sec=min(2.0, max(0.1, float(data.get("mark_sec", 0.3)))),
             melee_stop_short_px=min(100, max(0, int(data.get("melee_stop_short_px", 30)))),
             walk_reclick_sec=min(2.0, max(0.1, float(data.get("walk_reclick_sec", 0.35)))),
             near_switch_px=min(300, max(0, int(data.get("near_switch_px", 60)))),

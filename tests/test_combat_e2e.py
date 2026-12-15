@@ -163,6 +163,7 @@ class FakeGame:
         self.crowns = crowns  # [(x, y), (x, y)]: the crown read jumps between two places (one per read)
         self._crown_i = 0
         self.wall = wall  # x of a vertical fence in world px: the character never crosses it
+        self.blockers = []  # rc13.11.39: [(x, y, r)] world px - a body (the wizard) a ground walk never enters
         self.hp, self.mp, self.mp_max, self.mp_regen = 100, mp, mp_max, MP_REGEN
         self.mouse = (0, 0)
         self.down = None  # (screen point, what was under it) at mouse_down
@@ -230,6 +231,8 @@ class FakeGame:
             return False  # the fence: stuck where we are
         if self.target is None and any(mo.block and math.hypot(mo.x - nx, mo.y - ny) < BLOCK_PX for mo in self.alive()):
             return False  # rc13.11.36: a monster standing in the way of a ground walk
+        if self.target is None and any(math.hypot(bx - nx, by - ny) < br for bx, by, br in self.blockers):
+            return False  # rc13.11.39: a player's body in the way of a ground walk (a drag: the game walks round it)
         self.P = [nx, ny]
         return False
 
@@ -302,8 +305,10 @@ class FakeGame:
         # the character: still = one grey block, attacking = a block that changes every read (self_active)
         cx, cy = int(self.char[0]), int(self.char[1])
         if self.attacking_t is not None and self.t - self.attacking_t < 0.3:
+            # rc13.11.39: grey noise - coloured noise read as a member's blue name under a hover beside us (marks hover
+            # during the attack)
             img[cy - 60:cy + 20, cx - 25:cx + 25] = np.random.default_rng(int(self.t * 20)).integers(
-                0, 255, (80, 50, 3), dtype=np.uint8)
+                0, 255, (80, 50, 1), dtype=np.uint8)
         else:
             img[cy - 60:cy + 20, cx - 25:cx + 25] = 90
         for px_, py_ in self.players:  # rc13.11.31: a member's sprite reads as a monster box (231455 member_ban)
@@ -2679,7 +2684,8 @@ def _g_zone(g):
     return [m for m in g.alive() if not m.pet and math.hypot(m.x - lx, m.y + 30 - ly) <= G_ZONE]
 
 
-def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk", abandon_ok=False, det_fps=0):
+def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk", abandon_ok=False, det_fps=0,
+               record_ok=True):
     """rc13.11.35: knight-style sword prince, pull on, the leader's feet 140 px W of us, zone 250 / stop 140, walk
     approach. ``scene(acc, game, run, m)`` adds monsters / a tick hook. ``real`` = 30 ms a picture, 70 ms a detection,
     30 ms a cursor read. -> (run, res, m): m["idle_max"] = the longest time with a monster in the zone and neither a
@@ -2743,7 +2749,8 @@ def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk",
         check(sm.get("abandoned_alive") == 0, f"{name}: abandoned_alive 0 ({sm.get('abandoned_alive')} "
                                               f"{sm.get('abandoned_alive_by')})")
     res["check_record"] = _check_record(r, name)
-    check(res["check_record"] is not False, f"{name}: check_record.py ĐẠT")
+    if record_ok:
+        check(res["check_record"] is not False, f"{name}: check_record.py ĐẠT")
     return r, res, m
 
 
@@ -3318,7 +3325,246 @@ def sc_g21():
     return r, res
 
 
-SCENARIOS = {"g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
+def _slime():
+    """The 슬라임 pet's name picture (blessed_orc catalog: no_attack)."""
+    return cv2.imread(os.path.join(ROOT, "lineage_auto", "data", "monsters", "names", "blessed_orc", "slime_pet.png"),
+                      cv2.IMREAD_GRAYSCALE)
+
+
+def _at_t(game, t, fn):
+    """Calls fn(game) once when the game clock passes t (the hunt's own start-up is no test time)."""
+    prev = game.tick_fn
+
+    def tick(g):
+        if prev:
+            prev(g)
+        if g.t >= t and not getattr(fn, "_done", False):
+            fn._done = True
+            fn(g)
+    game.tick_fn = tick
+
+
+def _reads(game, mos):
+    """Every cursor read with the mouse on one of ``mos`` -> list [(t, monster id)]."""
+    seen, cursor = [], game.cursor
+
+    def read():
+        for mo in mos:
+            sx, sy = game.screen((mo.x, mo.y))
+            if abs(game.mouse[0] - sx) <= mo.hit[0] and abs(game.mouse[1] - sy) <= mo.hit[1]:
+                seen.append((game.t, mo.id))
+        return cursor()
+    game.cursor = read
+    return seen
+
+
+def _hover_runs(reads, gap=0.3):
+    """Cursor reads within ``gap`` s of each other = one hover."""
+    out = []
+    for t, _i in reads:
+        if not out or t - out[-1][-1] > gap:
+            out.append([t, t])
+        else:
+            out[-1][-1] = t
+    return [a for a, _b in out]
+
+
+def sc_g22():
+    """rc13.11.39 E (122124 f_00294 / t 330.4: the knight clicked the ground behind the wizard, the party shut the way, the
+    monster 48 px from the wizard was left): A 30 px from the leader's feet on its FAR side, B 62 px on ours, the wizard's
+    body stops a ground walk -> B first (the leader ring: nearest us), then A (walked round / dragged); no abandoned_alive,
+    never standing > 1.0 s."""
+    w = {}
+
+    def scene(acc, game, run, m):
+        lx, ly = game.leader
+        game.blockers = [(lx, ly - 20, 30)]
+
+        def add(g):
+            g._a = _feet(g, -30, 5, hp_sec=2.0, aggro_px=0)
+            g._b = _feet(g, 60, 15, hp_sec=2.0, aggro_px=0)
+        _at_t(game, 1.0, add)
+        _still_watch(game, w)
+    r, res, m = _guard_run("g22", scene, seconds=20.0, real=True, mode="drag")
+    a, b = r.game._a, r.game._b
+    picks = [(e.get("leader_dist"), e.get("via")) for e in r.events if e["kind"] == "target_pick"]
+    res.update(a_dead=a.dead_t and round(a.dead_t, 1), b_dead=b.dead_t and round(b.dead_t, 1), picks=picks,
+               still_max=round(w["max"], 2), stuck=r.kinds.get("approach_stuck", 0), ends=_fight_ends(r))
+    check(b.dead_t is not None and a.dead_t is not None and b.dead_t < a.dead_t,
+          f"g22: B (our side) killed first, then A ({res['b_dead']}, {res['a_dead']})")
+    check(w["max"] <= 1.0, f"g22: never standing > 1.0 s ({w['max']:.2f} s)")
+    return r, res
+
+
+def sc_g27():
+    """rc13.11.39 H (122124 t 292.6: the lure walk OUT stood 6.5 s, came home 342 px off = follow leader_far, 22.6 s lost):
+    the lure target behind a body that stops a ground walk -> pull_back out_stuck <= pull_out_stuck_sec after we stop,
+    home within 60 px of the guard spot, an empty trip, no follow for leader_far afterwards."""
+    def scene(acc, game, run, m):
+        _feet(game, 330, 0, hp_sec=2.0, aggro_px=0)
+        game.blockers = [(game.P[0] + 50, game.P[1], 25)]
+    r, res, m = _guard_run("g27", scene, seconds=15.0)
+    ev = lambda k: [e for e in r.events if e["kind"] == k]  # noqa: E731
+    outs, backs, homes, trips = ev("pull_out"), ev("pull_back"), ev("pull_home"), ev("pull_trip")
+    g = r.game
+    # when our walk stopped on the way out (the fake game's own position), and when the bot turned back
+    pos = [(t, d) for t, d in m["dist"] if outs and t >= r.rec_t0 + outs[0]["t"]]
+    stop_t = next((t for (t, d), (_t2, d2) in zip(pos, pos[1:]) if abs(d2 - d) < 0.01), None)
+    back_t = r.rec_t0 + backs[0]["t"] if backs else None
+    leader_far = [e for e in ev("state") if e.get("to") == "follow" and e.get("why") == "leader_far"
+                  and outs and e["t"] > outs[0]["t"]]
+    err = homes[0].get("err_px") if homes else None
+    res.update(back_why=[e.get("why") for e in backs], stop_t=stop_t and round(stop_t, 2),
+               back_t=back_t and round(back_t, 2), home_err=err, ends=[e.get("end") for e in homes],
+               followers=[e.get("followers") for e in trips], leader_far=len(leader_far))
+    check(backs and backs[0].get("why") == "out_stuck", f"g27: pull_back out_stuck ({res['back_why']})")
+    check(stop_t is not None and back_t is not None and back_t - stop_t <= 1.5 + 0.35,
+          f"g27: back <= 1.5 s after the walk stopped (stopped {res['stop_t']}, back {res['back_t']})")
+    check(err is not None and err <= 60 and homes[0].get("end") == "home", f"g27: home within 60 px ({err}, {res['ends']})")
+    check(trips and trips[0].get("followers") == 0, f"g27: an empty trip ({res['followers']})")
+    check(not leader_far, f"g27: no follow for leader_far after the trip ({len(leader_far)})")
+    return r, res
+
+
+def sc_g23():
+    """rc13.11.39 G (122124 t 533: a 슬라임 pet alone in the zone, hovered 18 times in 0.5 s, kill_next 12.1 s): a pet
+    nearest the leader beside 2 monsters -> the pet hovered once in 10 s (no_target, followed), both monsters killed,
+    the second dragged <= 1.0 s after the first died."""
+    w = {}
+
+    def scene(acc, game, run, m):
+        def add(g):
+            # (the fake game draws every name all the time: the monsters stand clear of the pet's name)
+            g._pet = _feet(g, 10, -40, plate=_slime(), pet=True, hp_sec=999)
+            g._m1 = _feet(g, 20, 70, hp_sec=2.0, aggro_px=0)
+            g._m2 = _feet(g, 130, 50, hp_sec=2.0, aggro_px=0)
+            w["reads"] = _reads(g, [g._pet])
+
+            def walk(g2):  # the pet strolls 40 px with its owner
+                g2._pet.x += 40
+            _at_t(g, g.t + 3.0, walk)
+        _at_t(game, 1.0, add)
+    # the pet stands in the zone all along: check_record.py counts it as a monster left (it has no names)
+    r, res, m = _guard_run("g23", scene, seconds=11.0, real=True, mode="drag", record_ok=False)
+    g = r.game
+    hov = _hover_runs(w["reads"])
+    first = [t for t in hov if t < hov[0] + 10.0] if hov else []
+    m1, m2 = g._m1, g._m2
+    nxt = min((t for t, i in zip(g.drag_t, g.dragged) if m1.dead_t is not None and i == m2.id and t >= m1.dead_t),
+              default=None)
+    gap = nxt and round(nxt - m1.dead_t, 2)
+    res.update(pet_hovers=[round(t, 2) for t in hov], m1=m1.dead_t, m2=m2.dead_t, next_s=gap,
+               pet_drags=sum(i == g._pet.id for i in g.dragged),
+               reject=[e.get("why") for e in r.events if e["kind"] == "target_reject"])
+    check(len(first) == 1 and res["pet_drags"] == 0, f"g23: the pet hovered once in 10 s, never dragged ({res['pet_hovers']})")
+    check(m1.dead_t is not None and m2.dead_t is not None, f"g23: both monsters killed ({m1.dead_t}, {m2.dead_t})")
+    check(gap is not None and gap <= 1.0, f"g23: the second dragged <= 1.0 s after the first died ({gap})")
+    return r, res
+
+
+def _mark_run(name, mark_n=2, extra=None, seconds=20.0, record_ok=True):
+    """rc13.11.39 bosung: A (nearest the leader, fought first), B, C in the zone; ``extra(game, w)`` adds a twist.
+    -> (r, res, w): w["reads"] cursor reads on A / B / C / D."""
+    w = {}
+
+    def scene(acc, game, run, m):
+        acc.scan.mark_n = mark_n
+
+        def add(g):
+            g._a = _feet(g, 15, 15, hp_sec=3.0, aggro_px=0)
+            g._b = _feet(g, 100, 40, hp_sec=2.0, aggro_px=0)
+            g._c = _feet(g, -110, 90, hp_sec=2.0, aggro_px=0)
+            w["mos"] = [g._a, g._b, g._c]
+            if extra:
+                extra(g, w)
+            w["reads"] = _reads(g, w["mos"])
+        _at_t(game, 1.0, add)
+    r, res, m = _guard_run(name, scene, seconds=seconds, real=True, mode="drag", record_ok=record_ok)
+    g = r.game
+    a = g._a
+    a_drag = min((t for t, i in zip(g.drag_t, g.dragged) if i == a.id), default=None)
+    nxt = min(((t, i) for t, i in zip(g.drag_t, g.dragged) if a.dead_t is not None and t >= a.dead_t and i != a.id),
+              default=(None, None))
+    w.update(a_fight=a.dead_t and a_drag and round(a.dead_t - a_drag, 2), next_s=nxt[0] and round(nxt[0] - a.dead_t, 2),
+             next_id=nxt[1], reads_after=sum(1 for t, _i in w["reads"] if a.dead_t and a.dead_t <= t < (nxt[0] or 0)),
+             walks_in_a=sum(1 for t, _d, _p in g.walk_clicks if a_drag and a.dead_t and a_drag <= t <= a.dead_t),
+             drags_in_a=[i for t, i in zip(g.drag_t, g.dragged) if a_drag and a.dead_t and a_drag < t < a.dead_t],
+             marked=sorted({i for t, i in w["reads"] if a_drag and a.dead_t and a_drag < t < a.dead_t and i != a.id}),
+             ev={k: [{x: e.get(x) for x in ("why", "rank", "age_ms", "ms") if e.get(x) is not None}
+                     for e in r.events if e["kind"] == k] for k in ("mark_take", "mark_miss", "mark_drop")})
+    res.update({k: v for k, v in w.items() if k not in ("reads", "mos")})
+    return r, res, w
+
+
+def sc_g24():
+    """rc13.11.39 bosung g24: A fought, B and C in the zone -> both hovered (marked) during A's fight with no click and no
+    walk, A's fight not slower than with marks off; A dies -> B dragged <= 0.3 s later with no hover in between."""
+    off, res0, w0 = _mark_run("g24_off", mark_n=0, record_ok=False)  # the "before": every next one is hovered
+    off.cleanup()
+    r, res, w = _mark_run("g24")
+    g = r.game
+    res["a_fight_off"] = w0["a_fight"]
+    check(set(w["marked"]) >= {g._b.id, g._c.id}, f"g24: B and C hovered during A's fight ({w['marked']})")
+    check(not w["walks_in_a"] and not w["drags_in_a"], f"g24: no click during A's fight ({w['walks_in_a']} walks, "
+                                                       f"drags {w['drags_in_a']})")
+    check(w["a_fight"] is not None and w0["a_fight"] is not None and w["a_fight"] <= w0["a_fight"] + 0.15,
+          f"g24: A's fight with marks {w['a_fight']} s, without {w0['a_fight']} s")
+    check(w["next_id"] == g._b.id and w["next_s"] is not None and w["next_s"] <= 0.3 and not w["reads_after"]
+          and w["ev"]["mark_take"], f"g24: B dragged {w['next_s']} s after A died, {w['reads_after']} hovers between "
+                                    f"({w['ev']['mark_take']})")
+    return r, res
+
+
+def sc_g25():
+    """rc13.11.39 bosung g25: B (mark #1) is killed by the wizard during A's fight -> mark_drop dead; A dies -> C (#2)
+    dragged at once, never a drag on B's corpse."""
+    def extra(g, w):
+        a, b = g._a, g._b
+
+        def kill_b(g2):
+            if b.dead_t is None:
+                b.dead_t = g2.t  # the wizard's kill: no line in OUR chat
+        prev = g.tick_fn
+
+        def tick(g2):  # 1.2 s into A's fight (B and C are marked by then)
+            if prev:
+                prev(g2)
+            if a.id in g2.dragged and b.dead_t is None and g2.t >= g2.drag_t[g2.dragged.index(a.id)] + 1.2:
+                kill_b(g2)
+        g.tick_fn = tick
+    r, res, w = _mark_run("g25", extra=extra)
+    g = r.game
+    drops = [e.get("why") for e in r.events if e["kind"] == "mark_drop"]
+    check("dead" in drops, f"g25: mark_drop dead ({w['ev']['mark_drop']})")
+    check(g._b.id not in g.dragged, f"g25: B's corpse never dragged ({g.dragged})")
+    check(w["next_id"] == g._c.id and w["next_s"] is not None and w["next_s"] <= 0.3,
+          f"g25: C dragged {w['next_s']} s after A died ({w['ev']})")
+    return r, res
+
+
+def sc_g26():
+    """rc13.11.39 bosung g26: B marked (feet 108 px from the leader's), D walks in 40 px from the leader during A's
+    fight -> mark_drop order, D marked first; A dies -> D dragged."""
+    def extra(g, w):
+        a = g._a
+        prev = g.tick_fn
+
+        def tick(g2):
+            if prev:
+                prev(g2)
+            if a.id in g2.dragged and not hasattr(g2, "_d") and g2.t >= g2.drag_t[g2.dragged.index(a.id)] + 1.2:
+                g2._d = _feet(g2, -35, 20, hp_sec=2.0, aggro_px=0)
+                w["mos"].append(g2._d)
+        g.tick_fn = tick
+    r, res, w = _mark_run("g26", extra=extra)
+    g = r.game
+    drops = [e.get("why") for e in r.events if e["kind"] == "mark_drop"]
+    check("order" in drops, f"g26: mark_drop order ({w['ev']['mark_drop']})")
+    check(hasattr(g, "_d") and w["next_id"] == g._d.id, f"g26: D dragged after A ({w['next_id']}, {w['ev']})")
+    return r, res
+
+
+SCENARIOS = {"g22": sc_g22, "g23": sc_g23, "g24": sc_g24, "g25": sc_g25, "g26": sc_g26, "g27": sc_g27, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
              "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "g12": sc_g12, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "f2": sc_f2,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5,

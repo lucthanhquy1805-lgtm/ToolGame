@@ -120,6 +120,13 @@ FIELDS = (
     ("redrag_no_hit_sec", "scan_redrag_no_hit", 0.0, 30.0, 0.5, 1),
     ("hover_tries", "scan_hover_tries", 1, 5, 1, 1),
     ("leader_memory_sec", "scan_leader_memory", 0.5, 15.0, 0.5, 1),
+    ("zone_stuck_ban_sec", "scan_zone_stuck_ban", 0.0, 30.0, 0.5, 1),  # rc13.11.39
+    ("pull_out_stuck_sec", "scan_pull_out_stuck", 0.5, 30.0, 0.5, 1),  # rc13.11.39 H
+    ("leader_avoid_px", "scan_leader_avoid", 0, 200, 5, 1),
+    ("leader_ring_px", "scan_leader_ring", 0, 400, 10, 1),
+    ("pet_skip_sec", "scan_pet_skip", 0.0, 120.0, 1.0, 1),
+    ("mark_n", "scan_mark_n", 0, 5, 1, 1),
+    ("mark_sec", "scan_mark_sec", 0.1, 2.0, 0.1, 1),
     ("melee_stop_short_px", "scan_melee_stop_short", 0, 100, 5, 1),
     ("walk_reclick_sec", "scan_walk_reclick", 0.1, 2.0, 0.05, 1),
     ("near_switch_px", "scan_near_switch", 0, 300, 10, 1),

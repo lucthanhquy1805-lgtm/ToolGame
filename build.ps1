@@ -136,6 +136,9 @@ if (-not $SkipE2E) {
     Write-Host "== walk clocks / hover again / attack order again on the real record (tests\test_rc13_11_38.py)"
     & $py -u tests\test_rc13_11_38.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_38 failed - no build" }
+    Write-Host "== leader ring order / short zone skip / walk point off the leader / pet skip / marks (tests\test_rc13_11_39.py)"
+    & $py -u tests\test_rc13_11_39.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_39 failed - no build" }
 }
 
 Assert-Committed  # again: the tests took a quarter of an hour

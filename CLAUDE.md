@@ -898,6 +898,34 @@ The dev machine has no game; the bot will run on a separate game PC.
   (boxes on our own sprite never hovered / pressed). build.ps1 stops on tracked files that differ from HEAD. test_ui / `--ui-check`
   end by os._exit: the `keyboard` package leaves its hook in, a key typed during shutdown = 0xC000041D (127 in Git Bash).
   The json of mG1RN30H/rc131135..37 is committed (the replays read it).
+- rc13.11.39: `python tests/test_rc13_11_39.py` (build.ps1 runs it) + `tests/test_combat_e2e.py g22..g27` (prince sword
+  mG1RN30H/rc131138_1215_1221/20261215_122124_hunt, json only: 17 approach_stuck "walked no nearer 1.6 s" round the wizard,
+  7 abandoned_alive, 8 of 10 far picks after a wall_ban of the monster beside the wizard) - every new number is a Hunt tab
+  box (VI/EN/KR). E1 a guarding sword's stuck zone monster is skipped `scan.zone_stuck_ban_sec` 1.5 (`combat._wall_ban_sec`,
+  melee_guard `_skip`); E2 `walk_no_move` after DRAG_STILL_SEC whatever the distance = the drag (`_walk_stalled`), the walk
+  after a drag_no_walk hands over too, approach_stuck (mode "both") only when the drag AND the clicks did not move us; E3
+  `_walk_point` (guard): our side of the monster melee_engage_px - 20 off its feet, a point within `scan.leader_avoid_px` 35 of
+  the leader's feet turned +-45 / +-90 deg round the monster (nearest us); E4 `melee_guard.order(ring_px=scan.leader_ring_px)`
+  80: every zone monster that close to the leader's feet is one rank, nearest US first (better_lock keeps a ring lock;
+  target_pick leader_nearest = the pick inside the ring); G a hover that reads the attack cursor on no target (pet / player,
+  `no_target`) = skipped `scan.pet_skip_sec` 10, the skip follows its box (`_follow_skips`), such a box is no zone monster
+  (`mobs`). F event state follow {leader_steps, crown, feet, spot_px}, kill_next `after` (fight / stuck / pull / follow:
+  ctx.state["next_after"]), summary kill_next_by / follow_s (122124 t 301-311: the wizard stood, the knight was 400 px out on
+  a trip whose out walk stood 6 s). Bosung marks: `MeleeGuard.mark_tick` (combat.engage calls ctx.state["guard_mark"] every
+  fight beat after the drag) hovers ONE of the first `scan.mark_n` 2 zone monsters (the order, the lock left out) every
+  `scan.mark_sec` 0.3, no click, mouse back to the chat drop; marks follow their box by feet off the leader's (PLAN_MATCH_PX),
+  mark_drop {why gone / dead (corpse where its box left) / ban / order (`_mark_order`: a new one leader_switch_px nearer the leader than mark #1, not both in the ring; or no longer
+  among the first mark_n) / lock}; on a kill `_take_mark`: mark #1 in the newest detection, proof < PLAN_FRESH_SEC, no
+  unmarked box > TIE_PX nearer the leader (else mark_miss order) -> dragged at once (`_force_drag`,
+  tg.confirmed = no cursor re-read), event mark_take {rank, age_ms, ms}, else mark_miss {why}; frames.jsonl zone.marks.
+  `combat.SWING_CARRY_SEC` 0.4: a swing read that soon after a fight starts is the last fight's (g6: 40 s cap on a fenced
+  mark). A spot that reads ground again within `melee_guard.MISS_MEMORY_SEC` 20 s is skipped twice as long
+  (1 / 2 / 4 / 8 s, `MISS_SKIP_MAX_SEC`): e2e ac, 5 members in the leader ring starved the hovers of the monsters past them.
+  H (bosung2, e2e g27): on a lure trip's way OUT the ground sliding <= `melee_guard.OUT_STUCK_PX` 10 for
+  `scan.pull_out_stuck_sec` 1.5 (Hunt tab, advanced) = pull_back why out_stuck, straight back to the guard spot, an empty trip
+  (followers 0); 122124's t 292.58 trip turns at t 300.5 (it stood till 305.3, came home 342 px off = follow leader_far). FakeGame `blockers` [(x, y, r)] stop a ground walk; our attack sprite noise is grey (coloured noise read as a
+  member's blue name under a mark hover). C:\Tool\check_record.py section 7 counts a kill only when the last picture
+  <= 1 s before it still had another zone monster (g4 / g7 / g18 / g19: the zone was empty, the time was a trip / follow).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

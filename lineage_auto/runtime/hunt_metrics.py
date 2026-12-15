@@ -146,8 +146,18 @@ def metrics(events, duration, kills=None, frames=None):
     for e in events:
         if e.get("kind") == "queue_miss":
             qm_why[str(e.get("why"))] = qm_why.get(str(e.get("why")), 0) + 1
+    # rc13.11.39 F: kill -> next per melee_guard's last step, the seconds in FOLLOW
+    by_after = {}
+    for e in events:
+        if e.get("kind") == "kill_next" and e.get("after") and e.get("ms") is not None:
+            by_after.setdefault(str(e["after"]), []).append(e["ms"])
+    states = [e for e in events if e.get("kind") == "state"]
+    follow_s = sum(b["t"] - a["t"] for a, b in zip(states, states[1:] + [{"t": duration}]) if a.get("to") == "follow")
     return {
         "kill_next": {"p50": _pct(next_ms, 50), "p90": _pct(next_ms, 90), "n": len(next_ms), "over_2s": over[-50:]},
+        "kill_next_by": {k: {"p50": _pct(v, 50), "p90": _pct(v, 90), "n": len(v)} for k, v in sorted(by_after.items())},
+        "follow_s": round(follow_s, 1),
+        "marks": {k: sum(1 for e in events if e.get("kind") == k) for k in ("mark_take", "mark_miss", "mark_drop")},
         "switch_after_loss_ms": {"p50": _pct(loss, 50), "p90": _pct(loss, 90), "n": len(loss)},
         "next_used_pct": (round(100.0 * qh2 / len(next_ms), 1)
                           if (qh2 := sum(1 for e in events if e.get("kind") == "queue_hit")) is not None and next_ms
