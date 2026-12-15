@@ -22,7 +22,7 @@ from . import mana, tank, weapon
 from .leader import LEADER_HIT_PX, mob_foot, standing
 from .self_active import SelfActive, note_still
 from .base import Feature
-from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, NEAR_KEEP, TEAM_PX
+from .targeting import LOCK_FOLLOW_RADIUS, MELEE_DIST, MELEE_LOCK_DIST, MEMBER_HIT_PX, NEAR_KEEP, TEAM_PX
 from .survival import DANGER_MOBS, LOW_HURT_PCT
 from .targeting import (MEMBER_DY, MEMBER_PX, SHOT_RAISE_MAX, TargetingFeature, default_v, in_self, iso_dist,
                         reach_dir, set_reach_px)
@@ -131,6 +131,8 @@ WALK_TRACK_WAIT_SEC = 0.1
 # waiting for a new one - the detector thread works while the beat reads the cursor / HUD / chat (rc13.11.33: 0.3)
 FIGHT_TRACK_WAIT_SEC = 0.0
 WALK_BODY_W, WALK_BODY_H = 28, 40
+# rc13.11.42 bosung: the detour point off a body / box / wall - (turn rad round the leader's feet, radius share), 3 tries
+DETOUR_SHIFTS = ((0.35, 1.0), (-0.35, 1.0), (0.0, 1.35))
 WALK_SIDE_PX, WALK_BACK_PX = 40, 20
 WALK_MAX_SEC = 8.0
 
@@ -2700,7 +2702,37 @@ class CombatFeature(Feature):
         f = mob_foot(anchor, client_w=rect.w)
         sides = [(c[0] - uy * r, c[1] + ux * r), (c[0] + uy * r, c[1] - ux * r)]
         q = min(sides, key=lambda q: math.hypot(q[0] - f[0], q[1] - f[1]))
-        return (min(rect.w - 20 * k, max(140 * k, q[0])), min(730 * rect.h / 960.0, max(40 * k, q[1])))
+        clip = lambda p: (min(rect.w - 20 * k, max(140 * k, p[0])), min(730 * rect.h / 960.0, max(40 * k, p[1])))  # noqa
+        # rc13.11.42 bosung (020142 t 72.7 / 76.7: the detour clicks moved us 0 px - a click on a body selects that person,
+        # it walks nowhere): a point on a body / a box / a minimap wall moves to free ground nearby, DETOUR_SHIFTS tries
+        vx, vy = q[0] - c[0], q[1] - c[1]
+        tries = [q] + [(c[0] + vx * math.cos(a) * g - vy * math.sin(a) * g, c[1] + vx * math.sin(a) * g + vy * math.cos(a) * g)
+                       for a, g in DETOUR_SHIFTS]
+        for i, p in enumerate(tries):
+            p = clip(p)
+            if self._ground_free(p, anchor, k):
+                self._detour_shift = i
+                return p
+        self._detour_shift = -1
+        return clip(q)
+
+    def _ground_free(self, q, anchor, k):
+        """rc13.11.42 bosung: a walk click at ``q`` lands on free ground - no box / person under it, no minimap wall."""
+        tg = getattr(self, "targeting", None)  # bare test doubles have none
+        for b in list(getattr(tg, "last_monsters", None) or ()) + [tuple(anchor)]:
+            if abs(q[0] - b[0]) <= WALK_BODY_W * k and abs(q[1] - b[1]) <= WALK_BODY_H * k:
+                return False
+        on_player = getattr(tg, "on_player", None)
+        if callable(on_player) and on_player(q) is not None:
+            return False
+        if any(math.hypot(q[0] - m[0], q[1] - m[1]) <= MEMBER_HIT_PX * k for m in getattr(tg, "_team", None) or ()):
+            return False
+        mm, char = getattr(tg, "minimap", None), getattr(tg, "char", None)
+        if mm is not None and char is not None and hasattr(mm, "walkable"):
+            m = mm.to_mm(char, q)
+            if mm.inside(m) and not mm.walkable(m):
+                return False
+        return True
 
     def _walk_better(self, anchor, char, w):
         """rc13.11.34 B3: while walking, a box hitting us or scan.near_switch_px nearer (feet to feet) than the lock,
@@ -2829,6 +2861,7 @@ class CombatFeature(Feature):
                             break  # this click does not move us either
                     moved = math.hypot(slide.pos[0] - p0[0], slide.pos[1] - p0[1])
                     self._event("detour", point=[round(dp[0]), round(dp[1])], moved=round(moved), arrived=arrived,
+                                shift=getattr(self, "_detour_shift", 0),
                                 s=round(time.time() - d0_t, 2), dist=round(self._foot_dist(char, anchor, rect.w)))
                     if moved > STUCK_MOVE_PX * k:
                         break  # it moved us: the drag from here (a drag that stands again = approach_stuck)

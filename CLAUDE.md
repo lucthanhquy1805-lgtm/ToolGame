@@ -968,6 +968,33 @@ The dev machine has no game; the bot will run on a separate game PC.
   `zone.on_player`, drawn in zone/ pictures. P (report only): 17 approach_stuck, 8 behind the leader from our side, 6 beside,
   3 ours; compass E 8 / W 5 / N 2 / S 2 = the party in the way, not one fence side. FakeGame: a ground walk slides along a
   blocker (straight at it = stuck); C:\Tool\check_record.py counts a member's box as a zone monster (g34 record_ok False).
+- rc13.11.42: `python tests/test_rc13_11_42.py` (build.ps1 runs it) + `tests/test_combat_e2e.py g37 g38` (prince sword
+  mG1RN30H/rc131140_1215_2155/20261216_013754_hunt_dangchay, json: 165 approach_stuck "both" + 88 wall, 2 approaches in 563 s
+  = the knight itself shut in a field) - melee_guard state TRAPPED: `melee_guard.TrapWatch` = `scan.trap_stuck_n` 3 stuck
+  fights in a row (`TRAP_OUTCOMES` approach_stuck / wall) on 2+ monsters (feet off the leader's, > SKIP_PX apart) while our
+  ground position (`MeleeGuard._pos` = char - Slide, fights included) stayed within `TRAP_MOVE_PX` 40; a kill resets.
+  Escape (`_escape`, no monster picked but one hitting us within melee_reach_px while hp_falling): the trail (`_trail_note`,
+  a point every TRAIL_STEP_PX over `scan.trap_trail_sec` 30) walked back in legs >= ESC_LEG_PX to trap_probe_px x
+  ESC_OUT_SHARE, else / then the 8 directions of `scan.trap_probe_px` 80 (leader's way first), a direction that moves us
+  -> "lead" (toward the leader's feet, minimap route waypoint); out = trap_probe_px off the trapped spot; a leg still
+  `ESC_STILL_SEC` 1 = trap_leg_fail. `scan.trap_escape_max_sec` 30 still TRAPPED = event trap_stop, `state["self_trapped_stop"]`
+  (red line `warn_self_trapped`), beep, `ctx.request_stop()`; a re-trap before that clock ran out (no kill) keeps it.
+  Events self_trapped {n, monsters, trail, mode} / trap_leg_fail / trap_free {via trail / leader / lead_stop, s, moved} /
+  trap_stop; summary self_trapped_n / trapped_s; walk_reason escape. The guard spot (`MeleeGuard._reachable`) needs a
+  minimap way to the leader's feet: else nearer (0.66 / 0.33 of leader_stop_px) or turned +-45..180 deg
+  (`GUARD_SPOT_TRIES`, event guard_spot_moved). FakeGame `walls` [((x1, y1), (x2, y2))] stop every walk (ground or drag);
+  g38 record_ok False (check_record counts the trapped stand as idle with zone monsters).
+  Bosung (prince sword mG1RN30H/rc131141_1216_0001/20261216_020142_hunt, json; e2e g39): T - a zone box whose hover says
+  "person" (`targeting.last_reject` (why, blue name read) from `_not_target`; a hover_miss on a body reads
+  `party_bars.name_near` on a fresh grab, `MeleeGuard._blue_at`) WITHOUT a blue name = skip why "body" for
+  `scan.body_hold_sec` 3 (Hunt tab): no zone monster to fight (`SKIP_NOT_ZONE`), but `_body_held` keeps `_clean` from
+  counting the zone clean - no pull trip, hovered again after; a blue name = no_target pet_skip_sec (blocks nothing). A trip
+  turned back "zone_mob" within `QUICK_BACK_SEC` 1.5 = `_raise_clean`: pull_clean_sec x 2 up to `CLEAN_RAISE_MAX_SEC` 4
+  (`clean_need`, event pull_clean_raise), back to the setting after a trip turned back for anything else; pull_out
+  {zone_n, clean_s, clean_need, skipped [{p, why}]}. R - `combat._detour_point` moves a point on a box / a person
+  (`on_player`, a team anchor within MEMBER_HIT_PX) / a minimap wall (`_ground_free`) by `DETOUR_SHIFTS` (+-0.35 rad round
+  the leader's feet, then 1.35 x the radius), event detour `shift` (-1 = none free). FakeGame `player_names` draws a blue
+  name over members (g34 sets it: its member must not block the pull).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

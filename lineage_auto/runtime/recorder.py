@@ -463,6 +463,9 @@ class Recorder:
             # rc13.11.36: every ending; a lock left alive with its box still there 2 s later (melee_guard; goal 0)
             "fight_end_by_outcome": {o: n for o, (n, _t, _k) in self._fights.items()},
             "abandoned_alive": self.counts.get("abandoned_alive", 0),
+            # rc13.11.42: melee_guard found WE are stuck (not the monster) / seconds spent getting out
+            "self_trapped_n": self.counts.get("self_trapped", 0),
+            "trapped_s": round(self.counts.get("trapped_ms", 0) / 1000.0, 1),
             "abandoned_alive_by": {k.split(":", 1)[1]: v for k, v in self.counts.items()
                                    if k.startswith("abandoned_alive:")},
             # rc13.7: hand attacks are drags into the chat - share of those fights that ended in a kill, walks

@@ -137,6 +137,11 @@ FIELDS = (
     ("leader_switch_px", "scan_leader_switch", 0, 300, 10, 1),  # rc13.11.36
     ("leader_switch_max", "scan_leader_switch_max", 0, 5, 1, 1),  # rc13.11.41 O
     ("detour_r_px", "scan_detour_r", 0, 400, 10, 1),  # rc13.11.41 R
+    ("trap_stuck_n", "scan_trap_stuck_n", 2, 20, 1, 1),  # rc13.11.42
+    ("trap_trail_sec", "scan_trap_trail", 0.0, 300.0, 5.0, 1),
+    ("trap_probe_px", "scan_trap_probe", 20, 400, 10, 1),
+    ("trap_escape_max_sec", "scan_trap_escape_max", 5.0, 600.0, 5.0, 1),
+    ("body_hold_sec", "scan_body_hold", 0.0, 60.0, 0.5, 1),  # rc13.11.42 bosung
     ("melee_reach_px", "scan_melee_reach", 40, 400, 10, 1),
     ("near_tie_px", "scan_near_tie", 0, 200, 5, 1),
     ("fight_slow_every", "scan_fight_slow_every", 1, 10, 1, 1),

@@ -17,20 +17,25 @@ factor; a monster is in it when its feet (box centre + MOB_FOOT_DY) are. Three s
          walks home), so does BACK_STUCK_PX no nearer the guard spot in BACK_STUCK_SEC (end no_progress).
          pull_empty_stop trips in a row with nobody following = no trip for pull_pause_sec (orange line).
   FOLLOW the zone clean and the guard spot farther than move_range steps: walk to it; a monster in the zone = CLEAR.
+  TRAPPED rc13.11.42 (013754: 165 approach_stuck in 9 min, 2 approaches, the knight shut in a field): scan.trap_stuck_n
+         stuck fights in a row (TRAP_OUTCOMES) on 2+ different monsters while our ground position stayed within
+         TRAP_MOVE_PX (TrapWatch) = WE are stuck: no monster is picked (but one hitting us within melee_reach_px), walk
+         back the trail of the last trap_trail_sec in legs, else trap_probe_px in 8 directions, the one that moves us
+         leads on to the leader (minimap route); trap_escape_max_sec without getting out = the bot stops (red line, beep).
 """
 import math
 import time
 
-from ..vision import exp_watch
+from ..vision import exp_watch, party_bars
 from ..vision.drift import Slide
 from ..vision.geometry import play_max_radius
-from ..winapi.hotkeys import poll_escape
+from ..winapi.hotkeys import beep, poll_escape
 from .combat import KILL_OUTCOMES
 from .leader import MOB_FOOT_DY
 from .self_active import SelfActive, note_still
 from .targeting import MEMBER_HIT_PX, PLAN_FRESH_SEC, PLAN_MATCH_PX, Target, in_self
 
-CLEAR, PULL, FOLLOW = "clear", "pull", "follow"
+CLEAR, PULL, FOLLOW, TRAPPED = "clear", "pull", "follow", "trapped"
 HOME_PX = 30  # the guard spot is reached within this (the user's 40 px less the crown read's ~10 px wobble)
 CLICK_SEC = 0.25  # rc13.11.36: two ground clicks at least this far apart (no fixed pace: see walk())
 GOAL_MOVED_PX = 40  # rc13.11.36: ... again when the goal moved this far on the ground since the click
@@ -69,6 +74,45 @@ STUCK_OUTCOMES = ("approach_stuck", "unreachable", "wall", "no_progress", "no_sw
 # attack cursor marks them; on the lock's death mark #1 is dragged at once when its box stands in the newest detection and
 # its proof is under PLAN_FRESH_SEC old (else #2, else the normal pick). A mark is hovered again past MARK_REFRESH_SEC.
 MARK_REFRESH_SEC = 0.6
+# rc13.11.42 TRAPPED (scan.trap_*): what counts as stuck, our position, the escape legs
+TRAP_OUTCOMES = ("approach_stuck", "wall")
+TRAP_MOVE_PX = 40  # our ground position moved this far since the streak's first stuck fight = a new streak
+TRAIL_STEP_PX = 15  # a trail point every this far walked
+ESC_LEG_PX = 50  # the trail is walked back in legs at least this long
+ESC_MOVE_PX = 10  # the ground slid this far = the leg is moving
+ESC_STILL_SEC = 1.0  # a leg that did not move this long failed
+ESC_OUT_SHARE = 2.0  # the trail is walked back until trap_probe_px x this from the trapped spot (or its oldest point)
+ESC_DIR_SHARE = 0.6  # a probe direction that took us this share of trap_probe_px worked
+QUICK_BACK_SEC = 1.5  # rc13.11.42 bosung: a trip turned back for a zone monster this soon = the clean time was too short
+CLEAN_RAISE_MAX_SEC = 4.0  # ... pull_clean_sec doubles up to this (back to the setting after a trip that went right)
+SKIP_NOT_ZONE = ("no_target", "body")  # skipped zone boxes that are no zone monster (a pet / player; a person's body)
+GUARD_SPOT_TRIES = ((1.0, 0), (0.66, 0), (0.33, 0), (1.0, 45), (1.0, -45), (1.0, 90), (1.0, -90), (1.0, 135),
+                    (1.0, -135), (1.0, 180))  # rc13.11.42 (4): (share of leader_stop_px, turn deg) of the guard spot
+
+
+class TrapWatch:
+    """rc13.11.42: stuck fights in a row on different monsters without our ground position moving = WE are stuck."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.n, self.spots, self.pos0 = 0, [], None
+
+    def note(self, outcome, spot, pos, need, move_px=TRAP_MOVE_PX, same_px=SKIP_PX):
+        """One fight's end: ``spot`` the monster (ground), ``pos`` ours (ground) -> True = trapped."""
+        if outcome not in TRAP_OUTCOMES:
+            if outcome in KILL_OUTCOMES:
+                self.reset()
+            return False
+        if self.pos0 is not None and math.hypot(pos[0] - self.pos0[0], pos[1] - self.pos0[1]) > move_px:
+            self.reset()
+        if self.pos0 is None:
+            self.pos0 = pos
+        self.n += 1
+        if spot is not None and all(math.hypot(spot[0] - q[0], spot[1] - q[1]) > same_px for q in self.spots):
+            self.spots.append(spot)
+        return self.n >= need and len(self.spots) >= 2
 
 
 def foot(p, k=1.0):
@@ -165,6 +209,10 @@ class MeleeGuard:
         self.mark_tries = []  # [(rel, hovers)] candidates that read no attack cursor yet
         self.mark_t = -1e9
         self.misses = []  # rc13.11.39: [(rel, when)] hover_miss skips, for the longer skip of a spot that misses again
+        self.clean_need = None  # rc13.11.42 bosung: the raised pull_clean_sec (None = the setting)
+        self.stop_k = 1.0  # rc13.11.42 (4): the guard spot at this share of leader_stop_px (a minimap way to the leader)
+        self.trap, self.trail, self.esc = TrapWatch(), [], None  # rc13.11.42: [(t, ground pos)], the escape
+        self.ctx.state.pop("self_trapped_stop", None)
 
     # -- helpers
     @property
@@ -233,7 +281,24 @@ class MeleeGuard:
         c, k = self._zc(rect.w), self._k(rect)
         skip = self._skip_box(rect, dies, players=False)
         return zone_mobs(hits, c, self.scan.pull_zone_px * k, char, k,
-                         lambda p: skip(p) or self._skip_why(p, k) == "no_target")
+                         lambda p: skip(p) or self._skip_why(p, k) in SKIP_NOT_ZONE)
+
+    def _body_held(self, rect, char, hits, dies):
+        """rc13.11.42 bosung: zone boxes skipped as a person's body without a blue name - the zone is not clean."""
+        c, k = self._zc(rect.w), self._k(rect)
+        skip = self._skip_box(rect, dies, players=False)
+        return [p for p, _d in zone_mobs(hits, c, self.scan.pull_zone_px * k, char, k, skip)
+                if self._skip_why(p, k) == "body"]
+
+    def _clean_need(self):
+        return self.clean_need if getattr(self, "clean_need", None) is not None else self.scan.pull_clean_sec
+
+    def _blue_at(self, rect, p):
+        """A member's blue name over ``p`` on a fresh picture (party_bars.name_near)."""
+        try:
+            return bool(party_bars.name_near(self.ctx.grabber.grab_bgr(rect), *p))
+        except Exception:
+            return False
 
     def _on_body(self, p):
         """A box on a person: the leader's / a member's body column (targeting.on_player), or within MEMBER_HIT_PX of a
@@ -249,7 +314,7 @@ class MeleeGuard:
     def _follow_skips(self, hits, k):
         """rc13.11.39 G: a no_target skip (a pet / a player walks) follows its box: the nearest one within SKIP_PX."""
         for i, (rel, until, why, n) in enumerate(self.skips):
-            if why != "no_target":
+            if why not in SKIP_NOT_ZONE:
                 continue
             rels = [q for q in (self._rel(p, k) for p in hits) if q is not None]
             q = min(rels, key=lambda q: math.hypot(q[0] - rel[0], q[1] - rel[1]), default=None)
@@ -264,9 +329,30 @@ class MeleeGuard:
         if self.dir is None:
             dx, dy = char[0] - c[0], char[1] - c[1]
             n = math.hypot(dx, dy)
-            self.dir = (dx / n, dy / n) if n >= 1.0 else (0.0, 1.0)
-        stop = self.scan.leader_stop_px * self._k(rect)
+            self.dir, self.stop_k = self._reachable((dx / n, dy / n) if n >= 1.0 else (0.0, 1.0), c, rect, char)
+        stop = self.scan.leader_stop_px * self._k(rect) * getattr(self, "stop_k", 1.0)
         return (c[0] + self.dir[0] * stop, c[1] + self.dir[1] * stop)
+
+    def _reachable(self, u, c, rect, char):
+        """rc13.11.42 (4): the guard spot must have a minimap way to the leader's feet - else nearer the leader, else
+        turned round it (GUARD_SPOT_TRIES) -> (direction, share of leader_stop_px). No minimap / off its box = as is."""
+        mm = getattr(self.tg, "minimap", None)
+        if mm is None or not callable(getattr(mm, "path", None)):
+            return u, 1.0
+        stop = self.scan.leader_stop_px * self._k(rect)
+        b = mm.to_mm(char, c)
+        for f, deg in GUARD_SPOT_TRIES:
+            a_ = math.radians(deg)
+            v = (u[0] * math.cos(a_) - u[1] * math.sin(a_), u[0] * math.sin(a_) + u[1] * math.cos(a_))
+            a = mm.to_mm(char, (c[0] + v[0] * stop * f, c[1] + v[1] * stop * f))
+            if not (mm.inside(a) and mm.inside(b)):
+                return v, f
+            a = mm.nearest_free(a)
+            if a is not None and (mm.line_clear(a, b) or mm.path(b, start=a) is not None):
+                if (f, deg) != (1.0, 0):
+                    self._event("guard_spot_moved", why="no_path", share=f, deg=deg)
+                return v, f
+        return u, 1.0
 
     def _clip(self, rect, char, p):
         """A walk click: at most MAX_CLICK_PX from us, inside the play area (off the HUD)."""
@@ -377,6 +463,8 @@ class MeleeGuard:
         self.slide.update(frame)
         if self._zc(rect.w) is None:
             return False
+        if self.state != TRAPPED:
+            self._trail_note(now, char, self._k(rect))
         self._follow_skips(hits, self._k(rect))
         rt = getattr(self.tg, "_read_team", None)
         if callable(rt) and frame is not None:
@@ -385,9 +473,12 @@ class MeleeGuard:
         self._record(rect, char, frame, hits, dies, mobs)
         self._after_home(now, mobs)
         self._abandoned(now, hits, self._k(rect))
-        self._clean(now, frame, mobs)
+        self._last_hits, self._last_dies = hits, dies
+        self._clean(now, frame, mobs or self._body_held(rect, char, hits, dies))
         k = self._k(rect)
         clean_s = None if self.clean_t is None else now - self.clean_t
+        if self.state == TRAPPED:
+            return self._escape(now, rect, char, hits)
         if mobs:
             self._set(CLEAR, "zone_mob")
             self.stand_t = None
@@ -396,7 +487,7 @@ class MeleeGuard:
         d = math.hypot(spot[0] - char[0], spot[1] - char[1])
         far = (self.scan.move_range or 0) * 20.0 * k
         home = d <= HOME_PX * k or self.zc_src == "self"  # rc13.11.40 L: a spot round our own spot moves with us
-        what, _ = decide(mobs, char, clean_s, home and self._may_pull(now), self.scan.pull_clean_sec, self._ring(k))
+        what, _ = decide(mobs, char, clean_s, home and self._may_pull(now), self._clean_need(), self._ring(k))
         if what == "pull":  # from the guard spot only: the trip comes back to it
             target = self._pull_target(rect, hits, dies)
             if target is not None:
@@ -420,7 +511,7 @@ class MeleeGuard:
         self._idle_swing(now, frame, char)
         self._idle(now, rect, char, hits, mobs, "stand" if not self.scan.melee_pull else
                    "pull_paused" if now < self.pause_until else "pull_wait" if self.pending or (clean_s or 0) <
-                   self.scan.pull_clean_sec else "no_pull_target")
+                   self._clean_need() else "no_pull_target")
         return False
 
     def _clean(self, now, frame, mobs):
@@ -488,6 +579,7 @@ class MeleeGuard:
                 near = [q for q in hits if math.hypot(q[0] - p[0], q[1] - p[1]) <= NEWEST_PX * k and not in_self(q, char)]
                 p = min(near, key=lambda q: math.hypot(q[0] - p[0], q[1] - p[1])) if near else p
             up = (int(p[0]), int(p[1] - UPPER_PX * k))
+            self.tg.last_reject = None
             target = self.tg.probe([p if i < 2 or in_self(up, char) else up], rect, spots=not i)
             if target is not None:
                 return target, i + 1, 0.0, None
@@ -495,6 +587,11 @@ class MeleeGuard:
             if seen is not None and (is_corpse(seen) or cur.is_attack(seen)):
                 if is_corpse(seen):
                     return None, i + 1, None, "corpse"
+                rj = getattr(self.tg, "last_reject", None)
+                if rj and str(rj[0]).startswith("player_") and not rj[1]:
+                    # rc13.11.42 bosung (020142 t 189.51 player_member at (638, 145): 2 boxes there, the zone read clean):
+                    # on a body, no blue name = maybe a monster on the member - the zone stays busy, hovered again soon
+                    return None, i + 1, getattr(self.scan, "body_hold_sec", 3.0), "body"
                 return None, i + 1, getattr(self.scan, "pet_skip_sec", 10.0), "no_target"  # rc13.11.39 G: a pet / player
             if not self.ctx.running:
                 break
@@ -538,8 +635,12 @@ class MeleeGuard:
                         break
                     if skip_why == "hover_miss" and self._on_body(p):
                         # rc13.11.41 Q: a box on a person's body with no attack cursor is that person (pet_skip_sec,
-                        # followed, out of the zone count meanwhile: a member standing in the zone blocks no pull)
-                        skip_sec, skip_why = getattr(self.scan, "pet_skip_sec", 10.0), "no_target"
+                        # followed, out of the zone count meanwhile: a member standing in the zone blocks no pull).
+                        # rc13.11.42 bosung: only with its blue name read - else "body" (the zone stays busy body_hold_sec)
+                        if self._blue_at(rect, p):
+                            skip_sec, skip_why = getattr(self.scan, "pet_skip_sec", 10.0), "no_target"
+                        else:
+                            skip_sec, skip_why = getattr(self.scan, "body_hold_sec", 3.0), "body"
                     self._skip(p, k, skip_sec, skip_why, n)
                     if time.time() - t0 >= HOVER_MAX_SEC:
                         break
@@ -554,6 +655,15 @@ class MeleeGuard:
             finally:
                 self.combat._force_drag = False
             out = self.combat.last_outcome
+            if self.state == TRAPPED:
+                self.esc["move_t"] = time.monotonic()  # the attacker fought: the escape leg starts again
+                return True
+            if self.trap.note(out, self._rel(self.combat.last_anchor or target.local, k), self._pos(char),
+                              int(getattr(self.scan, "trap_stuck_n", 3)), TRAP_MOVE_PX * k, SKIP_PX * k):
+                self._trapped(time.monotonic(), rect, char)
+                return True
+            if out in KILL_OUTCOMES:
+                self.esc = None  # a kill ends a trap episode: a later trap gets its own clock
             if out in STUCK_OUTCOMES:
                 # rc13.11.39 E1: a zone monster we could not reach is tried again soon (scan.zone_stuck_ban_sec)
                 self._skip(self.combat.last_anchor or target.local, k, getattr(self.scan, "zone_stuck_ban_sec", None))
@@ -853,8 +963,17 @@ class MeleeGuard:
         seen = getattr(self.lead, "_feet_t", None)
         self._set(PULL, "zone_clean", clean_frames=self.clean_n, clean_s=round(clean_s or 0.0, 2),
                   leader_seen_s=round(self.lead.clock() - seen[1], 2) if seen else None)
+        # rc13.11.42 bosung (3): what the zone held when it read clean - every box in it and why each was left out
+        zr = sc.pull_zone_px * k
+        inz = [p for p in getattr(self, "_last_hits", None) or () if not in_self(p, char)
+               and math.hypot(foot(p, k)[0] - c[0], foot(p, k)[1] - c[1]) <= zr]
+        dies = getattr(self, "_last_dies", None) or ()
+        skip = self._skip_box(rect, dies, players=False)
         self._event("pull_out", targeted=True, target=[round(target[0]), round(target[1])],
-                    dist=round(math.hypot(target[0] - char[0], target[1] - char[1])))
+                    dist=round(math.hypot(target[0] - char[0], target[1] - char[1])), zone_n=len(inz),
+                    clean_s=round(clean_s or 0.0, 2), clean_need=self._clean_need(),
+                    skipped=[{"p": [round(p[0]), round(p[1])], "why": self._skip_why(p, k) or
+                              ("crown_or_corpse" if skip(p) else "none")} for p in inz])
         self.ctx.state["pull_trip"] = True
         why, phase, show_t, followers = None, "out", None, 0
         lost, end, best = 0, None, None
@@ -888,6 +1007,10 @@ class MeleeGuard:
                         why = "out_stuck"
                     if why:
                         phase = "back"
+                        if why == "zone_mob" and now - t0 < QUICK_BACK_SEC:
+                            self._raise_clean(now - t0)
+                        elif why != "zone_mob" and getattr(self, "clean_need", None) is not None:
+                            self.clean_need = None  # a trip that went out right: the setting again
                 if phase == "out":
                     near = [p for p in hits if math.hypot(p[0] - tgt[0], p[1] - tgt[1]) <= TRACK_PX * k]
                     pos = self.slide.pos
@@ -955,6 +1078,14 @@ class MeleeGuard:
         if rec:
             rec.count("pull_trips_n")
 
+    def _raise_clean(self, after):
+        """rc13.11.42 bosung (2): turned back for a zone monster QUICK_BACK_SEC after leaving = pull_clean_sec x 2 (<= 4 s)."""
+        old = self._clean_need()
+        new = max(old, min(CLEAN_RAISE_MAX_SEC, old * 2 if old > 0 else 0.5))
+        if new != old:
+            self.clean_need = new
+            self._event("pull_clean_raise", frm=old, to=new, after_s=round(after, 2))
+
     def _out_stuck(self, ref, now, k):
         """rc13.11.39 H: the ground has not slid OUT_STUCK_PX since ref for scan.pull_out_stuck_sec."""
         pos = self.slide.pos
@@ -963,6 +1094,8 @@ class MeleeGuard:
 
     def flush(self):
         """The hunt stops: the trip waiting for its followers is written now."""
+        if self.esc is not None:
+            self._trap_time(time.monotonic())
         if self.pending is not None:
             self._after_home(self.pending["t"] + AFTER_HOME_SEC, [])
 
@@ -988,3 +1121,153 @@ class MeleeGuard:
             self.pause_until = now + self.scan.pull_pause_sec
             self.ctx.state["lure_paused_until"] = time.time() + self.scan.pull_pause_sec
             self._event("pull_paused", s=self.scan.pull_pause_sec)
+
+    # -- TRAPPED (rc13.11.42)
+    def _pos(self, char):
+        """Our position on the ground (screen less the slide): fixed while we stand, moves with our walk."""
+        pos = self.slide.pos
+        return (char[0] - pos[0], char[1] - pos[1])
+
+    def _trail_note(self, now, char, k):
+        sec = getattr(self.scan, "trap_trail_sec", 30.0)
+        p = self._pos(char)
+        if not self.trail or math.hypot(p[0] - self.trail[-1][1][0], p[1] - self.trail[-1][1][1]) >= TRAIL_STEP_PX * k:
+            self.trail.append((now, p))
+        self.trail = [x for x in self.trail if now - x[0] <= sec]
+
+    def _trail_back(self, pos, k):
+        """The trail newest -> oldest in legs >= ESC_LEG_PX, until trap_probe_px x ESC_OUT_SHARE from ``pos``."""
+        out, last = [], pos
+        far = self.scan.trap_probe_px * k * ESC_OUT_SHARE
+        for _t, q in reversed(self.trail):
+            if math.hypot(q[0] - last[0], q[1] - last[1]) >= ESC_LEG_PX * k:
+                out.append(q)
+                last = q
+                if math.hypot(q[0] - pos[0], q[1] - pos[1]) >= far:
+                    return out
+        if self.trail and out and self.trail[0][1] != last:
+            out.append(self.trail[0][1])  # the oldest point, a short last leg
+        return out
+
+    def _trapped(self, now, rect, char):
+        k, pos = self._k(rect), self._pos(char)
+        n, spots = self.trap.n, len(self.trap.spots)
+        self.trap.reset()
+        goals = self._trail_back(pos, k)
+        e = self.esc
+        # the same spot again before the last escape's clock ran out (no kill since) = one episode, one clock
+        t0 = e["t0"] if e is not None and e.get("free_t") and now - e["t0"] < self.scan.trap_escape_max_sec else now
+        self.esc = {"t0": t0, "start": now, "pos0": pos, "goals": goals, "mode": "trail" if goals else "dir",
+                    "dirs": 0, "leg_from": pos, "move_pos": pos, "move_t": now, "goal": goals[0] if goals else None}
+        if not goals:
+            self._next_dir(rect, char)
+        rec = self.ctx.recorder
+        if rec:
+            rec.count("self_trapped")
+        self._event("self_trapped", n=n, monsters=spots, trail=len(goals), mode=self.esc["mode"],
+                    pos=[round(pos[0]), round(pos[1])])
+        self.ctx.log(f"WARNING: self_trapped - {n} stuck fights on {spots} monsters, we did not move: escaping "
+                     f"({'trail ' + str(len(goals)) + ' legs' if goals else '8 directions'})")
+        self._set(TRAPPED, "self_trapped")
+        self.ctx.state["next_after"] = "stuck"
+        self.last_click = None
+
+    def _next_dir(self, rect, char):
+        """The next of the 8 probe directions, the leader's way first, then +-45, +-90 ..."""
+        e, k = self.esc, self._k(rect)
+        c = self._zc(rect.w) or char
+        base = math.atan2(c[1] - char[1], c[0] - char[0]) if c != char else -math.pi / 2
+        i = e["dirs"] % 8
+        e["dirs"] += 1
+        a = base + math.radians(45 * ((i + 1) // 2) * (1 if i % 2 else -1))
+        pos = self._pos(char)
+        r = self.scan.trap_probe_px * k
+        e["mode"], e["leg_from"] = "dir", pos
+        e["goal"] = (pos[0] + r * math.cos(a), pos[1] + r * math.sin(a))
+
+    def _escape(self, now, rect, char, hits):
+        e, k, sc = self.esc, self._k(rect), self.scan
+        if now - e["t0"] >= sc.trap_escape_max_sec:
+            return self._trap_stop(now)
+        if self.ctx.state.get("hp_falling"):  # the one hitting us within melee_reach_px is fought, no other
+            reach = (getattr(sc, "melee_reach_px", 110) or 110) * k
+            near = [p for p in hits if not in_self(p, char)
+                    and math.hypot(foot(p, k)[0] - char[0], foot(p, k)[1] - char[1]) <= reach]
+            if near:
+                p = min(near, key=lambda q: math.hypot(q[0] - char[0], q[1] - char[1]))
+                self._fight(rect, char, [(p, 0.0)])
+                return True
+        pos = self._pos(char)
+        if math.hypot(pos[0] - e["move_pos"][0], pos[1] - e["move_pos"][1]) > ESC_MOVE_PX * k:
+            e["move_pos"], e["move_t"] = pos, now
+        # out = trap_probe_px from where we were stuck (a leg that only crosses the trap's own cell is no way out)
+        out = math.hypot(pos[0] - e["pos0"][0], pos[1] - e["pos0"][1]) >= sc.trap_probe_px * k
+        c = self._zc(rect.w)
+        if e["mode"] == "lead":  # on toward the leader's feet, round a wall when the minimap shows one
+            if c is None or math.hypot(c[0] - char[0], c[1] - char[1]) <= (sc.leader_stop_px + HOME_PX) * k:
+                if out:
+                    return self._trap_free(now, "leader")
+                return self._leg_fail(now, rect, char, pos)
+            how, wp = self.tg.route(c) if callable(getattr(self.tg, "route", None)) else (None, None)
+            to = wp if how == "detour" and wp is not None else c
+            e["goal"] = (to[0] - self.slide.pos[0], to[1] - self.slide.pos[1])
+        goal = e["goal"]
+        if math.hypot(goal[0] - pos[0], goal[1] - pos[1]) <= HOME_PX * k:
+            if e["mode"] == "trail":
+                e["goals"].pop(0)
+                if not e["goals"]:
+                    if out:
+                        return self._trap_free(now, "trail")
+                    return self._leg_fail(now, rect, char, pos)
+                e["goal"] = e["goals"][0]
+            elif e["mode"] == "dir":
+                e["mode"] = "lead"
+            e["move_t"] = now
+        elif now - e["move_t"] >= ESC_STILL_SEC:  # this leg does not move us
+            moved = math.hypot(pos[0] - e["leg_from"][0], pos[1] - e["leg_from"][1])
+            if e["mode"] == "lead" and out:
+                return self._trap_free(now, "lead_stop")  # out of the trap already, the beat takes over
+            if e["mode"] == "dir" and moved >= sc.trap_probe_px * k * ESC_DIR_SHARE:
+                e["mode"] = "lead"
+                e["move_t"] = now
+            else:
+                return self._leg_fail(now, rect, char, pos)
+        g = e["goal"]
+        self.walk(rect, char, (g[0] + self.slide.pos[0], g[1] + self.slide.pos[1]), "escape")
+        return True
+
+    def _leg_fail(self, now, rect, char, pos):
+        e = self.esc
+        moved = math.hypot(pos[0] - e["leg_from"][0], pos[1] - e["leg_from"][1])
+        self._event("trap_leg_fail", mode=e["mode"], moved=round(moved), dirs=e["dirs"])
+        self._next_dir(rect, char)
+        e["move_t"], self.last_click = now, None
+        return True
+
+    def _trap_time(self, now):
+        rec = self.ctx.recorder
+        if rec and self.esc is not None and not self.esc.get("free_t"):
+            rec.count("trapped_ms", round(1000 * (now - self.esc["start"])))
+
+    def _trap_free(self, now, via):
+        e = self.esc
+        pos = self._pos(self._char) if self._char else e["pos0"]
+        self._trap_time(now)
+        e["free_t"] = now
+        self._event("trap_free", via=via, s=round(now - e["start"], 1),
+                    moved=round(math.hypot(pos[0] - e["pos0"][0], pos[1] - e["pos0"][1])))
+        self.dir, self.last_click = None, None  # a guard spot with a way to the leader (spot)
+        self._set(CLEAR, "trap_free")
+        return True
+
+    def _trap_stop(self, now):
+        e = self.esc
+        s = round(now - e["t0"])
+        self._trap_time(now)
+        e["free_t"] = now
+        self._event("trap_stop", s=s, mode=e["mode"], dirs=e["dirs"])
+        self.ctx.state["self_trapped_stop"] = s
+        self.ctx.log(f"WARNING: self_trapped - still stuck after {s} s of escape: the hunt stops, move the character out")
+        beep(False)
+        self.ctx.request_stop()
+        return True

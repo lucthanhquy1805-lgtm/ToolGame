@@ -124,6 +124,8 @@ class ControlPanel(Panel):
                 warnings.append(self.t("warn_no_heal"))
             if st.get("town_failed"):  # rc13.11.17
                 red.append(self.t("warn_town_failed", slot=st["town_failed"]))
+            if st.get("self_trapped_stop"):  # rc13.11.42: melee_guard stopped the hunt, the knight is shut in
+                red.append(self.t("warn_self_trapped", s=st["self_trapped_stop"]))
             if st.get("town_slot_empty"):
                 warnings.append(self.t("warn_town_slot_empty", slot=st["town_slot_empty"]))
             if running and st.get("idle_warn"):  # rc13.11.30 (7): standing with monsters on screen

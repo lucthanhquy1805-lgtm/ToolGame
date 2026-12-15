@@ -62,6 +62,14 @@ def check(cond, msg):
     return cond
 
 
+def _crosses(p, q, a, b):
+    """Segment p-q crosses (or touches) segment a-b."""
+    def side(u, v, w):
+        return (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0])
+    d1, d2, d3, d4 = side(a, b, p), side(a, b, q), side(p, q, a), side(p, q, b)
+    return d1 * d2 <= 0 and d3 * d4 <= 0 and (d1, d2) != (0, 0)
+
+
 # ------------------------------------------------------------------------------------------------ fake clock
 class Clock:
     def __init__(self, game):
@@ -164,6 +172,8 @@ class FakeGame:
         self._crown_i = 0
         self.wall = wall  # x of a vertical fence in world px: the character never crosses it
         self.blockers = []  # rc13.11.39: [(x, y, r)] world px - a body (the wizard) a ground walk never enters
+        self.player_names = False  # rc13.11.42 bosung: a blue name drawn over every member (party_bars.name_near)
+        self.walls = []  # rc13.11.42: [((x1, y1), (x2, y2))] world px - a fence no walk crosses (ground or drag)
         self.hp, self.mp, self.mp_max, self.mp_regen = 100, mp, mp_max, MP_REGEN
         self.mouse = (0, 0)
         self.down = None  # (screen point, what was under it) at mouse_down
@@ -230,6 +240,8 @@ class FakeGame:
         nx, ny = self.P[0] + dx * k, self.P[1] + dy * k
         if self.wall is not None and (self.P[0] - self.wall) * (nx - self.wall) <= 0:
             return False  # the fence: stuck where we are
+        if any(_crosses(self.P, (nx, ny), a, b) for a, b in self.walls):
+            return False  # rc13.11.42: a field / a wall, for every walk
         if self.target is None and any(mo.block and math.hypot(mo.x - nx, mo.y - ny) < BLOCK_PX for mo in self.alive()):
             return False  # rc13.11.36: a monster standing in the way of a ground walk
         hit = next(((bx, by, br) for bx, by, br in self.blockers if math.hypot(bx - nx, by - ny) < br), None)
@@ -329,6 +341,8 @@ class FakeGame:
             sx, sy = self.screen((px_, py_))
             if 0 <= sx < W and 0 <= sy < H:
                 cv2.rectangle(img, (int(sx) - 16, int(sy) - 22), (int(sx) + 16, int(sy) + 22), MAGENTA, -1)
+                if self.player_names:
+                    cv2.rectangle(img, (int(sx) - 20, int(sy) - 50), (int(sx) + 20, int(sy) - 36), (255, 0, 0), -1)
         for mo in self.monsters:
             sx, sy = self.screen((mo.x, mo.y))
             if not (0 <= sx < W and 0 <= sy < H):
@@ -3749,6 +3763,7 @@ def sc_g34():
     def scene(acc, game, run, m):
         lx, ly = game.leader
         game.players = [(lx + 60, ly - 70)]
+        game.player_names = True  # rc13.11.42 bosung: a member whose blue name reads does not keep the zone busy
         _feet(game, -120, 90, hp_sec=2.0, aggro_px=0)
         _feet(game, 330, 0, hp_sec=2.0, aggro_px=0)
         press = game.press_at
@@ -3826,7 +3841,98 @@ def sc_g36():
     return r, res
 
 
-SCENARIOS = {"g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g22": sc_g22, "g23": sc_g23, "g24": sc_g24, "g25": sc_g25, "g26": sc_g26, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
+def _pocket(game, open_e=True):
+    """rc13.11.42: walls round the guard spot (world (0, 0)) x -40..60, y -40..40; open to the E (or shut)."""
+    n, s_, w = ((-40, -40), (60, -40)), ((-40, 40), (60, 40)), ((-40, -40), (-40, 40))
+    game.walls = [n, s_, w] + ([] if open_e else [((60, -40), (60, 40))])
+
+
+def _trap_monsters(g):
+    """Two zone monsters N of the pocket (feet 180 / 205 px from the leader's): straight walks from inside hit the wall."""
+    g._b = _feet(g, 60, -170, hp_sec=2.0, aggro_px=0)
+    g._a = _feet(g, 140, -150, hp_sec=2.0, aggro_px=0)
+
+
+def sc_g37():
+    """rc13.11.42 (013754: 165 approach_stuck, the knight shut in a field): we walked into a pocket shut on 3 sides, the
+    zone monsters stand outside -> self_trapped, back out along the trail, both killed; no endless stuck loop."""
+    def scene(acc, game, run, m):
+        _pocket(game)
+        game.P = [game.leader[0] + 300, game.leader[1]]  # E of the pocket: the follow walks in through its mouth
+        _at_t(game, 4.0, lambda g: _trap_monsters(g))
+    r, res, m = _guard_run("g37", scene, seconds=40.0, mode="drag", abandon_ok=True, idle_max=3.0)
+    g = r.game
+    tr = [e for e in r.events if e["kind"] == "self_trapped"]
+    fr = [e for e in r.events if e["kind"] == "trap_free"]
+    stuck_after = [e for e in r.events if e["kind"] == "approach_stuck" and fr and e["t"] > fr[0]["t"]]
+    sm = r.summary or {}
+    res.update(trapped=[(round(e["t"], 1), e.get("mode"), e.get("trail")) for e in tr],
+               free=[(round(e["t"], 1), e.get("via"), e.get("moved")) for e in fr],
+               a_dead=g._a.dead_t and round(g._a.dead_t, 1), b_dead=g._b.dead_t and round(g._b.dead_t, 1),
+               stuck_after=len(stuck_after), self_trapped_n=sm.get("self_trapped_n"), trapped_s=sm.get("trapped_s"))
+    check(tr and tr[0].get("mode") == "trail", f"g37: self_trapped, escape by the trail ({res['trapped']})")
+    check(fr and fr[0].get("via") == "trail", f"g37: out along the trail ({res['free']})")
+    check(g._a.dead_t is not None and g._b.dead_t is not None, f"g37: both killed ({res['a_dead']}, {res['b_dead']})")
+    check(len(tr) == 1 and not stuck_after, f"g37: trapped once, no stuck fight after ({len(tr)}, {len(stuck_after)})")
+    check(sm.get("self_trapped_n") == 1 and (sm.get("trapped_s") or 0) > 0, f"g37: summary {sm.get('self_trapped_n')} "
+                                                                            f"/ {sm.get('trapped_s')} s")
+    return r, res
+
+
+def sc_g38():
+    """rc13.11.42: shut in on every side -> self_trapped, 8 directions tried, trap_escape_max_sec later the hunt stops
+    (event trap_stop, red line), no endless loop."""
+    def scene(acc, game, run, m):
+        _pocket(game, open_e=False)
+        _at_t(game, 2.0, lambda g: _trap_monsters(g))
+    r, res, m = _guard_run("g38", scene, seconds=90.0, mode="drag", abandon_ok=True, idle_max=99.0, record_ok=False)
+    g = r.game
+    tr = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "self_trapped"]
+    st = [e for e in r.events if e["kind"] == "trap_stop"]
+    stuck_after = [e for e in r.events if e["kind"] == "approach_stuck" and tr and r.rec_t0 + e["t"] > tr[0]]
+    fails = [e for e in r.events if e["kind"] == "trap_leg_fail"]
+    sm = r.summary or {}
+    stop_t = r.rec_t0 + st[0]["t"] if st else None
+    res.update(trapped=[round(t, 1) for t in tr], stop=stop_t and round(stop_t, 1), end=round(g.t, 1),
+               leg_fails=len(fails), stuck_after=len(stuck_after), red=r.s.ctx.state.get("self_trapped_stop"),
+               trapped_s=sm.get("trapped_s"))
+    check(len(tr) == 1 and st and 29 <= stop_t - tr[0] <= 32, f"g38: trap_stop {res['stop']} ~30 s after self_trapped "
+                                                               f"{res['trapped']}")
+    check(g.t < 60.0, f"g38: the hunt ended (game clock {g.t:.1f} s of 90)")
+    check(len(fails) >= 8 and not stuck_after, f"g38: 8+ directions tried ({len(fails)}), no stuck fight while "
+                                               f"escaping ({len(stuck_after)})")
+    check(res["red"], f"g38: the red UI line state ({res['red']})")
+    return r, res
+
+
+def sc_g39():
+    """rc13.11.42 bosung T (020142 t 189.51 / 191.38: a box on a member read "player", left out of the zone count, the pull
+    went out and turned back 0.4 s later): a zone monster stands on a member's body (no blue name), its first hovers read
+    ground -> the zone stays busy (body_hold_sec), no pull trip while it lives, hovered again and killed."""
+    def scene(acc, game, run, m):
+        lx, ly = game.leader
+        game.players = [(lx + 60, ly - 100)]
+
+        def add(g):
+            g._a = g.add(lx + 60, ly - 100, hp_sec=2.0, aggro_px=0, plate=cv2.imread(os.path.join(
+                ROOT, "lineage_auto", "data", "monsters", "names", "blessed_orc", "orc_warrior.png"), cv2.IMREAD_GRAYSCALE))
+            g._a.blind_until = g.t + 2.5  # the first hovers read ground (020142: "player_member")
+        _at_t(game, 2.0, add)
+        _feet(game, 330, 0, hp_sec=2.0, aggro_px=0)  # outside: the lure target
+    r, res, m = _guard_run("g39", scene, seconds=30.0, mode="drag", record_ok=False, idle_max=5.5)  # body_hold_sec 3 s + the hovers
+    a = r.game._a
+    outs = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "pull_out"]
+    early = [t for t in outs if 2.0 <= t < (a.dead_t or 99)]
+    body = sum(1 for e in r.events if e["kind"] == "target_pick" and any(x.get("why") == "body" for x in e.get("skipped")
+                                                                          or ()))
+    res.update(dead=a.dead_t and round(a.dead_t, 2), pull_out=[round(t, 2) for t in outs[:3]], early=early,
+               picks_with_body_skip=body)
+    check(a.dead_t is not None, f"g39: the monster on the member killed ({res['dead']})")
+    check(not early, f"g39: no pull trip while it lives ({res['pull_out']})")
+    return r, res
+
+
+SCENARIOS = {"g37": sc_g37, "g38": sc_g38, "g39": sc_g39, "g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g22": sc_g22, "g23": sc_g23, "g24": sc_g24, "g25": sc_g25, "g26": sc_g26, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
              "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "g12": sc_g12, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "f2": sc_f2,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5,

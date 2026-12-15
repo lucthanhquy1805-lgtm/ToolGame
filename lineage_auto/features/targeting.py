@@ -1380,6 +1380,7 @@ class TargetingFeature(Feature):
         shows says it is no monster - a party member (blue name: that member is banned, else the spot) or a catalog
         entry flagged no_attack / npc (the spot is banned). -> why or None. One grab after the hover."""
         on = self.on_player(local_xy)  # rc13.11.11 B1: no ban (players walk)
+        self.last_reject = None  # rc13.11.42 bosung: (why, a blue name read) for melee_guard's zone count
         try:
             frame = self.ctx.grabber.grab_bgr(rect)
         except Exception:
@@ -1393,8 +1394,10 @@ class TargetingFeature(Feature):
             # a 1-2 syllable name is no proof: 곰 / 늑대 are read out of plain scenery (pc03 t 75: on a member's own body)
             mob = entry is not None and reader.catalog.is_monster(entry["class"]) and len(
                 entry["name"].replace(" ", "")) >= NAME_PROOF_LEN
-            if not mob or party_bars.name_near(frame, *local_xy):
+            blue = bool(party_bars.name_near(frame, *local_xy))
+            if not mob or blue:
                 self._note_miss(local_xy)  # not hovered again at once, no ban
+                self.last_reject = (f"player_{on}", blue)
                 rec = self.ctx.recorder
                 if rec:
                     rec.event("target_reject", why=f"player_{on}", point=[int(local_xy[0]), int(local_xy[1])])
@@ -1416,6 +1419,7 @@ class TargetingFeature(Feature):
                 why = f"no_attack {entry['class']}"
         if why is None:
             return None
+        self.last_reject = (why, why == "member_name")
         team = getattr(self, "_team", [])
         near = [m for m in team if math.hypot(m[0] - local_xy[0], m[1] - local_xy[1]) <= MEMBER_HIT_PX]
         if why == "member_name" and near:

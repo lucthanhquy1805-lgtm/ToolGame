@@ -508,6 +508,17 @@ class ScanSettings:
     # a guarding sword whose walk to a zone monster stands walks round the group once - a point this far from the
     # leader's feet on the monster's side - then drags it again
     detour_r_px: int = 120
+    # rc13.11.42 (013754: 165 approach_stuck, the knight itself shut in a field): this many stuck fights in a row on
+    # different monsters while we did not move = WE are stuck; escape back along the trail of the last trap_trail_sec,
+    # else trap_probe_px steps in 8 directions; still stuck after trap_escape_max_sec = the bot stops
+    trap_stuck_n: int = 3
+    trap_trail_sec: float = 30.0
+    trap_probe_px: int = 80
+    trap_escape_max_sec: float = 30.0
+    # rc13.11.42 bosung (020142 t 191.38: a box the hover called "member" left out of the zone count, the zone read clean,
+    # the pull went out and turned back in 0.4 s): a zone box skipped as a person's body without a readable blue name
+    # keeps the zone "not clean" for the pull this long (then it is hovered again)
+    body_hold_sec: float = 3.0
     melee_rev: int = MELEE_REV
     # the lure (melee pull): back for the leader (a fightable monster in its zone / its party bar under this %), who
     # follows on the way home, a trip "works" when a monster from that way enters the zone and dies in
@@ -705,6 +716,11 @@ class ScanSettings:
             leader_switch_px=min(300, max(0, int(data.get("leader_switch_px", 60)))),
             leader_switch_max=min(5, max(0, int(data.get("leader_switch_max", 1)))),
             detour_r_px=min(400, max(0, int(data.get("detour_r_px", 120)))),
+            trap_stuck_n=min(20, max(2, int(data.get("trap_stuck_n", 3)))),
+            trap_trail_sec=min(300.0, max(0.0, float(data.get("trap_trail_sec", 30.0)))),
+            trap_probe_px=min(400, max(20, int(data.get("trap_probe_px", 80)))),
+            trap_escape_max_sec=min(600.0, max(5.0, float(data.get("trap_escape_max_sec", 30.0)))),
+            body_hold_sec=min(60.0, max(0.0, float(data.get("body_hold_sec", 3.0)))),
             melee_rev=MELEE_REV,
             pull_abort_on_zone_mob=bool(data.get("pull_abort_on_zone_mob", True)),
             pull_abort_leader_hp=min(100, max(0, int(data.get("pull_abort_leader_hp", 80)))),
