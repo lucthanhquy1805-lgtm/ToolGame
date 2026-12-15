@@ -76,8 +76,9 @@ def guard(scan, center=(500.0, 330.0), crown=(500, 193), team=(), on_player=None
 # ------------------------------------------------------------------------------------------------------------ units
 def units():
     sc = ScanSettings()
-    check((sc.leader_switch_max, sc.detour_r_px, sa_mod.IDLE_MIN_READS, cb.UNRELIABLE_NO_HIT_MULT) == (1, 120, 6, 3),
-          "settings: leader_switch_max 1, detour_r_px 120, IDLE_MIN_READS 6, x3")
+    # rc13.11.42 bosung2: the x3 of bosung2 is gone (021539: every no_hit at 6 s with the setting at 2 s) - x1
+    check((sc.leader_switch_max, sc.detour_r_px, sa_mod.IDLE_MIN_READS, cb.UNRELIABLE_NO_HIT_MULT) == (1, 120, 6, 1),
+          "settings: leader_switch_max 1, detour_r_px 120, IDLE_MIN_READS 6, x1 (rc13.11.42)")
 
     # N: one set of counters for the rule, the recorder (summary) and the event
     rec = Rec()
@@ -93,11 +94,12 @@ def units():
     check(on_at == 6 and rec.counts["self_idle_reads"] == sa.idle_reads == 8 and round(pct, 1) == round(sa.idle_pct(), 1)
           and [k for k, _ in rec.events] == ["swing_unreliable"],
           f"N: on at the 6th still read (5 of 6 'swinging'), summary {pct:.1f} % = rule {sa.idle_pct():.1f} %")
-    # N bosung2: trusted no more -> the order again after 3 x 2 s, not 2 s
+    # N bosung2 (rc13.11.42: x1): trusted no more -> the order again after redrag_no_hit_sec
     a = cb.redrag_why(102.5, 100.0, False, 0.0, sc, swing_t=None, no_hit_mult=cb.UNRELIABLE_NO_HIT_MULT)
     b = cb.redrag_why(106.0, 100.0, False, 0.0, sc, swing_t=None, no_hit_mult=cb.UNRELIABLE_NO_HIT_MULT)
     c = cb.redrag_why(102.0, 100.0, False, 0.0, sc, swing_t=None)
-    check((a, b, c) == (None, "no_hit", "no_hit"), f"N: unreliable no_hit at 2.5 s {a}, 6 s {b}; trusted 2 s {c}")
+    check((a, b, c) == ("no_hit", "no_hit", "no_hit"), f"N (rc13.11.42): unreliable no_hit at 2.5 s {a}, 6 s {b}; "
+                                                       f"trusted 2 s {c}")
 
     # bosung3: _better never offers a monster farther from us than the lock
     g = guard(sc)

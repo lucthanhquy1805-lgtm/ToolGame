@@ -79,8 +79,13 @@ DETOUR_STILL_SEC = 0.4  # ... and gives up when it has not moved us by then
 # feet out of melee_reach_px before the first hit cannot be swinging - those fight reads train the J check too
 STILL_PROOF_SEC = 0.4
 # rc13.11.41 N bosung2 (seq_104 / seq_146: 7 s without an order, the knight swinging all along): a swing reader not trusted
-# renews the order only when the lock still lives this many x redrag_no_hit_sec after the last one (not every 2 s)
-UNRELIABLE_NO_HIT_MULT = 3
+# renews the order only when the lock still lives this many x redrag_no_hit_sec after the last one (not every 2 s).
+# rc13.11.42 bosung2 (021539: 13 no_hit redrags, every one at 6.0-6.2 s with the setting at 2.0, ~50 s standing): 1 -
+# redrag_no_hit_sec after the order (or the last swing of a trusted reader), whatever the reader
+UNRELIABLE_NO_HIT_MULT = 1
+# rc13.11.42 bosung2 (3): a drag point on a person's body (ours, the leader's, a member's column) moves down the box this
+# many px at a time, BODY_LOW_PX at most (the feet half), so the press is on the monster, not on the person
+BODY_LOW_PX = 32
 
 
 def redrag_why(now, drag_t, exp_hit, drift_px, scan, k=1.0, swing_t=None, no_hit_mult=1.0):
@@ -188,7 +193,7 @@ NEAR_UNREACH_SEC = 4.0
 SWORD_UNREACH_SEC = 6.0
 FLED_SEC = 4.0
 # lock_left reasons (event lock_left, summary switch_while_alive / kill_rate_locked)
-LOCK_LEFT_WHY = {"gone": "dead", "unreachable": "unreachable", "approach_stuck": "unreachable", "no_progress": "unreachable", "wall": "unreachable",
+LOCK_LEFT_WHY = {"gone": "dead", "unreachable": "unreachable", "approach_stuck": "unreachable", "no_hit": "unreachable", "no_progress": "unreachable", "wall": "unreachable",
                  "no_sword_lock": "unreachable", "ring_gone": "unreachable", "fled": "fled", "town": "town",
                  "char_dead": "town", "stopped": "town", "pull_danger": "town", "switch": "switch",
                  "far_stall": "unreachable", "rescue": "rescue"}
@@ -857,6 +862,13 @@ class CombatFeature(Feature):
             self._skipped["player"] = self._skipped.get("player", 0) + 1
             self._event("player_skip", who=who, point=[int(screen_x - rect.x), int(screen_y - rect.y)], why=why)
             return False
+        if self._guard():
+            lp = (screen_x - rect.x, screen_y - rect.y)
+            q = self._off_body(lp, rect)
+            if q != lp:
+                self._event("drag_off_body", frm=[round(lp[0]), round(lp[1])], to=[round(q[0]), round(q[1])], why=why)
+                screen_x, screen_y = rect.to_screen(*q)
+                cursor = None  # the proof was for the old point: read the cursor where we press
         fresh = self._fresh((screen_x - rect.x, screen_y - rect.y)) if cursor is None else None
         self.input.move(screen_x, screen_y)
         if fresh and not self._bow():
@@ -2716,6 +2728,27 @@ class CombatFeature(Feature):
         self._detour_shift = -1
         return clip(q)
 
+    def _off_body(self, p, rect):
+        """rc13.11.42 bosung2 (3): a press point on a person (our sprite: in_self; the leader's / a member's column:
+        targeting.on_player) -> a point lower in the same box, scan.body_margin_px steps down to BODY_LOW_PX, that is
+        off the person with body_margin_px to spare; none = ``p`` (the fight then needs a real hit: no_hit_leave)."""
+        k = rect.w / 1280.0
+        char = self.ctx.char_pos(rect)
+        on_player = getattr(self.targeting, "on_player", None)
+
+        def body(q):
+            return bool((char is not None and in_self(q, char)) or (callable(on_player) and on_player(q) is not None))
+        if not body(p):
+            return p
+        m = max(1.0, float(getattr(self.account.scan, "body_margin_px", 8))) * k
+        dy = m
+        while dy <= BODY_LOW_PX * k:
+            q = (p[0], p[1] + dy)
+            if not body(q) and not body((q[0], q[1] + m)):
+                return (int(q[0]), int(q[1]))
+            dy += m
+        return p
+
     def _ground_free(self, q, anchor, k):
         """rc13.11.42 bosung: a walk click at ``q`` lands on free ground - no box / person under it, no minimap wall."""
         tg = getattr(self, "targeting", None)  # bare test doubles have none
@@ -3022,6 +3055,9 @@ class CombatFeature(Feature):
         # rc13.11.41 O / S (235529: 15 leader_switch, 4 chains of 2 in < 2 s, 11 after the fight's first melee_attack):
         # scan.leader_switch_max switches a fight, only before its first melee_attack (melee_ever is never reset)
         melee_ever = False
+        # rc13.11.42 bosung2 (2): a real hit seen this fight (a trusted swing read / an EXP tick) - else no_hit_redrag_max
+        # no_hit orders = the lock is left (021539 t 272.8: 9.5 s on a box over a member, the knight swung at another)
+        hit_proof, no_hits = False, 0
         try:
             while self.ctx.running and bursts < MAX_COMBAT_BURSTS:
                 gap = FIGHT_MIN_BEAT_SEC - (time.time() - beat_t)  # rc13.11.33 A2: no fixed sleep, a floor only
@@ -3192,9 +3228,19 @@ class CombatFeature(Feature):
                     # rc13.11.41 bosung2: then only after UNRELIABLE_NO_HIT_MULT x redrag_no_hit_sec without a kill
                     unrel = bool(self.ctx.state.get("swing_unreliable"))
                     swing_t = None if unrel else self._self().last_swing
+                    if exp_hit or (swing_t or 0.0) >= self._fight_start + SWING_CARRY_SEC:
+                        hit_proof = True
                     why = redrag_why(now_d, self._hold_t, exp_hit, math.hypot(ag[0] - drag_g[0], ag[1] - drag_g[1]),
                                      scan, rect.w / 1280.0, swing_t=swing_t,
                                      no_hit_mult=UNRELIABLE_NO_HIT_MULT if unrel else 1.0)
+                    if why == "no_hit" and not hit_proof:
+                        if no_hits >= int(getattr(scan, "no_hit_redrag_max", 2)):
+                            ban = float(getattr(scan, "no_hit_ban_sec", 2.0))  # melee_guard skips the spot that long
+                            self._event("no_hit_leave", n=no_hits, s=round(now_d - started, 2), foot=round(fdist),
+                                        dist=round(dist), ban_s=ban)
+                            return self._finish(target, "no_hit", anchor, f"no hit seen after {no_hits} no_hit orders "
+                                                                          f"({now_d - started:.1f}s)")
+                        no_hits += 1
                     if why:
                         self._event("redrag", why=why, foot=round(fdist), dist=round(dist),
                                     s=round(now_d - self._hold_t, 2))

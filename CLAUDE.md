@@ -995,6 +995,15 @@ The dev machine has no game; the bot will run on a separate game PC.
   (`on_player`, a team anchor within MEMBER_HIT_PX) / a minimap wall (`_ground_free`) by `DETOUR_SHIFTS` (+-0.35 rad round
   the leader's feet, then 1.35 x the radius), event detour `shift` (-1 = none free). FakeGame `player_names` draws a blue
   name over members (g34 sets it: its member must not block the pull).
+  Bosung2 (prince sword mG1RN30H/rc131141_1216_0020/20261216_021539_hunt, json; 13 redrag no_hit all at 6.0-6.2 s with
+  redrag_no_hit_sec 2.0: `swing_unreliable` + `self_active` lived on in ctx.state from the hunt before, no event) -
+  `session.start` drops both, `combat.UNRELIABLE_NO_HIT_MULT` 1 (no_hit = redrag_no_hit_sec after the order). A guarding
+  sword's fight is "hit" only on a trusted swing (after SWING_CARRY_SEC) or an EXP tick; `scan.no_hit_redrag_max` 2 no_hit
+  orders without one = outcome `no_hit` (event no_hit_leave, lock_left unreachable, melee_guard STUCK_OUTCOMES: spot skipped
+  `scan.no_hit_ban_sec` 2, next by the leader order). `combat._off_body`: a guarding sword's press point on a person
+  (in_self / on_player) moves down its box `scan.body_margin_px` 8 at a time up to `BODY_LOW_PX` 32 (event drag_off_body;
+  all on the body = kept, the no_hit rule decides). 021539 t 272.76: the "lock" was a purple-robed member, the knight
+  swung at the spear orc by the tree (f_00243 / 244 / 246; chat_kill 두다-마라 오크); mark hovers did not move it.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

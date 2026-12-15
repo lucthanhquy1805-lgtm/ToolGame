@@ -13,7 +13,14 @@ Replay: self_trapped within the first 10 s (stuck at t 3.0 / 7.1 / 10.1), the 16
 bosung (records_game/mG1RN30H/rc131141_1216_0001/20261216_020142_hunt, rc13.11.41, 388 s):
 T  a zone box skipped as a body without a blue name keeps the zone busy body_hold_sec (the t 191.38 trip does not go);
    a trip turned back for a zone monster within QUICK_BACK_SEC doubles pull_clean_sec (<= 4 s); pull_out details.
-R  the detour point leaves a body / box / minimap wall (t 72.7: (530, 311) on the box (524, 343))."""
+R  the detour point leaves a body / box / minimap wall (t 72.7: (530, 311) on the box (524, 343)).
+bosung2 (records_game/mG1RN30H/rc131141_1216_0020/20261216_021539_hunt, rc13.11.41, 285 s: 13 redrag no_hit, every one at
+6.0-6.2 s with redrag_no_hit_sec 2.0 - swing_unreliable inherited from the hunt before, UNRELIABLE_NO_HIT_MULT 3):
+1  no_hit = redrag_no_hit_sec after the order (x1), session.start drops self_active / swing_unreliable;
+2  no real hit (trusted swing / EXP tick) after no_hit_redrag_max no_hit orders = the lock is left (outcome no_hit), its spot
+   skipped no_hit_ban_sec, the next by the leader order (t 272.76: the "lock" was a party member's body);
+3  a drag point on a person moves down its box body_margin_px at a time (combat._off_body).
+Replayed on the events (no swing reads in a record = the worst case: only EXP ticks prove a hit)."""
 import json
 import math
 import os
@@ -32,6 +39,7 @@ from lineage_auto.vision.minimap import Minimap  # noqa: E402
 
 REC = "records_game/mG1RN30H/rc131140_1215_2155/20261216_013754_hunt_dangchay"
 REC2 = "records_game/mG1RN30H/rc131141_1216_0001/20261216_020142_hunt"
+REC3 = "records_game/mG1RN30H/rc131141_1216_0020/20261216_021539_hunt"
 FAILS = []
 
 
@@ -221,12 +229,134 @@ def replay_bosung(path):
     check(any(t == 72.72 and not free for t, _m, free in rows), f"R: t 72.72's point (on a box) is moved now ({rows})")
 
 
+def units_bosung2():
+    from lineage_auto.features import combat as cb
+    from lineage_auto.runtime import session as ss
+    sc = ScanSettings()
+    check((sc.no_hit_redrag_max, sc.no_hit_ban_sec, sc.body_margin_px, cb.UNRELIABLE_NO_HIT_MULT) == (2, 2.0, 8, 1),
+          "bosung2: no_hit_redrag_max 2, no_hit_ban_sec 2, body_margin_px 8, no x3")
+    check(cb.redrag_why(12.0, 10.0, False, 0.0, sc, no_hit_mult=cb.UNRELIABLE_NO_HIT_MULT) == "no_hit",
+          "bosung2: an untrusted reader orders again at redrag_no_hit_sec")
+    src = open(ss.__file__, encoding="utf-8").read()
+    check('"self_active", "swing_unreliable"' in src, "bosung2: session.start drops the swing reader and its flag")
+    check("no_hit" in mg.STUCK_OUTCOMES and cb.LOCK_LEFT_WHY.get("no_hit") == "unreachable",
+          "bosung2: no_hit = a stuck outcome (skipped, the next picked)")
+    # 3: _off_body on a box over a person's column
+    obj = types.SimpleNamespace(account=types.SimpleNamespace(scan=sc),
+                                ctx=types.SimpleNamespace(char_pos=lambda r: (640, 380)),
+                                targeting=types.SimpleNamespace(on_player=lambda q: "member" if q[1] < 455 else None))
+    rect = types.SimpleNamespace(w=1280)
+    q = cb.CombatFeature._off_body(obj, (639, 440), rect)
+    check(q[1] >= 455 + 0 and q[1] - 440 <= cb.BODY_LOW_PX and q[0] == 639, f"3: point moved below the body ({q})")
+    obj.targeting.on_player = lambda q: "member"
+    check(cb.CombatFeature._off_body(obj, (639, 440), rect) == (639, 440), "3: a box all on a body keeps its point")
+    from lineage_auto.ui import i18n
+    from lineage_auto.ui.panels import scan_panel
+    keys = {f[0] for f in scan_panel.FIELDS}
+    check({"no_hit_redrag_max", "no_hit_ban_sec", "body_margin_px"} <= keys, "bosung2: Hunt tab rows")
+    for lang in ("ko", "en", "vi"):
+        d = i18n.I18N[lang]
+        for k in ("scan_no_hit_max", "scan_no_hit_ban", "scan_body_margin"):
+            check(k in d and k + "_tip" in d, f"bosung2: i18n {lang} {k}")
+
+
+def sim_no_hit(ev, sc, mult):
+    """The guarding sword's order loop on recorded events: orders = drag_chat, proofs = exp_tick (no swing reads in a
+    record). -> [{start, end, rec_end, outcome, no_hit_s [..], proof, left}]"""
+    from lineage_auto.features import combat as cb
+    fights, cur = [], None
+    for e in ev:
+        if e["kind"] == "drag_chat" and cur is None:
+            cur = {"start": e["t"], "marks": []}
+        elif cur is not None and e["kind"] in ("exp_tick", "drag_chat") or (cur is not None and e["kind"] == "redrag"
+                                                                             and e.get("why") == "drift"):
+            cur["marks"].append((e["t"], e["kind"]))
+        if e["kind"] == "fight_end" and cur is not None:
+            cur["rec_end"], cur["outcome"] = e["t"], e["outcome"]
+            fights.append(cur)
+            cur = None
+    out = []
+    for f in fights:
+        drag_t, proof, n, s_list, t, end, left = f["start"], False, 0, [], f["start"], f["rec_end"], False
+        marks = sorted(f["marks"])
+        while t < f["rec_end"]:
+            t = round(t + 0.05, 3)
+            while marks and marks[0][0] <= t:
+                mt, kind = marks.pop(0)
+                if kind == "exp_tick":
+                    proof, drag_t = True, mt
+            if cb.redrag_why(t, drag_t, False, 0.0, sc, no_hit_mult=mult) == "no_hit":
+                s_list.append(round(t - drag_t, 2))
+                if not proof and n >= sc.no_hit_redrag_max:
+                    end, left = t, True
+                    break
+                n += 1 if not proof else 0
+                drag_t = t
+        out.append({"start": f["start"], "end": end, "rec_end": f["rec_end"], "outcome": f["outcome"], "proof": proof,
+                    "no_hit_s": s_list, "left": left})
+    return out
+
+
+def table_row(name, ev, sc):
+    from lineage_auto.features import combat as cb
+    rec_nh = [e["s"] for e in ev if e["kind"] == "redrag" and e.get("why") == "no_hit"]
+    rec_long = sum(1 for e in ev if e["kind"] == "fight_end" and e.get("seconds", 0) > 12)
+    kn = sorted(e["ms"] for e in ev if e["kind"] == "kill_next")
+    p90 = kn[min(len(kn) - 1, int(0.9 * len(kn)))] if kn else None
+    sim = sim_no_hit(ev, sc, cb.UNRELIABLE_NO_HIT_MULT)
+    new_nh = [s for f in sim for s in f["no_hit_s"]]
+    new_long = sum(1 for f in sim if f["end"] - f["start"] > 12)
+    print(f"   {name}: before no_hit {len(rec_nh)} (s {min(rec_nh, default=0)}-{max(rec_nh, default=0)}), fights > 12 s "
+          f"{rec_long}, kill_next p90 {p90} ms | after no_hit {len(new_nh)} (s {min(new_nh, default=0)}-"
+          f"{max(new_nh, default=0)}), fights > 12 s {new_long}, left without a hit {sum(f['left'] for f in sim)}")
+    return sim, new_nh
+
+
+def replay_bosung2(path):
+    ev = [json.loads(x) for x in open(os.path.join(path, "events.jsonl"), encoding="utf-8") if x.strip()]
+    fr = [json.loads(x) for x in open(os.path.join(path, "frames.jsonl"), encoding="utf-8") if x.strip()]
+    sc = ScanSettings()
+    sc.redrag_no_hit_sec = 2.0  # the record's meta
+    print("-- bosung2 replay 021539")
+    sim, new_nh = table_row("021539", ev, sc)
+    check(all(s <= sc.redrag_no_hit_sec + 0.5 for s in new_nh), f"1: every no_hit within redrag_no_hit_sec + 0.5 ({new_nh})")
+    over = [f for f in sim if not f["proof"] and f["end"] - f["start"] > 9.0]
+    check(not over, f"2: no fight past melee_max_sec 9 without a hit ({[(f['start'], f['end']) for f in over]})")
+    last = [f for f in sim if 272.0 <= f["start"] <= 273.0]
+    check(len(last) == 1 and last[0]["left"] and last[0]["end"] <= 272.76 + 3 * sc.redrag_no_hit_sec + 0.5,
+          f"2: the 272.76 fight (a member's body) left after {sc.no_hit_redrag_max} no_hit orders ({last})")
+    if last:
+        t = last[0]["end"]
+        f = max((x for x in fr if x["t"] <= t and x.get("hits")), key=lambda x: x["t"])
+        z = f.get("zone") or {}
+        crown, char, lock = z.get("crown"), tuple(f.get("char") or (640, 380)), z.get("lock")
+        feet = (crown[0], crown[1] + sc.leader_feet_dy)
+        skip = lambda p: math.hypot(p[0] - lock[0], p[1] - lock[1]) <= mg.SKIP_PX  # noqa: E731  (the banned spot)
+        mobs = mg.zone_mobs([tuple(h) for h in f["hits"]], feet, sc.pull_zone_px, char, skip=skip)
+        nxt = mg.order(mobs, char, ring_px=sc.leader_ring_px)
+        pick = nxt[0][0] if nxt else None
+        print(f"   t {t}: {f['file']} lock {lock} left, next by the leader order {pick} (zone {[m[0] for m in nxt]})")
+        check(pick is not None and math.hypot(pick[0] - lock[0], pick[1] - lock[1]) > mg.SKIP_PX,
+              f"2: the next pick is another zone monster ({pick})")
+        check(pick is not None and pick[0] < 600 and pick[1] < 380, f"2: it is the spear orc by the tree ({pick})")
+
+
 def main():
     units()
     units_bosung()
+    units_bosung2()
+    p3 = os.path.join(ROOT, REC3)
+    if os.path.exists(os.path.join(p3, "events.jsonl")):
+        replay_bosung2(p3)
+    else:
+        print(f"-- {REC3}: not on this machine, skipped")
     p2 = os.path.join(ROOT, REC2)
     if os.path.exists(os.path.join(p2, "events.jsonl")):
         replay_bosung(p2)
+        sc = ScanSettings()
+        sc.redrag_no_hit_sec = 2.0
+        table_row("020142", [json.loads(x) for x in open(os.path.join(p2, "events.jsonl"), encoding="utf-8")
+                             if x.strip()], sc)
     else:
         print(f"-- {REC2}: not on this machine, skipped")
     p = os.path.join(ROOT, REC)

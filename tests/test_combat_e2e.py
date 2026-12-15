@@ -3465,7 +3465,7 @@ def sc_g27():
 def sc_g29():
     """rc13.11.40 J (220627: self_active 94.7 %, 25 s next to a monster with 1 re-order): our sprite reads "swinging" all
     the time, a monster is hit only after a NEW attack order (the first drag starts nothing) -> swing_unreliable while
-    we stand at home, then the order again <= 6.5 s after the first (rc13.11.41 bosung2: 3 x redrag_no_hit_sec), killed."""
+    we stand at home, then the order again redrag_no_hit_sec after the first (rc13.11.42 bosung2: no x3 any more), killed."""
     def scene(acc, game, run, m):
         game.always_swing = True
 
@@ -3485,8 +3485,8 @@ def sc_g29():
                idle_pct=(r.summary or {}).get("self_active_idle_pct"))
     check(unrel and unrel[0].get("on") and r.rec_t0 + unrel[0]["t"] < 7.0,
           f"g29: swing_unreliable before the monster came ({res['unreliable']})")
-    check(len(drags) >= 2 and 5.5 <= drags[1] - drags[0] <= 6.5,
-          f"g29: the order again 6 s (3 x 2 s) after the first, not every 2 s ({res['drags']})")
+    check(len(drags) >= 2 and 1.9 <= drags[1] - drags[0] <= 2.5,
+          f"g29: the order again redrag_no_hit_sec 2 s after the first (+0.5) ({res['drags']})")
     check(g._a.dead_t is not None, f"g29: killed ({res['dead']})")
     check((res["idle_pct"] or 0) > 50, f"g29: summary self_active_idle_pct ({res['idle_pct']})")
     return r, res

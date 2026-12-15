@@ -355,7 +355,10 @@ class AccountSession:
             self.account.scan.attack_range_px_learned = 0
         # rc13.10.4: the directional reach lives one hunt; rc13.11.8 B4: "death" of the last hunt (kill_next 137707 ms),
         # sector_cap (a walk lowered a bow sector this hunt), hit_switch memory
-        for key in ("reach_v", "reach_probe", "dir_ban", "death", "sector_cap", "hit_left", "hit_switch_t"):
+        # rc13.11.42 bosung2: the swing reader and its trust flag too (021539 inherited swing_unreliable from 020142 with no
+        # event: every no_hit order waited 3 x 2 s)
+        for key in ("reach_v", "reach_probe", "dir_ban", "death", "sector_cap", "hit_left", "hit_switch_t",
+                    "self_active", "swing_unreliable"):
             getattr(self.ctx, "state", {}).pop(key, None)  # (test doubles carry no state)
         if self.account.character_class == "wizard" and self.account.scan.move_range:
             # rc13.1: a support wizard never walks (041633 ran as prince with move_range 8: 15 melee fights)

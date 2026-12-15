@@ -142,6 +142,9 @@ FIELDS = (
     ("trap_probe_px", "scan_trap_probe", 20, 400, 10, 1),
     ("trap_escape_max_sec", "scan_trap_escape_max", 5.0, 600.0, 5.0, 1),
     ("body_hold_sec", "scan_body_hold", 0.0, 60.0, 0.5, 1),  # rc13.11.42 bosung
+    ("no_hit_redrag_max", "scan_no_hit_max", 0, 10, 1, 1),  # rc13.11.42 bosung2
+    ("no_hit_ban_sec", "scan_no_hit_ban", 0.0, 30.0, 0.5, 1),
+    ("body_margin_px", "scan_body_margin", 1, 40, 1, 1),
     ("melee_reach_px", "scan_melee_reach", 40, 400, 10, 1),
     ("near_tie_px", "scan_near_tie", 0, 200, 5, 1),
     ("fight_slow_every", "scan_fight_slow_every", 1, 10, 1, 1),

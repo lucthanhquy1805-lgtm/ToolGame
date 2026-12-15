@@ -519,6 +519,12 @@ class ScanSettings:
     # the pull went out and turned back in 0.4 s): a zone box skipped as a person's body without a readable blue name
     # keeps the zone "not clean" for the pull this long (then it is hovered again)
     body_hold_sec: float = 3.0
+    # rc13.11.42 bosung2 (021539 t 272.8-282.0: 9.5 s on a box over a party member, the knight swung at another orc): no
+    # real hit (trusted swing / EXP tick) after this many no_hit orders = the lock is left, its spot banned no_hit_ban_sec;
+    # a guarding sword's press point on a person's body moves down its box body_margin_px at a time
+    no_hit_redrag_max: int = 2
+    no_hit_ban_sec: float = 2.0
+    body_margin_px: int = 8
     melee_rev: int = MELEE_REV
     # the lure (melee pull): back for the leader (a fightable monster in its zone / its party bar under this %), who
     # follows on the way home, a trip "works" when a monster from that way enters the zone and dies in
@@ -721,6 +727,9 @@ class ScanSettings:
             trap_probe_px=min(400, max(20, int(data.get("trap_probe_px", 80)))),
             trap_escape_max_sec=min(600.0, max(5.0, float(data.get("trap_escape_max_sec", 30.0)))),
             body_hold_sec=min(60.0, max(0.0, float(data.get("body_hold_sec", 3.0)))),
+            no_hit_redrag_max=min(10, max(0, int(data.get("no_hit_redrag_max", 2)))),
+            no_hit_ban_sec=min(30.0, max(0.0, float(data.get("no_hit_ban_sec", 2.0)))),
+            body_margin_px=min(40, max(1, int(data.get("body_margin_px", 8)))),
             melee_rev=MELEE_REV,
             pull_abort_on_zone_mob=bool(data.get("pull_abort_on_zone_mob", True)),
             pull_abort_leader_hp=min(100, max(0, int(data.get("pull_abort_leader_hp", 80)))),

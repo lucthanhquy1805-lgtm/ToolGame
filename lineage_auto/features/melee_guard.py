@@ -68,7 +68,7 @@ NEWEST_PX = 60  # the same box in the newest detection
 HOVER_MAX_SEC = 1.0  # a beat's hovers: then the next beat (HP, a new picture) goes on with the others
 IDLE_LOG_SEC = 5.0
 CROWN_BOX_PX = 20  # rc13.11.41 Q: a box this close across / above (half that below) the crown read is the crown's own box
-STUCK_OUTCOMES = ("approach_stuck", "unreachable", "wall", "no_progress", "no_sword_lock", "lost")
+STUCK_OUTCOMES = ("approach_stuck", "unreachable", "wall", "no_progress", "no_sword_lock", "lost", "no_hit")
 # rc13.11.39 bosung (user: "mark the next monsters so the knight knows which one to hit next"): during a fight the first
 # scan.mark_n zone monsters (the CLEAR order, the lock left out) are hovered - one every scan.mark_sec, no click - and the
 # attack cursor marks them; on the lock's death mark #1 is dragged at once when its box stands in the newest detection and
@@ -666,7 +666,9 @@ class MeleeGuard:
                 self.esc = None  # a kill ends a trap episode: a later trap gets its own clock
             if out in STUCK_OUTCOMES:
                 # rc13.11.39 E1: a zone monster we could not reach is tried again soon (scan.zone_stuck_ban_sec)
-                self._skip(self.combat.last_anchor or target.local, k, getattr(self.scan, "zone_stuck_ban_sec", None))
+                self._skip(self.combat.last_anchor or target.local, k,
+                           getattr(self.scan, "no_hit_ban_sec", 2.0) if out == "no_hit"  # rc13.11.42 bosung2
+                           else getattr(self.scan, "zone_stuck_ban_sec", None))
             if out not in KILL_OUTCOMES and out not in ("stopped", "town", "char_dead"):
                 rel = self._rel(self.combat.last_anchor or target.local, k)
                 if rel is not None:
