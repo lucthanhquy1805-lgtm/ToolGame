@@ -797,10 +797,7 @@ class CombatFeature(Feature):
         return rect.to_screen(scan.chat_drop_x * rect.w / 1280.0, scan.chat_drop_y * rect.h / 960.0)
 
     def _on_player(self, p):
-        """rc13.11.11 B1: targeting.on_player (test doubles without it: never). rc13.11.41 Q: a guarding sword's lock was
-        proven by its hover (the attack cursor + targeting._not_target's name check on a body) - its drags go out."""
-        if self._guard():
-            return None
+        """rc13.11.11 B1: targeting.on_player (test doubles without it: never)."""
         f = getattr(self.targeting, "on_player", None)
         return f(p) if callable(f) else None
 
@@ -851,7 +848,9 @@ class CombatFeature(Feature):
             return False
         t0 = time.time()
         rect = self.ctx.rect()
-        who = self._on_player((screen_x - rect.x, screen_y - rect.y))
+        # rc13.11.41 Q: a guarding sword's lock was proven by its hover (the attack cursor + targeting._not_target's name
+        # check on a body) - its drags go out
+        who = None if self._guard() else self._on_player((screen_x - rect.x, screen_y - rect.y))
         if who:  # rc13.11.11 B1: the attack cursor shows on players too - never drag one
             self._skipped["player"] = self._skipped.get("player", 0) + 1
             self._event("player_skip", who=who, point=[int(screen_x - rect.x), int(screen_y - rect.y)], why=why)
@@ -2618,7 +2617,7 @@ class CombatFeature(Feature):
 
     def _guard(self):
         """rc13.11.36: a sword guarding its leader (features/melee_guard on) - the fight-to-death rules."""
-        return bool(self.ctx.state.get("melee_guard")) and self._sword_fighter()
+        return bool((getattr(self.ctx, "state", None) or {}).get("melee_guard")) and self._sword_fighter()
 
     def _lost_sec(self):
         return getattr(self.account.scan, "lock_lost_sec", 1.0) or 1.0
