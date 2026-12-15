@@ -482,6 +482,15 @@ class ScanSettings:
     # pet_skip_sec, followed; mark_n zone monsters hovered every mark_sec during a fight (taken at once on the kill)
     zone_stuck_ban_sec: float = 1.5
     pull_out_stuck_sec: float = 1.5  # rc13.11.39 H: a lure walk OUT not moving us this long = back (melee_guard)
+    # rc13.11.40: the leader's feet = its crown read + leader_feet_dy px (at 1280; 122124: 105 on 4 clear frames, the old
+    # BAR_DY 137 put them ~32 px low); a zone monster's hover-miss skip at most guard_miss_ban_max_sec; a guarding
+    # sword's cursor read waits at least guard_hover_settle_ms after the mouse moved (220627 hover_settle 0: the sword
+    # on 54 / 526 hovers = 10 %; 222257 at 40 ms: 283 / 328 = 86 %); swing_false_pct: the swing reader reads 'swinging' on more of the idle reads
+    # than this = not trusted (220627: self_active_pct 94.7, redrag no_hit never fired)
+    leader_feet_dy: int = 105
+    guard_miss_ban_max_sec: float = 2.0
+    guard_hover_settle_ms: int = 40
+    swing_false_pct: int = 50
     leader_avoid_px: int = 35
     leader_ring_px: int = 80
     pet_skip_sec: float = 10.0
@@ -675,6 +684,10 @@ class ScanSettings:
             hover_tries=min(5, max(1, int(data.get("hover_tries", 3)))),
             zone_stuck_ban_sec=min(30.0, max(0.0, float(data.get("zone_stuck_ban_sec", 1.5)))),
             pull_out_stuck_sec=min(30.0, max(0.5, float(data.get("pull_out_stuck_sec", 1.5)))),
+            leader_feet_dy=min(250, max(40, int(data.get("leader_feet_dy", 105)))),
+            guard_miss_ban_max_sec=min(30.0, max(0.5, float(data.get("guard_miss_ban_max_sec", 2.0)))),
+            guard_hover_settle_ms=min(300, max(0, int(data.get("guard_hover_settle_ms", 40)))),
+            swing_false_pct=min(100, max(10, int(data.get("swing_false_pct", 50)))),
             leader_avoid_px=min(200, max(0, int(data.get("leader_avoid_px", 35)))),
             leader_ring_px=min(400, max(0, int(data.get("leader_ring_px", 80)))),
             pet_skip_sec=min(120.0, max(0.0, float(data.get("pet_skip_sec", 10.0)))),

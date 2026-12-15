@@ -179,6 +179,7 @@ class FakeGame:
         self.hide_crown = False  # rc13.11.38: the leader's crown is covered
         self.walk_dead = False  # rc13.11.38: a ground click does not move us (003310 t 56.9 / 58.65)
         self.drag_ignore = 0  # rc13.11.37: this many drags on a monster start nothing
+        self.always_swing = False  # rc13.11.40: our sprite changes every read, attacking or not (220627 self_active 94.7 %)
         self.safety = False  # rc13.10.2: the HUD label reads "Safety zone" (blue)
         self.walk_clicks = []  # (t, direction index of the click, world point)
         self.t = 0.0
@@ -304,7 +305,7 @@ class FakeGame:
         img = self.ground[oy:oy + H, ox:ox + W].copy()
         # the character: still = one grey block, attacking = a block that changes every read (self_active)
         cx, cy = int(self.char[0]), int(self.char[1])
-        if self.attacking_t is not None and self.t - self.attacking_t < 0.3:
+        if self.always_swing or (self.attacking_t is not None and self.t - self.attacking_t < 0.3):
             # rc13.11.39: grey noise - coloured noise read as a member's blue name under a hover beside us (marks hover
             # during the attack)
             img[cy - 60:cy + 20, cx - 25:cx + 25] = np.random.default_rng(int(self.t * 20)).integers(
@@ -714,6 +715,9 @@ class Run:
         # rc13.11.34 B: a sword walks to its target by default ("walk"); the scenarios written before it keep the drag
         # from afar they were measured with - the rc13.11.34 ones set "walk" themselves
         acc.scan.melee_approach = "drag"
+        # rc13.11.40: FakeGame draws the crown BAR_DY over the leader's feet (the real game: leader_feet_dy 105)
+        from lineage_auto.vision.party_screen import BAR_DY
+        acc.scan.leader_feet_dy = BAR_DY
         if setup:
             setup(acc, game, self)
         self.acc = acc
@@ -2685,7 +2689,7 @@ def _g_zone(g):
 
 
 def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk", abandon_ok=False, det_fps=0,
-               record_ok=True):
+               record_ok=True, idle_max=1.5):
     """rc13.11.35: knight-style sword prince, pull on, the leader's feet 140 px W of us, zone 250 / stop 140, walk
     approach. ``scene(acc, game, run, m)`` adds monsters / a tick hook. ``real`` = 30 ms a picture, 70 ms a detection,
     30 ms a cursor read. -> (run, res, m): m["idle_max"] = the longest time with a monster in the zone and neither a
@@ -2740,11 +2744,16 @@ def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk",
                abandoned_alive=sm.get("abandoned_alive"), abandoned_by=sm.get("abandoned_alive_by"),
                outcomes=sm.get("fight_end_by_outcome"),
                refresh_per_fight=round(r.kinds.get("attack_refresh", 0) / fights, 2) if fights else None)
-    check(m["idle_max"] <= 1.5, f"{name}: never 1.5 s idle with a monster in the zone ({m['idle_max']:.2f} s)")
+    check(m["idle_max"] <= idle_max, f"{name}: never {idle_max} s idle with a monster in the zone ({m['idle_max']:.2f} s)")
     check(p90 <= 1.5, f"{name}: kill -> next p90 <= 1.5 s ({p90:.2f} s, {[round(x, 2) for x in kn]})")
     check(all(h[0] is not None and h[0] <= 40 and h[1] <= G_LURE_MAX + 5 and h[2] <= 40 for h in homes
               if h[3] in (None, "home", "overrun")),
           f"{name}: every trip home within 40 px of the guard spot, under lure_max_sec + 5 (err, s, world err {homes})")
+    # rc13.11.40 M: melee_guard is the only one that picks a target - no old path joins in
+    vias = Counter(e.get("via") for e in r.events if e["kind"] == "target_pick")
+    old = Counter(e["kind"] for e in r.events if e["kind"] in ("ring_probe", "plan_ready") or e["kind"].startswith("queue_")
+                  or (e["kind"] == "out_of_range_skip" and "standing" in str(e.get("limit"))))
+    check(set(vias) <= {"guard", "mark"} and not old, f"{name}: only melee_guard picks (via {dict(vias)}, old {dict(old)})")
     if not abandon_ok:
         check(sm.get("abandoned_alive") == 0, f"{name}: abandoned_alive 0 ({sm.get('abandoned_alive')} "
                                               f"{sm.get('abandoned_alive_by')})")
@@ -3426,6 +3435,95 @@ def sc_g27():
     return r, res
 
 
+def sc_g29():
+    """rc13.11.40 J (220627: self_active 94.7 %, 25 s next to a monster with 1 re-order): our sprite reads "swinging" all
+    the time, a monster is hit only after a NEW attack order (the first drag starts nothing) -> swing_unreliable while
+    we stand at home, then the order again <= 2.5 s after the first, killed."""
+    def scene(acc, game, run, m):
+        game.always_swing = True
+
+        def add(g):
+            g.drag_ignore = 1
+            g._a = _feet(g, 100, 40, hp_sec=2.0, aggro_px=0)
+        _at_t(game, 7.0, add)
+    # the first order starts nothing by design: we stand until the order goes again (redrag_no_hit_sec 2 s)
+    r, res, m = _guard_run("g29", scene, seconds=16.0, mode="drag", record_ok=False, idle_max=2.5)
+    g = r.game
+    unrel = [e for e in r.events if e["kind"] == "swing_unreliable"]
+    drags = [t for t, mid in zip(g.drag_t, g.dragged) if mid == g._a.id]
+    redrag = [e for e in r.events if e["kind"] == "redrag"]
+    res.update(unreliable=[(round(r.rec_t0 + e["t"], 2), e.get("on"), e.get("idle_pct")) for e in unrel],
+               drags=[round(t, 2) for t in drags], redrag=[e.get("why") for e in redrag],
+               dead=g._a.dead_t and round(g._a.dead_t, 2),
+               idle_pct=(r.summary or {}).get("self_active_idle_pct"))
+    check(unrel and unrel[0].get("on") and r.rec_t0 + unrel[0]["t"] < 7.0,
+          f"g29: swing_unreliable before the monster came ({res['unreliable']})")
+    check(len(drags) >= 2 and drags[1] - drags[0] <= 2.5, f"g29: the order again <= 2.5 s after the first ({res['drags']})")
+    check(g._a.dead_t is not None, f"g29: killed ({res['dead']})")
+    check((res["idle_pct"] or 0) > 50, f"g29: summary self_active_idle_pct ({res['idle_pct']})")
+    return r, res
+
+
+def sc_g30():
+    """rc13.11.40 L (222257 t 33.7-40.1: the wizard stood on the knight, its crown hidden; the old "hand_reach (standing by
+    the leader)" kept 0 of 4-7 monsters at 73-102 px for 6.4 s): the leader 40 px from us, its crown hidden 6 s from the
+    start, 3 monsters 80-120 px from us -> all 3 killed, never > 1.0 s standing, no pull trip before the crown shows."""
+    def scene(acc, game, run, m):
+        game.leader = (game.P[0] - 40, game.P[1])
+        for dx, dy in ((120, 30), (40, 130), (-20, -70)):  # feet 80 / 100 / 120 px from ours
+            _feet(game, dx, dy, hp_sec=0.8, aggro_px=0)
+
+        def tick(g):
+            g.hide_crown = g.t < 6.0
+        game.tick_fn = tick
+    r, res, m = _guard_run("g30", scene, seconds=14.0, mode="drag", idle_max=1.0)
+    g = r.game
+    out = [round(r.rec_t0 + e["t"], 2) for e in r.events if e["kind"] == "pull_out"]
+    dead = [mo.dead_t and round(mo.dead_t, 2) for mo in g.monsters[:3]]
+    res.update(dead=dead, pull_out=out[:2])
+    check(all(d is not None and d < 6.0 for d in dead), f"g30: all 3 killed while the crown is hidden ({dead})")
+    check(not out or out[0] >= 6.0, f"g30: no pull trip before the crown shows ({out[:2]})")
+    return r, res
+
+
+def sc_g31():
+    """rc13.11.40 bosung2: the crown hidden with the leader 120 px off (no "beside"), the knight walks ~80 px to a monster
+    and back - the zone centre (the held feet, slid with our walk in and out of the fight) stays within 20 px of the
+    leader's real feet all along."""
+    w = {"err": [], "moved": 0.0, "p0": None}
+
+    def scene(acc, game, run, m):
+        game.leader = (game.P[0] - 120, game.P[1])
+
+        def tick(g):
+            g.hide_crown = 2.0 <= g.t < 12.0
+            guard = getattr(getattr(run, "s", None), "guard", None)
+            if w["p0"] is None:
+                w["p0"] = tuple(g.P)
+            w["moved"] = max(w["moved"], math.hypot(g.P[0] - w["p0"][0], g.P[1] - w["p0"][1]))
+            if guard is None or not (2.3 <= g.t < 12.0):
+                return
+            c = guard._zc(W)
+            if c is not None:
+                f = g.screen(g.leader)
+                w["err"].append((round(g.t, 2), round(math.hypot(c[0] - f[0], c[1] - f[1]), 1), guard.zc_src))
+        game.tick_fn = tick
+
+        def add(g):
+            g._a = g.add(g.P[0] - 40, g.P[1] - 110, hp_sec=1.5, aggro_px=0)  # 116 px up, in the zone: a walk of ~80 px
+        _at_t(game, 3.0, add)  # after tick_fn: _at_t chains the one before it
+    r, res, m = _guard_run("g31", scene, seconds=14.0, mode="drag")
+    a = r.game._a
+    worst = max(w["err"], key=lambda x: x[1], default=None)
+    res.update(dead=a.dead_t and round(a.dead_t, 2), moved=round(w["moved"]), worst=worst, n=len(w["err"]),
+               srcs=Counter(x[2] for x in w["err"]))
+    check(a.dead_t is not None and a.dead_t < 12.0, f"g31: the monster killed while the crown is hidden ({res['dead']})")
+    check(w["moved"] >= 75, f"g31: we walked ~80 px to it ({res['moved']} px)")
+    check(w["err"] and worst[1] <= 20 and set(res["srcs"]) == {"held"},
+          f"g31: the zone centre within 20 px of the real feet while hidden (worst {worst}, {res['n']} beats, {res['srcs']})")
+    return r, res
+
+
 def sc_g23():
     """rc13.11.39 G (122124 t 533: a 슬라임 pet alone in the zone, hovered 18 times in 0.5 s, kill_next 12.1 s): a pet
     nearest the leader beside 2 monsters -> the pet hovered once in 10 s (no_target, followed), both monsters killed,
@@ -3564,7 +3662,7 @@ def sc_g26():
     return r, res
 
 
-SCENARIOS = {"g22": sc_g22, "g23": sc_g23, "g24": sc_g24, "g25": sc_g25, "g26": sc_g26, "g27": sc_g27, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
+SCENARIOS = {"g22": sc_g22, "g23": sc_g23, "g24": sc_g24, "g25": sc_g25, "g26": sc_g26, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
              "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "g12": sc_g12, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "f2": sc_f2,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5,

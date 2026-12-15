@@ -20,6 +20,10 @@ MIN_THR = 1.0
 KEEP = 60  # reads kept for the calibration
 ATTACK_WINDOW = (0.5, 1.5)  # s after a drag: the game is attacking
 CALIB_GAP = 1.5  # attacking level >= this x the still level = calibrated
+# rc13.11.40 J (220627: self_active_pct 94.7 - "swinging" nearly always, redrag no_hit never fired): reads while we surely
+# stand still (no lock, no trip) - more than scan.swing_false_pct of them "active" = the reader is not trusted
+IDLE_MIN_READS = 10
+IDLE_KEEP = 60
 
 
 class SelfActive:
@@ -29,6 +33,8 @@ class SelfActive:
         self.last_active = None
         self.last_swing = None  # rc13.11.30: a REAL swing read (reset() by a drag does not count): the damage sign
         self.reads = self.active_reads = 0
+        self.idle = []  # rc13.11.40 J: True / False per idle read (active while surely still), last IDLE_KEEP
+        self.idle_reads = self.idle_active = 0
 
     @staticmethod
     def roi(frame, char):
@@ -74,6 +80,28 @@ class SelfActive:
             self.active_reads += 1
             self.last_active = self.last_swing = now
         return change
+
+    def read_idle(self, frame, char, now):
+        """rc13.11.40 J: a read while we surely stand still - it trains nothing and moves no swing time. -> active or None."""
+        keep = (self.last_active, self.last_swing, self.reads, self.active_reads)
+        change = self.read(frame, char, now)
+        self.last_active, self.last_swing, self.reads, self.active_reads = keep
+        if change is None:
+            return None
+        active = change >= self.threshold()
+        self.idle = (getattr(self, "idle", []) + [active])[-IDLE_KEEP:]
+        self.idle_reads = getattr(self, "idle_reads", 0) + 1
+        self.idle_active = getattr(self, "idle_active", 0) + active
+        return active
+
+    def idle_pct(self):
+        idle = getattr(self, "idle", [])
+        return 100.0 * sum(idle) / len(idle) if idle else None
+
+    def unreliable(self, false_pct):
+        """rc13.11.40 J: 'swinging' on more than false_pct % of the (>= IDLE_MIN_READS) reads while surely still."""
+        pct = self.idle_pct()
+        return pct is not None and len(self.idle) >= IDLE_MIN_READS and pct > false_pct
 
     def idle_s(self, now):
         return 0.0 if self.last_active is None else now - self.last_active

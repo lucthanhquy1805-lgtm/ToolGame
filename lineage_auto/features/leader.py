@@ -159,12 +159,18 @@ class LeaderHome:
         """rc13.11.15: a support wizard (move_range 0) that does not lead stands with the leader like everybody else."""
         return getattr(self.ctx.account, "character_class", None) == "wizard"
 
+    def feet_dy(self):
+        """rc13.11.40: crown read -> the leader's feet, px at 1280 (scan.leader_feet_dy; 122124: 105 on clear frames).
+        bar_dy stays the minimap pairing's offset (the point that matches our char point), not the feet."""
+        scan = getattr(getattr(getattr(self, "ctx", None), "account", None), "scan", None)  # bare test doubles have no ctx
+        return getattr(scan, "leader_feet_dy", None) or self.bar_dy
+
     def body(self, client_w=None):
-        """rc13.10: the leader's feet on screen - ``point`` is the crown over its HP bar, bar_dy px higher."""
+        """rc13.10: the leader's feet on screen - ``point`` is the crown over its HP bar, feet_dy() px higher."""
         p = getattr(self, "point", None)
         if p is None:
             return None
-        return (p[0], p[1] + self.bar_dy * (client_w or minimap.BASE_W) / minimap.BASE_W)
+        return (p[0], p[1] + self.feet_dy() * (client_w or minimap.BASE_W) / minimap.BASE_W)
 
     def leash(self):
         """Steps from the leader before the hunt stops to follow: move_range, a sword with 0 = MOVE_RANGE_MELEE."""
@@ -385,7 +391,7 @@ class LeaderHome:
         p = getattr(self, "point", None)
         if p is None or held is not None:  # hidden past ZONE_HOLD_SEC = no zone
             return None
-        return (p[0], p[1] + self.bar_dy * (client_w or minimap.BASE_W) / minimap.BASE_W)
+        return (p[0], p[1] + self.feet_dy() * (client_w or minimap.BASE_W) / minimap.BASE_W)
 
     def iso_k(self):
         """rc13.11.33: how much a screen dy counts on the isometric ground (scan.iso_y_factor; 2 = targeting.iso_dist)."""
@@ -755,7 +761,8 @@ class LeaderHome:
             vec, src = (self.world[1][0] - odo.pos[0], self.world[1][1] - odo.pos[1]), "odometry"
         if src == "screen" and char is not None:  # rc13.11.29: the zone's centre - the filtered read, never a jump
             k = minimap.SCALE * client_w / minimap.BASE_W
-            self._feet_t = ((char[0] + vec[0] * k, char[1] + vec[1] * k), now)
+            dy = (self.feet_dy() - self.bar_dy) * client_w / minimap.BASE_W  # rc13.11.40: vec aims at bar_dy, feet at feet_dy
+            self._feet_t = ((char[0] + vec[0] * k, char[1] + vec[1] * k + dy), now)
         if src in ("screen", "minimap"):
             self._last = (vec, now, (odo.epoch, odo.pos) if odo is not None and odo.pos is not None else None)
         self._check_stale(vec, odo, now)

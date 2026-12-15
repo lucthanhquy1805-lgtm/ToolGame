@@ -74,7 +74,7 @@ def units():
     # G: a pet skip follows its box
     g = mg.MeleeGuard.__new__(mg.MeleeGuard)
     g.ctx = types.SimpleNamespace(account=types.SimpleNamespace(scan=sc))
-    g.tg = types.SimpleNamespace(leader=types.SimpleNamespace(zone_center=lambda w=None: (500.0, 330.0)))
+    g.tg = types.SimpleNamespace(leader=types.SimpleNamespace(zone_center=lambda w=None: (500.0, 330.0), point=(500, 225)))
     g.skips = [((0.0, 30.0), 1e12, "no_target", 1), ((100.0, 0.0), 1e12, "wall_ban", 0)]
     g._follow_skips([(530, 320), (610, 300)], 1.0)  # the pet walked 30 px right (feet rel (30, 20))
     check(g.skips[0][0] == (30, 20) and g.skips[1][0] == (100.0, 0.0), f"G: the pet's skip moved with it ({g.skips})")

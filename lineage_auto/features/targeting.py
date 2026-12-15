@@ -1564,11 +1564,17 @@ class TargetingFeature(Feature):
     def _hash_after_hover(self):
         """Read the cursor a few times; the sword often lands after the first."""
         scan = self.scan
-        time.sleep(scan.hover_settle)
+        settle, retry = scan.hover_settle, scan.hover_retry
+        if (getattr(self.ctx, "state", None) or {}).get("melee_guard"):
+            # rc13.11.40 I (220627 hover_settle 0: the sword on 10 % of the hovers; 222257 at 40 ms: 86 %): a guarding
+            # sword waits at least guard_hover_settle_ms whatever the shared setting says
+            floor = getattr(scan, "guard_hover_settle_ms", 40) / 1000.0
+            settle, retry = max(settle, floor), max(retry, floor)
+        time.sleep(settle)
         cursor = None
         for attempt in range(min(scan.hover_reads, HOVER_READS_MAX)):
             if attempt:
-                time.sleep(scan.hover_retry)
+                time.sleep(retry)
             cursor = CursorProbe.current_hash()
             if self.ctx.cursors.is_attack(cursor) or self.ctx.cursors.is_corpse(cursor):
                 return cursor

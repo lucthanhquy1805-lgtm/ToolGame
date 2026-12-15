@@ -482,6 +482,9 @@ class Recorder:
             # rc13.10: our sprite moving after a drag (self_active), drags again, spells held / failed for MP
             "self_active_pct": (round(100 * self.counts.get("self_active_reads", 0) / self.counts["self_reads"], 1)
                                 if self.counts.get("self_reads") else None),
+            # rc13.11.40 J: the swing reader's "swinging" share while we surely stood still (should be near 0)
+            "self_active_idle_pct": (round(100 * self.counts.get("self_idle_active", 0) / self.counts["self_idle_reads"], 1)
+                                     if self.counts.get("self_idle_reads") else None),
             "attack_refresh_n": self.counts.get("attack_refresh", 0),
             "spell_wait_mp_n": self.counts.get("spell_wait_mp", 0),
             "spell_fail_n": self.counts.get("spell_fail", 0),

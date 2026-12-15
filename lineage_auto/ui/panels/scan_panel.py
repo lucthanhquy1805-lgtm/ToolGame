@@ -122,6 +122,10 @@ FIELDS = (
     ("leader_memory_sec", "scan_leader_memory", 0.5, 15.0, 0.5, 1),
     ("zone_stuck_ban_sec", "scan_zone_stuck_ban", 0.0, 30.0, 0.5, 1),  # rc13.11.39
     ("pull_out_stuck_sec", "scan_pull_out_stuck", 0.5, 30.0, 0.5, 1),  # rc13.11.39 H
+    ("leader_feet_dy", "scan_leader_feet_dy", 40, 250, 5, 1),  # rc13.11.40
+    ("guard_miss_ban_max_sec", "scan_guard_miss_ban_max", 0.5, 30.0, 0.5, 1),  # rc13.11.40
+    ("guard_hover_settle_ms", "scan_guard_hover_settle", 0, 300, 10, 1),  # rc13.11.40
+    ("swing_false_pct", "scan_swing_false_pct", 10, 100, 5, 1),  # rc13.11.40
     ("leader_avoid_px", "scan_leader_avoid", 0, 200, 5, 1),
     ("leader_ring_px", "scan_leader_ring", 0, 400, 10, 1),
     ("pet_skip_sec", "scan_pet_skip", 0.0, 120.0, 1.0, 1),

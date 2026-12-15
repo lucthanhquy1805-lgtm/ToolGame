@@ -926,6 +926,24 @@ The dev machine has no game; the bot will run on a separate game PC.
   (followers 0); 122124's t 292.58 trip turns at t 300.5 (it stood till 305.3, came home 342 px off = follow leader_far). FakeGame `blockers` [(x, y, r)] stop a ground walk; our attack sprite noise is grey (coloured noise read as a
   member's blue name under a mark hover). C:\Tool\check_record.py section 7 counts a kill only when the last picture
   <= 1 s before it still had another zone monster (g4 / g7 / g18 / g19: the zone was empty, the time was a trip / follow).
+- rc13.11.40 (+ bosung): `python tests/test_rc13_11_40.py` (build.ps1 runs it) + `tests/test_combat_e2e.py g29 g30 g31` (prince sword
+  mG1RN30H/rc131139_1215_2012/20261215_220627_hunt hover_settle 0 + 222257_hunt 40 ms, json only) - every new number is a Hunt tab
+  box (VI/EN/KR). I: the sword read on 10 % of the hovers at hover_settle 0, 89 % at 40 ms = the cursor read too early, not a
+  body in the way: a guarding sword (`state["melee_guard"]`) waits at least `scan.guard_hover_settle_ms` 40
+  (`targeting._hash_after_hover`); a zone monster's hover-miss skip is at most `scan.guard_miss_ban_max_sec` 2 (outside the
+  zone 1-2-4-8 s). J: `SelfActive.read_idle` while CLEAR stands at home >= `melee_guard.IDLE_SWING_STAND_SEC` 0.5: "swinging"
+  on > `scan.swing_false_pct` 50 % of >= `IDLE_MIN_READS` 10 idle reads = `state["swing_unreliable"]` (event
+  swing_unreliable {on, idle_pct, reads}, summary self_active_idle_pct) -> combat's redrag no_hit ignores the reader (the order
+  again every redrag_no_hit_sec until an EXP tick / drift). K: mark_miss why no_mark_hover_failed / no_candidate / stale.
+  Feet: `scan.leader_feet_dy` 105 (crown read -> the wizard's feet, clear frames of 122124; `LeaderHome.feet_dy()`, body /
+  zone_center / `_feet_t`), bar_dy stays the minimap pairing's offset (137); e2e Run pins it to BAR_DY. L: melee_guard decides
+  without a crown too (`MeleeGuard._zc`: the crown's feet, else src "beside" = our own spot, else the last real feet kept on the
+  ground by `slide` - a fight's own slide comes in through `combat._guard_shift` -> `MeleeGuard.ground_shift`; LeaderHome's
+  screen-fixed hold is used only on a fresh crown read; never seen = our spot; `zc_src`); only a pull trip needs the crown
+  seen. e2e g31: crown hidden, leader 120 px off, an 86 px walk to a monster: the centre stays within 11 px (86 without). M: a guarding sword gets no
+  `combat._plan_tick` / `preselect_next` / `queue_after`, and the session's old path (acquire / quick_next / ring_probe /
+  standing hand_reach / tank / band / intercept) is never reached while `guard.active` (every sword with a leader); `_guard_run`
+  asserts target_pick via guard / mark only and no ring_probe / plan_ready / queue_* / standing out_of_range_skip.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

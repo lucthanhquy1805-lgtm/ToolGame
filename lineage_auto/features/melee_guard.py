@@ -27,6 +27,7 @@ from ..vision.geometry import play_max_radius
 from ..winapi.hotkeys import poll_escape
 from .combat import KILL_OUTCOMES
 from .leader import MOB_FOOT_DY
+from .self_active import SelfActive
 from .targeting import PLAN_FRESH_SEC, PLAN_MATCH_PX, Target, in_self
 
 CLEAR, PULL, FOLLOW = "clear", "pull", "follow"
@@ -57,6 +58,7 @@ MISS_MEMORY_SEC = 20.0
 OUT_STUCK_PX = 10  # rc13.11.39 H: the ground slid less than this on the way out = not walking (combat.STUCK_MOVE_PX)
 MISS_SKIP_MAX_SEC = 8.0
 UPPER_PX = 18  # the upper half of a box (where 5 of the 003310 retries found the sword)
+IDLE_SWING_STAND_SEC = 0.5  # rc13.11.40 J: standing this long at home with no lock = "surely still" for the swing check
 NEWEST_PX = 60  # the same box in the newest detection
 HOVER_MAX_SEC = 1.0  # a beat's hovers: then the next beat (HP, a new picture) goes on with the others
 IDLE_LOG_SEC = 5.0
@@ -155,6 +157,7 @@ class MeleeGuard:
         self.idle_log_t = -1e9
         self._back_t = None
         self.slide = Slide()  # rc13.11.36: the ground's slide between our own pictures (walk clicks)
+        self._held, self.zc_src, self._char = None, None, None  # rc13.11.40 L: the last real leader feet (ground)
         self.last_click = None  # (ground goal, ground point clicked, ground pos when it last moved, when)
         self.left = []  # rc13.11.36: [(due, feet off the leader's, outcome)] locks left alive, checked ABANDON_SEC later
         self.marks = []  # rc13.11.39: [{rel, p, d, t, seen, cursor}] zone monsters proven during the fight, in order
@@ -172,14 +175,17 @@ class MeleeGuard:
         return getattr(self.tg, "leader", None)
 
     def active(self, rect, char=None):
-        """A sword fighter (not a wizard) following a leader whose feet are known."""
+        """A sword fighter (not a wizard) following a leader. rc13.11.40 L (222257 t 33.7-40.1: the crown hidden under
+        the wizard standing on us -> the old path's "hand_reach (standing by the leader)" kept 0 of 4-7 monsters at
+        73-102 px for 6.4 s): melee_guard decides whether the crown shows or not (_zc)."""
         lead = self.lead
         if lead is None or not callable(getattr(lead, "sword", None)):
             return False
         on = lead.sword() and not lead.wizard() and lead.wanted()
-        if on and lead.zone_center(rect.w) is None and char is not None:
+        if char is not None:
+            self._char = char
+        if on and lead.zone_center(rect.w) is None and char is not None and self._held is None:
             self._detect(rect, char)  # the newest detection reads the crown (the hunt's first beat)
-        on = on and lead.zone_center(rect.w) is not None
         self.ctx.state["melee_guard"] = on
         if not on:
             self.ctx.state.pop("guard_skip", None)  # the old path's walk switch owes melee_guard nothing
@@ -216,7 +222,7 @@ class MeleeGuard:
     def mobs(self, rect, char, hits, dies):
         """The zone's monsters; rc13.11.39 G: a box a hover proved no target (a pet, a player: "no_target") is no monster
         while its skip runs (122124 t 533: the pet alone in the zone was hovered 18 times in 0.5 s, kill_next 12.1 s)."""
-        c, k = self.lead.zone_center(rect.w), self._k(rect)
+        c, k = self._zc(rect.w), self._k(rect)
         skip = self._skip_box(rect, dies)
         return zone_mobs(hits, c, self.scan.pull_zone_px * k, char, k,
                          lambda p: skip(p) or self._skip_why(p, k) == "no_target")
@@ -236,7 +242,7 @@ class MeleeGuard:
 
     def spot(self, rect, char):
         """The guard spot: leader_stop_px from the leader's feet on our side (the side we came in from)."""
-        c = self.lead.zone_center(rect.w)
+        c = self._zc(rect.w)
         if c is None:
             return None
         if self.dir is None:
@@ -282,6 +288,11 @@ class MeleeGuard:
         self.last_click = (g(p), g(q), pos, now)
         return True
 
+    def ground_shift(self, sh):
+        """rc13.11.40 bosung2: the ground slid ``sh`` px on a fight beat (combat's own pictures) - every ground point we
+        keep (the held leader feet) shows that much further on screen."""
+        self.slide.pos = (self.slide.pos[0] + sh[0], self.slide.pos[1] + sh[1])
+
     def _fresh_slide(self):
         """A fight / trip walked us with its own pictures: the next walk starts a new slide."""
         self.slide.prev, self.last_click = None, None
@@ -292,7 +303,7 @@ class MeleeGuard:
             return
         rec.begin_scan()
         k = self._k(rect)
-        c = self.lead.zone_center(rect.w)
+        c = self._zc(rect.w)
         inside = {p for p, _d in mobs}
         extra = self.tg._rec_extra()
         lead = self.lead
@@ -321,12 +332,32 @@ class MeleeGuard:
         return hp is None or hp >= sc.pull_min_hp
 
     # -- the beat
+    def _zc(self, w=None):
+        """rc13.11.40 L: the zone's centre = the leader's feet - the crown read (LeaderHome.zone_center, its own short
+        hold included); crown hidden: "beside" (LeaderHome: the leader stands on us) = our spot, else the last real feet,
+        kept on the ground by our slide (no time limit: a standing wizard is the guard case; a fight's own slide comes in
+        through ground_shift); never seen = our spot."""
+        lead = self.lead
+        pos = getattr(getattr(self, "slide", None), "pos", None) or (0.0, 0.0)  # bare test doubles have no slide
+        # a crown read this picture; LeaderHome's own hold (leader_memory_sec) stays put on screen while we walk - ours slides
+        c = lead.zone_center(w) if lead is not None and getattr(lead, "point", None) is not None else None
+        if c is not None:
+            self._held = (c[0] - pos[0], c[1] - pos[1])
+            self.zc_src = "crown"
+            return c
+        if getattr(self, "_held", None) is not None and getattr(lead, "src", None) != "beside":
+            self.zc_src = "held"
+            return (self._held[0] + pos[0], self._held[1] + pos[1])
+        self.zc_src = "self"
+        return getattr(self, "_char", None)
+
     def tick(self, rect, char):
         """One beat -> True when it acted (fought / walked)."""
         now = time.monotonic()
+        self._char = char
         frame, hits, dies, _ms = self._detect(rect, char)
         self.slide.update(frame)
-        if self.lead.zone_center(rect.w) is None:
+        if self._zc(rect.w) is None:
             return False
         self._follow_skips(hits, self._k(rect))
         mobs = self.mobs(rect, char, hits, dies)
@@ -343,7 +374,7 @@ class MeleeGuard:
         spot = self.spot(rect, char)
         d = math.hypot(spot[0] - char[0], spot[1] - char[1])
         far = (self.scan.move_range or 0) * 20.0 * k
-        home = d <= HOME_PX * k
+        home = d <= HOME_PX * k or self.zc_src == "self"  # rc13.11.40 L: a spot round our own spot moves with us
         what, _ = decide(mobs, char, clean_s, home and self._may_pull(now), self.scan.pull_clean_sec, self._ring(k))
         if what == "pull":  # from the guard spot only: the trip comes back to it
             target = self._pull_target(rect, hits, dies)
@@ -353,7 +384,7 @@ class MeleeGuard:
                 return True
         if not home:
             # FOLLOW past move_range steps, kept until the guard spot is reached
-            c, lead = self.lead.zone_center(rect.w), self.lead
+            c, lead = self._zc(rect.w), self.lead
             lead_px = math.hypot(c[0] - char[0], c[1] - char[1])
             # rc13.11.39 F: what the follow saw (122124 t 309: the knight was 342 px off its spot after a stuck trip,
             # the wizard had not moved - "leader_far" alone could not tell them apart)
@@ -365,6 +396,7 @@ class MeleeGuard:
             self.stand_t = None
             return self.walk(rect, char, spot, "follow" if self.state == FOLLOW else "home")
         self._set(CLEAR, "home")
+        self._idle_swing(now, frame, char)
         self._idle(now, rect, char, hits, mobs, "stand" if not self.scan.melee_pull else
                    "pull_paused" if now < self.pause_until else "pull_wait" if self.pending or (clean_s or 0) <
                    self.scan.pull_clean_sec else "no_pull_target")
@@ -381,6 +413,26 @@ class MeleeGuard:
         self.clean_t = now if self.clean_t is None else self.clean_t
         self.clean_n += 1
 
+    def _idle_swing(self, now, frame, char):
+        """rc13.11.40 J: standing home IDLE_SWING_STAND_SEC with no lock / trip = surely still: one SelfActive idle read;
+        the reader saying "swinging" on more than scan.swing_false_pct of them = not trusted (event swing_unreliable)."""
+        if self.stand_t is None or now - self.stand_t < IDLE_SWING_STAND_SEC or frame is None:
+            return
+        sa = self.ctx.state.get("self_active")
+        if not isinstance(sa, SelfActive):
+            sa = self.ctx.state["self_active"] = SelfActive()
+        active = sa.read_idle(frame, char, now)
+        if active is None:
+            return
+        rec = self.ctx.recorder
+        if rec:
+            rec.count("self_idle_reads")
+            rec.count("self_idle_active", 1 if active else 0)
+        bad = sa.unreliable(getattr(self.scan, "swing_false_pct", 50))
+        if bad != bool(self.ctx.state.get("swing_unreliable")):
+            self.ctx.state["swing_unreliable"] = bad
+            self._event("swing_unreliable", on=bad, idle_pct=round(sa.idle_pct() or 0.0, 1), reads=len(sa.idle))
+
     def _idle(self, now, rect, char, hits, mobs, why):
         self.stand_t = self.stand_t if self.stand_t is not None else now
         far = [p for p in hits if not in_self(p, char)]
@@ -393,7 +445,7 @@ class MeleeGuard:
     # -- CLEAR
     def _rel(self, p, k):
         """A box's feet relative to the leader's feet: fixed on the ground while we walk (the screen is not)."""
-        c, f = self.lead.zone_center(), foot(p, k)
+        c, f = self._zc(), foot(p, k)
         return None if c is None else (f[0] - c[0], f[1] - c[1])
 
     def _skip(self, p, k, sec=None, why="wall_ban", hovers=0):
@@ -404,7 +456,12 @@ class MeleeGuard:
                 self.misses = [x for x in getattr(self, "misses", ()) if now - x[1] <= MISS_MEMORY_SEC]
                 n = sum(1 for q, _t in self.misses if math.hypot(q[0] - rel[0], q[1] - rel[1]) <= SKIP_PX * k)
                 self.misses.append((rel, now))
-                sec = min(MISS_SKIP_MAX_SEC, (MISS_SKIP_SEC if sec is None else sec) * 2 ** n)
+                cap = MISS_SKIP_MAX_SEC
+                if math.hypot(*rel) <= self.scan.pull_zone_px * k:
+                    # rc13.11.40 I (220627 t 20-50: the monster 80 px right of us read ground 8 times, 1-2-4-8 s kept it
+                    # out 30 s): a zone monster is back after guard_miss_ban_max_sec whatever it missed
+                    cap = min(cap, getattr(self.scan, "guard_miss_ban_max_sec", 2.0))
+                sec = min(cap, (MISS_SKIP_SEC if sec is None else sec) * 2 ** n)
             self.skips.append((rel, time.monotonic() + (self.scan.wall_ban_sec if sec is None else sec), why, hovers))
 
     def _hover(self, p, rect, char, k):
@@ -449,6 +506,7 @@ class MeleeGuard:
         self.ctx.state["guard_skip"] = lambda p: self.skipped(p, k)
         self.ctx.state["guard_better"] = lambda p: self._better(rect, char, p)
         self.ctx.state["guard_mark"] = self.mark_tick  # rc13.11.39 bosung: combat hovers the next ones while it fights
+        self.ctx.state["guard_shift"] = self.ground_shift  # rc13.11.40 bosung2: the fight's own slide moves our ground
         target, via, force, tries, t0 = None, "guard", False, 0, time.time()
         while True:
             ordered = [p for p, _d in order(mobs, char, TIE_PX * k, self._ring(k))]
@@ -491,7 +549,7 @@ class MeleeGuard:
             rect = self.ctx.rect()
             char = self.ctx.char_pos(rect)
             k = self._k(rect)
-            if self.lead.zone_center(rect.w) is None:
+            if self._zc(rect.w) is None:
                 return True
             dead = self.combat.last_anchor or target.local  # the last detection may still hold its box
             mobs = [m for m in self.mobs(rect, char, getattr(self.tg, "last_monsters", None) or (), ())
@@ -506,7 +564,7 @@ class MeleeGuard:
         dist = lambda p: math.hypot(p[0] - char[0], p[1] - char[1])  # noqa: E731
         lead_d = dict(mobs)
         d = dist(target.local)
-        c, f = self.lead.zone_center(rect.w), foot(target.local, k)
+        c, f = self._zc(rect.w), foot(target.local, k)
         ld = math.hypot(f[0] - c[0], f[1] - c[1]) if c is not None else -1
         picked = min(ordered, key=lambda p: math.hypot(p[0] - target.local[0], p[1] - target.local[1]), default=None)
         # rc13.11.38: "leader_order" (was "priority") = nearer us, but farther from the leader: its turn comes later
@@ -556,7 +614,7 @@ class MeleeGuard:
         scan.mark_sec hover ONE box (no click): a mark whose box vanished (a corpse = dead), else the first of the order
         not proven under MARK_REFRESH_SEC. The mouse goes back to the chat drop (where the attack order let go)."""
         n = int(getattr(self.scan, "mark_n", 0) or 0)
-        if n <= 0 or self.lead is None or self.lead.zone_center(rect.w) is None or char is None:
+        if n <= 0 or self.lead is None or self._zc(rect.w) is None or char is None:
             return
         now, k = time.time(), self._k(rect)
         hits = getattr(self.tg, "last_monsters", None) or ()
@@ -566,6 +624,8 @@ class MeleeGuard:
         if now - self.mark_t < getattr(self.scan, "mark_sec", 0.3):
             return
         want = [m for m in order(mobs, char, TIE_PX * k, self._ring(k)) if not self.skipped(m[0], k)][:n]
+        if want:
+            self.mark_cands = getattr(self, "mark_cands", 0) + 1  # rc13.11.40 K: mark_miss no_candidate vs hover failed
         self._mark_order(want, k, now)
         p, mark = None, None
         for m in self.marks:  # its box left the detection: dead (a corpse) or only missed?
@@ -581,7 +641,7 @@ class MeleeGuard:
         if p is None:
             return
         self.mark_t = now
-        pt = (int(p[0]), int(p[1]))
+        pt = box = (int(p[0]), int(p[1]))
         if mark is not None and mark["seen"] < now:
             self._mark_gone(mark, pt, rect)
             return
@@ -594,11 +654,11 @@ class MeleeGuard:
             rec.count("mark_hover")
         if hit is not None:
             if mark is None:
-                rel = self._rel(pt, k)
+                rel = self._rel(box, k)
                 if rel is None:
                     return
                 d = next((d for q, d in want if q == p), 0.0)
-                mark = {"rel": rel, "p": pt, "d": d, "seen": now}
+                mark = {"rel": rel, "p": box, "d": d, "seen": now}
                 self.marks.append(mark)
                 self.mark_tries = [x for x in self.mark_tries if math.hypot(x[0][0] - rel[0], x[0][1] - rel[1])
                                    > PLAN_MATCH_PX * k]
@@ -606,17 +666,18 @@ class MeleeGuard:
             self._mark_order(want, k, now)
             return
         if seen is not None and getattr(cur, "is_corpse", lambda c: False)(seen):
-            self._marks_near(pt, k, "dead")
-            self._skip(pt, k, None, "corpse", 1)
+            self._marks_near(box, k, "dead")
+            self._skip(box, k, None, "corpse", 1)
             return
         if seen is not None and cur.is_attack(seen):  # a pet / a player under the attack cursor
-            self._skip(pt, k, getattr(self.scan, "pet_skip_sec", 10.0), "no_target", 1)
-            self._marks_near(pt, k, "ban")
+            self._skip(box, k, getattr(self.scan, "pet_skip_sec", 10.0), "no_target", 1)
+            self._marks_near(box, k, "ban")
             return
         if mark is not None and mark["seen"] < now:
             mark["checked"] = True  # only missed by the detector: lock_lost_sec decides
             return
-        rel = self._rel(pt, k)
+        self.mark_fails = getattr(self, "mark_fails", 0) + 1  # rc13.11.40 K
+        rel = self._rel(p, k)
         if rel is None:
             return
         old = next((x for x in self.mark_tries if math.hypot(x[0][0] - rel[0], x[0][1] - rel[1]) <= PLAN_MATCH_PX * k),
@@ -624,7 +685,7 @@ class MeleeGuard:
         tries = (old[1] if old else 0) + 1
         self.mark_tries = [x for x in self.mark_tries if x is not old] + [(rel, tries)]
         if tries >= max(1, int(getattr(self.scan, "hover_tries", 3))):  # rc13.11.38: hover_tries, then the next one
-            self._skip(pt, k, MISS_SKIP_SEC, "hover_miss", tries)
+            self._skip(p, k, MISS_SKIP_SEC, "hover_miss", tries)
             if mark is not None and mark in self.marks:
                 self._mark_drop(mark, "ban")
 
@@ -697,15 +758,23 @@ class MeleeGuard:
             self.tg.confirmed = (p, m["t"], m.get("cursor"))  # combat drags it without a cursor read (CONFIRM_FRESH_SEC)
             self._event("mark_take", rank=i + 1, age_ms=round(1000 * (now - m["t"])), ms=ms, point=list(p))
             return Target(p[0], p[1], *rect.to_screen(*p))
-        if mobs:
-            self._event("mark_miss", why="none" if not self.marks else "all", zone_n=len(mobs))
+        # rc13.11.40 K (220627: 30 mark_miss all "none"): why no mark was there to take
+        fails, cands = getattr(self, "mark_fails", 0), getattr(self, "mark_cands", 0)
+        self.mark_fails = self.mark_cands = 0
+        if self.marks:
+            why = "stale"
+        elif fails:
+            why = "no_mark_hover_failed"
+        else:
+            why = "no_candidate"
+        self._event("mark_miss", why=why, zone_n=len(mobs), hover_fails=fails, candidate_beats=cands)
         return None
 
     def _better(self, rect, char, p):
         """combat asks before the first hit: a zone monster scan.leader_switch_px nearer the leader than the lock ``p``
         (the newest detection) -> its box, else None."""
         k = self._k(rect)
-        c = self.lead.zone_center(rect.w)
+        c = self._zc(rect.w)
         if c is None:
             return None
         f = foot(p, k)
@@ -742,7 +811,7 @@ class MeleeGuard:
         """The box nearest the leader outside the zone, inside the pull frame."""
         from .pull_trip import in_lead_view
         k = self._k(rect)
-        c = self.lead.zone_center(rect.w)
+        c = self._zc(rect.w)
         r = self.scan.pull_zone_px * k
         skip = self._skip_box(rect, dies)
         out = [p for p in hits if not skip(p)
@@ -754,7 +823,7 @@ class MeleeGuard:
         """OUT to lure_aggro_px of the target, STAND lure_show_sec, BACK to the guard spot - always."""
         sc, k, rec = self.scan, self._k(rect), self.ctx.recorder
         t0 = time.monotonic()
-        c = self.lead.zone_center(rect.w)
+        c = self._zc(rect.w)
         rel = (target[0] - c[0], target[1] - c[1])  # the target relative to the leader's feet (the ground moves both)
         seen = getattr(self.lead, "_feet_t", None)
         self._set(PULL, "zone_clean", clean_frames=self.clean_n, clean_s=round(clean_s or 0.0, 2),
@@ -774,7 +843,7 @@ class MeleeGuard:
                 now = time.monotonic()
                 frame, hits, dies, _ms = self._detect(rect, char)
                 sh = self.slide.update(frame)
-                c = self.lead.zone_center(rect.w)
+                c = self._zc(rect.w)
                 if c is None:
                     why, end = why or "crown_lost", "crown_lost"
                     break

@@ -1397,13 +1397,14 @@ class CombatFeature(Feature):
             died = self._ended_at - (0.0 if outcome in ("chat_kill", "corpse_cursor") else self._box_gone or 0.0)
             self.ctx.state["death"] = (died, signal)
             char = self.ctx.state.get("char")
-            if self.targeting is not None and anchor is not None and char is not None:
+            # rc13.11.40 M: a guarding sword's next lock is melee_guard's (its marks), never the old next queue
+            if self.targeting is not None and anchor is not None and char is not None and not self._guard():
                 self.targeting.preselect_next(anchor, char)
-        elif outcome in LOSS_OUTCOMES and self.targeting is not None and anchor is not None:
+        elif outcome in LOSS_OUTCOMES and self.targeting is not None and anchor is not None and not self._guard():
             char = self.ctx.state.get("char")  # rc13.11.33 C: a lost / stuck lock switches to the next box at once too
             if char is not None:
                 self.targeting.preselect_next(anchor, char)
-        if self.targeting is not None and outcome not in ("stopped", "char_dead", "town"):
+        if self.targeting is not None and outcome not in ("stopped", "char_dead", "town") and not self._guard():
             self.targeting.queue_after = (tuple(anchor) if anchor is not None else None, time.time())  # rc13.11.10
         self.ctx.state["fight_until"] = 0.0  # PLAN 0.40: the fight is over now (health may step back at once)
         self.ctx.state["fight_end_t"] = time.monotonic()  # rc13.3: exploration's quiet time before a walk home
@@ -1924,6 +1925,8 @@ class CombatFeature(Feature):
         """rc13.11.10 item 6: the lock is dragged (button up, the game shoots) - hover the first PLAN_N candidates not
         tried under targeting.PLAN_FRESH_SEC, one read, one every PLAN_HOVER_SEC; the attack cursor -> targeting.plan."""
         tg = self.targeting
+        if self._guard():  # rc13.11.40 M: melee_guard's mark_tick hovers the next ones
+            return
         if not isinstance(tg, TargetingFeature) or char is None or now - self._plan_t < (
                 3 * PLAN_HOVER_SEC if (self.ctx.state.get("cpu_pct") or 0) > CPU_BUSY else PLAN_HOVER_SEC):
             return
@@ -2592,6 +2595,12 @@ class CombatFeature(Feature):
             return float(getattr(self.account.scan, "zone_stuck_ban_sec", 1.5))
         return float(getattr(self.account.scan, "wall_ban_sec", 3.0))
 
+    def _guard_shift(self, sh):
+        """rc13.11.40 bosung2: melee_guard's held leader feet follow our walk inside a fight too."""
+        f = self.ctx.state.get("guard_shift") if self._guard() else None
+        if f is not None:
+            f(sh)
+
     def _guard(self):
         """rc13.11.36: a sword guarding its leader (features/melee_guard on) - the fight-to-death rules."""
         return bool(self.ctx.state.get("melee_guard")) and self._sword_fighter()
@@ -2719,6 +2728,7 @@ class CombatFeature(Feature):
             if sh is not None:
                 anchor = (anchor[0] + sh[0], anchor[1] + sh[1])
                 walked += math.hypot(sh[0], sh[1])
+                self._guard_shift(sh)
             pos = slide.pos
             if sh is None or math.hypot(pos[0] - stop_ref[0], pos[1] - stop_ref[1]) > WALK_STOPPED_PX * k:
                 stop_ref, stop_t = pos, now  # no match = no proof we stopped
@@ -2939,6 +2949,7 @@ class CombatFeature(Feature):
                         anchor = (anchor[0] + sh[0], anchor[1] + sh[1])
                         screen_x, screen_y = rect.to_screen(*anchor)
                         slid_px += math.hypot(sh[0], sh[1])
+                        self._guard_shift(sh)
                     pos = slide.pos
                     if sh is None or math.hypot(pos[0] - pos_ref[0], pos[1] - pos_ref[1]) > STUCK_MOVE_PX * rect.w / 1280.0:
                         pos_ref, pos_t = pos, time.time()  # no match = no proof of a stop
@@ -3070,8 +3081,12 @@ class CombatFeature(Feature):
                     if drag_seen != self._hold_t:
                         drag_seen, drag_g = self._hold_t, ag
                     exp_hit, self._exp_hit = self._exp_hit, False
+                    # rc13.11.40 J: a swing reader that reads "swinging" while we stand still proves nothing: the order
+                    # goes again every redrag_no_hit_sec whatever it says (220627 t 25-32.9: in reach - melee_attack at
+                    # once - and 8 s without an order; "in reach" is no hit, the reader was the only proof)
+                    swing_t = None if self.ctx.state.get("swing_unreliable") else self._self().last_swing
                     why = redrag_why(now_d, self._hold_t, exp_hit, math.hypot(ag[0] - drag_g[0], ag[1] - drag_g[1]),
-                                     scan, rect.w / 1280.0, swing_t=self._self().last_swing)
+                                     scan, rect.w / 1280.0, swing_t=swing_t)
                     if why:
                         # exp_tick / drift: this box may be another monster, not hit yet - a monster nearer the leader may
                         # take its place until the next hit (no_hit: the same lock, it is fought to its death)

@@ -42,6 +42,7 @@ def _knight(zone=300, stop=200):
     sc = ctx.account.scan
     sc.melee_pull, sc.pull_zone_px, sc.leader_stop_px = True, zone, stop
     sc.zone_hold_sec = 0.0  # rc13.11.32: the pure zone geometry (the hold is tested in test_rc13_11_32)
+    sc.leader_feet_dy = 0  # rc13.11.40: feet = crown + leader_feet_dy (0 = bar_dy, the geometry these tests were built on)
     lead.seen, lead._seen_t, lead.src = True, 0.0, "screen"
     return lead, ctx, t
 
