@@ -502,6 +502,12 @@ NO_DAMAGE_CAPS = 3  # caps next to us (<= NEAR_KEEP) with no kill line since = n
 ARROWS_WINDOW = 120.0  # out of arrows (a click then walks): DRIFT_CAP_N walks + NO_DAMAGE_CAPS near caps in this
 
 
+
+def _local(rect, screen_x, screen_y):
+    """rc13.11.44: a screen point in the bot's px (the virtual 1280x960 frame too); test rects without to_local."""
+    to_local = getattr(rect, "to_local", None)
+    return to_local(screen_x, screen_y) if to_local else (screen_x - rect.x, screen_y - rect.y)
+
 class CombatFeature(Feature):
     key = "combat"
 
@@ -681,8 +687,8 @@ class CombatFeature(Feature):
             self._skipped["no_nameplate"] = self._skipped.get("no_nameplate", 0) + 1
             return anchor, False, None
 
-        screen_x = target.screen_x
-        screen_y = target.screen_y + NAMEPLATE_BODY_DROP
+        # rc13.11.44: the drop is in the bot's px (the virtual frame scales it on the way out)
+        screen_x, screen_y = rect.to_screen(target.local_x, target.local_y + NAMEPLATE_BODY_DROP)
         order = self.account.cast_order
         # PLAN 1.2c: standing still, a click on the monster before the key would walk to it -> key first.
         still = self._shoot_only()
@@ -857,19 +863,19 @@ class CombatFeature(Feature):
         rect = self.ctx.rect()
         # rc13.11.41 Q: a guarding sword's lock was proven by its hover (the attack cursor + targeting._not_target's name
         # check on a body) - its drags go out
-        who = None if self._guard() else self._on_player((screen_x - rect.x, screen_y - rect.y))
+        who = None if self._guard() else self._on_player(_local(rect, screen_x, screen_y))
         if who:  # rc13.11.11 B1: the attack cursor shows on players too - never drag one
             self._skipped["player"] = self._skipped.get("player", 0) + 1
-            self._event("player_skip", who=who, point=[int(screen_x - rect.x), int(screen_y - rect.y)], why=why)
+            self._event("player_skip", who=who, point=[int(v) for v in _local(rect, screen_x, screen_y)], why=why)
             return False
         if self._guard():
-            lp = (screen_x - rect.x, screen_y - rect.y)
+            lp = _local(rect, screen_x, screen_y)
             q = self._off_body(lp, rect)
             if q != lp:
                 self._event("drag_off_body", frm=[round(lp[0]), round(lp[1])], to=[round(q[0]), round(q[1])], why=why)
                 screen_x, screen_y = rect.to_screen(*q)
                 cursor = None  # the proof was for the old point: read the cursor where we press
-        fresh = self._fresh((screen_x - rect.x, screen_y - rect.y)) if cursor is None else None
+        fresh = self._fresh(_local(rect, screen_x, screen_y)) if cursor is None else None
         self.input.move(screen_x, screen_y)
         if fresh and not self._bow():
             cursor = fresh  # rc13.11.8 B5: proven by the probe a moment ago (name gate included)
@@ -878,7 +884,7 @@ class CombatFeature(Feature):
             cursor = CursorProbe.current_hash()
         forced = getattr(self.targeting, "force_drag", None)
         force = (not self._bow() and not self.ctx.cursors.is_attack(cursor) and isinstance(forced, tuple) and time.time() - forced[1] <= 1.0
-                 and math.hypot(screen_x - rect.x - forced[0][0], screen_y - rect.y - forced[0][1]) <= CONFIRM_FRESH_PX)
+                 and math.dist(_local(rect, screen_x, screen_y), forced[0][:2]) <= CONFIRM_FRESH_PX)
         if force:  # rc13.11.10 item 1: a box under our feet while HP falls - dragged without the attack cursor
             self.targeting.force_drag = None
             self._event("force_drag", target=list(forced[0]))
@@ -888,7 +894,7 @@ class CombatFeature(Feature):
             if why == "first" and isinstance(lp, dict) and lp.get("why") == "fresh":
                 # rc13.11.33 B3: a next box taken without a hover is no monster (a member, scenery) - this spot is a
                 # miss and the fight ends at once (engage: no_sword_lock), the next box is hovered
-                pt = (screen_x - rect.x, screen_y - rect.y)
+                pt = _local(rect, screen_x, screen_y)
                 if hasattr(self.targeting, "_note_miss"):
                     self.targeting._note_miss(pt)
                 self._fresh_fail = True
@@ -901,7 +907,7 @@ class CombatFeature(Feature):
                       or len(zone) < _tg.SAFETY_READS or "safety" in zone)
         if callable(gate) and (not fresh or maybe_safe):  # rc13.10.2: a strict_names zone drags only on a listed monster's name
             rect = self.ctx.rect()
-            why_not = gate((screen_x - rect.x, screen_y - rect.y), rect)
+            why_not = gate(_local(rect, screen_x, screen_y), rect)
             if why_not:
                 self._skipped["name_reject"] = self._skipped.get("name_reject", 0) + 1
                 self._name_reject = why_not
@@ -923,9 +929,9 @@ class CombatFeature(Feature):
             self.targeting.confirmed = None
         self._dragged, self._hold_t = (screen_x, screen_y), time.time()
         char = self.ctx.char_pos(rect)
-        self._drag_d = iso_dist((screen_x - rect.x, screen_y - rect.y), char) if char else None  # rc13.10
-        self._drag_dir = reach_dir((screen_x - rect.x, screen_y - rect.y), char) if char else "h"  # rc13.10.4
-        self._drag_vec = (screen_x - rect.x - char[0], screen_y - rect.y - char[1]) if char else None  # rc13.11.8
+        self._drag_d = iso_dist(_local(rect, screen_x, screen_y), char) if char else None  # rc13.10
+        self._drag_dir = reach_dir(_local(rect, screen_x, screen_y), char) if char else "h"  # rc13.10.4
+        self._drag_vec = tuple(v - c for v, c in zip(_local(rect, screen_x, screen_y), char)) if char else None  # rc13.11.8
         self._hold_frame, self._hold_prev, self._hold_check_t, self._hold_drifts = None, None, self._hold_t, 0
         self._probe_t, self._probe_ground, self._probe_miss_t = self._hold_t, 0, None
         self._probe_to, self._ground_t, self._ground_at = None, None, None
@@ -941,7 +947,7 @@ class CombatFeature(Feature):
         if rec:
             rec.count("drags")
         ms = round(1000 * (time.time() - t0))
-        self._event("drag_chat", target=[screen_x - rect.x, screen_y - rect.y], dist=round(self._dist or 0),
+        self._event("drag_chat", target=list(_local(rect, screen_x, screen_y)), dist=round(self._dist or 0),
                     weapon=w or (kind() if callable(kind) else None), why=why, ms_total=ms, fast=fast,
                     fresh=bool(fresh))
         self._engage_phase(why, ms, t0)
@@ -1232,12 +1238,14 @@ class CombatFeature(Feature):
         return not alive
 
     def _exp_crop(self, rect):
-        box = exp_watch.roi(rect)
+        # rc13.11.44: in the virtual frame a crop grabbed alone can sit 1 px off the one cut from the beat picture
+        # (a false tick) - the crop always comes from the whole 1280x960 picture there
+        box = rect if getattr(rect, "virtual", False) else exp_watch.roi(rect)
         try:
             img = self.ctx.grabber.grab_bgr(box)
         except Exception:
             return None
-        if getattr(img, "shape", None) is not None and img.shape[0] > 2 * box.h:
+        if getattr(img, "shape", None) is not None and (box is rect or img.shape[0] > 2 * box.h):
             img = exp_watch.crop(img)  # a grabber that ignores the box (replays) hands the whole client
         return img
 

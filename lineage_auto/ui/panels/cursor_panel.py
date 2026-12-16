@@ -439,13 +439,13 @@ class CursorPanel(Panel):
                 if peek is None or peek == last:
                     continue
                 last = peek
-                rect = session.window.client_rect()
+                rect = session.ctx.rect()  # rc13.11.44: positions in the bot's (virtual) px
                 pos = peek[1]
-                if not (0 <= pos[0] - rect.x < rect.w and 0 <= pos[1] - rect.y < rect.h):
+                if not rect.contains(*pos):
                     continue
                 value, md5, image, _pos = CursorProbe.read()  # PLAN 0.17: hash, MD5 and picture of ONE read
                 if value:
-                    self._seen.add(value, md5, image, (pos[0] - rect.x, pos[1] - rect.y))
+                    self._seen.add(value, md5, image, tuple(round(v) for v in rect.to_local(*pos)))
             except Exception:
                 pass
         self._seen.save()

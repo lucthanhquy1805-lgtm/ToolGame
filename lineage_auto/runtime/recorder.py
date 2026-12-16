@@ -27,7 +27,7 @@ import cv2
 
 from .. import BUILD, app_paths, hunt_maps, monsters
 from . import hunt_metrics
-from ..vision import drift, minimap, yolox_mobs
+from ..vision import capture, drift, minimap, yolox_mobs
 from ..vision.name_reader import NIGHT_BRIGHTNESS
 from ..winapi.cursor import CursorProbe, image_print, save_png
 
@@ -238,6 +238,13 @@ class Recorder:
             "scan": asdict(account.scan),  # detect_fps / input_size / detect_roi (PLAN 0.31)
             "record": asdict(account.record),
             "window": [rect.w, rect.h] if rect is not None else None,
+            # rc13.11.44: the real client under the virtual 1280x960 frame, its scale and how pictures were taken
+            "client_real": ([getattr(rect, "rw", 0) or rect.w, getattr(rect, "rh", 0) or rect.h]
+                            if rect is not None else None),
+            "virtual": bool(getattr(rect, "virtual", False)),
+            "scale": [round(v, 4) for v in getattr(rect, "scale", (1.0, 1.0))],
+            "capture": capture.LAST_MODE or account.scan.capture_mode,
+            "upscale": account.scan.virtual_upscale if getattr(rect, "virtual", False) else None,
             "cursor_classifier": CURSOR_CLASSIFIER,
             "provider": yolox_mobs.LAST_DEVICE,  # PLAN 0.48: where the model really runs (scan has the choice)
             # PLAN 1.10: the range the bot really used, in steps AND px (scan.attack_range 0 reads as the class
@@ -484,6 +491,7 @@ class Recorder:
             "detections_per_min": round(60 * self.counts.get("detections", 0) / max(1e-6, self.clock() - self.started), 1),
             "avg_ms": {k: round(total / n, 1) for k, (total, n) in self._timings.items() if n},
             "fight_loop_ms": self._loop_ms(),  # rc13.11.33 A1
+            "capture_ms": capture.capture_ms(),  # rc13.11.44: per mode {p50, p90, n} of the last grabs
             # rc13.10: our sprite moving after a drag (self_active), drags again, spells held / failed for MP
             "self_active_pct": (round(100 * self.counts.get("self_active_reads", 0) / self.counts["self_reads"], 1)
                                 if self.counts.get("self_reads") else None),

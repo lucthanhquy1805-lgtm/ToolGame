@@ -8,7 +8,7 @@ in parallel.
 
 from ..control.arbiter import InputArbiter
 from ..control.backends import create_backend
-from ..vision.capture import ScreenGrabber
+from ..vision.capture import WindowGrabber
 from .session import AccountSession, SessionState
 
 
@@ -16,7 +16,7 @@ class SessionManager:
     def __init__(self, settings, on_state_change=None):
         self.settings = settings
         self.backend = create_backend()
-        self.grabber = ScreenGrabber()
+        self.grabber = WindowGrabber()  # rc13.11.44: BitBlt per window, mss when it cannot
         self.arbiter = InputArbiter()
         self.on_state_change = on_state_change
         self._sessions = {}

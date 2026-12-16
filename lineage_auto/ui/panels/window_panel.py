@@ -2,10 +2,15 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from ...config.models import CAPTURE_MODES, UPSCALES, VIRTUAL_MODES
 from ...runtime.session import CLIENT_SIZE
 from ...winapi.console import is_admin, relaunch_as_admin
-from ...winapi.window import WindowPicker
-from .base import Panel
+from ...winapi.window import WindowPicker, virtual_on
+from .base import Panel, Tooltip
+
+# rc13.11.44: the virtual 1280x960 frame / capture / upscale boxes: (scan field, choices, label key)
+FRAME_BOXES = (("virtual_frame", VIRTUAL_MODES, "win_virtual"), ("capture_mode", CAPTURE_MODES, "win_capture"),
+               ("virtual_upscale", UPSCALES, "win_upscale"))
 
 
 def offer_admin(tab, why):
@@ -44,11 +49,42 @@ class WindowPanel(Panel):
         self.lbl_info = ttk.Label(self.frame, text="", foreground="gray")
         self.lbl_info.pack(anchor="w", pady=(2, 0))
 
+        # rc13.11.44: two accounts on one PC = small windows; the bot sees them as 1280x960 virtual px
+        row2 = ttk.Frame(self.frame)
+        row2.pack(fill="x", pady=(2, 0))
+        self.frame_labels, self.frame_combos = {}, {}
+        for field, _choices, key in FRAME_BOXES:
+            lbl = ttk.Label(row2, text="")
+            lbl.pack(side="left")
+            combo = ttk.Combobox(row2, state="readonly", width=11)
+            combo.pack(side="left", padx=(2, 8))
+            combo.bind("<<ComboboxSelected>>", self._on_frame_box)
+            Tooltip(lbl, lambda key=key: self.t(key + "_tip"))
+            Tooltip(combo, lambda key=key: self.t(key + "_tip"))
+            self.frame_labels[field], self.frame_combos[field] = lbl, combo
+
     def load(self):
+        self._frame_texts()
         self.refresh(auto_pick=True)
 
     def store(self):
         self.account.window_title = self.selected.get()
+        for field, choices, _key in FRAME_BOXES:
+            i = self.frame_combos[field].current()
+            if i >= 0:
+                setattr(self.account.scan, field, choices[i])
+
+    def _frame_texts(self):
+        for field, choices, key in FRAME_BOXES:
+            self.frame_labels[field].config(text=self.t(key))
+            combo = self.frame_combos[field]
+            combo["values"] = [self.t(f"{key}_{c}") for c in choices]
+            combo.current(choices.index(getattr(self.account.scan, field)))
+
+    def _on_frame_box(self, _event=None):
+        self.store()
+        self._update_info()
+        self.tab.request_save()
 
     def refresh(self, auto_pick=True):
         self.windows = WindowPicker.list_windows()
@@ -99,7 +135,10 @@ class WindowPanel(Panel):
         window = self.tab.session.window
         if window.attached and window.is_alive():
             rect = window.client_rect()
-            self.lbl_info.config(text=self.t("win_ok", w=rect.w, h=rect.h), foreground="green")
+            text = self.t("win_ok", w=rect.w, h=rect.h)
+            if virtual_on(self.account.scan.virtual_frame, rect.w, rect.h):
+                text += "  " + self.t("win_virtual_note")  # rc13.11.44: no resize, seen as 1280x960
+            self.lbl_info.config(text=text, foreground="green")
         else:
             self.lbl_info.config(text=self.t("win_none"), foreground="gray")
 
@@ -107,10 +146,13 @@ class WindowPanel(Panel):
         self.frame.config(text=f" {self.t('sec_window')} ")
         self.btn_refresh.config(text=self.t("refresh"))
         self.btn_fit.config(text=self.t("fit_1280"))
+        self._frame_texts()
         self._update_info()
 
     def set_busy(self, running):
         state = "disabled" if running else "readonly"
         self.combo.config(state=state)
         self.btn_refresh.config(state="disabled" if running else "normal")
+        for combo in self.frame_combos.values():
+            combo.config(state=state)
         self.btn_fit.config(state="disabled" if running else "normal")

@@ -6,7 +6,6 @@ A grab of the crop alone costs a few ms (combat._exp_crop).
 import cv2
 import numpy as np
 
-from ..winapi.window import ClientRect
 
 # 1280x960: the EXP text sits at x 127-208, y 777-790 (mSKCU724/225134 f_00001)
 ROI = (120, 772, 216, 796)
@@ -19,7 +18,7 @@ def roi(rect):
     """The EXP crop of the client ``rect`` as a screen ClientRect."""
     fx, fy = rect.w / BASE[0], rect.h / BASE[1]
     x0, y0, x1, y1 = (int(ROI[0] * fx), int(ROI[1] * fy), int(ROI[2] * fx), int(ROI[3] * fy))
-    return ClientRect(rect.x + x0, rect.y + y0, max(1, x1 - x0), max(1, y1 - y0))
+    return rect.sub(x0, y0, max(1, x1 - x0), max(1, y1 - y0))
 
 
 def crop(frame):

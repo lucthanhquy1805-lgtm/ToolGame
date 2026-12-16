@@ -127,9 +127,9 @@ def watch_clicks(ctx, stop, on_row=None, sleep=time.sleep, pressed=None, mouse=N
         if down and not was_down:
             rect = ctx.rect()
             pos = mouse()
-            if pos and rect.x <= pos[0] < rect.x + rect.w and rect.y <= pos[1] < rect.y + rect.h:
+            if pos and rect.contains(*pos):
                 char = ctx.char_pos(rect)
-                local = (pos[0] - rect.x, pos[1] - rect.y)
+                local = tuple(round(v) for v in rect.to_local(*pos))  # rc13.11.44: the virtual frame's px
                 before = ctx.grabber.grab_bgr(rect)
                 walked, t0 = 0.0, clock()
                 while clock() - t0 < HIT_WATCH_SEC:

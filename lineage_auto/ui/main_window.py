@@ -257,7 +257,7 @@ class MainWindow:
                 try:
                     # While idle, keep the HP/MP readout live for the selected tab.
                     if tab and tab.session.window.attached and not tab.session.running:
-                        rect = tab.session.window.client_rect()
+                        rect = tab.session.ctx.rect()  # rc13.11.44: the virtual frame too
                         hp = tab.session.ctx.read_hp(rect)
                         mp = tab.session.ctx.read_mp(rect)
                         self.root.after(0, tab.show_hp, hp)

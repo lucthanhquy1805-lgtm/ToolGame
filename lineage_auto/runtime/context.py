@@ -18,7 +18,7 @@ from ..vision.geometry import char_anchor
 from ..vision.hud_numbers import HudNumberReader, percent
 from ..vision.nameplate import NameplateScanner
 from ..vision.stat_bar import BarColor, StatBarReader
-from ..winapi.window import GameWindow
+from ..winapi.window import GameWindow, game_rect
 from .cursor_collection import CursorCollection
 from .cursor_profile import CursorProfile
 from .hard_cases import DEDUPE_PX, NEG_MAX, HardCases
@@ -194,7 +194,13 @@ class BotContext(HotbarPages, WalkOffset):
         return not self.stop_event.wait(seconds)
 
     def rect(self):
-        return self.window.client_rect()
+        """The client in the px the bot works in: rc13.11.44 the virtual 1280x960 frame over a smaller client
+        (scan.virtual_frame), every point back to the screen through rect.to_screen."""
+        real = self.window.client_rect()
+        if not isinstance(self.window, GameWindow):
+            return real  # test doubles keep their own rect
+        mode = getattr(getattr(self.account, "scan", None), "virtual_frame", "auto")
+        return game_rect(real, mode, self.window.hwnd or 0)
 
     def char_pos(self, rect):
         return char_anchor(rect.w, rect.h)

@@ -270,6 +270,11 @@ MOVE_RANGE_MELEE = 8  # a knight / prince guards the leader this close when noth
 # old default 5 reads as 8, once (ScanSettings.move_range_rev)
 MOVE_RANGE_REV = 2
 PROVIDERS = ("auto", "cpu", "gpu")  # PLAN 0.48: ScanSettings.detect_provider
+# rc13.11.44: the virtual 1280x960 frame (winapi/window.VIRTUAL_MODES), how pictures are taken (vision/capture) and
+# how a smaller client is scaled up (kept here as plain tuples: config never imports cv2 / win32)
+VIRTUAL_MODES = ("auto", "on", "off")
+CAPTURE_MODES = ("auto", "mss", "bitblt")
+UPSCALES = ("linear", "cubic")
 
 
 def _step_mm(value):
@@ -327,6 +332,10 @@ class ScanSettings:
     detect_roi: bool = False
     # PLAN 0.48: onnxruntime provider - "auto" (DirectML when it loads, else CPU) / "cpu" / "gpu" (DirectML only)
     detect_provider: str = "auto"
+    # rc13.11.44: a client off 1280x960 is seen as 1280x960 virtual px (auto = only when off by > 2 px; never resized)
+    virtual_frame: str = "auto"
+    capture_mode: str = "auto"  # rc13.11.44: auto = BitBlt of the game window, mss when that reads black
+    virtual_upscale: str = "cubic"  # rc13.11.44: docs/MULTI_PC_BUOC1.md (detector 94.9 % box match vs linear 89.9 %)
     # PLAN 1.10: 0 = the class default (CharacterClass.melee_max_sec: elf 25 s, the rest 10 s)
     melee_max_sec: float = 0.0
     # Giai đoạn A (29/11, the customer): three ranges in steps.
@@ -750,6 +759,9 @@ class ScanSettings:
             pull_clean_sec=min(30.0, max(0.0, float(data.get("pull_clean_sec", 1.0)))),
             pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
+            virtual_frame=data.get("virtual_frame") if data.get("virtual_frame") in VIRTUAL_MODES else "auto",
+            capture_mode=data.get("capture_mode") if data.get("capture_mode") in CAPTURE_MODES else "auto",
+            virtual_upscale=data.get("virtual_upscale") if data.get("virtual_upscale") in UPSCALES else "cubic",
             **cls._detect_v15(data),
         )
 

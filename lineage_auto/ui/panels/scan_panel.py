@@ -387,7 +387,7 @@ class ScanPanel(Panel):
         end = time.monotonic() + MEASURE_MAX_SEC
         while not stop.is_set() and time.monotonic() < end and not self.tab.session.running:
             try:
-                mm = minimap.read(ctx.grabber.grab_bgr(self.tab.session.window.client_rect()))
+                mm = minimap.read(ctx.grabber.grab_bgr(ctx.rect()))  # rc13.11.44: 1280x960 virtual too
             except Exception as exc:
                 print(f"[STEP] minimap read failed: {exc}")
                 return
@@ -564,8 +564,9 @@ class ScanPanel(Panel):
         if pos is None or not self.tab.session.window.attached:
             return
         rect = self.tab.session.ctx.rect()
-        x = round((pos[0] - rect.x) * 1280 / rect.w)
-        y = round((pos[1] - rect.y) * 960 / rect.h)
+        lx, ly = rect.to_local(*pos)  # rc13.11.44: the virtual frame's px
+        x = round(lx * 1280 / rect.w)
+        y = round(ly * 960 / rect.h)
         if CHAT_X[0] <= x <= CHAT_X[1] and CHAT_Y[0] <= y <= CHAT_Y[1]:
             self.var_drop[0].set(x)
             self.var_drop[1].set(y)

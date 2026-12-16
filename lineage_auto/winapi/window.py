@@ -53,12 +53,70 @@ class ClientRect:
     y: int
     w: int
     h: int
+    # rc13.11.44: the virtual 1280x960 frame - (rw, rh) = the real client size on screen (0 = same as w, h); the bot
+    # sees w x h, every point goes out through to_screen (sx = rw / w, sy = rh / h); hwnd for the BitBlt grabber
+    rw: int = 0
+    rh: int = 0
+    hwnd: int = 0
+
+    @property
+    def virtual(self):
+        return bool(self.rw or self.rh) and (self.rw, self.rh) != (self.w, self.h)
+
+    @property
+    def scale(self):
+        """(sx, sy): real screen px per virtual px."""
+        return ((self.rw or self.w) / self.w, (self.rh or self.h) / self.h) if self.virtual else (1.0, 1.0)
 
     def to_monitor(self):
-        return {"top": self.y, "left": self.x, "width": self.w, "height": self.h}
+        return {"top": self.y, "left": self.x, "width": self.rw or self.w, "height": self.rh or self.h}
 
     def to_screen(self, local_x, local_y):
-        return self.x + int(local_x), self.y + int(local_y)
+        if not self.virtual:
+            return self.x + int(local_x), self.y + int(local_y)
+        sx, sy = self.scale
+        return self.x + int(round(local_x * sx)), self.y + int(round(local_y * sy))
+
+    def to_local(self, screen_x, screen_y):
+        """Screen px -> this rect's (virtual) px; the inverse of to_screen."""
+        if not self.virtual:
+            return screen_x - self.x, screen_y - self.y
+        sx, sy = self.scale
+        return (screen_x - self.x) / sx, (screen_y - self.y) / sy
+
+    def contains(self, screen_x, screen_y):
+        return 0 <= screen_x - self.x < (self.rw or self.w) and 0 <= screen_y - self.y < (self.rh or self.h)
+
+    def sub(self, x0, y0, w, h):
+        """The box (x0, y0, w, h) in this rect's px as a rect of its own (grabbed at w x h, virtual or not)."""
+        if not self.virtual:
+            return ClientRect(self.x + int(x0), self.y + int(y0), int(w), int(h), hwnd=self.hwnd)
+        sx, sy = self.scale
+        x, y = self.to_screen(x0, y0)
+        return ClientRect(x, y, int(w), int(h), max(1, int(round(w * sx))), max(1, int(round(h * sy))), self.hwnd)
+
+
+VIRTUAL_SIZE = (1280, 960)  # rc13.11.44: what every reader / rule was measured at
+VIRTUAL_TOL = 2  # session.CLIENT_TOL: a client within this many px of 1280x960 is used as it is
+
+
+def virtual_on(mode, w, h):
+    """rc13.11.44: does the bot see the client through the virtual 1280x960 frame? auto = only when it is off by
+    more than VIRTUAL_TOL px."""
+    if mode == "on":
+        return True
+    if mode == "off":
+        return False
+    return abs(int(w) - VIRTUAL_SIZE[0]) > VIRTUAL_TOL or abs(int(h) - VIRTUAL_SIZE[1]) > VIRTUAL_TOL
+
+
+def game_rect(real, mode="auto", hwnd=0):
+    """rc13.11.44: the rect the bot works in - the client itself, or 1280x960 virtual px mapped onto it."""
+    if not isinstance(real, ClientRect):
+        return real  # test doubles
+    if virtual_on(mode, real.w, real.h) and real.w > 0 and real.h > 0:
+        return ClientRect(real.x, real.y, VIRTUAL_SIZE[0], VIRTUAL_SIZE[1], real.w, real.h, hwnd or real.hwnd)
+    return ClientRect(real.x, real.y, real.w, real.h, hwnd=hwnd or real.hwnd)
 
 
 class WindowPicker:

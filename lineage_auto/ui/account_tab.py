@@ -264,7 +264,7 @@ class AccountTab:
         if not self.session.ctx.cursors.ready:
             messagebox.showwarning(self.t("warn_title"), self.t("warn_cursor"))
             return None
-        bad = fit_client(self.session.window, self.session.ctx.log)
+        bad = fit_client(self.session.window, self.session.ctx.log, self.account.scan.virtual_frame)
         if bad:  # rc11.1: minimap / party panel positions are measured at 1280x960; rc12.1: resized first
             if offer_admin(self, bad[2]):
                 return None

@@ -1020,6 +1020,19 @@ The dev machine has no game; the bot will run on a separate game PC.
   body_margin_px steps to BODY_LOW_PX); a stuck fight counts for self_trapped only while we stand past leader_stop_px from
   the leader's feet. Replay estimate: HUD hovers 111 -> 0, stalls 531.4 / 541.7 gone, t 262 trap gone, ground share 48 -> 40 %
   (the 15 % target is not met: first hovers on member bodies with detect_conf 0.01).
+- rc13.11.44 (multi-PC bước 1, docs/MULTI_PC_BUOC1.md): `python tests/test_rc13_11_44.py` + `E2E_VIRTUAL=1 tests/test_combat_e2e.py
+  g1 g20 g29 g32 g36 g39` (build.ps1 runs both; comparison on real frames `python tests/multi_pc_buoc1.py [--doc]`) - one account
+  in a ~956x717 window: `ctx.rect()` = `winapi/window.game_rect` = 1280x960 VIRTUAL px over the real client (`ClientRect.rw / rh /
+  hwnd`, `to_screen` x sx = rw / 1280 and y sy = rh / 960 per axis, `to_local`, `contains`, `sub`) when `scan.virtual_frame` auto
+  (client off 1280x960 by > 2 px) / on; then no resize (`fit_client(window, log, virtual)`), the real size in the log. Every grab
+  is scaled to the virtual size (`capture.fit_virtual`, `scan.virtual_upscale` cubic: detector 94.9 % boxes kept vs linear
+  89.9 %); `vision/capture.WindowGrabber` (SessionManager's grabber) = BitBlt from the window DC (`scan.capture_mode` auto / mss /
+  bitblt; auto: a whole-client picture > 90 % black while mss sees one = mss for that window + event capture_fallback), one
+  memory DC + <= `DIB_CACHE` 4 DIB sections per thread; module state `capture.MODE / UPSCALE / ON_EVENT / LAST_MODE / MS` set in
+  session.start (shortcut: shared by every account). Screen -> local in combat goes through `_local` / `rect.to_local`; the
+  virtual EXP crop is cut from the whole picture (a crop grabbed alone sat 1 px off). meta `client_real` / `virtual` / `scale` /
+  `capture` / `upscale`, summary `capture_ms`. Main tab "Game" box: 3 combos with tooltips. Readers that drop at 956 px (not
+  fixed): the minimap crown (party_minimap, 28 % same) and kill-line names in chat (82 %).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

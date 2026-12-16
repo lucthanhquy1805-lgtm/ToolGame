@@ -151,6 +151,14 @@ if (-not $SkipE2E) {
     Write-Host "== support list = the party / UI boxes / ground skip / trap near the leader (tests\test_rc13_11_43.py)"
     & $py -u tests\test_rc13_11_43.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_43 failed - no build" }
+    Write-Host "== virtual 1280x960 frame / BitBlt capture (tests\test_rc13_11_44.py + e2e with a 956x717 window)"
+    & $py -u tests\test_rc13_11_44.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_44 failed - no build" }
+    $env:E2E_VIRTUAL = "1"
+    & $py -u tests\test_combat_e2e.py g1 g20 g29 g32 g36 g39
+    $code = $LASTEXITCODE
+    Remove-Item Env:E2E_VIRTUAL
+    if ($code -ne 0) { throw "test_combat_e2e (virtual frame) failed - no build" }
 }
 
 Assert-Committed  # again: the tests took a quarter of an hour

@@ -37,6 +37,10 @@ sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
 W, H = 1280, 960
+# rc13.11.44: E2E_VIRTUAL=1 = the game in a 956x717 window at (1, 33) (G1RN30H 16/12), seen through the virtual
+# 1280x960 frame: every picture is the game's INTER_AREA shrink scaled back up, every press is mapped back to game px
+VIRTUAL = os.environ.get("E2E_VIRTUAL") == "1"
+VW, VH, VX, VY = 956, 717, 1, 33
 HASH = {"attack_bow": "c0c0201818000000", "attack_sword": "c0e0783028000000", "corpse": "f0f0f03800000000",
         "ground": "80e0e0e060000000", "npc": "f0f0602000000000", "cast": "fcfefe3800000000"}
 MAGENTA, CROWN = (255, 0, 255), (0, 215, 255)  # BGR
@@ -480,6 +484,8 @@ class FakeBackend:
         self.game = game
 
     def move(self, x, y):
+        if VIRTUAL:  # the screen point inside the small window -> the game's own 1280x960 px
+            x, y = round((x - VX) * W / VW), round((y - VY) * H / VH)
         self.game.mouse = (x, y)
 
     def mouse_down(self, button="left"):
@@ -525,6 +531,14 @@ class FakeGrabber:
         if GRAB_COST_SEC:
             time.sleep(GRAB_COST_SEC)  # rc13.11.34 (2): the patched clock - a picture costs the beat that takes it
         img = self._full()
+        if VIRTUAL:
+            from lineage_auto.vision.capture import fit_virtual
+            m = rect.to_monitor()
+            small = cv2.resize(img, (VW, VH), interpolation=cv2.INTER_AREA)  # what the small window shows
+            x, y = m["left"] - VX, m["top"] - VY
+            if (m["width"], m["height"]) == (VW, VH):
+                self.game.grabs_full.append(self.game.t)
+            return fit_virtual(small[y:y + m["height"], x:x + m["width"]], rect)
         if rect is not None and (rect.w, rect.h) != (W, H):
             x, y = int(rect.x), int(rect.y)
             return img[y:y + int(rect.h), x:x + int(rect.w)].copy()
@@ -541,12 +555,20 @@ class FakeGrabber:
         pass
 
 
-class FakeWindow:
+def _window_base():
+    from lineage_auto.winapi.window import GameWindow
+    return GameWindow if VIRTUAL else object  # rc13.11.44: ctx.rect() puts the virtual frame over a GameWindow only
+
+
+class FakeWindow(_window_base()):
     attached, hwnd, title = True, 1, "fake"
+
+    def __init__(self):
+        self.hwnd, self.title = 1, "fake"
 
     def client_rect(self):
         from lineage_auto.winapi.window import ClientRect
-        return ClientRect(0, 0, W, H)
+        return ClientRect(VX, VY, VW, VH) if VIRTUAL else ClientRect(0, 0, W, H)
 
     def is_alive(self):
         return True

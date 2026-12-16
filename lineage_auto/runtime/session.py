@@ -32,10 +32,11 @@ from ..vision.party_bars import icon_fits, own_class, read_panel
 from ..vision.hud_numbers import percent
 from ..vision.map_name import MapNameReader
 from ..vision.name_reader import KillWatcher, NameReader, save_crop
-from ..vision import drift, minimap, party_bars, yolox_mobs
+from ..vision import capture, drift, minimap, party_bars, yolox_mobs
 from ..vision.yolox_mobs import detect_centers, ensure_session, session_device
 from ..winapi.cursor import CursorProbe, save_png
 from ..winapi.hotkeys import poll_escape
+from ..winapi.window import virtual_on
 from .context import BotContext
 from . import detect_proc
 from .detector import DetectorThread
@@ -186,11 +187,13 @@ def wrong_client_size(rect):
     return None if ok else (w, h)
 
 
-def fit_client(window, log):
+def fit_client(window, log, virtual="off"):
     """rc12.1: a client off CLIENT_SIZE is resized to it (SKCU724 ran 1324x993, G1RN30H 1343x1007).
-    None when it fits (now), else (w, h, why) of what is still wrong."""
-    bad = wrong_client_size(window.client_rect())
-    if not bad:
+    None when it fits (now), else (w, h, why) of what is still wrong. rc13.11.44: never while the virtual 1280x960
+    frame is on for this client (scan.virtual_frame) - the game scales its whole picture with the window."""
+    real = window.client_rect()
+    bad = wrong_client_size(real)
+    if not bad or virtual_on(virtual, real.w, real.h):
         return None
     why = window.resize_client(*CLIENT_SIZE) or "the game kept its size"
     still = wrong_client_size(window.client_rect())
@@ -374,8 +377,13 @@ class AccountSession:
             # rc13.6 (203905: 20 steps = 400 px set, the bow walked at 282 px): the real reach first
             self.ctx.log("bow: measure the attack range first (Hunt tab, 'measure attack range') - not starting")
             return False  # the Main tab shows warn_need_range (control_panel) until it is measured
-        resized = wrong_client_size(self.ctx.window.client_rect())  # rc13.11: event window_resize below
-        bad = fit_client(self.ctx.window, self.ctx.log)
+        real = self.ctx.window.client_rect()
+        resized = wrong_client_size(real)  # rc13.11: event window_resize below
+        if virtual_on(scan.virtual_frame, real.w, real.h):  # rc13.11.44: no resize, the bot sees 1280x960 virtual px
+            resized = None
+            self.ctx.log(f"virtual frame 1280x960 over the client {real.w}x{real.h} at ({real.x}, {real.y}), "
+                         f"scale {real.w / 1280:.3f} x {real.h / 960:.3f}, upscale {scan.virtual_upscale}")
+        bad = fit_client(self.ctx.window, self.ctx.log, scan.virtual_frame)
         if bad:
             self.ctx.log(f"WARNING: game window {bad[0]}x{bad[1]}, the bot needs {CLIENT_SIZE[0]}x{CLIENT_SIZE[1]} "
                          f"(+-{CLIENT_TOL} px) - not starting ({bad[2]})")
@@ -393,6 +401,11 @@ class AccountSession:
             self._set_state(SessionState.ERROR)
             return False
 
+        # rc13.11.44: how pictures are taken / scaled up (module state of vision/capture, read by every grab)
+        capture.MODE, capture.UPSCALE = scan.capture_mode, scan.virtual_upscale
+        capture.ON_EVENT = self._capture_event
+        getattr(self.ctx.grabber, "fallback", {}).clear()
+        self.ctx.log(f"capture: {scan.capture_mode}")
         self.ctx.reset_stop()
         self.ctx.stats.start()  # PLAN 4.1
         self._arm_auto_stop()
@@ -497,6 +510,13 @@ class AccountSession:
         self.ctx.log(f"started as {self.ctx.character.name_en} / {hunt.name_en} [{self.yolox_device}]")
         return True
 
+    def _capture_event(self, name, **data):
+        """rc13.11.44: vision/capture's fallback (BitBlt read black / failed -> mss) to the log and events.jsonl."""
+        self.ctx.log(f"capture: {name} {data}")
+        rec = getattr(self.ctx, "recorder", None)
+        if rec is not None:
+            rec.event(name, **data)
+
     def _use_provider(self):
         """PLAN 0.33 / 0.48: onnxruntime threads + provider before the FIRST session is built; rc13.11.11 A1:
         DirectML (auto / gpu) runs in a child process (runtime/detect_proc), CPU stays here."""
@@ -596,8 +616,8 @@ class AccountSession:
                 ) if use_model else []
                 detect_ms = 1000 * (time.perf_counter() - t0) if use_model else None
                 mouse = None
-                if pos is not None and 0 <= pos[0] - rect.x < rect.w and 0 <= pos[1] - rect.y < rect.h:
-                    mouse = [pos[0] - rect.x, pos[1] - rect.y]
+                if pos is not None and rect.contains(*pos):  # rc13.11.44: the mouse in the bot's (virtual) px
+                    mouse = [round(v) for v in rect.to_local(*pos)]
                 extra = {"mouse": mouse, "cursor": kind, "hash": cursor, "md5": md5, "hp": list(hp) if hp else None,
                          "mp": list(mp) if mp else None}
                 plate = names.read_near(frame, mouse) if kind == "attack" and mouse else None
