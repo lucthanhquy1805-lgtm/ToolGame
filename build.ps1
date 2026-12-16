@@ -148,6 +148,9 @@ if (-not $SkipE2E) {
     Write-Host "== the knight shut in the terrain: self_trapped / escape / stop (tests\test_rc13_11_42.py)"
     & $py -u tests\test_rc13_11_42.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_42 failed - no build" }
+    Write-Host "== support list = the party / UI boxes / ground skip / trap near the leader (tests\test_rc13_11_43.py)"
+    & $py -u tests\test_rc13_11_43.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_43 failed - no build" }
 }
 
 Assert-Committed  # again: the tests took a quarter of an hour

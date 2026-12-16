@@ -525,6 +525,12 @@ class ScanSettings:
     no_hit_redrag_max: int = 2
     no_hit_ban_sec: float = 2.0
     body_margin_px: int = 8
+    # rc13.11.43 (125250: 111 hovers at y >= 690 on the bottom HUD, every one ground; a r 300 zone reached y 590 + feet): a
+    # box whose centre is on the game's own interface (y >= hud_top_px at 1280x960, the party panel, the minimap, the skill
+    # column) is no monster; a box that read ground hover_tries times is skipped ground_skip_sec within ground_skip_px
+    hud_top_px: int = 690
+    ground_skip_sec: float = 3.0
+    ground_skip_px: int = 30
     melee_rev: int = MELEE_REV
     # the lure (melee pull): back for the leader (a fightable monster in its zone / its party bar under this %), who
     # follows on the way home, a trip "works" when a monster from that way enters the zone and dies in
@@ -730,6 +736,9 @@ class ScanSettings:
             no_hit_redrag_max=min(10, max(0, int(data.get("no_hit_redrag_max", 2)))),
             no_hit_ban_sec=min(30.0, max(0.0, float(data.get("no_hit_ban_sec", 2.0)))),
             body_margin_px=min(40, max(1, int(data.get("body_margin_px", 8)))),
+            hud_top_px=min(960, max(400, int(data.get("hud_top_px", 690)))),
+            ground_skip_sec=min(60.0, max(0.0, float(data.get("ground_skip_sec", 3.0)))),
+            ground_skip_px=min(200, max(5, int(data.get("ground_skip_px", 30)))),
             melee_rev=MELEE_REV,
             pull_abort_on_zone_mob=bool(data.get("pull_abort_on_zone_mob", True)),
             pull_abort_leader_hp=min(100, max(0, int(data.get("pull_abort_leader_hp", 80)))),

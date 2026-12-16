@@ -30,7 +30,7 @@ from ..vision import exp_watch, party_bars
 from ..vision.drift import Slide
 from ..vision.geometry import play_max_radius
 from ..winapi.hotkeys import beep, poll_escape
-from .combat import KILL_OUTCOMES
+from .combat import BODY_LOW_PX, KILL_OUTCOMES
 from .leader import MOB_FOOT_DY
 from .self_active import SelfActive, note_still
 from .targeting import MEMBER_HIT_PX, PLAN_FRESH_SEC, PLAN_MATCH_PX, Target, in_self
@@ -88,6 +88,26 @@ CLEAN_RAISE_MAX_SEC = 4.0  # ... pull_clean_sec doubles up to this (back to the 
 SKIP_NOT_ZONE = ("no_target", "body")  # skipped zone boxes that are no zone monster (a pet / player; a person's body)
 GUARD_SPOT_TRIES = ((1.0, 0), (0.66, 0), (0.33, 0), (1.0, 45), (1.0, -45), (1.0, 90), (1.0, -90), (1.0, 135),
                     (1.0, -135), (1.0, 180))  # rc13.11.42 (4): (share of leader_stop_px, turn deg) of the guard spot
+
+
+MINIMAP_UI = (225, 205)  # rc13.11.43: the minimap's box (top left) at 1280x960, while the minimap is read
+SKILL_UI = (1210, 480)  # ... the skill buttons' column (x from, y to)
+
+
+def on_ui(p, w, hud_top_px, rows=0, minimap=True):
+    """rc13.11.43: the game's own interface under a box centre at client width ``w`` -> "hud" / "minimap" / "skills" /
+    "party" (``rows`` party panel rows read; 0 = its +/- buttons only), None = the play area."""
+    k = w / 1280.0
+    x, y = p[0] / k, p[1] / k
+    if y >= hud_top_px:
+        return "hud"
+    if minimap and x < MINIMAP_UI[0] and y < MINIMAP_UI[1]:
+        return "minimap"
+    if x >= SKILL_UI[0] and y < SKILL_UI[1]:
+        return "skills"
+    if x < party_bars.PANEL_X[1] and party_bars.PANEL_TOP - 45 <= y < party_bars.PANEL_TOP + party_bars.PANEL_PITCH * rows:
+        return "party"
+    return None
 
 
 class TrapWatch:
@@ -269,11 +289,17 @@ class MeleeGuard:
         def skip(p):
             if any(math.hypot(p[0] - d[0], p[1] - d[1]) < 30 * k for d in dies or ()):
                 return True
+            if self._ui(p, rect.w):
+                return True
             if (crown is not None and abs(p[0] - crown[0]) <= CROWN_BOX_PX * k
                     and -CROWN_BOX_PX * k <= p[1] - crown[1] <= CROWN_BOX_PX * k / 2):
                 return True  # the crown itself (leader_feet_dy over the feet); a monster farther up is no crown (e2e g1)
             return bool(players and callable(on_player) and on_player(p))
         return skip
+
+    def _ui(self, p, w):
+        st = getattr(self.ctx, "state", None) or {}
+        return on_ui(p, w, getattr(self.scan, "hud_top_px", 690), st.get("party_rows_n") or 0, st.get("minimap", True))
 
     def mobs(self, rect, char, hits, dies):
         """The zone's monsters; rc13.11.39 G: a box a hover proved no target (a pet, a player: "no_target") is no monster
@@ -383,6 +409,8 @@ class MeleeGuard:
                      or now - lc[3] >= STOPPED_SEC)
             if not again or now - self.click_t < CLICK_SEC:
                 return False
+        if not self.ctx.running:
+            return False  # rc13.11.43 (e2e g34): the stop came in this beat - only the stop's own cancel click follows
         q = self._clip(rect, char, p)
         self.ctx.input.click_at(*rect.to_screen(*q))
         self.ctx.note_walk(char, q, rect, reason=reason)
@@ -566,6 +594,8 @@ class MeleeGuard:
                     # out 30 s): a zone monster is back after guard_miss_ban_max_sec whatever it missed
                     cap = min(cap, getattr(self.scan, "guard_miss_ban_max_sec", 2.0))
                 sec = min(cap, (MISS_SKIP_SEC if sec is None else sec) * 2 ** n)
+                # rc13.11.43 B2 (125250 t 541.7: 4 spots hovered round and round, 2 s skips): never under ground_skip_sec
+                sec = max(sec, getattr(self.scan, "ground_skip_sec", 3.0))
             self.skips.append((rel, time.monotonic() + (self.scan.wall_ban_sec if sec is None else sec), why, hovers))
 
     def _hover(self, p, rect, char, k):
@@ -576,7 +606,8 @@ class MeleeGuard:
         for i in range(n):
             if i:
                 hits = self.tg._detect(rect, char, play_max_radius(rect.w, rect.h, char[0], char[1]), wait=0)[1]
-                near = [q for q in hits if math.hypot(q[0] - p[0], q[1] - p[1]) <= NEWEST_PX * k and not in_self(q, char)]
+                near = [q for q in hits if math.hypot(q[0] - p[0], q[1] - p[1]) <= NEWEST_PX * k and not in_self(q, char)
+                        and not self._ui(q, rect.w)]
                 p = min(near, key=lambda q: math.hypot(q[0] - p[0], q[1] - p[1])) if near else p
             up = (int(p[0]), int(p[1] - UPPER_PX * k))
             self.tg.last_reject = None
@@ -595,7 +626,28 @@ class MeleeGuard:
                 return None, i + 1, getattr(self.scan, "pet_skip_sec", 10.0), "no_target"  # rc13.11.39 G: a pet / player
             if not self.ctx.running:
                 break
+        q = self._off_body(p, k) if self.ctx.running else None
+        if q is not None:  # rc13.11.43 B3: one more hover on the part of a box over a person that is not the person
+            self.tg.last_reject = None
+            target = self.tg.probe([q], rect, spots=False)
+            if target is not None:
+                return target, n + 1, 0.0, None
+            n += 1
         return None, n, MISS_SKIP_SEC, "hover_miss"
+
+    def _off_body(self, p, k):
+        """rc13.11.43 B3: a box on / next to a person (_on_body) -> a point lower in it, scan.body_margin_px steps down to
+        BODY_LOW_PX, off the person with body_margin_px to spare; None (no extra hover) for a box on free ground."""
+        if not self._on_body(p):
+            return None
+        m = max(1.0, float(getattr(self.scan, "body_margin_px", 8))) * k
+        dy = m
+        while dy <= BODY_LOW_PX * k:
+            q = (int(p[0]), int(p[1] + dy))
+            if not self._on_body(q) and not self._on_body((q[0], q[1] + m)):
+                return q
+            dy += m
+        return None
 
     def skipped(self, p, k=1.0):
         """A zone box skipped (walled in / no attack cursor) for wall_ban_sec - combat's walk switch asks too."""
@@ -607,8 +659,10 @@ class MeleeGuard:
     def _skip_of(self, p, k=1.0):
         """(why, hovers) of the running skip of a box, (None, 0) without one."""
         now, f = time.monotonic(), self._rel(p, k)
+        gr = getattr(self.scan, "ground_skip_px", 30) * k  # rc13.11.43 B2: a ground skip covers its own radius
         return (None, 0) if f is None else next(((why, n) for q, t, why, n in reversed(self.skips) if t > now
-                                                 and math.hypot(f[0] - q[0], f[1] - q[1]) <= SKIP_PX * k), (None, 0))
+                                                 and math.hypot(f[0] - q[0], f[1] - q[1])
+                                                 <= (gr if why == "hover_miss" else SKIP_PX * k)), (None, 0))
 
     def _fight(self, rect, char, mobs):
         now, k = time.monotonic(), self._k(rect)
@@ -658,8 +712,13 @@ class MeleeGuard:
             if self.state == TRAPPED:
                 self.esc["move_t"] = time.monotonic()  # the attacker fought: the escape leg starts again
                 return True
-            if self.trap.note(out, self._rel(self.combat.last_anchor or target.local, k), self._pos(char),
-                              int(getattr(self.scan, "trap_stuck_n", 3)), TRAP_MOVE_PX * k, SKIP_PX * k):
+            c = self._zc(rect.w)
+            # rc13.11.43 B4 (125250 t 262.1: 3 approach_stuck on monsters 255-370 px off behind the party while we stood
+            # 0-96 px from the wizard): a stuck fight counts only while WE stand on the guard spot (leader_stop_px, HOME_PX
+            # slack) or farther from its feet
+            far = c is None or math.hypot(char[0] - c[0], char[1] - c[1]) > (self.scan.leader_stop_px - HOME_PX) * k
+            if far and self.trap.note(out, self._rel(self.combat.last_anchor or target.local, k), self._pos(char),
+                                      int(getattr(self.scan, "trap_stuck_n", 3)), TRAP_MOVE_PX * k, SKIP_PX * k):
                 self._trapped(time.monotonic(), rect, char)
                 return True
             if out in KILL_OUTCOMES:

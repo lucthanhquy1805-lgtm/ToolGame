@@ -145,6 +145,9 @@ FIELDS = (
     ("no_hit_redrag_max", "scan_no_hit_max", 0, 10, 1, 1),  # rc13.11.42 bosung2
     ("no_hit_ban_sec", "scan_no_hit_ban", 0.0, 30.0, 0.5, 1),
     ("body_margin_px", "scan_body_margin", 1, 40, 1, 1),
+    ("hud_top_px", "scan_hud_top", 400, 960, 10, 1),  # rc13.11.43
+    ("ground_skip_sec", "scan_ground_skip", 0.0, 60.0, 0.5, 1),
+    ("ground_skip_px", "scan_ground_skip_px", 5, 200, 5, 1),
     ("melee_reach_px", "scan_melee_reach", 40, 400, 10, 1),
     ("near_tie_px", "scan_near_tie", 0, 200, 5, 1),
     ("fight_slow_every", "scan_fight_slow_every", 1, 10, 1, 1),

@@ -16,7 +16,7 @@ migration turned a row off, a yellow one per row whose presses did nothing 3 tim
 import os
 import time
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 import cv2
 
@@ -114,6 +114,11 @@ class SupportPanel(Panel):
         self.btn_clean.pack(side="left", padx=(8, 0))
         self.lbl_absent = ttk.Label(self.mframe, foreground="#c00000", wraplength=760, justify="left")
         self.lbl_absent.pack(anchor="w")
+        self.lbl_sync = ttk.Label(self.mframe, foreground="#e65100", wraplength=760, justify="left")  # rc13.11.43
+        self.lbl_sync.pack(anchor="w")
+        self.lbl_new = ttk.Label(self.mframe, foreground="#b07800", wraplength=760, justify="left")  # rc13.11.43 A2
+        self.lbl_new.pack(anchor="w")
+        self.confirm = messagebox.askyesno  # rc13.11.43: tests answer for the user
         self.lbl_cfg = ttk.Label(self.mframe, foreground="#e65100", wraplength=760, justify="left")  # rc13.11.32
         self.lbl_cfg.pack(anchor="w")
         self.lbl_hidden = ttk.Label(self.mframe, foreground="#e65100", wraplength=760, justify="left")  # rc13.11.21
@@ -331,11 +336,13 @@ class SupportPanel(Panel):
             head = ttk.Frame(box)
             head.pack(fill="x")
             ttk.Label(head, text=f"#{len(self.mvars) + 1}").pack(side="left", padx=(0, 4))  # the table's "taken for"
+            seat = ttk.Label(head, text=self._seat_text(m))  # rc13.11.43: which party panel line this is
+            seat.pack(side="left", padx=(0, 4))
             pic = self._picture(m.sig)
             self._pics.append(pic)
             ttk.Label(head, image=pic or "", text="" if pic else "?").pack(side="left")
             v = {"m": m, "name": tk.StringVar(value=m.name), "heal": tk.IntVar(value=m.heal_pct), "buffs": [],
-                 "add": tk.StringVar(), "only": tk.BooleanVar(value=m.no_shared)}
+                 "add": tk.StringVar(), "only": tk.BooleanVar(value=m.no_shared), "seat": seat}
             only = ttk.Checkbutton(head, text=self.t("support_member_only"), variable=v["only"],
                                    command=self._member_store)
             only.pack(side="left", padx=(8, 0))
@@ -374,6 +381,19 @@ class SupportPanel(Panel):
                     ttk.Button(grid, text=text, width=2, command=cmd).grid(row=j, column=col)
                 v["buffs"].append(b)
             self.mvars.append(v)
+
+    def _seat_text(self, m):
+        line = self.tab.session.support.seats().get(m.sig)
+        return self.t("support_line", n=line) if line else self.t("support_line_absent")
+
+    def _seats_draw(self):
+        """rc13.11.43: "line N" / "absent" per member, yellow for a lit line without own buffs that gets none (A2)."""
+        bare = self.tab.session.ctx.state.get("support_new_member") or []
+        for v in self.mvars:
+            text = self._seat_text(v["m"])
+            line = self.tab.session.support.seats().get(v["m"].sig)
+            v["seat"].config(text=text, background="#ffe066" if line in bare else "")
+        self.lbl_new.config(text="\n".join(self.t("support_new_member", n=n) for n in bare))
 
     def _picture(self, sig):
         img = party_bars.sig_image(sig)
@@ -430,27 +450,38 @@ class SupportPanel(Panel):
         self._member_draw()
         self.tab.request_save()
 
-    def read_party(self):
-        """The names of rows 2..7 on the game screen now -> members (a new name is added at once)."""
+    def read_party(self, clean=False):
+        """The names on the party panel now -> members (a new name is added at once). rc13.11.43: then the list = the
+        party: the saved members no row shows leave it once the user says yes (nothing when the panel was not read).
+        ``clean`` ("clean members"): duplicates merged first."""
         session = self.tab.session
-        if not session.window.attached:
-            return
-        try:
-            frame = session.ctx.grabber.grab_bgr(session.ctx.rect())
-        except Exception as exc:  # window gone / minimised
-            session.ctx.log(f"read party panel: {exc}")
-            return
         self._member_store()
-        session.support.identify(party_bars.read_panel(frame), register=1)
+        if clean:
+            session.support.clean_members()
+        rows = None
+        if session.window.attached:
+            try:
+                rows = party_bars.read_panel(session.ctx.grabber.grab_bgr(session.ctx.rect()))
+            except Exception as exc:  # window gone / minimised
+                session.ctx.log(f"read party panel: {exc}")
+        gone, why = session.support.absent_members(rows or [])
+        self.lbl_sync.config(text="" if gone is not None else self.t(f"support_sync_{why}"))
+        if gone and self.confirm(self.t("support_sync_title"), self._sync_question(gone)):
+            session.support.drop_members(gone)
         self._member_draw()
         self.tab.request_save()
 
+    def _sync_question(self, gone):
+        s = self.account.support
+        lines = []
+        for m in gone:
+            own = ", ".join(b[0] for b in m.buffs)
+            lines.append(f"• {s.member_label(m)}" + (f" ({own})" if own else "") + (" ✓" if m.no_shared else ""))
+        return self.t("support_sync_ask", n=len(gone)) + "\n\n" + "\n".join(lines)
+
     def clean_members(self):
-        """rc13.11.1: drop the members without a typed name and without their own buffs (noise reads)."""
-        self._member_store()
-        self.tab.session.support.clean_members()
-        self._member_draw()
-        self.tab.request_save()
+        """rc13.11.43: "clean members" = duplicates merged + the sync of "read party panel"."""
+        self.read_party(clean=True)
 
     # ---------------------------------------------------------------- C. status
     def member_buff_lines(self, items):
@@ -534,6 +565,7 @@ class SupportPanel(Panel):
         if [id(v["m"]) for v in self.mvars] != [id(m) for m in self._members()]:
             self._member_store()
             self._member_draw()  # the hunt met a new member or merged two
+        self._seats_draw()
         party = state.get("support_party")  # rc13.11.3
         self.lbl_party.config(text=self.t("support_party_in", n=party[0], m=party[1]) if party else "")
         bad = state.get("support_no_effect") or []

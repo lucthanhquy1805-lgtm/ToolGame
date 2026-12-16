@@ -649,6 +649,7 @@ class LeaderHome:
         rows = party_bars.read_panel(frame)
         if row:
             hp = next((r["hp"] for r in rows if r["row"] == row and not r["grey"]), None)
+        self.ctx.state["party_rows_n"] = len(rows)  # rc13.11.43: melee_guard.on_ui - the party panel's height
         if rows:  # rc13.11.30 (12): other melee members by their class icon (the pull rotation)
             self.ctx.state["party_melee"] = sum(1 for r in rows[1:] if not r["grey"]
                                                 and party_bars.row_class(frame, r["row"]) in party_bars.MELEE_ICONS)

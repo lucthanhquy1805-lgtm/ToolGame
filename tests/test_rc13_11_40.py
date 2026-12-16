@@ -91,14 +91,15 @@ def units():
     clk = Clock()
     mg.time = clk
     try:
-        for where, cap in (((560, 330), 2.0), ((900, 330), 8.0)):
+        # rc13.11.43 B2: a ground skip is never under scan.ground_skip_sec (3 s) - the zone cap is that now
+        for where, cap in (((560, 330), max(2.0, sc.ground_skip_sec)), ((900, 330), 8.0)):
             g = guard(sc)
             secs = []
             for i in range(4):
                 clk.t = 100.0 + i
                 g._skip(where, 1.0, mg.MISS_SKIP_SEC, "hover_miss", 3)
                 secs.append(round(g.skips[-1][1] - clk.t, 2))
-            check(secs[-1] == cap, f"I.3: 4 misses on a box {'in' if cap == 2.0 else 'out of'} the zone -> {secs}")
+            check(secs[-1] == cap, f"I.3: 4 misses on a box {'in' if cap < 8 else 'out of'} the zone -> {secs}")
     finally:
         mg.time = __import__("time")
 
@@ -167,7 +168,7 @@ def zone_skips(ev, hv, fr, cap):
                 g._skip(h["point"], 1.0, mg.MISS_SKIP_SEC, "hover_miss", 3)
                 if math.hypot(*rel) <= sc.pull_zone_px:
                     n += 1
-                    n_long += g.skips[-1][1] - clk.t > 2.0
+                    n_long += g.skips[-1][1] - clk.t > max(2.0, g.scan.ground_skip_sec)  # rc13.11.43
         return n, n_long
     finally:
         mg.time = __import__("time")

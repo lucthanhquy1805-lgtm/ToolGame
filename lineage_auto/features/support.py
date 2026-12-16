@@ -239,6 +239,7 @@ class SupportFeature(Feature):
         self.ctx.state["support_paused"] = []
         self._party_t = -1e9
         self._seat = {}  # rc13.11.15: panel row -> the member last read there
+        self._lines = {}  # rc13.11.43: member sig -> panel line of the last read (seats())
         self.ctx.state["support_members"] = []
         self.ctx.state["support_match"] = []
         self._new = []  # [sig, reads] of names not yet saved as members
@@ -483,7 +484,9 @@ class SupportFeature(Feature):
                         self._new.remove(new)
                         r["name_key"] = self._merge(old, sig)
                         continue
-                unnamed = sum(1 for m in members if m.sig != "self" and not m.name)
+                # rc13.11.43: only the unnamed members ON the panel now (8 left-the-party entries blocked every new name)
+                seen = [x["sig"] for x in rows if x.get("sig") and x["sig"] != "self"]
+                unnamed = sum(1 for m in members if m.sig != "self" and not m.name and self._match(m.sig, seen) is not None)
                 if (new[1] >= register and (register <= 1 or now - new[2] >= REGISTER_SEC)
                         and len(members) < MAX_MEMBERS and not self._thin(sig)
                         and unnamed < max(MAX_UNNAMED, len(rows) + 2)):  # rc13.11.21: a party of 9+ unnamed
@@ -504,6 +507,7 @@ class SupportFeature(Feature):
             else:
                 was = self._seat.get(r["row"])
                 r["name_key"] = was if was is not None and was not in here else f"grey{r['row']}"
+        self._lines = {r["name_key"]: r["row"] + 1 for r in rows if r.get("row")}  # rc13.11.43: the tab's "line N"
         return rows
 
     def _old_pictures(self, sig, rows):
@@ -567,13 +571,32 @@ class SupportFeature(Feature):
         return n0 - len(self.settings.members)
 
     def clean_members(self):
-        """rc13.11.1 (Support tab "clean members"): drop every member without a typed name, its own buffs and the "no shared" tick.
-        rc13.11.32: duplicates of one name are merged first (dedupe_members)."""
-        merged = self.dedupe_members()
-        keep = [m for m in self.settings.members if m.sig == "self" or m.name or m.buffs or m.no_shared]
-        n = len(self.settings.members) - len(keep)
-        self.settings.members[:] = keep
-        return n + merged
+        """Support tab "clean members": rc13.11.32 duplicates of one name merged (dedupe_members). rc13.11.43: nobody else
+        is dropped here - the tab then syncs with the party panel (absent_members / drop_members, the user confirms)."""
+        return self.dedupe_members()
+
+    def absent_members(self, rows):
+        """rc13.11.43 ("read party panel" / "clean members", never in the hunt): -> (saved members no row of this read is,
+        why). A grey row = the member last seen on its seat (kept). Nothing (None) when no row has a readable name that
+        is not grey (minimised, panel covered) or a lit row's name is unread: why "no_rows" / "unread"."""
+        rows = [r for r in rows if r.get("row")]
+        if not any(r.get("sig") and not r.get("grey") for r in rows):
+            return None, "no_rows"
+        if any(not r.get("sig") and not r.get("grey") for r in rows):
+            return None, "unread"
+        here = {r["name_key"] for r in self.identify(rows, register=1)}
+        return [m for m in self.settings.members if m.sig != "self" and m.sig not in here], ""
+
+    def drop_members(self, gone):
+        """rc13.11.43: the user said yes -> these entries leave the list."""
+        ids = {id(m) for m in gone}
+        self._event("member_drop", members=[self.settings.member_label(m) for m in gone])
+        self.settings.members[:] = [m for m in self.settings.members if id(m) not in ids]
+        return len(gone)
+
+    def seats(self):
+        """rc13.11.43: member sig -> the party panel line (1 = us) of the last read; a member not in it = absent."""
+        return dict(self._lines)
 
     def member(self, name_key):
         return next((m for m in self.settings.members if m.sig == name_key), None)
@@ -805,6 +828,15 @@ class SupportFeature(Feature):
                          + (" ✓" if m.no_shared else ""))
         self.ctx.state["support_match"] = match
         self.ctx.state["support_members"] = out
+        # rc13.11.43 A2: a lit member without its own list that gets none of the timed party buffs (the rc13.11.32 rule:
+        # every one is in somebody's list) -> yellow line "line N: new member, no own buffs"
+        bare = []
+        for r in rows:
+            m = self.member(r["name_key"])
+            if (r["row"] and not r["grey"] and spells and (m is None or not (m.buffs or m.no_shared))
+                    and not self.buff_list(r, spells)):
+                bare.append(r["row"] + 1)
+        self.ctx.state["support_new_member"] = bare
 
     # ---------------------------------------------------------------- rounds (rc13.11.4)
     @staticmethod

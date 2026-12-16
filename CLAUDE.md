@@ -1004,6 +1004,22 @@ The dev machine has no game; the bot will run on a separate game PC.
   (in_self / on_player) moves down its box `scan.body_margin_px` 8 at a time up to `BODY_LOW_PX` 32 (event drag_off_body;
   all on the body = kept, the no_hit rule decides). 021539 t 272.76: the "lock" was a purple-robed member, the knight
   swung at the spear orc by the tree (f_00243 / 244 / 246; chat_kill 두다-마라 오크); mark hovers did not move it.
+- rc13.11.43: `python tests/test_rc13_11_43.py` (build.ps1 runs it; wizard DESKTOP-LQC72HT: 8 saved members for a party of 4,
+  config_1216_1110 read when copied in, else a stand-in of its shape; prince sword mG1RN30H/rc131142_1216_1250/20261216_125250_hunt,
+  json only) - Support: "Đọc khung Party" / "Dọn thành viên" (`support_panel.read_party(clean=)`) sync the list with the panel:
+  `SupportFeature.absent_members(rows)` -> the saved members no row is (a grey row keeps its seat's member; no lit readable
+  row / an unread lit name = nothing, why `support_sync_no_rows` / `_unread` on the tab), a yes/no box lists label + own
+  buffs, `drop_members` (event member_drop); never in the hunt. `clean_members()` = dedupe only. `seats()` = member -> panel
+  line of the last read ("dòng N" / "vắng" on each member block). A1 MAX_UNNAMED counts unnamed members ON the panel only;
+  A2 `state["support_new_member"]` = lit lines without own buffs that get no timed party buff (yellow line + yellow seat
+  label); heals reach everybody. Knight: `melee_guard.on_ui` - a box centre on the bottom HUD (`scan.hud_top_px` 690 at
+  1280x960, 111 / 111 hovers there read ground), the minimap (`MINIMAP_UI`, while read), the skill column (`SKILL_UI`) or
+  the party panel (`state["party_rows_n"]` from LeaderHome._read_leader_hp) is no zone / pull box and never hovered; a
+  ground skip (hover_tries grounds) lasts at least `scan.ground_skip_sec` 3 and covers `scan.ground_skip_px` 30 (the
+  rc13.11.40 2 s zone cap is that now); a box on / next to a person gets ONE more hover lower in it (`MeleeGuard._off_body`,
+  body_margin_px steps to BODY_LOW_PX); a stuck fight counts for self_trapped only while we stand past leader_stop_px from
+  the leader's feet. Replay estimate: HUD hovers 111 -> 0, stalls 531.4 / 541.7 gone, t 262 trap gone, ground share 48 -> 40 %
+  (the 15 % target is not met: first hovers on member bodies with detect_conf 0.01).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

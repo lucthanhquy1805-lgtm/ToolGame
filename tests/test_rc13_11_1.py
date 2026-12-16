@@ -212,7 +212,8 @@ def test_noise_members():
     ctx.account.support.members += [SupportMember(sig="a"), SupportMember(sig="b", name="x"),
                                     SupportMember(sig="c", buffs=[["pinwheel", 0.0, 0]])]
     feat.clean_members()
-    check([m.sig for m in ctx.account.support.members] == ["b", "c"], "clean: no name and no own buffs = dropped")
+    # rc13.11.43: "clean" drops nobody without a party panel read (the tab then syncs with the panel, test_rc13_11_43)
+    check([m.sig for m in ctx.account.support.members][1:] == ["a", "b", "c"], "clean: no read = nobody dropped")
 
 
 TESTS = [test_wait_alone, test_waiting_takes_no_turn, test_attack_and_old_buff_next_key, test_035730_table,
