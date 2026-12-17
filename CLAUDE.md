@@ -1055,6 +1055,15 @@ The dev machine has no game; the bot will run on a separate game PC.
   field stays in ScanSettings (a .45 config opens in .41 / .44 and back: `test_config_both_ways` runs their models from
   `git archive`). Retired e2e g12 g22 g24 g25 g26 g39 (RETIRED); old unit tests print "retired in rc13.11.45" for their removed
   parts. Pictures of the Hunt tab: docs/ui_rc13_11_45/ (not committed).
+  bosung2 (BUILD rc13.11.45.2; the e2e thresholds of e596930 back: idle_max 1.5, check_record on g6 / g20_fence, g9 one
+  fight): (2) a guarding sword's lock within melee_reach_px but past MELEE_DIST that no order brought PROGRESS_PX nearer in
+  approach_stuck_sec, no swing = one walk (+ the detour when its clicks stand), then `combat._no_reach` (event no_reach,
+  outcome unreachable -> melee_guard bad spot); a zone holding ONLY such stuck spots takes them again
+  `scan.zone_stuck_ban_sec` (hidden, 1.5) after the last fight (`MeleeGuard.mobs`, `self.retry`). (3) melee_max_sec without
+  progress = `combat._cap_check`: one targeting.probe of the lock - a monster = dragged again (event cap_check attack), fight on
+  to death / melee_hard_cap_sec; ground / corpse / person / no_target = "cap" (bad spot). Replay models it (a fight the record
+  ended in a kill goes on). The rc13.11.37 in-reach redrag (rule 4, DRAG_STILL_SEC still, no swing) runs for a guarding
+  sword again, REDRAG_MAX times, never its no_sword_lock exit (e2e g14 stood 2.8 s). g16 / g32 keep record_ok False (first hover to the ground skipped 3 s / no switch, rule 3).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

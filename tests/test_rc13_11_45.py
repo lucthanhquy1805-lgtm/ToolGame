@@ -301,6 +301,11 @@ def test_replay():
             gaps = [y - x for x, y in zip(o + [f["end_after"]] if f else [], (o + [f["end_after"]])[1:] if f else [])]
             check(f is not None and all(g <= 2.5 for g in gaps[:-1]) and max(gaps, default=0) < 3.0,
                   f"2: 235812 fight 153: the order again <= 2.5 s, no 3 s without one ({o})")
+            # bosung2 (3): the 28.9 s kill at t 193.8 is not cut at melee_max (the cap check reads the attack cursor)
+            f = next((d for t, d in m["fights"].items() if 193.0 <= t <= 194.5), None)
+            check(f is not None and f["end_after"] == f["end_before"] and f["outcome_before"] in ("corpse_cursor",
+                                                                                                  "chat_kill"),
+                  f"2: 235812 t 193.8: fought until it died ({f and (f['end_after'], f['end_before'], f['outcome_before'])})")
         if key == "021539":
             f = next((d for t, d in m["fights"].items() if 272.0 <= t <= 273.5), None)
             check(f is not None and f["end_after"] <= m["melee_max"] + 0.5,

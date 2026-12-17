@@ -284,10 +284,19 @@ class MeleeGuard:
 
     def mobs(self, rect, char, hits, dies):
         """The zone's monsters. rc13.11.45 C: a box on a skipped bad spot is none while its skip runs - a zone holding
-        only those is clean (the pull goes)."""
+        only those is clean (the pull goes). rc13.11.45 bosung2: a zone holding only monsters skipped as unreachable
+        (STUCK_OUTCOMES) takes them again scan.zone_stuck_ban_sec after the last fight (e2e g6 / g20_fence: the doubling skip
+        left the fenced one standing in the zone 3 / 6 / 12 s; e596930 retried it that soon) - other monsters go first."""
         c, k = self._zc(rect.w), self._k(rect)
         skip = self._skip_box(rect, dies, players=False)
-        return zone_mobs(hits, c, self.scan.pull_zone_px * k, char, k, lambda p: skip(p) or self.skipped(p, k))
+        r = self.scan.pull_zone_px * k
+        m = zone_mobs(hits, c, r, char, k, lambda p: skip(p) or self.skipped(p, k))
+        self.retry = False
+        if not m and c is not None and time.monotonic() - self.ctx.state.get("fight_end_t", -1e9) >= float(
+                getattr(self.scan, "zone_stuck_ban_sec", 1.5)):
+            m = zone_mobs(hits, c, r, char, k, lambda p: skip(p) or self._skip_why(p, k) not in STUCK_OUTCOMES)
+            self.retry = bool(m)
+        return m
 
     def _clean_need(self):
         return self.clean_need if getattr(self, "clean_need", None) is not None else self.scan.pull_clean_sec
@@ -620,7 +629,7 @@ class MeleeGuard:
         self.ctx.state["guard_center"] = self._zc  # rc13.11.41 R: combat's detour round the group
         target, tries, t0 = None, 0, time.time()
         ordered = [p for p, _d in order(mobs, char, TIE_PX * k)]
-        cands = [p for p in ordered if not self.skipped(p, k)][:TRY_N]
+        cands = [p for p in ordered if getattr(self, "retry", False) or not self.skipped(p, k)][:TRY_N]
         if not cands:
             return False  # every zone box on a bad spot: nothing hovered, the beat waits (tick counts the zone clean)
         for p in cands:

@@ -2691,6 +2691,36 @@ class CombatFeature(Feature):
         self._detour_shift = -1
         return clip(q)
 
+    def _cap_check(self, anchor, held):
+        """rc13.11.45 bosung2 (3): melee_max_sec without progress - ONE hover of the lock. The attack cursor on a monster
+        (targeting.probe: no person / blue name) = dragged again, None (fight on); else "ground" / "corpse" / "person" /
+        "no_target" (the fight ends as "cap", melee_guard skips the spot)."""
+        tg, rect = self.targeting, self.ctx.rect()
+        if tg is None or not hasattr(tg, "probe"):
+            return "no_probe"
+        tg.last_reject = None
+        t = tg.probe([(int(anchor[0]), int(anchor[1]))], rect, spots=False)
+        seen, rj = getattr(tg, "last_cursor", None), getattr(tg, "last_reject", None)
+        cur = self.ctx.cursors
+        why = (None if t is not None else "corpse" if seen is not None and getattr(cur, "is_corpse", lambda c: False)(seen)
+               else ("person" if rj and str(rj[0]).startswith("player_") else "no_target") if cur.is_attack(seen)
+               else "ground")
+        self._event("cap_check", result=why or "attack", s=round(held, 2), point=[round(anchor[0]), round(anchor[1])])
+        if why is None:
+            self._dragged = None
+            self._drag_to_chat(*t.screen, why="cap_check")
+        return why
+
+    def _no_reach(self, target, anchor, dist, fdist, held):
+        """rc13.11.45 bosung2 (2): a guarding sword's lock in melee_reach_px that no order brought nearer -> "unreachable"
+        (melee_guard: a bad spot, the next one now)."""
+        self._event("no_reach", dist=round(dist), foot=round(fdist), s=round(held, 2),
+                    detoured=bool(getattr(self, "_detoured", False)))
+        if self.targeting is not None and hasattr(self.targeting, "ban"):
+            self.targeting.ban(anchor, ttl=max(0.01, self._wall_ban_sec()))
+        self._loss_t = time.time()
+        return self._finish(target, "unreachable", anchor, f"{dist:.0f}px, no nearer for {held:.1f}s after the order")
+
     def _ground_free(self, q, anchor, k):
         """rc13.11.42 bosung: a walk click at ``q`` lands on free ground - no box / person under it, no minimap wall."""
         tg = getattr(self, "targeting", None)  # bare test doubles have none
@@ -2991,6 +3021,7 @@ class CombatFeature(Feature):
         swung, redrags, redrag_t, walk_switches = False, 0, 0.0, 0  # rc13.11.37 (swung: see act below)
         melee_ever = False  # rc13.11.41 N: the fight's first melee_attack (never reset)
         prog_t, near, melee_seen_g = started, False, False  # rc13.11.45 D: the no-progress clock of a guarding sword
+        cap_ok, near_t, near_walked = False, started, False  # rc13.11.45 bosung2: cap check passed / nearer / walked once
         try:
             while self.ctx.running and bursts < MAX_COMBAT_BURSTS:
                 gap = FIGHT_MIN_BEAT_SEC - (time.time() - beat_t)  # rc13.11.33 A2: no fixed sleep, a floor only
@@ -3004,7 +3035,15 @@ class CombatFeature(Feature):
                     return self._finish(target, "no_sword_lock", anchor, "fresh next box: no attack cursor")
                 if time.time() - started >= (hard_cap if melee_seen or g else MAX_FIGHT_SEC):
                     break
-                if melee_seen and time.time() - dmg_t >= melee_max:
+                if melee_seen and time.time() - dmg_t >= melee_max and not cap_ok:
+                    if g and not ring:
+                        # rc13.11.45 bosung2 (235812 t 193.8: a 28.9 s kill cut at 9.4 s, then another dragged): one hover
+                        # of the lock - still a monster = fight on (orders every redrag_no_hit_sec) to death / hard_cap
+                        cap_why = self._cap_check(anchor, time.time() - started)
+                        if cap_why is None:
+                            cap_ok, prog_t = True, time.time()
+                            continue
+                        self._cap_why = cap_why
                     self._no_dmg_cap = True
                     break
                 poll_escape(self.ctx)
@@ -3334,7 +3373,7 @@ class CombatFeature(Feature):
                 stall = None
                 if live:
                     if dist < best - PROGRESS_PX:
-                        fight_progress_t = now  # closer = progress
+                        fight_progress_t = near_t = now  # closer = progress
                     if dist <= MELEE_DIST or dist < best - PROGRESS_PX:
                         best, progress_t = min(best, dist), now
                     elif g:
@@ -3376,8 +3415,10 @@ class CombatFeature(Feature):
                     # dragged right after the kill (e2e g6: 40 s cap on a fenced one, the in-reach redrag rule never ran)
                     swung = isinstance(sa, SelfActive) and (getattr(sa, "last_swing", None) or 0.0) >= (
                         self._fight_start + SWING_CARRY_SEC)
-                if act == "redrag" and not g and not swung and now - max(pos_t, redrag_t) >= (REDRAG_GAP_SEC if redrags
-                                                                                   else DRAG_STILL_SEC):
+                # rc13.11.45 bosung2 (e2e g14: a first drag that started nothing waited 2.8 s for the no-progress clock):
+                # a guarding sword drags again here too, but never leaves for it (no no_sword_lock: rule 3 ends its fights)
+                if act == "redrag" and not swung and (redrags < REDRAG_MAX or not g) and now - max(
+                        pos_t, redrag_t) >= (REDRAG_GAP_SEC if redrags else DRAG_STILL_SEC):
                     # rc13.11.37 rule 4 (t 38.73: feet 55 px, reach 110, left as approach_stuck): in reach, no swing
                     # since the drag = drag it again; REDRAG_MAX times, then no_sword_lock
                     if redrags < REDRAG_MAX:
@@ -3392,6 +3433,20 @@ class CombatFeature(Feature):
                                                                              f"{redrags} drags")
                 if act == "walk" and not attacked and walk_switches < WALK_SWITCH_MAX:
                     stall = now - pos_t  # rc13.11.37 rule 2: the drag did not walk us - ground clicks, never dropped
+                if (g and not ring and not attacked and stall is None and self._dragged is not None and fdist <= reach_px
+                        and dist > MELEE_DIST and now - max(near_t, self._hold_t) >= stuck_sec):
+                    # rc13.11.45 bosung2 (e2e g6: a fenced one in melee_reach_px fought to the 9 s cap 3 times): ordered,
+                    # approach_stuck_sec no nearer, no swing of ours = not reachable. One walk (with the detour round the
+                    # group when its clicks stand) first, then left - melee_guard skips the spot (bad spot) at once
+                    if not swung:
+                        sa = self.ctx.state.get("self_active")
+                        swung = isinstance(sa, SelfActive) and (getattr(sa, "last_swing", None) or 0.0) >= (
+                            self._fight_start + SWING_CARRY_SEC)
+                    held = now - max(near_t, self._hold_t)
+                    if not swung and not near_walked and walk_switches < WALK_SWITCH_MAX:
+                        near_walked, stall = True, held
+                    elif not swung:
+                        return self._no_reach(target, anchor, dist, fdist, held)
                 if stall is not None:
                     walk_switches += 1
                     self._event("drag_no_walk", dist=round(dist), foot=round(fdist), s=round(stall, 2), n=walk_switches)
@@ -3401,6 +3456,8 @@ class CombatFeature(Feature):
                     if walk[0] == "end":
                         return walk[1]  # approach_stuck here = a real fence: the walk itself did not move us
                     _go, anchor, (screen_x, screen_y) = walk
+                    if g and self._walk_stalled and near_walked:
+                        return self._no_reach(target, anchor, dist, fdist, time.time() - pos_t)
                     if g and self._walk_stalled:
                         # rc13.11.39 E2: the drag stood AND the clicks stood = stuck (skipped zone_stuck_ban_sec)
                         held = time.time() - pos_t
@@ -3419,7 +3476,7 @@ class CombatFeature(Feature):
                     self._dragged = None
                     self._drag_to_chat(screen_x, screen_y, why="walk_drag")
                     drag0 = time.time()
-                    box_t = progress_t = fight_progress_t = drag0
+                    box_t = progress_t = fight_progress_t = near_t = drag0
                     slid_px, best = 0.0, math.hypot(char[0] - anchor[0], char[1] - anchor[1])
                     slide, pos_ref, pos_t = Slide(), (0.0, 0.0), drag0  # the walk's slide is in the anchor already
                     continue
@@ -3489,6 +3546,8 @@ class CombatFeature(Feature):
                 self.targeting.block(anchor)  # PLAN 0.40: 10 s next to it without ever touching it = a wall
             why = (f"no damage sign for {melee_max:.0f}s" if getattr(self, "_no_dmg_cap", False) else
                    f"hard cap {hard_cap:.0f}s" if melee_seen else None)
+            cw = self.__dict__.pop("_cap_why", None)
+            why = f"{why}, {cw} at the lock" if why and cw else why
             self._no_dmg_cap = False
             return self._finish(target, "cap" if self.ctx.running else "stopped",
                                 anchor if self.ctx.running else None, *((why,) if why and self.ctx.running else ()))

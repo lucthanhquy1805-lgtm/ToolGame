@@ -2739,9 +2739,7 @@ def _g_zone(g):
 
 
 def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk", abandon_ok=False, det_fps=0,
-               record_ok=True, idle_max=2.9):
-    # rc13.11.45 D: idle_max 1.5 -> 2.9 - a first order that starts nothing is renewed redrag_no_hit_sec (2 s) later, no
-    # longer at once by the swing reader; the prompt's bound is "no 3 s standing without an order"
+               record_ok=True, idle_max=1.5):
     """rc13.11.35: knight-style sword prince, pull on, the leader's feet 140 px W of us, zone 250 / stop 140, walk
     approach. ``scene(acc, game, run, m)`` adds monsters / a tick hook. ``real`` = 30 ms a picture, 70 ms a detection,
     30 ms a cursor read. -> (run, res, m): m["idle_max"] = the longest time with a monster in the zone and neither a
@@ -2947,8 +2945,7 @@ def sc_g6():
         _feet(game, 240, 40, hp_sec=2.0, aggro_px=0)  # 100 px E of us, 90 px behind the fence, in the zone
         _feet(game, -150, -120, hp_sec=2.0, aggro_px=0)
         _feet(game, -120, 150, hp_sec=2.0, aggro_px=0)
-    # rc13.11.45 C: a skipped spot keeps the zone clean - check_record.py counts the fenced one as a monster left idle
-    r, res, m = _guard_run("g6", scene, seconds=40.0, abandon_ok=True, record_ok=False)  # the fenced one: rule 3, left alive
+    r, res, m = _guard_run("g6", scene, seconds=40.0, abandon_ok=True)  # the fenced one: rule 3, left alive
     g = r.game
     walled = g.monsters[0]
     stuck = r.kinds.get("approach_stuck", 0)
@@ -2956,16 +2953,20 @@ def sc_g6():
     res.update(others_dead=sum(mo.dead_t is not None for mo in g.monsters[1:]), approach_stuck=stuck, stuck_ev=st)
     check(all(mo.dead_t is not None for mo in g.monsters[1:]), "g6: the reachable ones killed")
     left = [e.get("outcome") for e in r.events if e["kind"] == "lock_left"
-            and e.get("outcome") in ("approach_stuck", "no_sword_lock", "cap")]
-    res.update(fenced_left=left)
+            and e.get("outcome") in ("approach_stuck", "no_sword_lock", "cap", "unreachable")]
+    # rc13.11.45 bosung2: how every fight on the fenced one ended (outcome, s, detour tried)
+    res.update(fenced_left=left, fenced_fights=[(e.get("outcome"), e.get("seconds")) for e in r.events if e["kind"] ==
+                                                "fight_end" and e.get("outcome") in ("approach_stuck", "no_sword_lock",
+                                                                                     "cap", "unreachable")],
+               no_reach=[(e.get("s"), e.get("detoured")) for e in r.events if e["kind"] == "no_reach"])
     # rc13.11.37: the retry (melee_guard's forced drag, 90 px = in reach) ends after 3 re-drags without a swing
     # rc13.11.38: in reach it is never approach_stuck and never left without a drag (the walk 1.5 s, then the drags)
     no_drag = [x for x in _fight_ends(r) if not x[1]]
     # rc13.11.45 C / D: the fenced one is left at approach_stuck or the no-damage cap, its spot skipped 3 / 6 / 12 s
-    secs = [e.get("sec") for e in r.events if e["kind"] == "bad_spot" and e.get("why") in ("cap", "approach_stuck")]
+    secs = [e.get("sec") for e in r.events if e["kind"] == "bad_spot" and e.get("why") in ("cap", "approach_stuck", "unreachable")]
     res.update(bad_spot_sec=secs)
-    check(not no_drag and len(left) >= 2 and all(b > a for a, b in zip(secs, secs[1:])),
-          f"g6: the fenced one left, tried again after a doubling skip ({left}, {secs})")
+    check(not no_drag and len(left) >= 2 and "cap" not in left and all(b > a for a, b in zip(secs, secs[1:])),
+          f"g6: the fenced one left by a walk, tried again after a doubling skip, never the cap ({left}, {secs})")
     check(all(m_ == "walk" and (s_ or 0) >= 1.5 for m_, s_ in st),
           f"g6: approach_stuck only on a ground walk, after 1.5 s without a move ({st})")
     return r, res
@@ -3054,16 +3055,12 @@ def sc_g9():
     is not cut at 8 s - it dies at ~20 s, one fight."""
     def scene(acc, game, run, m):
         _feet(game, -40, -150, hp_sec=20.0, aggro_px=0)
-    # rc13.11.45 D: no EXP tick / death in melee_max_sec = no damage proof -> the lock is left at the cap (a bad spot);
-    # the game goes on hitting it (nothing else ordered), so it still dies at ~20 s - abandoned_alive counts that cap
-    r, res, m = _guard_run("g9", scene, seconds=40.0, real=True, abandon_ok=True)
+    r, res, m = _guard_run("g9", scene, seconds=40.0, real=True)
     mo = r.game.monsters[0]
     ends = [(e.get("outcome"), e.get("seconds")) for e in r.events if e["kind"] == "fight_end"]
     res.update(dead_t=mo.dead_t and round(mo.dead_t, 1), fight_ends=ends)
     check(mo.dead_t is not None and 18.0 <= mo.dead_t <= 26.0, f"g9: killed at ~20 s ({res['dead_t']})")
-    from lineage_auto.features import combat
-    mm = r.acc.scan.melee_max_sec or combat.MELEE_NO_DAMAGE_SEC
-    check(bool(ends) and ends[0][0] == "cap" and ends[0][1] <= mm + 5.0, f"g9: the first fight left at the cap (the walk there + melee_max) ({ends})")
+    check(len(ends) == 1, f"g9: one fight to the kill ({ends})")
     # rc13.11.38: 20 s of normal attacking = no new attack order every redrag_no_hit_sec
     res.update(redrags=[e.get("why") for e in r.events if e["kind"] == "redrag"])
     check("no_hit" not in res["redrags"], f"g9: attacking normally = never dragged again for no_hit ({res['redrags']})")
@@ -3283,8 +3280,7 @@ def sc_g20():
     def fence(acc, game, run, m):
         game.wall = -20.0  # we (0) never cross it, the monster stands 310 px behind it
         _feet(game, -188, 0, hp_sec=2.0, aggro_px=0)
-    # rc13.11.45 C: the stuck spot is skipped and keeps the zone clean - check_record.py counts it as idle with a monster
-    r, res, m = _guard_run("g20_fence", fence, seconds=12.0, real=True, mode="drag", abandon_ok=True, record_ok=False)
+    r, res, m = _guard_run("g20_fence", fence, seconds=12.0, real=True, mode="drag", abandon_ok=True)
     ends = [(e["outcome"], e["clicks"], e["walk_clicks"], e["seconds"]) for e in r.events if e["kind"] == "fight_end"]
     check(bool(ends) and ends[0][0] == "approach_stuck" and ends[0][1] and ends[0][2] and ends[0][3] <= 5.0,
           f"g20 fence: approach_stuck only after the clicks AND a drag did not move us ({ends[:2]})")

@@ -14,6 +14,8 @@ json can show them (an estimate, like tests/test_rc13_11_43.py):
   fight (marks / leader_switch), so the old all-hover share would only shrink its denominator (both are printed);
 - each fight: an order again redrag_no_hit_sec after the last one / the arrival (melee_attack) / an EXP tick, the fight
   ends at melee_max_sec after the arrival (or the last EXP tick) when it lasted longer.
+  bosung2: at that point ONE hover of the lock (combat._cap_check): a fight the record ended with a kill still had a monster
+  under the attack cursor there = it goes on to its real end (melee_hard_cap_sec at most); any other fight is cut there.
 """
 import json
 import math
@@ -63,6 +65,8 @@ def metrics(p):
     sc = ScanSettings()
     msc = meta.get("scan") or {}
     melee_max = float(msc.get("melee_max_sec") or 8.0)
+    hard_cap = float(msc.get("melee_hard_cap_sec") or 40.0)
+    from lineage_auto.features.combat import KILL_OUTCOMES
     redrag_sec = float(msc.get("redrag_no_hit_sec") or sc.redrag_no_hit_sec)
     base, top, r = sc.bad_spot_sec, sc.bad_spot_max_sec, sc.bad_spot_px
     ev.sort(key=lambda e: e["t"])
@@ -181,6 +185,8 @@ def metrics(p):
                     break
                 dmg = x
             cap = dmg + melee_max
+            if fe["outcome"] in KILL_OUTCOMES and b > cap:  # bosung2: the cap check read the attack cursor - fight on
+                cap = max(cap, arr + hard_cap)
             end = min(b, cap)
         last_o, prog, out = t0, max(t0, arr if arr is not None and arr <= t0 + 0.01 else t0), [t0]
         while True:
