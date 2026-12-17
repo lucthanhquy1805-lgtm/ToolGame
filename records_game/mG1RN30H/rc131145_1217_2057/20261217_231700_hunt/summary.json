@@ -1,0 +1,629 @@
+{
+ "mode": "hunt",
+ "duration_sec": 130.4,
+ "frames_saved": 113,
+ "counts": {
+  "detections": 709,
+  "leader_hp": 1,
+  "leader_steps": 25,
+  "leader_seen": 6,
+  "chat_frames": 586,
+  "scans": 207,
+  "det_frames": 690,
+  "det_boxes": 2540,
+  "hover_ground": 28,
+  "not_monster_ground": 28,
+  "hard_case": 24,
+  "member_ban": 15,
+  "hover_attack": 24,
+  "walkr_attack_walk": 30,
+  "walk_no_move": 7,
+  "drags": 30,
+  "drag_chat": 30,
+  "engage_phase": 16,
+  "self_reads": 233,
+  "self_active_reads": 131,
+  "fight_det_n": 302,
+  "fight_det_s": 51.0311874023173,
+  "hover_probe": 131,
+  "lock_left": 21,
+  "kills_corpse_only": 8,
+  "end_corpse_cursor": 10,
+  "fight_beats": 487,
+  "fight_ms": 77630,
+  "hand_clicks": 30,
+  "hold_fights": 17,
+  "kill_clicks": 17,
+  "hold_kill_fights": 9,
+  "credit_attacked": 17,
+  "credit_unknown": 10,
+  "kill_next": 17,
+  "lock_flicker": 29,
+  "melee_attack": 10,
+  "approach": 10,
+  "redrag": 14,
+  "credit_team": 7,
+  "chat_kill_lines": 6,
+  "hover_corpse": 7,
+  "not_monster_corpse": 7,
+  "kills_chat": 6,
+  "late_chat_kill": 4,
+  "cluster_fights": 6,
+  "leader_jump": 19,
+  "reanchor": 5,
+  "lock_kept": 4,
+  "self_idle_reads": 44,
+  "self_idle_active": 18,
+  "drag_no_walk": 7,
+  "walkr_detour": 4,
+  "detour": 4,
+  "approach_stuck": 3,
+  "end_approach_stuck": 3,
+  "credit_none": 3,
+  "switch_after_loss": 8,
+  "end_gone": 6,
+  "player_skip": 3,
+  "near_reject_member_n": 3,
+  "exp_tick": 10,
+  "walkr_home": 25,
+  "abandoned_alive": 1,
+  "abandoned_alive:approach_stuck": 1,
+  "group_threat_kills": 1,
+  "end_exp_tick": 1,
+  "walkr_pull_trip": 8,
+  "pull_trips_n": 2,
+  "walkr_follow": 2,
+  "credit_no_attack": 4,
+  "pull_followers": 4,
+  "chat_kill_outside": 1,
+  "end_chat_kill": 1,
+  "credit_self": 1
+ },
+ "hover_confirm_rate": 0.407,
+ "boxes_per_frame": 3.68,
+ "hover_not_monster": 28,
+ "lock_flicker": 29,
+ "member_ban": 15,
+ "member_ban_skip": 0,
+ "lock_keep": 0,
+ "switch": 0,
+ "fight_fps": 5.92,
+ "fights": {
+  "kill_corpse_cursor": {
+   "n": 10,
+   "avg_s": 2.8
+  },
+  "other": {
+   "n": 3,
+   "avg_s": 3.4
+  },
+  "gone": {
+   "n": 6,
+   "avg_s": 5.2
+  },
+  "kill_fall": {
+   "n": 1,
+   "avg_s": 5.2
+  },
+  "kill_chat": {
+   "n": 1,
+   "avg_s": 2.8
+  }
+ },
+ "clicks_per_min": 13.8,
+ "kill_fight_avg_s": 3.0,
+ "clicks_per_kill": 1.4,
+ "kills_per_min": 5.52,
+ "fights_per_kill": 1.75,
+ "lock_leave": {
+  "approach_stuck": 3,
+  "gone": 6
+ },
+ "fight_end_by_outcome": {
+  "corpse_cursor": 10,
+  "approach_stuck": 3,
+  "gone": 6,
+  "exp_tick": 1,
+  "chat_kill": 1
+ },
+ "abandoned_alive": 1,
+ "self_trapped_n": 0,
+ "trapped_s": 0.0,
+ "abandoned_alive_by": {
+  "approach_stuck": 1
+ },
+ "hold_kill_pct": 52.9,
+ "hold_walks": 0,
+ "fight_hz": 6.3,
+ "fight_endings": {
+  "corpse_cursor": {
+   "n": 10,
+   "avg_s": 2.8
+  },
+  "approach_stuck": {
+   "n": 3,
+   "avg_s": 3.4
+  },
+  "gone": {
+   "n": 6,
+   "avg_s": 5.2
+  },
+  "exp_tick": {
+   "n": 1,
+   "avg_s": 5.2
+  },
+  "chat_kill": {
+   "n": 1,
+   "avg_s": 2.8
+  }
+ },
+ "fight_credit": {
+  "attacked": 17,
+  "no_attack": 4,
+  "killed_by_us": 1,
+  "killed_by_team": 7,
+  "unknown": 10,
+  "not_killed": 3
+ },
+ "chat_kill_lines": 6,
+ "kills_chat": 6,
+ "kills_corpse_only": 8,
+ "kills_total": 14,
+ "detections_per_min": 326.3,
+ "avg_ms": {
+  "detect_ms": 45.0,
+  "kill_sec_hand": 3.0
+ },
+ "fight_loop_ms": {
+  "pace": {
+   "p50": 0.4,
+   "p90": 18.0,
+   "n": 361
+  },
+  "checks.cure": {
+   "p50": 18.4,
+   "p90": 26.5,
+   "n": 361
+  },
+  "checks.health": {
+   "p50": 10.5,
+   "p90": 13.5,
+   "n": 361
+  },
+  "checks.buff": {
+   "p50": 0.0,
+   "p90": 0.1,
+   "n": 361
+  },
+  "cursor": {
+   "p50": 0.0,
+   "p90": 0.5,
+   "n": 357
+  },
+  "track": {
+   "p50": 78.4,
+   "p90": 97.8,
+   "n": 357
+  },
+  "chat": {
+   "p50": 0.0,
+   "p90": 0.5,
+   "n": 357
+  },
+  "dead.probe": {
+   "p50": 0.0,
+   "p90": 43.5,
+   "n": 277
+  },
+  "dead.exp": {
+   "p50": 6.6,
+   "p90": 16.3,
+   "n": 356
+  },
+  "body.leader": {
+   "p50": 0.0,
+   "p90": 0.0,
+   "n": 356
+  },
+  "body": {
+   "p50": 0.0,
+   "p90": 2.1,
+   "n": 347
+  },
+  "rest.keep": {
+   "p50": 2.2,
+   "p90": 3.4,
+   "n": 347
+  },
+  "rest.switch": {
+   "p50": 0.0,
+   "p90": 0.0,
+   "n": 347
+  },
+  "rest.skill": {
+   "p50": 0.0,
+   "p90": 0.0,
+   "n": 338
+  }
+ },
+ "capture_ms": {
+  "bitblt": {
+   "p50": 5.4,
+   "p90": 10.9,
+   "n": 2000
+  }
+ },
+ "self_active_pct": 56.2,
+ "self_active_idle_pct": 40.9,
+ "self_active_idle_reads": 44,
+ "attack_refresh_n": 0,
+ "spell_wait_mp_n": 0,
+ "spell_fail_n": 0,
+ "mp_low_s": 0,
+ "support_due_not_cast_s": 0,
+ "hurt_no_target_s": 0,
+ "idle_with_zone_mob_s": 0,
+ "self_walk_s": 0,
+ "walk_reason": {
+  "attack_walk": 30,
+  "detour": 4,
+  "follow": 2,
+  "home": 25,
+  "pull_trip": 8
+ },
+ "clicks_after_arrive": 0,
+ "leader_jump_n": 19,
+ "near_reject_member_n": 3,
+ "near_missed_s": 0,
+ "abandoned_unkilled": 0,
+ "resume_wounded": 0,
+ "ring_hit_no_click": 0,
+ "town_press_n": 0,
+ "town_ok": 0,
+ "town_reason": null,
+ "town_fail": 0,
+ "group_threat_kills": 1,
+ "poisoned_s": 0,
+ "heal_idle_s": 0,
+ "member_grey_low_s": 0,
+ "heal_casts": 0,
+ "hp_under_limit_s": {},
+ "heal_missed_s": {},
+ "member_grey_low_s_by_row": {},
+ "member_buffs": {},
+ "kill_next": {
+  "p50": 1726,
+  "p90": 7785,
+  "n": 17,
+  "over_2s": [
+   {
+    "t": 11.9,
+    "ms": 2598,
+    "why": "other"
+   },
+   {
+    "t": 52.0,
+    "ms": 2143,
+    "why": "other"
+   },
+   {
+    "t": 65.7,
+    "ms": 7785,
+    "why": "guard"
+   },
+   {
+    "t": 74.8,
+    "ms": 5888,
+    "why": "guard"
+   },
+   {
+    "t": 91.3,
+    "ms": 3892,
+    "why": "guard"
+   },
+   {
+    "t": 115.0,
+    "ms": 9837,
+    "why": "other"
+   },
+   {
+    "t": 120.3,
+    "ms": 3334,
+    "why": "other"
+   }
+  ]
+ },
+ "kill_next_by": {
+  "fight": {
+   "p50": 1671,
+   "p90": 5888,
+   "n": 16
+  },
+  "follow": {
+   "p50": 7785,
+   "p90": 7785,
+   "n": 1
+  }
+ },
+ "follow_s": 1.2,
+ "marks": {
+  "mark_take": 0,
+  "mark_miss": 0,
+  "mark_drop": 0
+ },
+ "switch_after_loss_ms": {
+  "p50": 1243,
+  "p90": 6004,
+  "n": 8
+ },
+ "next_used_pct": 0.0,
+ "next_miss_why": {},
+ "approach_stuck": 3,
+ "approach_stuck_while_attacking": 0,
+ "picked_not_nearest_pct": 0.0,
+ "picked_skip_why": {
+  "corpse": 1,
+  "hover_miss": 3,
+  "leader_order": 2,
+  "person": 1
+ },
+ "approach_ms": {
+  "p50": 889,
+  "p90": 1798,
+  "n": 10,
+  "by_mode": {
+   "drag": {
+    "p50": 857,
+    "p90": 2367,
+    "n": 7
+   },
+   "walk": {
+    "p50": 1236,
+    "p90": 1798,
+    "n": 3
+   }
+  }
+ },
+ "walk_clicks_per_target": 0.4,
+ "walk_switch": 0,
+ "idle_detail": [
+  {
+   "t": 59.59,
+   "s": 1.2,
+   "why": "pull_wait",
+   "boxes_in_zone": 0,
+   "boxes_on_screen": 3,
+   "nearest_dist": 315,
+   "leader_moving": null
+  },
+  {
+   "t": 80.48,
+   "s": 1.1,
+   "why": "pull_wait",
+   "boxes_in_zone": 0,
+   "boxes_on_screen": 4,
+   "nearest_dist": 243,
+   "leader_moving": null
+  },
+  {
+   "t": 106.85,
+   "s": 1.1,
+   "why": "pull_wait",
+   "boxes_in_zone": 0,
+   "boxes_on_screen": 1,
+   "nearest_dist": 429,
+   "leader_moving": null
+  },
+  {
+   "t": 113.94,
+   "s": 1.1,
+   "why": "pull_wait",
+   "boxes_in_zone": 0,
+   "boxes_on_screen": 3,
+   "nearest_dist": 270,
+   "leader_moving": null
+  }
+ ],
+ "pull_room_px": {
+  "h": 138,
+  "up": 19,
+  "down": -74
+ },
+ "pull_abort_leader": 0,
+ "odo_scale": null,
+ "heal_latency_ms": {
+  "p50": null,
+  "p90": null,
+  "n": 0
+ },
+ "heal_gap_s": {
+  "p50": null,
+  "n": 0
+ },
+ "engage_ms": {
+  "p50": 280,
+  "p90": 1690,
+  "n": 16
+ },
+ "switch_ms": {
+  "p50": null,
+  "n": 0
+ },
+ "engage_phase_ms": {
+  "detect_ms": 0,
+  "probe_ms": 77,
+  "drag_ms": 125,
+  "wait_ms": 0,
+  "pick_ms": 0,
+  "hover_ms": 77,
+  "settle_ms": 53
+ },
+ "recast_drag_ms": {
+  "p50": null,
+  "p90": null,
+  "n": 0
+ },
+ "no_attack_gaps": {
+  "n": 0,
+  "total_s": 0,
+  "pct_of_fight": 0.0,
+  "why": {}
+ },
+ "out_of_reach_drop": 0,
+ "far_stall": 0,
+ "near_scan_hits": 0,
+ "refresh_gap_ms": null,
+ "refresh_gap_p90_ms": null,
+ "queue_hit_pct": null,
+ "queue_via_plan": 0,
+ "switch_ms_p90": null,
+ "foot_force": 0,
+ "kill_s_by_mob": {
+  "타락한 두다-마라 오크": {
+   "n": 1,
+   "p50_s": 2.8
+  }
+ },
+ "switch_per_kill": 0.0,
+ "kills_per_15min": 96.6,
+ "fight_time_pct": 59.6,
+ "idle_with_boxes_s": 49.6,
+ "idle_no_box_s": 3.1,
+ "idle_with_boxes_by_why": {
+  "unknown": 49.6
+ },
+ "band_fights": 0,
+ "cap_with_attack_cursor": 0,
+ "leader_follow": {
+  "n": 0,
+  "fight_breaks": 0,
+  "follow_s": 0.0,
+  "px_p50": null,
+  "px_p90": null
+ },
+ "idle_warn_n": 0,
+ "stop_cancel_walk": 0,
+ "gaps_over_8s": {
+  "n": 1,
+  "s": 9.8,
+  "max": 9.8
+ },
+ "gap_after_kill_avg_s": 2.32,
+ "buff_casts": {},
+ "weapon_mismatch": 0,
+ "leader_return": 0,
+ "cpu_pct": 45.0,
+ "next_target_ms": {
+  "p50": 1726,
+  "p90": 7785,
+  "n": 17
+ },
+ "next_target_slow": {
+  "n": 5,
+  "why": {
+   "no_box": 5
+  }
+ },
+ "death_signal_counts": {
+  "cursor": 10,
+  "box": 5,
+  "exp": 1,
+  "chat": 1
+ },
+ "support_casts": {},
+ "buff_rounds": {},
+ "skill_due_wait_s": {},
+ "input_lost": {
+  "n": 0,
+  "total_s": 0.0,
+  "recovered_by": {}
+ },
+ "buff_round_done_pct": null,
+ "owed_open_at_end": [],
+ "buff_round_s": null,
+ "buff_interleave_n": 0,
+ "support_heals": 0,
+ "support_buffs": 0,
+ "skill_skip": {},
+ "drags_per_kill": 2.14,
+ "leader_follow_n": 0,
+ "follow_n": 0,
+ "follow_stop_px": {
+  "p50": null,
+  "p90": null,
+  "n": 0
+ },
+ "leader_dist_p50": 6.3,
+ "leader_dist_p90": 9.4,
+ "leader_stale_s": 0,
+ "near_first_pct": 0.0,
+ "reanchors": 5,
+ "fights_over_8s": 1,
+ "max_fight_s": 10.0,
+ "switch_reasons": {
+  "near_threat": 0,
+  "stall": 0,
+  "hit": 0,
+  "approach": 0,
+  "leader": 0
+ },
+ "cluster_fights": 6,
+ "max_fight_s_cluster": 6.2,
+ "pull_trips": {
+  "on": true,
+  "n": 2,
+  "mobs_avg": 0.0,
+  "s_p50": 3.0,
+  "s_p90": 3.8,
+  "enough_pct": 0.0,
+  "stuck": 0,
+  "freed": 0,
+  "empty": 2,
+  "why": {
+   "None": 2
+  },
+  "dist_px": [
+   null,
+   null
+  ],
+  "steps_set": 2,
+  "pull_home_err_px": {
+   "p50": null,
+   "p90": null,
+   "n": 0
+  },
+  "screen_far_pulls": 0,
+  "pull_over_m": 0,
+  "hits_p50": 0,
+  "mobs_p50": 0,
+  "pull_dir_scores": null,
+  "lure_no_aggro": 0,
+  "type_skip": 0,
+  "step_out_after_home": 0,
+  "blocked": {},
+  "mobs_hist": {
+   "0": 2
+  },
+  "empty_streak_max": 2,
+  "paused_n": 0,
+  "aborted_guard_0_steps": 0,
+  "avg_trip_s": 3.4,
+  "kills_after_trip": 0,
+  "skip_no_guard": 0,
+  "skip_other_out": 0,
+  "leash": 0,
+  "homes": 2
+ },
+ "switch_while_alive": 0,
+ "lock_left": {
+  "dead": 18,
+  "unreachable": 3
+ },
+ "kill_rate_locked": 85.7,
+ "leader_hp_loss_per_min": 0.0,
+ "leader_low_s": 0.0,
+ "leader_hits_n": 0,
+ "pulls_n": 0,
+ "pull_success_pct": null,
+ "partial": true
+}

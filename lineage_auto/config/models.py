@@ -547,6 +547,9 @@ class ScanSettings:
     bad_spot_sec: float = 3.0
     bad_spot_max_sec: float = 30.0
     bad_spot_px: int = 30
+    # rc13.11.46 Fix 1: a party HP bar / blue name from this many px over a zone box's top (to 5 px into it) and within
+    # 25 px across = the box is a person: skipped without a hover (melee_guard.person_mark, grid on 526 real hovers)
+    head_mark_px: int = 35
     melee_rev: int = MELEE_REV
     # the lure (melee pull): back for the leader (a fightable monster in its zone / its party bar under this %), who
     # follows on the way home, a trip "works" when a monster from that way enters the zone and dies in
@@ -758,6 +761,7 @@ class ScanSettings:
             bad_spot_sec=min(60.0, max(0.5, float(data.get("bad_spot_sec", 3.0)))),
             bad_spot_max_sec=min(300.0, max(0.5, float(data.get("bad_spot_max_sec", 30.0)))),
             bad_spot_px=min(200, max(5, int(data.get("bad_spot_px", 30)))),
+            head_mark_px=min(200, max(0, int(data.get("head_mark_px", 35)))),
             melee_rev=MELEE_REV,
             pull_abort_on_zone_mob=bool(data.get("pull_abort_on_zone_mob", True)),
             pull_abort_leader_hp=min(100, max(0, int(data.get("pull_abort_leader_hp", 80)))),

@@ -54,8 +54,11 @@ def _in(t, spans):
     return any(a <= t <= b for a, b in spans)
 
 
-def metrics(p):
-    """-> {"before": {...}, "after": {...}, "checks": {...}} or None when the record is not on this machine."""
+def metrics(p, hooks=None):
+    """-> {"before": {...}, "after": {...}, "checks": {...}} or None when the record is not on this machine.
+    rc13.11.46 ``hooks`` (tests/rc13_11_46_replay.py; None = the .45 estimate): "drop"(hover) -> True = a pick hover the
+    later rules never make (its time given back), "stall"(fight end t, next act t, gap after) -> the gap after them."""
+    hooks = hooks or {}
     from lineage_auto.config.models import ScanSettings
     ev, hv = _load(p, "events.jsonl"), _load(p, "hovers.jsonl")
     if ev is None or hv is None:
@@ -93,6 +96,13 @@ def metrics(p):
         pt, t = h["point"], h["t"]
         if any(a <= t < b and math.dist(q, pt) <= r for q, a, b in skips):
             given.append((t, dt))
+            continue
+        if "drop" in hooks and hooks["drop"](h):  # rc13.11.46: never hovered, its spot skipped as a bad spot
+            given.append((t, dt))
+            n = sum(1 for q, e_ in ends if math.dist(q, pt) <= r and t - e_ <= top)
+            sec = min(top, base * 2 ** n)
+            skips.append((tuple(pt), t, t + sec))
+            ends.append((tuple(pt), t + sec))
             continue
         kept.append(h)
         person = h["kind"] == "attack" and any(abs(rt - t) <= 0.3 and math.dist(rp, pt) <= r for rt, rp in rejects)
@@ -157,6 +167,8 @@ def metrics(p):
             continue
         g = nxt - t
         ga = g - give(t, nxt) + (hover_pick_ms / 1000.0 if round(nxt, 2) in mark_after else 0.0)
+        if "stall" in hooks:
+            ga = hooks["stall"](t, nxt, ga)
         if g > STALL_SEC:
             stalls_b.append((round(t, 1), round(g, 1)))
         if ga > STALL_SEC:

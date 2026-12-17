@@ -8,7 +8,7 @@ frame (frames.jsonl) with hits.
 import bisect
 import math
 
-KILL_ENDS = ("corpse_cursor", "die_box", "frozen", "chat_kill", "vanished", "gone", "exp_tick")
+KILL_ENDS = ("corpse_cursor", "die_box", "frozen", "chat_kill", "vanished", "gone", "gone_hit", "exp_tick")
 GAP_LONG = 8.0
 SLOW_NEXT_MS = 3000  # rc13.10.4: a kill -> next drag slower than this is counted with its reason
 

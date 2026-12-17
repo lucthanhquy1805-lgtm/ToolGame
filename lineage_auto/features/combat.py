@@ -87,7 +87,7 @@ WALK_LOCK_MOVED_PX = 40  # rc13.11.36: a walk to a lock clicks again when the lo
 WALK_STOPPED_SEC, WALK_STOPPED_PX = 0.3, 3  # ... or the ground slid under WALK_STOPPED_PX this long (we stopped)
 # PLAN 1.10: endings that mean "we walked away from this monster" (as opposed to a kill / a deliberate switch).
 BAN_OUTCOMES = ("wall", "unreachable")  # rc12.7: targeting.ban (15 s, 40 px, near too)
-GIVE_UP_NEAR_OUTCOMES = ("gone", "vanished", "lost", "unreachable", "no_progress", "ring_gone", "wall")
+GIVE_UP_NEAR_OUTCOMES = ("gone", "gone_hit", "vanished", "lost", "unreachable", "no_progress", "ring_gone", "wall")
 # PLAN 0.32: in melee range without an attack cursor this long -> we are not hitting anything, leave.
 NO_SWORD_SEC = 1.0
 MAX_COMBAT_BURSTS = 4000  # safety net; MAX_FIGHT_SEC / scan.melee_max_sec are the real caps (PLAN 0.28 / 0.31)
@@ -102,7 +102,7 @@ FROZEN_SAMPLE_SEC = 0.4
 LOCK_TRACK_REF_SEC = 0.2
 HOP_NO_KILL_SEC = 2.0  # rc13.11.33 C1: a "vanished" this soon after a refused far box is "gone" (no kill booked)
 LOST_QUICK_SEC = 0.2  # rc13.11.33 C1: no box this long AND a probe after the press found no attack cursor = lost now
-LOSS_OUTCOMES = ("gone", "vanished", "approach_stuck", "unreachable", "lost", "fled", "no_progress", "wall")
+LOSS_OUTCOMES = ("gone", "gone_hit", "vanished", "approach_stuck", "unreachable", "lost", "fled", "no_progress", "wall")
 # rc13.11.34 B (hằng số nội bộ): the walk to a sword's target - the newest detection waited for at most
 # WALK_TRACK_WAIT_SEC a read; a click within WALK_BODY_W x WALK_BODY_H of a box centre would land on a sprite (moved
 # WALK_SIDE_PX sideways, else WALK_BACK_PX steps back toward us); WALK_MAX_SEC walking = the old drag takes over
@@ -140,7 +140,7 @@ KILL_OUTCOMES = ("corpse_cursor", "die_box", "frozen", "chat_kill", "vanished", 
 # PLAN 0.31 / 3: the backup kill signals (body / cursor), used when no kill line confirms the fight.
 CORPSE_OUTCOMES = ("corpse_cursor", "die_box", "frozen", "vanished", "exp_tick")
 # rc12.2: the lock died (or walked off for good): preselect the next one, log "kill->next" at its first click
-DEATH_OUTCOMES = KILL_OUTCOMES + ("gone",)
+DEATH_OUTCOMES = KILL_OUTCOMES + ("gone", "gone_hit")  # rc13.11.46: gone_hit = a hit lock gone after hit_lost
 DEATH_SIGNAL = {"chat_kill": "chat", "corpse_cursor": "cursor", "die_box": "box", "frozen": "box",
                 "exp_tick": "exp"}
 # A kill line this soon after a fight that ended without a kill belongs to that fight.
@@ -168,7 +168,7 @@ NEAR_UNREACH_SEC = 4.0
 SWORD_UNREACH_SEC = 6.0
 FLED_SEC = 4.0
 # lock_left reasons (event lock_left, summary switch_while_alive / kill_rate_locked)
-LOCK_LEFT_WHY = {"gone": "dead", "unreachable": "unreachable", "approach_stuck": "unreachable", "no_hit": "unreachable", "no_progress": "unreachable", "wall": "unreachable",
+LOCK_LEFT_WHY = {"gone": "dead", "gone_hit": "dead", "near_switch": "near_switch", "unreachable": "unreachable", "approach_stuck": "unreachable", "no_hit": "unreachable", "no_progress": "unreachable", "wall": "unreachable",
                  "no_sword_lock": "unreachable", "ring_gone": "unreachable", "fled": "fled", "town": "town",
                  "char_dead": "town", "stopped": "town", "pull_danger": "town", "switch": "switch",
                  "far_stall": "unreachable", "rescue": "rescue"}
@@ -757,7 +757,7 @@ class CombatFeature(Feature):
         by the monster's last spot: vision/party_bars), "none" (it did not die / we left it) or "unknown"."""
         if source == "chat":
             return "self"
-        if outcome not in KILL_OUTCOMES and outcome not in ("gone", "vanished"):
+        if outcome not in KILL_OUTCOMES and outcome not in ("gone", "gone_hit", "vanished"):
             return "none"
         if anchor is None:
             return "unknown"
@@ -2711,6 +2711,68 @@ class CombatFeature(Feature):
             self._drag_to_chat(*t.screen, why="cap_check")
         return why
 
+    def _near_since(self, fd, now):
+        """rc13.11.46 Fix 2: since when the lock got no nearer - its first order (walk click or drag), then the last time
+        its feet came PROGRESS_PX nearer than ever before this fight, over the walks and the drags (the fight clocks
+        restart at arrival / after a walk: rc13.11.38)."""
+        if getattr(self, "_order_t", None) is None:
+            self._order_t = now
+        if getattr(self, "_prog_best", None) is None or fd < self._prog_best - PROGRESS_PX:
+            self._prog_best, self._prog_t = fd, now
+        return max(self._order_t, self._prog_t)
+
+    def _near_switch(self, char, anchor, rect, since, now):
+        """rc13.11.46 Fix 2 (231700 t 18.8: the lock 162 px off at the field's edge, an orc 49 px from us, 3.2 s to
+        approach_stuck): a guarding sword's lock not hit yet (``_near_ok``) that got no nearer scan.approach_stuck_sec since
+        ``since`` (the order / the last progress), with a zone monster (melee_guard's guard_near_b) whose feet are within
+        scan.melee_reach_px of ours -> (its point, feet px) - the fight on the lock ends "near_switch", melee_guard fights
+        that one at once. None otherwise (no monster there = the .45.2 walk / detour / approach_stuck)."""
+        if not getattr(self, "_near_ok", False):
+            return None
+        if now - since < (getattr(self.account.scan, "approach_stuck_sec", 1.5) or 1.5):
+            return None
+        fn = self.ctx.state.get("guard_near_b")
+        nb = fn(char, anchor, rect) if callable(fn) else None
+        if nb is not None:
+            self._near_b = nb[0]
+            self._event("near_switch", frm=[round(anchor[0]), round(anchor[1])], to=[round(nb[0][0]), round(nb[0][1])],
+                        foot=round(nb[1]), s=round(now - since, 2))
+        return nb
+
+    def _hit_lost(self, rect, anchor, now):
+        """rc13.11.46 bosung (1) (user: "the one you hit must die"): a hit lock whose box is gone lock_lost_sec / whose
+        cap check read ground. A box within lock_track_px of the lock = it ("alive", that point); else one hover at the
+        lock: the attack cursor = alive (dragged again), a corpse = dead; ground with no box round it for lock_lost_sec
+        from the first such read = gone (outcome "gone_hit"). -> None (wait), ("alive", point) or (outcome, anchor,
+        detail)."""
+        box = self._box_near(anchor, self._track_px(rect))
+        if box is not None:
+            self._hit_ground_t = None
+            self._event("hit_lost", result="box", point=[round(box[0]), round(box[1])])
+            self._dragged = None
+            self._drag_to_chat(*rect.to_screen(*box), why="hit_lost")
+            return "alive", box
+        kind = self._probe_at(rect, anchor)
+        self.input.move(*self._chat_drop(rect))
+        if kind == "corpse":
+            self._event("hit_lost", result="corpse")
+            return "corpse_cursor", anchor, "hit_lost: corpse at the lock"
+        if kind == "attack":
+            self._hit_ground_t = None
+            self._alive_t = now
+            self._event("hit_lost", result="attack")
+            self._dragged = None
+            self._drag_to_chat(*rect.to_screen(*anchor), why="hit_lost")
+            return "alive", anchor
+        if self._hit_ground_t is None:
+            self._hit_ground_t = now
+            self._event("hit_lost", result=kind or "none")
+        if now - self._hit_ground_t >= self._lost_sec():
+            self._signal = "box"
+            return "gone_hit", anchor, f"hit lock: {kind or 'no'} cursor at it and no box within " \
+                                       f"{self._track_px(rect):.0f}px for {now - self._hit_ground_t:.1f}s"
+        return None
+
     def _no_reach(self, target, anchor, dist, fdist, held):
         """rc13.11.45 bosung2 (2): a guarding sword's lock in melee_reach_px that no order brought nearer -> "unreachable"
         (melee_guard: a bad spot, the next one now)."""
@@ -2831,11 +2893,16 @@ class CombatFeature(Feature):
                             why=better[1], dist=round(fd))
                 anchor, box_t, best_t, click_t, last_pt = better[0], now, now, -1e9, None
                 walked, lock_g, stuck_ref, stuck_t = 0.0, None, pos, now
+                self._order_t, self._prog_best = now, None  # rc13.11.46 Fix 2: another lock, its own clock
                 best = self._foot_dist(char, anchor, rect.w)
                 self._note_lock(anchor)
                 continue
             if fd < best - PROGRESS_PX:
                 best, best_t = fd, now
+            nb = self._near_switch(char, anchor, rect, self._near_since(fd, now), now)
+            if nb is not None:  # rc13.11.46 Fix 2: walking to it got no nearer, a zone monster stands next to us
+                return "end", self._finish(target, "near_switch", anchor, f"{fd:.0f}px, walked no nearer "
+                                                                          f"{now - best_t:.1f}s, monster {nb[1]:.0f}px from us")
             if handoff and guard and clicks and now - stuck_t >= DRAG_STILL_SEC:
                 # rc13.11.39 E2 (122124: 17 approach_stuck "walked no nearer 1.6 s" round the wizard): clicks that do not
                 # move us = the drag at once, whatever the distance (the game finds the way)
@@ -2924,6 +2991,11 @@ class CombatFeature(Feature):
         self._detoured = False  # rc13.11.41 R: one detour round the group a fight
         self._clicks = 0  # rc12.3: attack clicks / holds of this fight
         self._ground_clicks, self._exp_hit = 0, False  # rc13.11.38
+        # rc13.11.46: a guarding sword's lock is "hit" (EXP tick / our swing / MELEE_DIST next to its live box for
+        # redrag_no_hit_sec) = fought to its death (hit_lost, no approach_stuck / no_reach / cap on ground); before
+        # that Fix 2 may leave it for a monster next to us (near_switch)
+        self._near_ok, self._order_t, self._near_b = self._guard(), None, None
+        self._prog_best, self._prog_t = None, None  # rc13.11.46 Fix 2: the lock's nearest feet px so far, since when
         self._skipped = {}
         self._reset_clicks(self._fight_start)
         self._kill_lines(during=False)
@@ -2990,6 +3062,8 @@ class CombatFeature(Feature):
         reach_dist = self._dist
         self._drag_to_chat(screen_x, screen_y, why="ring_now" if pre else "first", cursor=pre)
         drag0 = time.time()
+        if self._order_t is None:  # rc13.11.46 Fix 2: approach_stuck_sec from the FIRST order (a walk click or this)
+            self._order_t = drag0
 
         last_skill = 0.0
         self._spells = 0
@@ -3022,6 +3096,8 @@ class CombatFeature(Feature):
         melee_ever = False  # rc13.11.41 N: the fight's first melee_attack (never reset)
         prog_t, near, melee_seen_g = started, False, False  # rc13.11.45 D: the no-progress clock of a guarding sword
         cap_ok, near_t, near_walked = False, started, False  # rc13.11.45 bosung2: cap check passed / nearer / walked once
+        hit_a, melee_since, self._hit_ground_t = False, None, None  # rc13.11.46 (see _near_ok above)
+        redrag_hit = float(getattr(scan, "redrag_no_hit_sec", 2.0) or 2.0)
         try:
             while self.ctx.running and bursts < MAX_COMBAT_BURSTS:
                 gap = FIGHT_MIN_BEAT_SEC - (time.time() - beat_t)  # rc13.11.33 A2: no fixed sleep, a floor only
@@ -3042,6 +3118,16 @@ class CombatFeature(Feature):
                         cap_why = self._cap_check(anchor, time.time() - started)
                         if cap_why is None:
                             cap_ok, prog_t = True, time.time()
+                            continue
+                        if hit_a and cap_why in ("ground", "corpse"):
+                            # rc13.11.46 bosung (2): a lock already hit is never capped - a corpse = it died; ground = the
+                            # lost search (hit_lost: a box within lock_track_px, a hover, lock_lost_sec of nothing)
+                            if cap_why == "corpse":
+                                return self._finish(target, "corpse_cursor", anchor, "cap check: corpse at the lock")
+                            cap_ok, prog_t = True, time.time()
+                            lost = self._hit_lost(rect, anchor, time.time())
+                            if lost is not None and lost[0] != "alive":
+                                return self._finish(target, *lost)
                             continue
                         self._cap_why = cap_why
                     self._no_dmg_cap = True
@@ -3174,6 +3260,16 @@ class CombatFeature(Feature):
                     if not melee_seen_g:  # the no-damage clock: from the first arrival, then EXP ticks only
                         melee_seen_g, dmg_t = True, prog_t
                 near = melee
+                if g and not hit_a:
+                    # rc13.11.46: "hit" = our swing on it (attacked), an EXP tick with it alive while we stand within
+                    # melee_reach_px of it, or MELEE_DIST next to its live box redrag_no_hit_sec
+                    # the beat's own time (beat_t): no clock read of its own on every beat
+                    melee_since = (melee_since or beat_t) if live and dist <= MELEE_DIST else None
+                    if attacked or (getattr(self, "_exp_hit", False) and fdist <= reach_px) or (
+                            melee_since is not None and beat_t - melee_since >= redrag_hit):
+                        hit_a, self._near_ok = True, False
+                        self._event("lock_hit", why="swing" if attacked else "exp" if self._exp_hit else "melee",
+                                    s=round(beat_t - started, 2), dist=round(dist))
 
                 kills = self._kill_lines()
                 laps.mark("chat")
@@ -3202,6 +3298,11 @@ class CombatFeature(Feature):
                     exp_hit, self._exp_hit = self._exp_hit, False
                     if exp_hit:
                         dmg_t = now_d
+                        if not hit_a and fdist <= reach_px:
+                            # rc13.11.46: an EXP tick with the lock alive and us in melee_reach_px of it = hit (231700 t 33.0:
+                            # a tick 285 px off was a member's kill - A, behind the party, was never touched)
+                            hit_a, self._near_ok = True, False
+                            self._event("lock_hit", why="exp", s=round(now_d - started, 2), dist=round(dist))
                     sec = float(getattr(scan, "redrag_no_hit_sec", 2.0) or 0.0)
                     if exp_hit or (sec and now_d - max(prog_t, self._hold_t) >= sec):
                         why = "exp_tick" if exp_hit else "no_progress"
@@ -3213,13 +3314,31 @@ class CombatFeature(Feature):
                 if not dead and self._leader_far(now_d, started, anchor):
                     return self._finish(target, "leader_far", anchor, "the leader walked out of the move range")
                 laps.mark("body.leader")
+                if dead and g and hit_a and dead[0] == "gone":
+                    # rc13.11.46 bosung (1): a hit lock lost by the box rule goes through hit_lost below; the probe's
+                    # "ground everywhere" (reanchor search + GONE_HOLD_SEC, box gone lock_lost_sec) is that check done
+                    dead = None if str(dead[2]).startswith("box gone") else ("gone_hit",) + tuple(dead[1:])
                 if dead:
                     return self._finish(target, *dead)
+                if g and not ring and not hit_a and self._order_t is not None:
+                    since = self._near_since(fdist, now_d)
+                    nb = self._near_switch(char, anchor, rect, since, now_d)
+                    if nb is not None:
+                        return self._finish(target, "near_switch", anchor, f"{dist:.0f}px, no nearer "
+                                            f"{now_d - since:.1f}s, monster {nb[1]:.0f}px from us")
                 # alive = a probe AFTER the press saw the attack cursor (the press-time read is no proof it is still there)
                 probed_alive = self._alive_t > self._hold_t + 1e-6 and self._probe_alive(now_d)
                 miss_t = getattr(self, "_probe_miss_t", None)
                 quick = miss_t is not None and miss_t > self._hold_t and miss_t >= box_t
                 need = min(lost_sec, LOST_QUICK_SEC) if quick and not g else lost_sec
+                if g and hit_a and not ring and self._dragged is not None and now_d - box_t >= lost_sec and not probed_alive:
+                    lost = self._hit_lost(rect, anchor, now_d)  # rc13.11.46 bosung (1): search, hover, then gone
+                    if lost is None or lost[0] == "alive":
+                        if lost is not None:
+                            anchor, box_t = lost[1], now_d
+                            screen_x, screen_y = rect.to_screen(*anchor)
+                        continue
+                    return self._finish(target, *lost)
                 if (not ring and self._dragged is not None and now_d - box_t >= need
                         and not probed_alive and now_d - self._hold_t >= need):
                     # rc13.11.33 C1 (161941: gone after 1.4-5.1 s): no box within lock_track_px for lock_lost_sec and no
@@ -3431,9 +3550,9 @@ class CombatFeature(Feature):
                             self.targeting.block(anchor, ttl=NO_SWORD_BAN_SEC)
                         return self._finish(target, "no_sword_lock", anchor, f"in reach {fdist:.0f}px, no swing after "
                                                                              f"{redrags} drags")
-                if act == "walk" and not attacked and walk_switches < WALK_SWITCH_MAX:
+                if act == "walk" and not attacked and not hit_a and walk_switches < WALK_SWITCH_MAX:
                     stall = now - pos_t  # rc13.11.37 rule 2: the drag did not walk us - ground clicks, never dropped
-                if (g and not ring and not attacked and stall is None and self._dragged is not None and fdist <= reach_px
+                if (g and not ring and not attacked and not hit_a and stall is None and self._dragged is not None and fdist <= reach_px
                         and dist > MELEE_DIST and now - max(near_t, self._hold_t) >= stuck_sec):
                     # rc13.11.45 bosung2 (e2e g6: a fenced one in melee_reach_px fought to the 9 s cap 3 times): ordered,
                     # approach_stuck_sec no nearer, no swing of ours = not reachable. One walk (with the detour round the
@@ -3480,7 +3599,7 @@ class CombatFeature(Feature):
                     slid_px, best = 0.0, math.hypot(char[0] - anchor[0], char[1] - anchor[1])
                     slide, pos_ref, pos_t = Slide(), (0.0, 0.0), drag0  # the walk's slide is in the anchor already
                     continue
-                if g and not attacked and not ring and fdist > reach_px and now - pos_t >= stuck_sec:
+                if g and not attacked and not hit_a and not ring and fdist > reach_px and now - pos_t >= stuck_sec:
                     # rc13.11.36 rule 3, rc13.11.37: only after WALK_SWITCH_MAX walks handed back to the drag
                     held = now - pos_t
                     self._event("approach_stuck", dist=round(dist), s=round(held, 2), attacked=False,
@@ -3510,7 +3629,7 @@ class CombatFeature(Feature):
                         gone = self._chat_readable() and self.account.loot.mode == "auto"
                         return self._finish(target, "gone" if gone else "vanished",
                                             anchor, f"box gone {now - box_t:.1f}s, no attack cursor")
-                    if (now - box_t >= max(self._gone_sec(), lost_sec if g else 0.0) and not ring
+                    if (now - box_t >= max(self._gone_sec(), lost_sec if g else 0.0) and not ring and not (g and hit_a)
                             and not (sword if keep else self._near_hold(rect, anchor, char, now - box_t, sword=sword))):
                         # PLAN 0.32: no box for a second ends the fight even with the sword up (a stale attack
                         # cursor kept 16 fights of 092741 standing for 25 s). Auto-to-bag server with a readable

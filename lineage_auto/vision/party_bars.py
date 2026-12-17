@@ -23,17 +23,15 @@ FRAME_V = 60  # the black frame row above the red
 OWN_DY = 14  # our own bar sits 86-95 px over the character anchor (r191609 f_00003 / f_00070)
 
 
-def members(frame, char=None):
-    """[(x, y)] body anchors (client px) of the OTHER party members on screen; ours (blue bar under it) is left out."""
-    if frame is None:
-        return []
-    h, w = frame.shape[:2]
-    f = w / BASE_W
+def _red_bars(frame):
+    """(hsv, [(x, y, w, h, mp_under)]): the framed red bar pieces of a frame (members / head_bars)."""
+    h = frame.shape[0]
+    f = frame.shape[1] / BASE_W
     hsv = cv2.cvtColor(np.ascontiguousarray(frame[:, :, :3]), cv2.COLOR_BGR2HSV)
     hh, ss, vv = hsv[..., 0], hsv[..., 1], hsv[..., 2]
     mask = ((hh >= HUE[0]) & (hh <= HUE[1]) & (ss >= SAT) & (vv >= VAL)).astype(np.uint8)
     n, _lab, st, _c = cv2.connectedComponentsWithStats(mask)
-    bars = []
+    out = []
     for i in range(1, n):
         x, y, bw, bh, area = st[i]
         if not (BAR_H[0] <= bh <= BAR_H[1] * f + 1 and MIN_RED * f <= bw <= (BAR_W + 2) * f and area >= 0.8 * bw * bh):
@@ -41,7 +39,39 @@ def members(frame, char=None):
         if y < 1 or vv[y - 1, x:x + bw].mean() > FRAME_V:
             continue  # no black frame over it: some red thing in the scene
         below = hsv[min(h - 1, y + bh + 1), x:x + bw]
-        if (np.abs(below[:, 0].astype(int) - 106) <= 8).mean() > 0.5 and below[:, 1].mean() > 150:
+        mp = bool((np.abs(below[:, 0].astype(int) - 106) <= 8).mean() > 0.5 and below[:, 1].mean() > 150)
+        out.append((int(x), int(y), int(bw), int(bh), mp))
+    return hsv, out
+
+
+OWN_TIGHT_PX = 10  # rc13.11.46: our own bar's centre is within this of (char x, char y - BODY_DY)
+
+
+def head_bars(frame, char=None):
+    """rc13.11.46 Fix 1: [(centre x, top y)] of every party HP bar on screen but OUR own (the blue MP bar under it, or
+    its centre within OWN_TIGHT_PX of our bar's place). Unlike members() a member's bar next to ours stays in
+    (231147 f_00051: a member's bar 37 px right of ours, 13 px higher, is the person a box was drawn on)."""
+    if frame is None:
+        return []
+    f = frame.shape[1] / BASE_W
+    out = []
+    for x, y, bw, _bh, mp in _red_bars(frame)[1]:
+        cx = x + bw / 2.0
+        own = char is not None and abs(cx - char[0]) <= OWN_TIGHT_PX * f and abs(
+            y - (char[1] - BODY_DY * f)) <= OWN_TIGHT_PX * f
+        if not (mp or own):
+            out.append((cx, y))
+    return out
+
+
+def members(frame, char=None):
+    """[(x, y)] body anchors (client px) of the OTHER party members on screen; ours (blue bar under it) is left out."""
+    if frame is None:
+        return []
+    f = frame.shape[1] / BASE_W
+    bars = []
+    for x, y, bw, _bh, mp in _red_bars(frame)[1]:
+        if mp:
             continue  # the blue MP bar under it: our own
         if (char is not None and abs(y - (char[1] - BODY_DY * f)) <= OWN_DY * f
                 and x < char[0] + BAR_W * f / 2 + 2 and x + bw > char[0] - BAR_W * f / 2 - 2):

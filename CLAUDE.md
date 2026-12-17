@@ -1064,6 +1064,24 @@ The dev machine has no game; the bot will run on a separate game PC.
   to death / melee_hard_cap_sec; ground / corpse / person / no_target = "cap" (bad spot). Replay models it (a fight the record
   ended in a kill goes on). The rc13.11.37 in-reach redrag (rule 4, DRAG_STILL_SEC still, no swing) runs for a guarding
   sword again, REDRAG_MAX times, never its no_sword_lock exit (e2e g14 stood 2.8 s). g16 / g32 keep record_ok False (first hover to the ground skipped 3 s / no switch, rule 3).
+- rc13.11.46 (knight only; bow / wizard / support untouched: the non-sword e2e give 99f5ec7's numbers): `python tests/test_rc13_11_46.py`
+  + `tests/test_combat_e2e.py g40 g41 g42` (prince sword mG1RN30H/rc131145_1217_2057/20261217_231147_hunt + 231700_hunt, json; replay
+  estimate `python tests/rc13_11_46_replay.py`, 8 records). Fix 1: a zone box with a party HP bar (`party_bars.head_bars`: every
+  red framed bar but ours - `_red_bars` is shared with `members()`, unchanged) from `scan.head_mark_px` 35 (Hunt tab, sword only,
+  "Khoảng trên đầu") over its top to `melee_guard.HEAD_IN_PX` 5 into it within `HEAD_COL_PX` 25 across, or a blue name
+  (`name_near`), = a person (`melee_guard.person_mark`, `_person_marks` before the hovers): no hover, bad spot why person_mark that
+  follows its box (FOLLOW_SKIPS), event person_mark; window from the 526 pick hovers of the 8 records (45 of 379 ground reads
+  gone, 2 of 138 orcs lost: an orc whose top sits right under a member's bar). Fix 2: a lock not hit yet whose feet came no
+  PROGRESS_PX nearer approach_stuck_sec from its first order (walk click or drag, `combat._near_since` - the fight clocks restart
+  at arrival) with a zone monster B whose feet are within melee_reach_px of ours (`MeleeGuard._near_b`,
+  ctx.state["guard_near_b"]) = `combat._near_switch` -> outcome near_switch (lock_left near_switch), A a bad spot, B hovered and
+  dragged at once (`MeleeGuard._switch_near`), A counted abandoned only if still there ABANDON_SEC after B's fight. Hit = fought
+  to death (bosung): `hit_a` (our swing, an EXP tick within melee_reach_px, or MELEE_DIST next to its live box redrag_no_hit_sec;
+  event lock_hit) turns off near_switch / walk stall / no_reach / approach_stuck / the lost exits; a hit lock whose box went or
+  whose cap check read ground = `combat._hit_lost` (a box within lock_track_px = it, dragged; one hover: attack = dragged, corpse =
+  dead; ground and no box lock_lost_sec = outcome gone_hit, a death outcome, not a kill); melee_max_sec never caps a hit lock
+  (only melee_hard_cap_sec / safety). Not met: 231147 t 57.9 (no orc detected before 61.4 s: the gap is the detector's, ~2.8 s
+  estimated) and 231700 t 105.2 (a stranger with no bar / name still hovered once).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

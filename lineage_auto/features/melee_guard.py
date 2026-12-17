@@ -62,7 +62,8 @@ NEWEST_PX = 60  # the same box in the newest detection
 HOVER_MAX_SEC = 1.0  # a beat's hovers: then the next beat (HP, a new picture) goes on with the others
 IDLE_LOG_SEC = 5.0
 CROWN_BOX_PX = 20  # rc13.11.41 Q: a box this close across / above (half that below) the crown read is the crown's own box
-STUCK_OUTCOMES = ("approach_stuck", "unreachable", "wall", "no_progress", "no_sword_lock", "lost", "no_hit")
+STUCK_OUTCOMES = ("approach_stuck", "unreachable", "wall", "no_progress", "no_sword_lock", "lost", "no_hit",
+                  "near_switch")  # rc13.11.46 Fix 2: the blocked lock left for a monster next to us
 # rc13.11.45 C: a fight that ended this way puts its spot in the bad-spot skip (cap = melee_max_sec without damage)
 BAD_OUTCOMES = STUCK_OUTCOMES + ("cap",)
 # rc13.11.42 TRAPPED (scan.trap_*): what counts as stuck, our position, the escape legs
@@ -76,7 +77,15 @@ ESC_OUT_SHARE = 2.0  # the trail is walked back until trap_probe_px x this from 
 ESC_DIR_SHARE = 0.6  # a probe direction that took us this share of trap_probe_px worked
 QUICK_BACK_SEC = 1.5  # rc13.11.42 bosung: a trip turned back for a zone monster this soon = the clean time was too short
 CLEAN_RAISE_MAX_SEC = 4.0  # ... pull_clean_sec doubles up to this (back to the setting after a trip that went right)
-FOLLOW_SKIPS = ("no_target", "person")  # rc13.11.45 C: these skips follow their box (a pet / a player walks)
+FOLLOW_SKIPS = ("no_target", "person", "person_mark")  # rc13.11.45 C: these skips follow their box (a pet / a player walks)
+# rc13.11.46 Fix 1 (231147 t 58-60.8, 231700 t 105-115: boxes on players hovered to the ground 5-8 times): a zone box with a
+# party HP bar (party_bars.head_bars) right over its head - centre within HEAD_COL_PX across, from scan.head_mark_px over
+# the box top to HEAD_IN_PX into it - or a blue name (party_bars.name_near) is a person: skipped unhovered. Measured on
+# the 526 pick hovers of the 8 replay records (tests/rc13_11_46_replay.py): 45 of 379 ground reads dropped, 2 of 138 orcs
+# lost (231147 t 2.9 / 208.2: an orc whose own box top sits under a member's bar - by the rule a person); 28 / 50 / 15
+# lost 3-5 orcs (235529 t 359.4: an orc archer 28 px off a bar, 231700 t 147.3: a bar 40 px over a big orc's top)
+HEAD_COL_PX = 25
+HEAD_IN_PX = 5
 GUARD_SPOT_TRIES = ((1.0, 0), (0.66, 0), (0.33, 0), (1.0, 45), (1.0, -45), (1.0, 90), (1.0, -90), (1.0, 135),
                     (1.0, -135), (1.0, 180))  # rc13.11.42 (4): (share of leader_stop_px, turn deg) of the guard spot
 
@@ -129,6 +138,19 @@ class TrapWatch:
 def foot(p, k=1.0):
     """A monster's feet on screen: the box centre + MOB_FOOT_DY (the detector gives centres only)."""
     return (p[0], p[1] + MOB_FOOT_DY * k)
+
+
+def person_mark(p, bars, head_px, k=1.0, frame=None):
+    """rc13.11.46 Fix 1: a box centre ``p`` (yolox Pt: .foot = its bottom) with a party bar right over its head (``bars`` =
+    party_bars.head_bars) or a blue name over it -> "bar" / "name", else None."""
+    foot_y = getattr(p, "foot", None)
+    top = 2 * p[1] - foot_y if foot_y is not None else p[1] - MOB_FOOT_DY * k
+    for cx, y in bars or ():
+        if abs(cx - p[0]) <= HEAD_COL_PX * k and top - head_px * k <= y <= top + HEAD_IN_PX * k:
+            return "bar"
+    if frame is not None and party_bars.name_near(frame, p[0], p[1]):
+        return "name"
+    return None
 
 
 def zone_mobs(hits, center, r, char, k=1.0, skip=None):
@@ -471,6 +493,7 @@ class MeleeGuard:
         if callable(rt) and frame is not None:
             rt(frame, char)  # rc13.11.41 Q: the members' bodies (targeting._players) - only the old path read them
         mobs = self.mobs(rect, char, hits, dies)
+        self._frame = frame  # rc13.11.46 Fix 1: _fight reads the heads over the zone boxes on it
         self._record(rect, char, frame, hits, dies, mobs)
         self._after_home(now, mobs)
         self._abandoned(now, hits, self._k(rect))
@@ -627,8 +650,10 @@ class MeleeGuard:
         self.ctx.state["guard_skip"] = lambda p: self.skipped(p, k)
         self.ctx.state["guard_shift"] = self.ground_shift  # rc13.11.40 bosung2: the fight's own slide moves our ground
         self.ctx.state["guard_center"] = self._zc  # rc13.11.41 R: combat's detour round the group
+        self.ctx.state["guard_near_b"] = self._near_b  # rc13.11.46 Fix 2: combat's near_switch
         target, tries, t0 = None, 0, time.time()
         ordered = [p for p, _d in order(mobs, char, TIE_PX * k)]
+        self._person_marks(ordered, char, k)
         cands = [p for p in ordered if getattr(self, "retry", False) or not self.skipped(p, k)][:TRY_N]
         if not cands:
             return False  # every zone box on a bad spot: nothing hovered, the beat waits (tick counts the zone clean)
@@ -652,6 +677,15 @@ class MeleeGuard:
         finally:
             self.combat._force_drag = False
         out = self.combat.last_outcome
+        if out == "near_switch" and self.ctx.running:
+            a_rel = self._rel(self.combat.last_anchor or target.local, k)
+            b_target = self._switch_near(rect, target, k)
+            if a_rel is not None:  # the blocked one is "left alive" only if still standing ABANDON_SEC after this fight
+                self.left.append((time.monotonic() + ABANDON_SEC, a_rel, "near_switch"))
+            if b_target is None:
+                self.ctx.state["next_after"] = "stuck"
+                return True  # B's hover read no monster (its spot skipped): the next beat picks again
+            target, out = b_target, self.combat.last_outcome
         if self.state == TRAPPED:
             self.esc["move_t"] = time.monotonic()  # the attacker fought: the escape leg starts again
             return True
@@ -677,6 +711,71 @@ class MeleeGuard:
         self.clean_t, self.clean_n = None, 0
         self.ctx.state["next_after"] = "stuck" if out in STUCK_OUTCOMES else "fight"  # rc13.11.39 F: kill_next_by
         return True
+
+    def _near_b(self, char, anchor, rect):
+        """rc13.11.46 Fix 2 (combat._near_switch asks): the zone monster of the newest detection (not the lock, not on a
+        bad spot / our body / the interface / a person's head) whose feet are nearest ours within scan.melee_reach_px ->
+        (its point, feet px), else None."""
+        k = self._k(rect)
+        c = self._zc(rect.w)
+        if c is None:
+            return None
+        reach = getattr(self.scan, "melee_reach_px", 110) * k
+        frame = getattr(self, "_frame", None)
+        bars = party_bars.head_bars(frame, char) if frame is not None else []
+        head = float(getattr(self.scan, "head_mark_px", 35) or 0)
+        hits = list(getattr(self.tg, "last_monsters", None) or ())
+        fa = foot(anchor, k)
+        best = None
+        for p, _d in zone_mobs(hits, c, self.scan.pull_zone_px * k, char, k, self._skip_box(rect, self._last_dies,
+                                                                                         players=False)):
+            f = foot(p, k)
+            if self.skipped(p, k) or math.hypot(f[0] - fa[0], f[1] - fa[1]) <= SKIP_PX * k:
+                continue
+            full = next((h for h in hits if tuple(h) == tuple(p)), p)
+            if person_mark(full, bars, head, k):
+                continue
+            d = math.hypot(f[0] - char[0], f[1] - char[1])
+            if d <= reach and (best is None or d < best[1]):
+                best = (p, d)
+        return best
+
+    def _switch_near(self, rect, left, k):
+        """rc13.11.46 Fix 2: the blocked lock is a bad spot; the monster combat named next to us is hovered once and fought
+        at once (the drag right away). -> the Target fought, None (the hover found none: the next beat picks)."""
+        a = self.combat.last_anchor or left.local
+        self._skip(a, k, "near_switch")
+        b = getattr(self.combat, "_near_b", None)
+        if b is None:
+            return None
+        char = self.ctx.char_pos(rect)
+        target, n, why = self._hover(b, rect, char, k)
+        if target is None:
+            self._skip(b, k, why, n)
+            return None
+        self.combat._force_drag = True
+        try:
+            self.combat.engage(target, rect, char)
+        finally:
+            self.combat._force_drag = False
+        return target
+
+    def _person_marks(self, boxes, char, k):
+        """rc13.11.46 Fix 1: a zone box under a person's party bar / blue name -> a bad spot that follows its box (no
+        hover, the zone is not kept busy by it). Sword only: melee_guard runs for a guarding sword alone."""
+        frame = getattr(self, "_frame", None)
+        if frame is None or not boxes:
+            return
+        bars = party_bars.head_bars(frame, char)
+        head = float(getattr(self.scan, "head_mark_px", 35) or 0)
+        full = {tuple(h): h for h in getattr(self, "_last_hits", None) or ()}  # zone_mobs drops the box bottom (.foot)
+        for p in boxes:
+            if self.skipped(p, k):
+                continue
+            why = person_mark(full.get(tuple(p), p), bars, head, k, frame)
+            if why:
+                self._skip(p, k, "person_mark")
+                self._event("person_mark", by=why, point=[round(p[0]), round(p[1])])
 
     def _pick_event(self, rect, char, mobs, ordered, target, via, force, tries, t0):
         k = self._k(rect)

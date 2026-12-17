@@ -165,6 +165,9 @@ if (-not $SkipE2E) {
     Write-Host "== the knight on one rule: bad spots / no switch / no marks / Hunt tab rows / config both ways (tests\test_rc13_11_45.py)"
     & $py -u tests\test_rc13_11_45.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_45 failed - no build" }
+    Write-Host "== knight: person over a box / near switch / a hit lock fought to death (tests\test_rc13_11_46.py)"
+    & $py -u tests\test_rc13_11_46.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_46 failed - no build" }
 }
 
 Assert-Committed  # again: the tests took a quarter of an hour

@@ -2969,6 +2969,7 @@ def sc_g6():
           f"g6: the fenced one left by a walk, tried again after a doubling skip, never the cap ({left}, {secs})")
     check(all(m_ == "walk" and (s_ or 0) >= 1.5 for m_, s_ in st),
           f"g6: approach_stuck only on a ground walk, after 1.5 s without a move ({st})")
+    check(not r.kinds.get("near_switch"), f"g6: no monster next to us = no near_switch, the .45.2 walk ({r.kinds.get('near_switch')})")
     return r, res
 
 
@@ -3972,7 +3973,85 @@ def sc_g39():
     return r, res
 
 
-SCENARIOS = {"g37": sc_g37, "g38": sc_g38, "g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g23": sc_g23, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
+def sc_g40():
+    """rc13.11.46 Fix 2 (231700 t 18.8): A, the monster nearest the leader, behind a fence; B next to us (feet 78 px) ->
+    after approach_stuck_sec without getting nearer A (never hit) the knight fights B at once (near_switch); the fence goes
+    when B dies, A is killed after."""
+    w = {}
+
+    def scene(acc, game, run, m):
+        w["a"] = _feet(game, 40, -150, hp_sec=2.0, aggro_px=0)
+        w["b"] = _feet(game, 200, 50, hp_sec=2.0, aggro_px=0)
+        game.walls = [((-300.0, -12.0), (40.0, -12.0))]  # world px: just over our start (0, 0) - not one step toward A
+
+        def tick(g):
+            if w["b"].dead_t is not None and g.walls:
+                g.walls = []
+        game.tick_fn = tick
+    r, res, m = _guard_run("g40", scene, seconds=30.0, real=True, mode="drag")
+    a, b, g = w["a"], w["b"], r.game
+    ns = [e for e in r.events if e["kind"] == "near_switch"]
+    a_pick = next((r.rec_t0 + e["t"] for e in r.events if e["kind"] in ("drag_chat", "target_pick")), None)
+    b_drag = min((t for t, mid in zip(g.drag_t, g.dragged) if mid == b.id), default=None)
+    res.update(near_switch=len(ns), a_dead=a.dead_t and round(a.dead_t, 1), b_dead=b.dead_t and round(b.dead_t, 1),
+               b_first_drag=b_drag and round(b_drag - (a_pick or 0), 2))
+    check(ns and b_drag is not None and a_pick is not None and b_drag - a_pick <= 1.5 + 1.0,
+          f"g40: B (next to us) dragged within approach_stuck_sec + 1 s of the pick of A ({res['b_first_drag']} s, "
+          f"{len(ns)} near_switch)")
+    check(b.dead_t is not None and a.dead_t is not None and b.dead_t < a.dead_t, f"g40: B killed, then A ({b.dead_t}, {a.dead_t})")
+    return r, res
+
+
+def _hit_then(name, fn, hp=4.0):
+    """rc13.11.46 bosung: A next to us (hp ``hp`` s); ``fn(g, a)`` runs every step once A has taken 1 s of hits."""
+    w = {}
+
+    def scene(acc, game, run, m):
+        w["a"] = _feet(game, 200, 40, hp_sec=hp, aggro_px=0)
+
+        def tick(g):
+            if w["a"].hp <= hp - 1.0:
+                fn(g, w["a"], w)
+        game.tick_fn = tick
+    r, res, m = _guard_run(name, scene, seconds=25.0, real=True, mode="drag")
+    a = w["a"]
+    ends = [(e.get("outcome"), e.get("seconds")) for e in r.events if e["kind"] == "fight_end"]
+    res.update(a_dead=a.dead_t and round(a.dead_t, 1), a_by_us=a.id in r.game.kills, fights=ends[:4])
+    return r, res, w
+
+
+def sc_g41():
+    """rc13.11.46 bosung (3): A hit, then a monster appears next to us, nearer the leader -> A fought to its death first."""
+    def spawn(g, a, w):
+        if "b" not in w:
+            w["b"] = _feet(g, 110, -40, hp_sec=2.0, aggro_px=0)
+    r, res, w = _hit_then("g41", spawn)
+    a, b = w["a"], w.get("b")
+    res.update(b_dead=b and b.dead_t and round(b.dead_t, 1), near_switch=r.kinds.get("near_switch", 0))
+    check(a.dead_t is not None and a.id in r.game.kills and b is not None and b.dead_t is not None and a.dead_t < b.dead_t,
+          f"g41: A killed before the newcomer ({res['a_dead']}, {res['b_dead']})")
+    check(res["fights"] and res["fights"][0][0] in ("chat_kill", "corpse_cursor", "exp_tick", "die_box", "frozen")
+          and not res["near_switch"], f"g41: A's fight ended by its death, no switch ({res['fights']})")
+    return r, res
+
+
+def sc_g42():
+    """rc13.11.46 bosung (1): A hit, then its box flickers out 2 s (the detector misses it) -> not left, A dies."""
+    def hide(g, a, w):
+        if "t" not in w:
+            w["t"] = g.t
+            a.hidden = True
+        elif g.t - w["t"] >= 2.0:
+            a.hidden = False
+    r, res, w = _hit_then("g42", hide)
+    a = w["a"]
+    check(a.dead_t is not None and a.id in r.game.kills, f"g42: A killed by us ({res['a_dead']})")
+    check(res["fights"] and res["fights"][0][0] in ("chat_kill", "corpse_cursor", "exp_tick", "die_box", "frozen"),
+          f"g42: A's fight ended by its death, not gone / cap ({res['fights']})")
+    return r, res
+
+
+SCENARIOS = {"g40": sc_g40, "g41": sc_g41, "g42": sc_g42, "g37": sc_g37, "g38": sc_g38, "g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g23": sc_g23, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
              "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "f2": sc_f2,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5,
