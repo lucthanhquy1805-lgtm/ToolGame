@@ -1033,6 +1033,28 @@ The dev machine has no game; the bot will run on a separate game PC.
   virtual EXP crop is cut from the whole picture (a crop grabbed alone sat 1 px off). meta `client_real` / `virtual` / `scale` /
   `capture` / `upscale`, summary `capture_ms`. Main tab "Game" box: 3 combos with tooltips. Readers that drop at 956 px (not
   fixed): the minimap crown (party_minimap, 28 % same) and kill-line names in chat (82 %).
+- rc13.11.45 (knight on ONE rule; bow / wizard untouched): `python tests/test_rc13_11_45.py` + the e2e g scenarios (build.ps1 runs
+  both; knight replay estimate `python tests/rc13_11_45_replay.py` on 235529 / 020142 / 021539 / 125250 / 235812 / 124648, json) -
+  melee_guard picks the zone monster whose feet are nearest the leader's (TIE_PX 20: then nearest us), hovers it, drags it and
+  fights it to death; after a fight the next beat picks again from a new picture (right after a fight's end, `NEXT_DRAG_SEC` 1,
+  the drag goes at once at any distance - what a mark did). Gone: the leader ring (leader_ring_px), near_tie_px, marks
+  (mark_n / mark_sec: no hover of other monsters in a fight), leader_switch / walk_switch "leader" / near_switch, body hold,
+  the off-body hover / press point (body_margin_px), redrag_why (drift / no swing), no_hit_redrag_max, swing_false_pct (the
+  swing reader is read and summed, it decides nothing). C: ONE bad-spot skip (`MeleeGuard._skip`, event bad_spot {why, sec, n})
+  replaces guard_miss_ban_max / zone_stuck_ban / wall_ban (guard) / no_hit_ban / ground_skip / body_hold / pet_skip:
+  `scan.bad_spot_sec` 3 s, doubled while the same spot (`bad_spot_px` 30) fails again, at most `bad_spot_max_sec` 30; the
+  FIRST cursor read decides (ground / corpse / person / no_target = a bad spot; hover_tries only while no cursor was read -
+  124648: a tree box hovered 3 x every 3.5 s), a stuck fight (STUCK_OUTCOMES) and the no-damage cap too; a no_target /
+  person skip follows its box (its history too); skipped spots are no zone monsters (the zone counts clean, the pull goes);
+  the clean time counts only on the guard spot. D (combat.engage, `g` = a guarding sword): the same lock dragged again
+  `redrag_no_hit_sec` after the last order without progress (the arrival next to it; an EXP tick = the order at once + the
+  no-damage clock again), `melee_max_sec` from the first arrival without an EXP tick = outcome cap (a bad spot; ~10 % of the
+  real kills take longer - the game keeps hitting what it was ordered on), melee_hard_cap_sec 40 stays; no attack_refresh.
+  Hunt tab for a sword (`scan_panel.SWORD_HIDDEN` / `SWORD_ONLY`): the pull box (12 rows) + leader_feet_dy / redrag_no_hit_sec
+  / guard_hover_settle_ms + the 3 bad-spot rows; bow / elf / wizard rows = `tests/data/hunt_tab_rows_e596930.json`. Every old
+  field stays in ScanSettings (a .45 config opens in .41 / .44 and back: `test_config_both_ways` runs their models from
+  `git archive`). Retired e2e g12 g22 g24 g25 g26 g39 (RETIRED); old unit tests print "retired in rc13.11.45" for their removed
+  parts. Pictures of the Hunt tab: docs/ui_rc13_11_45/ (not committed).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

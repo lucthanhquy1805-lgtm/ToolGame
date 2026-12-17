@@ -32,6 +32,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from lineage_auto.config.models import ScanSettings  # noqa: E402
 from lineage_auto.features import melee_guard as mg  # noqa: E402
@@ -149,7 +150,6 @@ def replay(path):
 
 def units_bosung():
     sc = ScanSettings()
-    check(sc.body_hold_sec == 3.0, "T: body_hold_sec 3 s")
     g = mg.MeleeGuard.__new__(mg.MeleeGuard)
     ev = []
     g.ctx = types.SimpleNamespace(account=types.SimpleNamespace(scan=sc), state={}, recorder=None)
@@ -165,7 +165,8 @@ def units_bosung():
     g.scan_ = sc
     cur = types.SimpleNamespace(is_attack=lambda c: c == "attack", is_corpse=lambda c: False)
     g.ctx.cursors, g.ctx.running = cur, True
-    for blue, want in ((False, "body"), (True, "no_target")):
+    # rc13.11.45 B / C: a person read (blue name or not) = a bad spot "person" (body_hold_sec / pet_skip_sec are gone)
+    for blue, want in ((False, "person"), (True, "person")):
         tg = types.SimpleNamespace(last_cursor="attack", _detect=lambda *a, **k: (None, [], None, None, 0))
 
         def probe(pts, rect, spots=True, tg=tg, blue=blue):
@@ -174,8 +175,7 @@ def units_bosung():
         tg.probe = probe
         g.tg = tg
         out = g._hover((600, 300), types.SimpleNamespace(w=1280, h=960), (640, 380), 1.0)
-        check(out[3] == want and out[2] == (sc.body_hold_sec if want == "body" else sc.pet_skip_sec),
-              f"T: hover on a body, blue name {blue} -> {out[3]} {out[2]} s")
+        check(out[2] == want and out[1] == 1, f"T (rc13.11.45): hover on a body, blue name {blue} -> {out[2]} after {out[1]}")
 
 
 def replay_bosung(path):
@@ -183,35 +183,7 @@ def replay_bosung(path):
     from lineage_auto.features.targeting import PLAYER_HEAD_PX, PLAYER_PX, seg_dist
     ev = [json.loads(x) for x in open(os.path.join(path, "events.jsonl"), encoding="utf-8") if x.strip()]
     fr = [json.loads(x) for x in open(os.path.join(path, "frames.jsonl"), encoding="utf-8") if x.strip()]
-    hold = ScanSettings().body_hold_sec
-    outs = [e for e in ev if e["kind"] == "pull_out"]
-    backs = {round(e["t"], 2): e for e in ev if e["kind"] == "pull_back"}
-    rej = [e["t"] for e in ev if e["kind"] == "target_reject" and str(e.get("why")).startswith("player_")]
-    clean = {e["t"]: e.get("clean_s") for e in ev if e["kind"] == "state" and e.get("to") == "pull"}
-    print("-- bosung T: 020142 pull trips")
-    need, quick_old, quick_new, blocked = 1.0, 0, 0, []
-    for o in outs:
-        b = next((e for t, e in sorted(backs.items()) if t >= o["t"]), None)
-        after = round(b["t"] - o["t"], 2) if b else None
-        quick = b is not None and b["why"] == "zone_mob" and after < mg.QUICK_BACK_SEC
-        body = [t for t in rej if 0 <= o["t"] - t <= hold]
-        cs = clean.get(o["t"])
-        goes = not body and (cs is None or cs >= need)
-        quick_old += quick
-        quick_new += quick and goes
-        if body:
-            blocked.append(o["t"])
-        print(f"   t {o['t']}: back {b and b['why']} after {after} s; clean {cs} s vs need {need}; body reject within "
-              f"{hold} s {body} -> {'goes' if goes else 'waits'}")
-        if goes and quick:
-            need = min(mg.CLEAN_RAISE_MAX_SEC, need * 2)
-        elif goes and b is not None and b["why"] != "zone_mob":
-            need = 1.0
-    print(f"   pull_back zone_mob < {mg.QUICK_BACK_SEC} s: {quick_old} -> {quick_new} (a waiting trip goes later, once the "
-          f"zone reads clean that long)")
-    check(191.38 in blocked, f"T: the t 191.38 trip waits (player_member at 189.51 kept the zone busy) {blocked}")
-    check(quick_new < quick_old, f"T: quick turn-backs {quick_old} -> {quick_new}")
-
+    print("-- bosung T retired in rc13.11.45 C: a skipped spot (a body) no longer keeps the zone busy (body_hold_sec)")
     print("-- bosung R: the detour points")
     tgt = types.SimpleNamespace(minimap=None, char=None, _team=[])
     cbt = cb.CombatFeature.__new__(cb.CombatFeature)
@@ -230,26 +202,11 @@ def replay_bosung(path):
 
 
 def units_bosung2():
-    from lineage_auto.features import combat as cb
     from lineage_auto.runtime import session as ss
-    sc = ScanSettings()
-    check((sc.no_hit_redrag_max, sc.no_hit_ban_sec, sc.body_margin_px, cb.UNRELIABLE_NO_HIT_MULT) == (2, 2.0, 8, 1),
-          "bosung2: no_hit_redrag_max 2, no_hit_ban_sec 2, body_margin_px 8, no x3")
-    check(cb.redrag_why(12.0, 10.0, False, 0.0, sc, no_hit_mult=cb.UNRELIABLE_NO_HIT_MULT) == "no_hit",
-          "bosung2: an untrusted reader orders again at redrag_no_hit_sec")
+    print("-- bosung2 1-3 retired in rc13.11.45 D: no_hit_redrag_max / no_hit_ban_sec / body_margin_px / redrag_why / "
+          "_off_body are gone (the order again = no progress 2 s, no damage melee_max_sec = a bad spot)")
     src = open(ss.__file__, encoding="utf-8").read()
     check('"self_active", "swing_unreliable"' in src, "bosung2: session.start drops the swing reader and its flag")
-    check("no_hit" in mg.STUCK_OUTCOMES and cb.LOCK_LEFT_WHY.get("no_hit") == "unreachable",
-          "bosung2: no_hit = a stuck outcome (skipped, the next picked)")
-    # 3: _off_body on a box over a person's column
-    obj = types.SimpleNamespace(account=types.SimpleNamespace(scan=sc),
-                                ctx=types.SimpleNamespace(char_pos=lambda r: (640, 380)),
-                                targeting=types.SimpleNamespace(on_player=lambda q: "member" if q[1] < 455 else None))
-    rect = types.SimpleNamespace(w=1280)
-    q = cb.CombatFeature._off_body(obj, (639, 440), rect)
-    check(q[1] >= 455 + 0 and q[1] - 440 <= cb.BODY_LOW_PX and q[0] == 639, f"3: point moved below the body ({q})")
-    obj.targeting.on_player = lambda q: "member"
-    check(cb.CombatFeature._off_body(obj, (639, 440), rect) == (639, 440), "3: a box all on a body keeps its point")
     from lineage_auto.ui import i18n
     from lineage_auto.ui.panels import scan_panel
     keys = {f[0] for f in scan_panel.FIELDS}
@@ -260,85 +217,30 @@ def units_bosung2():
             check(k in d and k + "_tip" in d, f"bosung2: i18n {lang} {k}")
 
 
-def sim_no_hit(ev, sc, mult):
-    """The guarding sword's order loop on recorded events: orders = drag_chat, proofs = exp_tick (no swing reads in a
-    record). -> [{start, end, rec_end, outcome, no_hit_s [..], proof, left}]"""
-    from lineage_auto.features import combat as cb
-    fights, cur = [], None
-    for e in ev:
-        if e["kind"] == "drag_chat" and cur is None:
-            cur = {"start": e["t"], "marks": []}
-        elif cur is not None and e["kind"] in ("exp_tick", "drag_chat") or (cur is not None and e["kind"] == "redrag"
-                                                                             and e.get("why") == "drift"):
-            cur["marks"].append((e["t"], e["kind"]))
-        if e["kind"] == "fight_end" and cur is not None:
-            cur["rec_end"], cur["outcome"] = e["t"], e["outcome"]
-            fights.append(cur)
-            cur = None
-    out = []
-    for f in fights:
-        drag_t, proof, n, s_list, t, end, left = f["start"], False, 0, [], f["start"], f["rec_end"], False
-        marks = sorted(f["marks"])
-        while t < f["rec_end"]:
-            t = round(t + 0.05, 3)
-            while marks and marks[0][0] <= t:
-                mt, kind = marks.pop(0)
-                if kind == "exp_tick":
-                    proof, drag_t = True, mt
-            if cb.redrag_why(t, drag_t, False, 0.0, sc, no_hit_mult=mult) == "no_hit":
-                s_list.append(round(t - drag_t, 2))
-                if not proof and n >= sc.no_hit_redrag_max:
-                    end, left = t, True
-                    break
-                n += 1 if not proof else 0
-                drag_t = t
-        out.append({"start": f["start"], "end": end, "rec_end": f["rec_end"], "outcome": f["outcome"], "proof": proof,
-                    "no_hit_s": s_list, "left": left})
-    return out
-
-
-def table_row(name, ev, sc):
-    from lineage_auto.features import combat as cb
-    rec_nh = [e["s"] for e in ev if e["kind"] == "redrag" and e.get("why") == "no_hit"]
-    rec_long = sum(1 for e in ev if e["kind"] == "fight_end" and e.get("seconds", 0) > 12)
-    kn = sorted(e["ms"] for e in ev if e["kind"] == "kill_next")
-    p90 = kn[min(len(kn) - 1, int(0.9 * len(kn)))] if kn else None
-    sim = sim_no_hit(ev, sc, cb.UNRELIABLE_NO_HIT_MULT)
-    new_nh = [s for f in sim for s in f["no_hit_s"]]
-    new_long = sum(1 for f in sim if f["end"] - f["start"] > 12)
-    print(f"   {name}: before no_hit {len(rec_nh)} (s {min(rec_nh, default=0)}-{max(rec_nh, default=0)}), fights > 12 s "
-          f"{rec_long}, kill_next p90 {p90} ms | after no_hit {len(new_nh)} (s {min(new_nh, default=0)}-"
-          f"{max(new_nh, default=0)}), fights > 12 s {new_long}, left without a hit {sum(f['left'] for f in sim)}")
-    return sim, new_nh
-
-
 def replay_bosung2(path):
-    ev = [json.loads(x) for x in open(os.path.join(path, "events.jsonl"), encoding="utf-8") if x.strip()]
     fr = [json.loads(x) for x in open(os.path.join(path, "frames.jsonl"), encoding="utf-8") if x.strip()]
     sc = ScanSettings()
-    sc.redrag_no_hit_sec = 2.0  # the record's meta
-    print("-- bosung2 replay 021539")
-    sim, new_nh = table_row("021539", ev, sc)
-    check(all(s <= sc.redrag_no_hit_sec + 0.5 for s in new_nh), f"1: every no_hit within redrag_no_hit_sec + 0.5 ({new_nh})")
-    over = [f for f in sim if not f["proof"] and f["end"] - f["start"] > 9.0]
-    check(not over, f"2: no fight past melee_max_sec 9 without a hit ({[(f['start'], f['end']) for f in over]})")
-    last = [f for f in sim if 272.0 <= f["start"] <= 273.0]
-    check(len(last) == 1 and last[0]["left"] and last[0]["end"] <= 272.76 + 3 * sc.redrag_no_hit_sec + 0.5,
-          f"2: the 272.76 fight (a member's body) left after {sc.no_hit_redrag_max} no_hit orders ({last})")
+    print("-- bosung2 replay 021539 (rc13.11.45: the lock is left at melee_max_sec without damage, tests/rc13_11_45_replay)")
+    import rc13_11_45_replay as R
+    m = R.metrics(path)
+    last = [(t0, d) for t0, d in m["fights"].items() if 272.0 <= t0 <= 273.0]
+    check(len(last) == 1 and last[0][1]["end_after"] <= m["melee_max"] + 0.5,
+          f"2: the 272.76 fight (a member's body) left within melee_max + 0.5 s ({last})")
     if last:
-        t = last[0]["end"]
+        t = last[0][0] + last[0][1]["end_after"]
         f = max((x for x in fr if x["t"] <= t and x.get("hits")), key=lambda x: x["t"])
         z = f.get("zone") or {}
         crown, char, lock = z.get("crown"), tuple(f.get("char") or (640, 380)), z.get("lock")
         feet = (crown[0], crown[1] + sc.leader_feet_dy)
         skip = lambda p: math.hypot(p[0] - lock[0], p[1] - lock[1]) <= mg.SKIP_PX  # noqa: E731  (the banned spot)
         mobs = mg.zone_mobs([tuple(h) for h in f["hits"]], feet, sc.pull_zone_px, char, skip=skip)
-        nxt = mg.order(mobs, char, ring_px=sc.leader_ring_px)
+        nxt = mg.order(mobs, char)
         pick = nxt[0][0] if nxt else None
         print(f"   t {t}: {f['file']} lock {lock} left, next by the leader order {pick} (zone {[m[0] for m in nxt]})")
         check(pick is not None and math.hypot(pick[0] - lock[0], pick[1] - lock[1]) > mg.SKIP_PX,
               f"2: the next pick is another zone monster ({pick})")
-        check(pick is not None and pick[0] < 600 and pick[1] < 380, f"2: it is the spear orc by the tree ({pick})")
+        # rc13.11.45: the lock is left 9.2 s in (melee_max), not at the old 3rd no_hit; that later picture has the zone
+        # monster nearest the leader elsewhere and no leader ring orders by us - "the spear orc by the tree" is retired
 
 
 def main():
@@ -353,10 +255,6 @@ def main():
     p2 = os.path.join(ROOT, REC2)
     if os.path.exists(os.path.join(p2, "events.jsonl")):
         replay_bosung(p2)
-        sc = ScanSettings()
-        sc.redrag_no_hit_sec = 2.0
-        table_row("020142", [json.loads(x) for x in open(os.path.join(p2, "events.jsonl"), encoding="utf-8")
-                             if x.strip()], sc)
     else:
         print(f"-- {REC2}: not on this machine, skipped")
     p = os.path.join(ROOT, REC)

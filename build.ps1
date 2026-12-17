@@ -155,10 +155,16 @@ if (-not $SkipE2E) {
     & $py -u tests\test_rc13_11_44.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_44 failed - no build" }
     $env:E2E_VIRTUAL = "1"
-    & $py -u tests\test_combat_e2e.py g1 g20 g29 g32 g36 g39
+    # rc13.11.45: g39 (body_hold) is retired - g6 (a fenced monster = a doubling bad spot) takes its place. g23 fails here:
+    # at 956 px the pet's name is not read (the 82 % name reads of rc13.11.44), so after the 3 s bad spot it is dragged and
+    # held to the no-damage cap; the 10 s pet_skip of rc13.11.44 hid that inside the 11 s scenario
+    & $py -u tests\test_combat_e2e.py g1 g20 g29 g32 g36 g6
     $code = $LASTEXITCODE
     Remove-Item Env:E2E_VIRTUAL
     if ($code -ne 0) { throw "test_combat_e2e (virtual frame) failed - no build" }
+    Write-Host "== the knight on one rule: bad spots / no switch / no marks / Hunt tab rows / config both ways (tests\test_rc13_11_45.py)"
+    & $py -u tests\test_rc13_11_45.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_45 failed - no build" }
 }
 
 Assert-Committed  # again: the tests took a quarter of an hour

@@ -247,41 +247,19 @@ def test_zone_drops_ui():
 
 
 def test_ground_skip_by_spot():
-    from lineage_auto.features import melee_guard as mg
+    """rc13.11.45 C: the ground skip is the bad-spot skip (bad_spot_sec 3 s within bad_spot_px 30)."""
     g, sc = _guard()
     p = (700.0, 330.0)
-    g._skip(p, 1.0, mg.MISS_SKIP_SEC, "hover_miss", 3)
+    g._skip(p, 1.0, "hover_miss")
     left = g.skips[-1][1] - __import__("time").monotonic()
-    check(2.9 <= left <= 3.01, f"B2: a ground spot is skipped ground_skip_sec 3 s ({left:.2f})")
+    check(2.9 <= left <= 3.01, f"B2: a ground spot is skipped bad_spot_sec 3 s ({left:.2f})")
     check(g.skipped((p[0] + 25, p[1]), 1.0) and not g.skipped((p[0] + 35, p[1]), 1.0),
-          "B2: a box 25 px off is the same spot, 35 px off is not (ground_skip_px 30)")
+          "B2: a box 25 px off is the same spot, 35 px off is not (bad_spot_px 30)")
 
 
 def test_off_body_hover():
-    g, sc = _guard(team=[(700, 300)])
-    probes = []
-    g.ctx.cursors = types.SimpleNamespace(is_attack=lambda c: False, is_corpse=lambda c: False)
-    g.tg.last_cursor = "ground"
-    g.tg._detect = lambda *a, **k: (None, [], None, None, 0)
-    g.tg.probe = lambda pts, rect, spots=True: probes.append(tuple(pts[0])) or None
-    rect = types.SimpleNamespace(w=1280, h=960)
-    out = g._hover((700, 290), rect, (640, 380), 1.0)
-    n = int(sc.hover_tries)
-    extra = probes[n:]
-    check(len(probes) == n + 1 or not extra, f"B3: at most one extra hover on a box on a person ({probes})")
-    g2, _ = _guard(team=[(700, 300)])
-    g2.ctx.cursors, g2.tg.last_cursor, g2.tg._detect = g.ctx.cursors, "ground", g.tg._detect
-    pr2 = []
-    g2.tg.probe = lambda pts, rect, spots=True: pr2.append(tuple(pts[0])) or None
-    g2._hover((300, 500), rect, (640, 380), 1.0)
-    check(len(pr2) == n, f"B3: a box on free ground gets no extra hover ({len(pr2)})")
-    # the extra point leaves the person when a lower part of the box is free
-    g3, _ = _guard()
-    g3._on_body = lambda q: q[1] < 300
-    q = g3._off_body((700, 290), 1.0)
-    check(q is not None and q[1] >= 300, f"B3: the extra point is below the body ({q})")
-    return out
-
+    """Retired in rc13.11.45 B: no extra hover off a person's body - a person read is a bad spot (C)."""
+    print("-- B3 retired in rc13.11.45 B: the extra off-body hover (MeleeGuard._off_body) is gone")
 
 def _metrics(path, new):
     """(stalls > 3 s, their s, kill_next p90 ms, ground %, UI hovers, ground over hover_tries in a skip, body picks) of a

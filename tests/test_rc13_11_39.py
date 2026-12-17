@@ -42,18 +42,14 @@ def load(path, name):
 # ------------------------------------------------------------------------------------------------------------ units
 def units():
     sc = ScanSettings()
-    check((sc.zone_stuck_ban_sec, sc.leader_avoid_px, sc.leader_ring_px, sc.pet_skip_sec, sc.mark_n, sc.mark_sec)
-          == (1.5, 35, 80, 10.0, 2, 0.3), "settings: defaults 1.5 s / 35 / 80 / 10 s / 2 / 0.3 s")
+    # rc13.11.45: zone_stuck_ban_sec / pet_skip_sec = the bad-spot skip (bad_spot_sec), leader_ring_px / marks are gone
+    check((sc.leader_avoid_px, sc.bad_spot_sec) == (35, 3.0), "settings: defaults leader_avoid_px 35 / bad_spot_sec 3 s")
     char = (640, 380)
     far_side = ((500, 300), 30.0)  # 30 px from the leader's feet, 161 px from us
     our_side = ((600, 360), 62.0)  # 62 px from the leader's feet, 45 px from us
     out = ((700, 380), 120.0)
     old = [p for p, _d in mg.order([far_side, our_side, out], char)]
-    new = [p for p, _d in mg.order([far_side, our_side, out], char, ring_px=80)]
-    check(old[0] == far_side[0] and new == [our_side[0], far_side[0], out[0]],
-          f"E4: within the 80 px ring the nearest us first ({new}), before the ring the leader's nearest ({old[0]})")
-    check(mg.better_lock(62.0, [far_side], 60, ring_px=80) is None and mg.better_lock(150.0, [far_side], 60, 80) == far_side[0],
-          "E4: no leader switch away from a ring lock; a lock outside the ring still switches")
+    check(old[0] == far_side[0], f"E4 (rc13.11.45: no ring, no better_lock - retired): the leader's nearest first ({old})")
 
     # E3: the walk point - the monster's far side is the leader's feet: turned round it, off the avoid circle
     from lineage_auto.features import combat as cb
@@ -118,7 +114,7 @@ def replay(ev, fr):
     n_zone = sum(1 for x in zone_stuck if x[2])
     print(f"   approach_stuck: {len(stuck)} ({n_zone} on a zone monster), modes "
           f"{sorted({x[3] for x in zone_stuck})}; wall_ban skip {ScanSettings().wall_ban_sec} s -> "
-          f"{sc.zone_stuck_ban_sec} s for a zone monster")
+          f"{sc.bad_spot_sec} s for a zone monster")
 
     # 1b. far picks: the record's own (check_record 5) and the new order on the picture before each pick, with the
     # record's skips (hover_miss / corpse / no_target as read) and wall_ban only while zone_stuck_ban_sec runs
@@ -133,16 +129,16 @@ def replay(ev, fr):
         mobs = _mobs(f)
         if not mobs:
             continue
-        banned = [x[1] for x in zone_stuck if x[0] <= e["t"] < x[0] + sc.zone_stuck_ban_sec]
+        banned = [x[1] for x in zone_stuck if x[0] <= e["t"] < x[0] + sc.bad_spot_sec]
         read = [x for x in e.get("skipped") or () if x["why"] in ("hover_miss", "corpse", "no_target")]
         free = [(p, d) for p, d in mobs
                 if not any(math.hypot(_rel(f, p)[0] - b[0], _rel(f, p)[1] - b[1]) <= mg.SKIP_PX for b in banned)
                 and not any(abs(d - x["lead"]) <= 10 for x in read)]
         if not free:
             continue
-        head = mg.order(free, f["char"], ring_px=sc.leader_ring_px)[0][1]
+        head = mg.order(free, f["char"], ring_px=0)[0][1]
         alive = min(d for _p, d in free)
-        if head > sc.leader_ring_px and head - alive > sc.leader_switch_px:
+        if head - alive > sc.leader_switch_px:
             after.append((e["t"], round(head), round(alive)))
     print(f"   picks > {sc.leader_switch_px} px farther from the leader than the nearest: before {len(before)}, "
           f"after (new order on the record's pictures) {len(after)} {after[:5]}")
@@ -159,23 +155,23 @@ def replay(ev, fr):
         if near is None or st is None:
             back.append((t, None, "no wall_ban skip"))
             continue
-        again = st[0] + sc.zone_stuck_ban_sec
+        again = st[0] + sc.bad_spot_sec
         later = [f for f in fr if (f.get("zone") or {}).get("c") and again <= f["t"] <= again + 3.0]
         seen = None
         for f in later:
             mobs = _mobs(f)
             hit = [(p, d) for p, d in mobs if math.hypot(_rel(f, p)[0] - st[1][0], _rel(f, p)[1] - st[1][1]) <= 60]
             if hit:
-                rank = [p for p, _d in mg.order(mobs, f["char"], ring_px=sc.leader_ring_px)].index(hit[0][0]) + 1
+                rank = [p for p, _d in mg.order(mobs, f["char"], ring_px=0)].index(hit[0][0]) + 1
                 seen = (round(f["t"] - st[0], 2), rank, round(hit[0][1]))
                 break
         back.append((t, round(st[0], 2), seen))
         print(f"   pick t {t}: left {near['lead']} px from the leader (stuck t {st[0]:.2f}); a candidate again at "
-              f"+{sc.zone_stuck_ban_sec} s (before +{ScanSettings().wall_ban_sec} s); first picture after: "
+              f"+{sc.bad_spot_sec} s (before +{ScanSettings().wall_ban_sec} s); first picture after: "
               f"{'+%.2f s, rank %d, %d px from the leader' % seen if seen else 'not in the pictures'}")
     ok = [b for b in back if b[2] and b[2][1] == 1]
     print(f"   of the 5: {len(ok)} are the head of the new order in the first picture after the skip "
-          f"(pictures ~1/s, so +{sc.zone_stuck_ban_sec} s .. the next picture)")
+          f"(pictures ~1/s, so +{sc.bad_spot_sec} s .. the next picture)")
     check(all(b[1] is not None for b in back), "1: each of the 5 picks followed a zone approach_stuck")
     return dict(stuck=len(stuck), zone_stuck=n_zone, far_before=len(before), far_after=len(after), abandoned=len(ab))
 
@@ -252,8 +248,7 @@ def main():
         replay(ev, fr)
         print("-- F. t 286-312")
         part_f(ev, fr)
-        print("-- bosung 4")
-        part_marks(ev, fr)
+        print("-- bosung 4 retired in rc13.11.45 B: no marks (no hover of other monsters during a fight)")
     else:
         print(f"-- {rec}: not on this machine, skipped")
     print("OK" if not FAILS else f"FAIL ({len(FAILS)})")

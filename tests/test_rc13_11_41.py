@@ -77,8 +77,8 @@ def guard(scan, center=(500.0, 330.0), crown=(500, 193), team=(), on_player=None
 def units():
     sc = ScanSettings()
     # rc13.11.42 bosung2: the x3 of bosung2 is gone (021539: every no_hit at 6 s with the setting at 2 s) - x1
-    check((sc.leader_switch_max, sc.detour_r_px, sa_mod.IDLE_MIN_READS, cb.UNRELIABLE_NO_HIT_MULT) == (1, 120, 6, 1),
-          "settings: leader_switch_max 1, detour_r_px 120, IDLE_MIN_READS 6, x1 (rc13.11.42)")
+    # rc13.11.45: no leader switch, no x-multiplier (the order again = no progress redrag_no_hit_sec after the last one)
+    check((sc.detour_r_px, sa_mod.IDLE_MIN_READS) == (120, 6), "settings: detour_r_px 120, IDLE_MIN_READS 6")
 
     # N: one set of counters for the rule, the recorder (summary) and the event
     rec = Rec()
@@ -94,30 +94,10 @@ def units():
     check(on_at == 6 and rec.counts["self_idle_reads"] == sa.idle_reads == 8 and round(pct, 1) == round(sa.idle_pct(), 1)
           and [k for k, _ in rec.events] == ["swing_unreliable"],
           f"N: on at the 6th still read (5 of 6 'swinging'), summary {pct:.1f} % = rule {sa.idle_pct():.1f} %")
-    # N bosung2 (rc13.11.42: x1): trusted no more -> the order again after redrag_no_hit_sec
-    a = cb.redrag_why(102.5, 100.0, False, 0.0, sc, swing_t=None, no_hit_mult=cb.UNRELIABLE_NO_HIT_MULT)
-    b = cb.redrag_why(106.0, 100.0, False, 0.0, sc, swing_t=None, no_hit_mult=cb.UNRELIABLE_NO_HIT_MULT)
-    c = cb.redrag_why(102.0, 100.0, False, 0.0, sc, swing_t=None)
-    check((a, b, c) == ("no_hit", "no_hit", "no_hit"), f"N (rc13.11.42): unreliable no_hit at 2.5 s {a}, 6 s {b}; "
-                                                       f"trusted 2 s {c}")
+    print("-- N bosung2 / S bosung3 retired in rc13.11.45 D / B: combat.redrag_why and MeleeGuard._better (leader switch) "
+          "are gone")
 
-    # bosung3: _better never offers a monster farther from us than the lock
-    g = guard(sc)
-    g._rel = lambda p, k: (p[0] - 500.0, p[1] + 30 - 330.0)
-    g.skipped = lambda p, k=1.0: False
-    lock = (700, 200)  # feet 224 px from the leader's, 190 px from us
-    near_lead_far_us = (420, 320)  # feet 82 px from the leader, 228 px from us
-    near_lead_near_us = (560, 320)  # 63 px from the leader, 100 px from us
-    probed = []
-    g.tg.probe = lambda pts, rect, **k: probed.append(pts[0]) or types.SimpleNamespace(local=pts[0])
     rect = types.SimpleNamespace(w=1280, h=960)
-    g.tg.last_monsters = [lock, near_lead_far_us]
-    r1 = g._better(rect, CHAR, lock)
-    g.tg.last_monsters = [lock, near_lead_far_us, near_lead_near_us]
-    r2 = g._better(rect, CHAR, lock)
-    check(r1 is None and r2 == near_lead_near_us and probed == [near_lead_near_us],
-          f"S bosung3: farther from us -> no switch ({r1}), nearer both -> {r2}, hovered {probed}")
-
     # Q: the crown's own box out, a box 58 px under the crown (t 177.7) in; the pull target still skips bodies
     body = lambda p: "leader" if abs(p[0] - 720) <= 30 and 253 <= p[1] <= 308 + 30 else None  # noqa: E731
     g = guard(sc, center=(720, 358), crown=(720, 253), on_player=body)
@@ -200,39 +180,12 @@ def replay(path):
     drags = [e["t"] for e in f146[2] if e["kind"] == "drag_chat"]
     after = [d for d in drags if d >= 146.0]
     gap = round(after[1] - after[0], 2) if len(after) > 1 else None
-    new = round(min(gap or 99, cb.UNRELIABLE_NO_HIT_MULT * ScanSettings().redrag_no_hit_sec), 2)
+    new = round(min(gap or 99, ScanSettings().redrag_no_hit_sec), 2)  # rc13.11.45 D: no progress 2 s = the order
     print(f"   t 146.07: orders {drags} -> gap {gap} s; new (check on): the order again {new} s after "
           f"(bosung2 seq_146: it was swinging all along - the safety net, not every 2 s)")
     check(new <= 6.0 + 0.1, f"N: t 146.07 lock ordered again <= 6.1 s once the check is on ({new} s)")
 
-    print("-- O / S leader_switch")
-    rows, after_hit, kept, chains = [], 0, 0, 0
-    for pick, end, mid in fs:
-        sw = [e for e in mid if e["kind"] == "leader_switch" or (e["kind"] == "walk_switch" and e.get("why") == "leader")]
-        if not sw:
-            continue
-        hit = min((e["t"] for e in mid if e["kind"] == "melee_attack"), default=None)
-        chains += sum(1 for a, b in zip(sw, sw[1:]) if b["t"] - a["t"] < 2.0)
-        new_kept = []
-        for e in sw:
-            to = e.get("to")
-            lock_us = e.get("dist")
-            ok = ((hit is None or e["t"] < hit) and len(new_kept) < ScanSettings().leader_switch_max
-                  and (to is None or lock_us is None or math.hypot(to[0] - CHAR[0], to[1] - CHAR[1]) <= lock_us))
-            after_hit += hit is not None and e["t"] > hit
-            if ok:
-                new_kept.append(e)
-        kept += len(new_kept)
-        rows.append((round(pick["t"], 1), len(sw), hit is not None and any(e["t"] > hit for e in sw), len(new_kept),
-                     end["outcome"]))
-    n_sw = sum(r[1] for r in rows)
-    print(f"   record: {n_sw} switches in {len(rows)} fights, {chains} chains < 2 s, {after_hit} after the first melee_attack")
-    print(f"   new:    {kept} switches (max 1 a fight, before the first hit, not farther from us)")
-    for r in rows:
-        print(f"     fight t {r[0]}: {r[1]} -> {r[3]}{'  (was after a hit)' if r[2] else ''}  ended {r[4]}")
-    check(kept < n_sw and all(r[3] <= 1 for r in rows), f"O/S: switches {n_sw} -> {kept}, never 2 a fight")
-    f13 = next(r for r in rows if 67.9 < r[0] < 68.1)
-    check(f13[3] == 0, f"S: fight 13 (t 68.0: one blow on A, then B, A left alive) keeps A ({f13})")
+    print("-- O / S retired in rc13.11.45 B: no leader_switch / walk_switch 'leader' (fight the lock to death)")
 
     print("-- R stuck behind the party")
     stuck = [(p, e, m) for p, e, m in fs if e["outcome"] == "approach_stuck"]

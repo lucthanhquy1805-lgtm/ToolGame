@@ -6,8 +6,9 @@ the fight (combat.engage: walk / drag to the chat, kill, lost), ground clicks, t
 
 The zone (zone_mobs, the only definition): a CIRCLE of scan.pull_zone_px screen px round the leader's feet, no iso
 factor; a monster is in it when its feet (box centre + MOB_FOOT_DY) are. Three states:
-  CLEAR  (default) monsters in the zone -> fight the one whose feet are nearest the LEADER's feet (rc13.11.36; within
-         TIE_PX of it: the nearest to us); to death, then the next at once. None: stand on the guard spot
+  CLEAR  (default) monsters in the zone -> fight the one whose feet are nearest the LEADER's feet (rc13.11.45: that
+         rule only (TIE_PX: then the nearest us) - no ring / marks / switch); to death, then the next from a new picture; a hover miss or a stuck /
+         no-damage fight = a bad spot (_skip: bad_spot_sec doubling to bad_spot_max_sec). None: stand on the guard spot
          (leader_stop_px from the leader's feet), walk back to it when farther than HOME_PX.
   PULL   the zone clean pull_clean_sec, our HP >= pull_min_hp, the crown seen, a box outside the zone inside the pull
          frame (pull_view_pct of the leader's screen): walk to lure_aggro_px of the one nearest the leader (no hit),
@@ -30,12 +31,13 @@ from ..vision import exp_watch, party_bars
 from ..vision.drift import Slide
 from ..vision.geometry import play_max_radius
 from ..winapi.hotkeys import beep, poll_escape
-from .combat import BODY_LOW_PX, KILL_OUTCOMES
+from .combat import KILL_OUTCOMES
 from .leader import MOB_FOOT_DY
 from .self_active import SelfActive, note_still
-from .targeting import MEMBER_HIT_PX, PLAN_FRESH_SEC, PLAN_MATCH_PX, Target, in_self
+from .targeting import MEMBER_HIT_PX, in_self
 
 CLEAR, PULL, FOLLOW, TRAPPED = "clear", "pull", "follow", "trapped"
+NEXT_DRAG_SEC = 1.0  # rc13.11.45: a pick this soon after a fight's end is "the next one" (dragged at once)
 HOME_PX = 30  # the guard spot is reached within this (the user's 40 px less the crown read's ~10 px wobble)
 CLICK_SEC = 0.25  # rc13.11.36: two ground clicks at least this far apart (no fixed pace: see walk())
 GOAL_MOVED_PX = 40  # rc13.11.36: ... again when the goal moved this far on the ground since the click
@@ -53,15 +55,7 @@ MAX_CLICK_PX = 300  # one walk click at most this far
 OVERRUN_SEC = 5.0  # the walk back ends at lure_max_sec + this whatever happens (then CLEAR walks on)
 SKIP_PX = 40  # a skipped spot covers boxes this close
 TRY_N = 3  # boxes hovered a beat at most
-# rc13.11.38 (003310: 19 of 21 picks read "ground" on the FIRST hover after a fight, then the sword - t 65.4 on the very
-# same point 0.26 s later; the first one hovered is the monster nearest the leader, it was skipped wall_ban_sec): a zone
-# box is hovered scan.hover_tries times (the box, its newest centre, its upper half) before it is skipped, MISS_SKIP_SEC only
-MISS_SKIP_SEC = 1.0
-# rc13.11.39 (e2e ac: 5 members in the leader ring read ground 3 times each, 1 s skips ran out before the hovers reached
-# the 2 monsters past them): the same spot missing again within MISS_MEMORY_SEC is skipped twice as long, up to MISS_SKIP_MAX_SEC
-MISS_MEMORY_SEC = 20.0
 OUT_STUCK_PX = 10  # rc13.11.39 H: the ground slid less than this on the way out = not walking (combat.STUCK_MOVE_PX)
-MISS_SKIP_MAX_SEC = 8.0
 UPPER_PX = 18  # the upper half of a box (where 5 of the 003310 retries found the sword)
 IDLE_SWING_STAND_SEC = 0.5  # rc13.11.40 J: standing this long at home with no lock = "surely still" for the swing check
 NEWEST_PX = 60  # the same box in the newest detection
@@ -69,11 +63,8 @@ HOVER_MAX_SEC = 1.0  # a beat's hovers: then the next beat (HP, a new picture) g
 IDLE_LOG_SEC = 5.0
 CROWN_BOX_PX = 20  # rc13.11.41 Q: a box this close across / above (half that below) the crown read is the crown's own box
 STUCK_OUTCOMES = ("approach_stuck", "unreachable", "wall", "no_progress", "no_sword_lock", "lost", "no_hit")
-# rc13.11.39 bosung (user: "mark the next monsters so the knight knows which one to hit next"): during a fight the first
-# scan.mark_n zone monsters (the CLEAR order, the lock left out) are hovered - one every scan.mark_sec, no click - and the
-# attack cursor marks them; on the lock's death mark #1 is dragged at once when its box stands in the newest detection and
-# its proof is under PLAN_FRESH_SEC old (else #2, else the normal pick). A mark is hovered again past MARK_REFRESH_SEC.
-MARK_REFRESH_SEC = 0.6
+# rc13.11.45 C: a fight that ended this way puts its spot in the bad-spot skip (cap = melee_max_sec without damage)
+BAD_OUTCOMES = STUCK_OUTCOMES + ("cap",)
 # rc13.11.42 TRAPPED (scan.trap_*): what counts as stuck, our position, the escape legs
 TRAP_OUTCOMES = ("approach_stuck", "wall")
 TRAP_MOVE_PX = 40  # our ground position moved this far since the streak's first stuck fight = a new streak
@@ -85,7 +76,7 @@ ESC_OUT_SHARE = 2.0  # the trail is walked back until trap_probe_px x this from 
 ESC_DIR_SHARE = 0.6  # a probe direction that took us this share of trap_probe_px worked
 QUICK_BACK_SEC = 1.5  # rc13.11.42 bosung: a trip turned back for a zone monster this soon = the clean time was too short
 CLEAN_RAISE_MAX_SEC = 4.0  # ... pull_clean_sec doubles up to this (back to the setting after a trip that went right)
-SKIP_NOT_ZONE = ("no_target", "body")  # skipped zone boxes that are no zone monster (a pet / player; a person's body)
+FOLLOW_SKIPS = ("no_target", "person")  # rc13.11.45 C: these skips follow their box (a pet / a player walks)
 GUARD_SPOT_TRIES = ((1.0, 0), (0.66, 0), (0.33, 0), (1.0, 45), (1.0, -45), (1.0, 90), (1.0, -90), (1.0, 135),
                     (1.0, -135), (1.0, 180))  # rc13.11.42 (4): (share of leader_stop_px, turn deg) of the guard spot
 
@@ -176,15 +167,6 @@ def order(mobs, char, tie_px=TIE_PX, ring_px=0.0):
     return out
 
 
-def better_lock(lock_d, mobs, switch_px, ring_px=0.0):
-    """rc13.11.36: before the first hit, a zone monster ``switch_px`` nearer the leader than the lock (``lock_d`` its
-    feet to the leader's) -> its box, else None. rc13.11.39: a lock within ``ring_px`` of the leader keeps its rank."""
-    if ring_px > 0 and lock_d <= ring_px:
-        return None
-    best = min(mobs, key=lambda m: m[1], default=None)
-    return best[0] if best is not None and best[1] <= lock_d - switch_px else None
-
-
 def back_end(mobs, char, center, r):
     """rc13.11.36: the walk BACK of a trip ends for CLEAR when a monster is in the zone and we stand in it (our point
     within ``r`` of the leader's feet) -> "zone_fight", else None. Pure: tests/test_rc13_11_36.py replays it."""
@@ -225,10 +207,9 @@ class MeleeGuard:
         self._held, self.zc_src, self._char = None, None, None  # rc13.11.40 L: the last real leader feet (ground)
         self.last_click = None  # (ground goal, ground point clicked, ground pos when it last moved, when)
         self.left = []  # rc13.11.36: [(due, feet off the leader's, outcome)] locks left alive, checked ABANDON_SEC later
-        self.marks = []  # rc13.11.39: [{rel, p, d, t, seen, cursor}] zone monsters proven during the fight, in order
-        self.mark_tries = []  # [(rel, hovers)] candidates that read no attack cursor yet
-        self.mark_t = -1e9
-        self.misses = []  # rc13.11.39: [(rel, when)] hover_miss skips, for the longer skip of a spot that misses again
+        self.misses = []  # rc13.11.45 C: [(rel, skip end)] bad spots, for the longer skip of a spot bad again
+        for key in ("guard_better", "guard_mark"):  # rc13.11.45 B: no switch / marks (an older hunt's hooks)
+            self.ctx.state.pop(key, None)
         self.clean_need = None  # rc13.11.42 bosung: the raised pull_clean_sec (None = the setting)
         self.stop_k = 1.0  # rc13.11.42 (4): the guard spot at this share of leader_stop_px (a minimap way to the leader)
         self.trap, self.trail, self.esc = TrapWatch(), [], None  # rc13.11.42: [(t, ground pos)], the escape
@@ -302,29 +283,14 @@ class MeleeGuard:
         return on_ui(p, w, getattr(self.scan, "hud_top_px", 690), st.get("party_rows_n") or 0, st.get("minimap", True))
 
     def mobs(self, rect, char, hits, dies):
-        """The zone's monsters; rc13.11.39 G: a box a hover proved no target (a pet, a player: "no_target") is no monster
-        while its skip runs (122124 t 533: the pet alone in the zone was hovered 18 times in 0.5 s, kill_next 12.1 s)."""
+        """The zone's monsters. rc13.11.45 C: a box on a skipped bad spot is none while its skip runs - a zone holding
+        only those is clean (the pull goes)."""
         c, k = self._zc(rect.w), self._k(rect)
         skip = self._skip_box(rect, dies, players=False)
-        return zone_mobs(hits, c, self.scan.pull_zone_px * k, char, k,
-                         lambda p: skip(p) or self._skip_why(p, k) in SKIP_NOT_ZONE)
-
-    def _body_held(self, rect, char, hits, dies):
-        """rc13.11.42 bosung: zone boxes skipped as a person's body without a blue name - the zone is not clean."""
-        c, k = self._zc(rect.w), self._k(rect)
-        skip = self._skip_box(rect, dies, players=False)
-        return [p for p, _d in zone_mobs(hits, c, self.scan.pull_zone_px * k, char, k, skip)
-                if self._skip_why(p, k) == "body"]
+        return zone_mobs(hits, c, self.scan.pull_zone_px * k, char, k, lambda p: skip(p) or self.skipped(p, k))
 
     def _clean_need(self):
         return self.clean_need if getattr(self, "clean_need", None) is not None else self.scan.pull_clean_sec
-
-    def _blue_at(self, rect, p):
-        """A member's blue name over ``p`` on a fresh picture (party_bars.name_near)."""
-        try:
-            return bool(party_bars.name_near(self.ctx.grabber.grab_bgr(rect), *p))
-        except Exception:
-            return False
 
     def _on_body(self, p):
         """A box on a person: the leader's / a member's body column (targeting.on_player), or within MEMBER_HIT_PX of a
@@ -334,18 +300,17 @@ class MeleeGuard:
             return True
         return any(math.hypot(p[0] - m[0], p[1] - m[1]) <= MEMBER_HIT_PX for m in getattr(self.tg, "_team", ()) or ())
 
-    def _ring(self, k):
-        return (getattr(self.scan, "leader_ring_px", 0) or 0) * k
-
     def _follow_skips(self, hits, k):
-        """rc13.11.39 G: a no_target skip (a pet / a player walks) follows its box: the nearest one within SKIP_PX."""
+        """rc13.11.39 G: a no_target / person skip (a pet / a player walks) follows its box: the nearest within SKIP_PX."""
         for i, (rel, until, why, n) in enumerate(self.skips):
-            if why not in SKIP_NOT_ZONE:
+            if why not in FOLLOW_SKIPS:
                 continue
             rels = [q for q in (self._rel(p, k) for p in hits) if q is not None]
             q = min(rels, key=lambda q: math.hypot(q[0] - rel[0], q[1] - rel[1]), default=None)
             if q is not None and math.hypot(q[0] - rel[0], q[1] - rel[1]) <= SKIP_PX * k:
                 self.skips[i] = (q, until, why, n)
+                # rc13.11.45 C: its failure history follows too (the next skip of that pet doubles)
+                self.misses = [(q if m == rel else m, t) for m, t in getattr(self, "misses", ())]
 
     def spot(self, rect, char):
         """The guard spot: leader_stop_px from the leader's feet on our side (the side we came in from)."""
@@ -441,7 +406,6 @@ class MeleeGuard:
                          "stop": round(self.scan.leader_stop_px * k, 1),
                          "crown": list(lead.point) if lead.point else None, "foot_dy": round(MOB_FOOT_DY * k, 1),
                          "guard": False, "lock": list(lock) if lock else None, "ky": 1.0, "state": self.state,
-                         "marks": [[round(m["p"][0]), round(m["p"][1])] for m in self.marks],
                          # rc13.11.41 Q: zone boxes on a person's body (hovered: the cursor decides)
                          "on_player": [[round(p[0]), round(p[1])] for p in inside if self._on_body(p)],
                          "mobs": [[round(p[0]), round(foot(p, k)[1]), tuple(p) in inside] for p in hits]}
@@ -502,7 +466,7 @@ class MeleeGuard:
         self._after_home(now, mobs)
         self._abandoned(now, hits, self._k(rect))
         self._last_hits, self._last_dies = hits, dies
-        self._clean(now, frame, mobs or self._body_held(rect, char, hits, dies))
+        self._clean(now, frame, mobs)
         k = self._k(rect)
         clean_s = None if self.clean_t is None else now - self.clean_t
         if self.state == TRAPPED:
@@ -515,7 +479,9 @@ class MeleeGuard:
         d = math.hypot(spot[0] - char[0], spot[1] - char[1])
         far = (self.scan.move_range or 0) * 20.0 * k
         home = d <= HOME_PX * k or self.zc_src == "self"  # rc13.11.40 L: a spot round our own spot moves with us
-        what, _ = decide(mobs, char, clean_s, home and self._may_pull(now), self._clean_need(), self._ring(k))
+        if not home:  # rc13.11.45: the zone is proven clean only from the guard spot (away, part of it may be off screen)
+            self.clean_t, self.clean_n, clean_s = None, 0, None
+        what, _ = decide(mobs, char, clean_s, home and self._may_pull(now), self._clean_need())
         if what == "pull":  # from the guard spot only: the trip comes back to it
             target = self._pull_target(rect, hits, dies)
             if target is not None:
@@ -580,27 +546,27 @@ class MeleeGuard:
         c, f = self._zc(), foot(p, k)
         return None if c is None else (f[0] - c[0], f[1] - c[1])
 
-    def _skip(self, p, k, sec=None, why="wall_ban", hovers=0):
+    def _skip(self, p, k, why="stuck", hovers=0):
+        """rc13.11.45 C: ONE bad-spot skip (ground / corpse / person / no_target hovers, a stuck or no-damage fight): the
+        spot is left scan.bad_spot_sec; the same spot bad again while an earlier skip of it ended under
+        bad_spot_max_sec ago = twice as long, up to bad_spot_max_sec (124648 t 126.8-146.8: 30 ground hovers on 2-3 tree /
+        body spots with 1-3 s skips)."""
         rel = self._rel(p, k)
-        if rel is not None:
-            if why == "hover_miss":
-                now = time.monotonic()
-                self.misses = [x for x in getattr(self, "misses", ()) if now - x[1] <= MISS_MEMORY_SEC]
-                n = sum(1 for q, _t in self.misses if math.hypot(q[0] - rel[0], q[1] - rel[1]) <= SKIP_PX * k)
-                self.misses.append((rel, now))
-                cap = MISS_SKIP_MAX_SEC
-                if math.hypot(*rel) <= self.scan.pull_zone_px * k:
-                    # rc13.11.40 I (220627 t 20-50: the monster 80 px right of us read ground 8 times, 1-2-4-8 s kept it
-                    # out 30 s): a zone monster is back after guard_miss_ban_max_sec whatever it missed
-                    cap = min(cap, getattr(self.scan, "guard_miss_ban_max_sec", 2.0))
-                sec = min(cap, (MISS_SKIP_SEC if sec is None else sec) * 2 ** n)
-                # rc13.11.43 B2 (125250 t 541.7: 4 spots hovered round and round, 2 s skips): never under ground_skip_sec
-                sec = max(sec, getattr(self.scan, "ground_skip_sec", 3.0))
-            self.skips.append((rel, time.monotonic() + (self.scan.wall_ban_sec if sec is None else sec), why, hovers))
+        if rel is None:
+            return
+        now, sc = time.monotonic(), self.scan
+        base, top = float(getattr(sc, "bad_spot_sec", 3.0)), float(getattr(sc, "bad_spot_max_sec", 30.0))
+        r = getattr(sc, "bad_spot_px", 30) * k
+        self.misses = [x for x in getattr(self, "misses", ()) if now - x[1] <= top]
+        n = sum(1 for q, t in self.misses if math.hypot(q[0] - rel[0], q[1] - rel[1]) <= r)
+        sec = min(top, base * 2 ** n)
+        self.misses.append((rel, now + sec))
+        self.skips.append((rel, now + sec, why, hovers))
+        self._event("bad_spot", why=why, sec=round(sec, 1), n=n + 1, rel=[round(rel[0]), round(rel[1])])
 
     def _hover(self, p, rect, char, k):
-        """rc13.11.38: up to scan.hover_tries hovers of one zone box -> (Target or None, tries, s to skip it, why). A corpse
-        cursor, or the sword on what is no target (a member, a wrong name), is no miss: not hovered again."""
+        """rc13.11.38: up to scan.hover_tries hovers of one zone box -> (Target or None, tries, why). rc13.11.45: the first
+        cursor read decides - ground / corpse / person / no_target = a bad spot (C); again only while no cursor was read."""
         cur, n = self.ctx.cursors, max(1, int(getattr(self.scan, "hover_tries", 3)))
         is_corpse = getattr(cur, "is_corpse", lambda c: False)
         for i in range(n):
@@ -613,44 +579,24 @@ class MeleeGuard:
             self.tg.last_reject = None
             target = self.tg.probe([p if i < 2 or in_self(up, char) else up], rect, spots=not i)
             if target is not None:
-                return target, i + 1, 0.0, None
+                return target, i + 1, None
             seen = getattr(self.tg, "last_cursor", None)
-            if seen is not None and (is_corpse(seen) or cur.is_attack(seen)):
+            if seen is not None:
+                # rc13.11.45 C: a cursor READ is the verdict - ground / corpse / person / no_target = a bad spot at once
+                # (124648: a tree box hovered 3 times every 3.5 s; with guard_hover_settle_ms the first read is right);
+                # hover_tries is for a hover whose cursor was not read
                 if is_corpse(seen):
-                    return None, i + 1, None, "corpse"
-                rj = getattr(self.tg, "last_reject", None)
-                if rj and str(rj[0]).startswith("player_") and not rj[1]:
-                    # rc13.11.42 bosung (020142 t 189.51 player_member at (638, 145): 2 boxes there, the zone read clean):
-                    # on a body, no blue name = maybe a monster on the member - the zone stays busy, hovered again soon
-                    return None, i + 1, getattr(self.scan, "body_hold_sec", 3.0), "body"
-                return None, i + 1, getattr(self.scan, "pet_skip_sec", 10.0), "no_target"  # rc13.11.39 G: a pet / player
+                    return None, i + 1, "corpse"
+                if cur.is_attack(seen):
+                    rj = getattr(self.tg, "last_reject", None)
+                    return None, i + 1, "person" if rj and str(rj[0]).startswith("player_") else "no_target"
+                return None, i + 1, "hover_miss"
             if not self.ctx.running:
                 break
-        q = self._off_body(p, k) if self.ctx.running else None
-        if q is not None:  # rc13.11.43 B3: one more hover on the part of a box over a person that is not the person
-            self.tg.last_reject = None
-            target = self.tg.probe([q], rect, spots=False)
-            if target is not None:
-                return target, n + 1, 0.0, None
-            n += 1
-        return None, n, MISS_SKIP_SEC, "hover_miss"
-
-    def _off_body(self, p, k):
-        """rc13.11.43 B3: a box on / next to a person (_on_body) -> a point lower in it, scan.body_margin_px steps down to
-        BODY_LOW_PX, off the person with body_margin_px to spare; None (no extra hover) for a box on free ground."""
-        if not self._on_body(p):
-            return None
-        m = max(1.0, float(getattr(self.scan, "body_margin_px", 8))) * k
-        dy = m
-        while dy <= BODY_LOW_PX * k:
-            q = (int(p[0]), int(p[1] + dy))
-            if not self._on_body(q) and not self._on_body((q[0], q[1] + m)):
-                return q
-            dy += m
-        return None
+        return None, n, "hover_miss"
 
     def skipped(self, p, k=1.0):
-        """A zone box skipped (walled in / no attack cursor) for wall_ban_sec - combat's walk switch asks too."""
+        """A zone box on a bad spot (rc13.11.45 C) - combat's walk switch asks too."""
         return self._skip_why(p, k) is not None
 
     def _skip_why(self, p, k=1.0):
@@ -659,98 +605,69 @@ class MeleeGuard:
     def _skip_of(self, p, k=1.0):
         """(why, hovers) of the running skip of a box, (None, 0) without one."""
         now, f = time.monotonic(), self._rel(p, k)
-        gr = getattr(self.scan, "ground_skip_px", 30) * k  # rc13.11.43 B2: a ground skip covers its own radius
+        r = getattr(self.scan, "bad_spot_px", 30) * k
         return (None, 0) if f is None else next(((why, n) for q, t, why, n in reversed(self.skips) if t > now
-                                                 and math.hypot(f[0] - q[0], f[1] - q[1])
-                                                 <= (gr if why == "hover_miss" else SKIP_PX * k)), (None, 0))
+                                                 and math.hypot(f[0] - q[0], f[1] - q[1]) <= r), (None, 0))
 
     def _fight(self, rect, char, mobs):
+        """rc13.11.45 B: the zone monster whose feet are nearest the leader's, hovered (hover_tries); the attack cursor =
+        dragged to the chat and fought to death, a miss = a bad spot (C) and the next. After a fight the next beat picks
+        again from a new picture (no marks, no switch)."""
         now, k = time.monotonic(), self._k(rect)
         self.skips = [x for x in self.skips if x[1] > now]
         self.ctx.state["guard_skip"] = lambda p: self.skipped(p, k)
-        self.ctx.state["guard_better"] = lambda p: self._better(rect, char, p)
-        self.ctx.state["guard_mark"] = self.mark_tick  # rc13.11.39 bosung: combat hovers the next ones while it fights
         self.ctx.state["guard_shift"] = self.ground_shift  # rc13.11.40 bosung2: the fight's own slide moves our ground
         self.ctx.state["guard_center"] = self._zc  # rc13.11.41 R: combat's detour round the group
-        target, via, force, tries, t0 = None, "guard", False, 0, time.time()
-        while True:
-            ordered = [p for p, _d in order(mobs, char, TIE_PX * k, self._ring(k))]
-            if target is None:
-                # rc13.11.41 R (235529 t 359.49: the stuck one forced again 0.2 s after approach_stuck, left alive; e2e
-                # g34: a member's box forced every beat): no forced drag - a skipped box waits out its skip
-                # (zone_stuck_ban_sec / the hover-miss cap), the others are fought meanwhile
-                free = [p for p in ordered if not self.skipped(p, k)]
-                if not free:
-                    return False
-                for p in free[:TRY_N]:
-                    target, n, skip_sec, skip_why = self._hover(p, rect, char, k)
-                    tries += n
-                    if target is not None:
-                        break
-                    if skip_why == "hover_miss" and self._on_body(p):
-                        # rc13.11.41 Q: a box on a person's body with no attack cursor is that person (pet_skip_sec,
-                        # followed, out of the zone count meanwhile: a member standing in the zone blocks no pull).
-                        # rc13.11.42 bosung: only with its blue name read - else "body" (the zone stays busy body_hold_sec)
-                        if self._blue_at(rect, p):
-                            skip_sec, skip_why = getattr(self.scan, "pet_skip_sec", 10.0), "no_target"
-                        else:
-                            skip_sec, skip_why = getattr(self.scan, "body_hold_sec", 3.0), "body"
-                    self._skip(p, k, skip_sec, skip_why, n)
-                    if time.time() - t0 >= HOVER_MAX_SEC:
-                        break
-                if target is None:
-                    return True  # hovered: next beat again
-            self._pick_event(rect, char, mobs, ordered, target, via, force, tries, t0)
-            # rc13.11.39 bosung: a mark is dragged at once whatever its distance ("kéo ngay"; a drag that does not walk
-            # us hands over to the ground walk after DRAG_STILL_SEC - combat.drag_stall)
-            self.combat._force_drag = force or via == "mark"
-            try:
-                self.combat.engage(target, rect, char)
-            finally:
-                self.combat._force_drag = False
-            out = self.combat.last_outcome
-            if self.state == TRAPPED:
-                self.esc["move_t"] = time.monotonic()  # the attacker fought: the escape leg starts again
-                return True
-            c = self._zc(rect.w)
-            # rc13.11.43 B4 (125250 t 262.1: 3 approach_stuck on monsters 255-370 px off behind the party while we stood
-            # 0-96 px from the wizard): a stuck fight counts only while WE stand on the guard spot (leader_stop_px, HOME_PX
-            # slack) or farther from its feet
-            far = c is None or math.hypot(char[0] - c[0], char[1] - c[1]) > (self.scan.leader_stop_px - HOME_PX) * k
-            if far and self.trap.note(out, self._rel(self.combat.last_anchor or target.local, k), self._pos(char),
-                                      int(getattr(self.scan, "trap_stuck_n", 3)), TRAP_MOVE_PX * k, SKIP_PX * k):
-                self._trapped(time.monotonic(), rect, char)
-                return True
-            if out in KILL_OUTCOMES:
-                self.esc = None  # a kill ends a trap episode: a later trap gets its own clock
-            if out in STUCK_OUTCOMES:
-                # rc13.11.39 E1: a zone monster we could not reach is tried again soon (scan.zone_stuck_ban_sec)
-                self._skip(self.combat.last_anchor or target.local, k,
-                           getattr(self.scan, "no_hit_ban_sec", 2.0) if out == "no_hit"  # rc13.11.42 bosung2
-                           else getattr(self.scan, "zone_stuck_ban_sec", None))
-            if out not in KILL_OUTCOMES and out not in ("stopped", "town", "char_dead"):
-                rel = self._rel(self.combat.last_anchor or target.local, k)
-                if rel is not None:
-                    self.left.append((time.monotonic() + ABANDON_SEC, rel, out))
-            self._fresh_slide()
-            self.dir = None  # the guard spot is on whatever side the fight left us
-            self.clean_t, self.clean_n = None, 0
-            self.ctx.state["next_after"] = "stuck" if out in STUCK_OUTCOMES else "fight"  # rc13.11.39 F: kill_next_by
-            if out not in KILL_OUTCOMES or not self.ctx.running:
-                return True
-            # rc13.11.39 bosung: the lock died - mark #1 (proven while it fought) is dragged now, no hover
-            rect = self.ctx.rect()
-            char = self.ctx.char_pos(rect)
-            k = self._k(rect)
-            if self._zc(rect.w) is None:
-                return True
-            dead = self.combat.last_anchor or target.local  # the last detection may still hold its box
-            mobs = [m for m in self.mobs(rect, char, getattr(self.tg, "last_monsters", None) or (), ())
-                    if math.hypot(m[0][0] - dead[0], m[0][1] - dead[1]) > SKIP_PX * k]
-            target = self._take_mark(rect, char, mobs)
-            if target is None:
-                return True
-            via, force, tries, t0 = "mark", False, 0, time.time()
+        target, tries, t0 = None, 0, time.time()
+        ordered = [p for p, _d in order(mobs, char, TIE_PX * k)]
+        cands = [p for p in ordered if not self.skipped(p, k)][:TRY_N]
+        if not cands:
+            return False  # every zone box on a bad spot: nothing hovered, the beat waits (tick counts the zone clean)
+        for p in cands:
+            target, n, why = self._hover(p, rect, char, k)
+            tries += n
+            if target is not None:
+                break
+            self._skip(p, k, why, n)
+            if time.time() - t0 >= HOVER_MAX_SEC:
+                break
+        if target is None:
+            return True  # hovered: next beat again
+        self._pick_event(rect, char, mobs, ordered, target, "guard", False, tries, t0)
+        # right after a kill the next one is dragged at once whatever its distance, as a mark was before rc13.11.45 (a
+        # drag that does not walk us hands over to the ground walk after combat.DRAG_STILL_SEC - drag_stall); a first
+        # pick keeps the walk past drag_direct_px (rc13.11.37)
+        self.combat._force_drag = time.monotonic() - self.ctx.state.get("fight_end_t", -1e9) <= NEXT_DRAG_SEC
+        try:
+            self.combat.engage(target, rect, char)
+        finally:
+            self.combat._force_drag = False
+        out = self.combat.last_outcome
+        if self.state == TRAPPED:
+            self.esc["move_t"] = time.monotonic()  # the attacker fought: the escape leg starts again
+            return True
+        c = self._zc(rect.w)
+        # rc13.11.43 B4 (125250 t 262.1: 3 approach_stuck on monsters 255-370 px off behind the party while we stood
+        # 0-96 px from the wizard): a stuck fight counts only while WE stand on the guard spot (leader_stop_px, HOME_PX
+        # slack) or farther from its feet
+        far = c is None or math.hypot(char[0] - c[0], char[1] - c[1]) > (self.scan.leader_stop_px - HOME_PX) * k
+        if far and self.trap.note(out, self._rel(self.combat.last_anchor or target.local, k), self._pos(char),
+                                  int(getattr(self.scan, "trap_stuck_n", 3)), TRAP_MOVE_PX * k, SKIP_PX * k):
+            self._trapped(time.monotonic(), rect, char)
+            return True
+        if out in KILL_OUTCOMES:
+            self.esc = None  # a kill ends a trap episode: a later trap gets its own clock
+        if out in BAD_OUTCOMES:
+            self._skip(self.combat.last_anchor or target.local, k, out)
+        if out not in KILL_OUTCOMES and out not in ("stopped", "town", "char_dead"):
+            rel = self._rel(self.combat.last_anchor or target.local, k)
+            if rel is not None:
+                self.left.append((time.monotonic() + ABANDON_SEC, rel, out))
+        self._fresh_slide()
+        self.dir = None  # the guard spot is on whatever side the fight left us
+        self.clean_t, self.clean_n = None, 0
+        self.ctx.state["next_after"] = "stuck" if out in STUCK_OUTCOMES else "fight"  # rc13.11.39 F: kill_next_by
+        return True
 
     def _pick_event(self, rect, char, mobs, ordered, target, via, force, tries, t0):
         k = self._k(rect)
@@ -763,11 +680,9 @@ class MeleeGuard:
         # rc13.11.38: "leader_order" (was "priority") = nearer us, but farther from the leader: its turn comes later
         why = lambda p: self._skip_why(p, k) or "leader_order"  # noqa: E731
         alive = [x for p, x in mobs if self._skip_why(p, k) != "corpse"]
-        ring = self._ring(k)
         self._event("target_pick", via=via, dist=round(d), nearest_dist=round(min([dist(p) for p in ordered] + [d])),
                     zone_n=len(mobs), forced=force, leader_dist=round(ld), hovers=tries,
-                    # rc13.11.39 E4: inside the ring every one has the head's rank (leader_nearest = the one picked)
-                    leader_nearest=round(ld if 0 <= ld <= ring else min(alive + [ld])),
+                    leader_nearest=round(min(alive + [ld])),
                     # rc13.11.38: every zone box left before this one - hovered now or in an earlier beat (003310 hid the
                     # monsters left next to the wizard), nearer the leader or nearer us; hovers = its cursor reads
                     skipped=[{"dist": round(dist(p)), "lead": round(lead_d[p]), "why": why(p),
@@ -775,216 +690,6 @@ class MeleeGuard:
                              and (self._skip_why(p, k) or lead_d[p] < ld - 1 or dist(p) < d - 1)])
         self.tg.last_phase = {"detect_ms": 0, "probe_ms": round(1000 * (time.time() - t0)), "frame_t": t0,
                               "why": via, "start_t": t0, "end_t": time.time()}  # combat's engage_phase
-
-    # -- marks (rc13.11.39 bosung)
-    def _mark_drop(self, m, why):
-        self.marks.remove(m)
-        self._event("mark_drop", why=why, rel=[round(m["rel"][0]), round(m["rel"][1])],
-                    age_ms=round(1000 * (time.time() - m["t"])))
-
-    def _mark_sync(self, mobs, k, now, anchor=None):
-        """Every mark to its box in ``mobs`` (feet off the leader's feet: the ground, our walk taken out) within
-        PLAN_MATCH_PX; dropped: skipped (ban), on the lock (lock), unseen scan.lock_lost_sec (gone)."""
-        for m in list(self.marks):
-            best = None
-            for p, d in mobs:
-                q = self._rel(p, k)
-                e = None if q is None else math.hypot(q[0] - m["rel"][0], q[1] - m["rel"][1])
-                if e is not None and e <= PLAN_MATCH_PX * k and (best is None or e < best[0]):
-                    best = (e, p, d, q)
-            if best is not None:
-                m.update(rel=best[3], p=best[1], d=best[2], seen=now, checked=False)
-            ra = None if anchor is None else self._rel(anchor, k)  # the ground, not the screen (we may walk)
-            if ra is not None and math.hypot(m["rel"][0] - ra[0], m["rel"][1] - ra[1]) <= SKIP_PX * k:
-                self._mark_drop(m, "lock")  # it is the lock now
-            elif self.skipped(m["p"], k):
-                self._mark_drop(m, "ban")
-            elif now - m["seen"] > (getattr(self.scan, "lock_lost_sec", 1.0) or 1.0):
-                self._mark_drop(m, "gone")
-
-    def mark_tick(self, rect, char, anchor):
-        """Called by combat.engage every fight beat once the lock is dragged: keep the marks on their boxes, and every
-        scan.mark_sec hover ONE box (no click): a mark whose box vanished (a corpse = dead), else the first of the order
-        not proven under MARK_REFRESH_SEC. The mouse goes back to the chat drop (where the attack order let go)."""
-        n = int(getattr(self.scan, "mark_n", 0) or 0)
-        if n <= 0 or self.lead is None or self._zc(rect.w) is None or char is None:
-            return
-        now, k = time.time(), self._k(rect)
-        hits = getattr(self.tg, "last_monsters", None) or ()
-        mobs = [m for m in self.mobs(rect, char, hits, ())
-                if math.hypot(m[0][0] - anchor[0], m[0][1] - anchor[1]) > SKIP_PX * k]
-        self._mark_sync(mobs, k, now, anchor)
-        if now - self.mark_t < getattr(self.scan, "mark_sec", 0.3):
-            return
-        want = [m for m in order(mobs, char, TIE_PX * k, self._ring(k)) if not self.skipped(m[0], k)][:n]
-        if want:
-            self.mark_cands = getattr(self, "mark_cands", 0) + 1  # rc13.11.40 K: mark_miss no_candidate vs hover failed
-        self._mark_order(want, k, now)
-        p, mark = None, None
-        for m in self.marks:  # its box left the detection: dead (a corpse) or only missed?
-            if m["seen"] < now and not m.get("checked"):
-                p, mark = m["p"], m
-                break
-        if p is None:
-            for q, _d in want:
-                mk = self._mark_at(q)
-                if mk is None or now - mk["t"] > MARK_REFRESH_SEC:
-                    p, mark = q, mk
-                    break
-        if p is None:
-            return
-        self.mark_t = now
-        pt = box = (int(p[0]), int(p[1]))
-        if mark is not None and mark["seen"] < now:
-            self._mark_gone(mark, pt, rect)
-            return
-        hit = self.tg.probe([pt], rect, spots=False)
-        self.ctx.input.move(*self.combat._chat_drop(rect))
-        seen = getattr(self.tg, "last_cursor", None)
-        cur = self.ctx.cursors
-        rec = self.ctx.recorder
-        if rec:
-            rec.count("mark_hover")
-        if hit is not None:
-            if mark is None:
-                rel = self._rel(box, k)
-                if rel is None:
-                    return
-                d = next((d for q, d in want if q == p), 0.0)
-                mark = {"rel": rel, "p": box, "d": d, "seen": now}
-                self.marks.append(mark)
-                self.mark_tries = [x for x in self.mark_tries if math.hypot(x[0][0] - rel[0], x[0][1] - rel[1])
-                                   > PLAN_MATCH_PX * k]
-            mark.update(t=now, cursor=seen, checked=False)
-            self._mark_order(want, k, now)
-            return
-        if seen is not None and getattr(cur, "is_corpse", lambda c: False)(seen):
-            self._marks_near(box, k, "dead")
-            self._skip(box, k, None, "corpse", 1)
-            return
-        if seen is not None and cur.is_attack(seen):  # a pet / a player under the attack cursor
-            self._skip(box, k, getattr(self.scan, "pet_skip_sec", 10.0), "no_target", 1)
-            self._marks_near(box, k, "ban")
-            return
-        if mark is not None and mark["seen"] < now:
-            mark["checked"] = True  # only missed by the detector: lock_lost_sec decides
-            return
-        self.mark_fails = getattr(self, "mark_fails", 0) + 1  # rc13.11.40 K
-        rel = self._rel(p, k)
-        if rel is None:
-            return
-        old = next((x for x in self.mark_tries if math.hypot(x[0][0] - rel[0], x[0][1] - rel[1]) <= PLAN_MATCH_PX * k),
-                   None)
-        tries = (old[1] if old else 0) + 1
-        self.mark_tries = [x for x in self.mark_tries if x is not old] + [(rel, tries)]
-        if tries >= max(1, int(getattr(self.scan, "hover_tries", 3))):  # rc13.11.38: hover_tries, then the next one
-            self._skip(p, k, MISS_SKIP_SEC, "hover_miss", tries)
-            if mark is not None and mark in self.marks:
-                self._mark_drop(mark, "ban")
-
-    def _mark_gone(self, mark, pt, rect):
-        """A mark's box left the detection: a corpse there = dead (the wizard / a member killed it), the attack cursor =
-        only missed by the detector, else lock_lost_sec decides (gone)."""
-        tg, cur = self.tg, self.ctx.cursors
-        dead = getattr(tg, "_is_corpse_blob", lambda p: False)(pt)
-        if not dead:
-            self.ctx.input.move(*rect.to_screen(*pt))
-            seen = tg._hash_after_hover()
-            self.ctx.input.move(*self.combat._chat_drop(rect))
-            dead = getattr(cur, "is_corpse", lambda c: False)(seen)
-            if not dead and cur.is_attack(seen):
-                mark["seen"] = time.time()
-                return
-        if dead:
-            self._mark_drop(mark, "dead")
-        else:
-            mark["checked"] = True
-
-    def _marks_near(self, pt, k, why):
-        rel = self._rel(pt, k)
-        for m in list(self.marks):
-            if rel is not None and math.hypot(m["rel"][0] - rel[0], m["rel"][1] - rel[1]) <= PLAN_MATCH_PX * k:
-                self._mark_drop(m, why)
-
-    def _mark_at(self, p):
-        return next((m for m in self.marks if tuple(m["p"]) == tuple(p)), None)
-
-    def _mark_order(self, want, k, now):
-        """The marks in the order's sequence. A new zone monster scan.leader_switch_px nearer the leader than mark #1
-        (both not inside the leader ring) drops #1 (order); a mark the order no longer wants is dropped (order)."""
-        if not self.marks:
-            return
-        rank = {tuple(p): i for i, (p, _d) in enumerate(want)}
-        ring, m0 = self._ring(k), self.marks[0]
-        if want and m0["seen"] >= now and tuple(m0["p"]) != tuple(want[0][0]):
-            head_d, gap = want[0][1], getattr(self.scan, "leader_switch_px", 60) * k
-            if m0["d"] - head_d > gap and not (m0["d"] <= ring and head_d <= ring):
-                self._mark_drop(m0, "order")
-        for m in list(self.marks):
-            if m["seen"] >= now and tuple(m["p"]) not in rank:
-                self._mark_drop(m, "order")
-        self.marks.sort(key=lambda m: rank.get(tuple(m["p"]), len(rank)))
-
-    def _take_mark(self, rect, char, mobs):
-        """The lock died: the first mark whose box is in the newest detection and whose proof is under PLAN_FRESH_SEC ->
-        its Target (event mark_take {rank, age_ms, ms: from the death}), else event mark_miss {why} and None."""
-        if int(getattr(self.scan, "mark_n", 0) or 0) <= 0:
-            return None
-        now, k = time.time(), self._k(rect)
-        self._mark_sync(mobs, k, now)
-        death = self.ctx.state.get("death")
-        ms = round(1000 * (now - death[0])) if death else None
-        head = next((x for x in order(mobs, char, TIE_PX * k, self._ring(k)) if not self.skipped(x[0], k)), None)
-        if head is not None and self.marks and self._mark_at(head[0]) is None:
-            m0, ring = self.marks[0], self._ring(k)
-            if m0["d"] - head[1] > TIE_PX * k and not (m0["d"] <= ring and head[1] <= ring):
-                self._event("mark_miss", why="order", lead=round(head[1]), mark_lead=round(m0["d"]))
-                return None  # a monster nearer the leader than every mark (the lock not dead after all?): hover it
-        for i, m in enumerate(list(self.marks)):
-            why = ("gone" if m["seen"] < now else "stale" if now - m["t"] > PLAN_FRESH_SEC
-                   else "ban" if self.skipped(m["p"], k) else None)
-            if why:
-                self._event("mark_miss", why=why, rank=i + 1, age_ms=round(1000 * (now - m["t"])))
-                continue
-            self.marks.remove(m)
-            p = (int(m["p"][0]), int(m["p"][1]))
-            self.tg.confirmed = (p, m["t"], m.get("cursor"))  # combat drags it without a cursor read (CONFIRM_FRESH_SEC)
-            self._event("mark_take", rank=i + 1, age_ms=round(1000 * (now - m["t"])), ms=ms, point=list(p))
-            return Target(p[0], p[1], *rect.to_screen(*p))
-        # rc13.11.40 K (220627: 30 mark_miss all "none"): why no mark was there to take
-        fails, cands = getattr(self, "mark_fails", 0), getattr(self, "mark_cands", 0)
-        self.mark_fails = self.mark_cands = 0
-        if self.marks:
-            why = "stale"
-        elif fails:
-            why = "no_mark_hover_failed"
-        else:
-            why = "no_candidate"
-        self._event("mark_miss", why=why, zone_n=len(mobs), hover_fails=fails, candidate_beats=cands)
-        return None
-
-    def _better(self, rect, char, p):
-        """combat asks before the first hit: a zone monster scan.leader_switch_px nearer the leader than the lock ``p``
-        (the newest detection) -> its box, else None."""
-        k = self._k(rect)
-        c = self._zc(rect.w)
-        if c is None:
-            return None
-        f = foot(p, k)
-        lock_us = math.hypot(p[0] - char[0], p[1] - char[1])
-        # rc13.11.41 bosung3 (005234 t 626.27: to a monster farther from us, then 4.3 s of walking): never farther from US
-        mobs = [m for m in self.mobs(rect, char, getattr(self.tg, "last_monsters", None) or (), ())
-                if math.hypot(m[0][0] - p[0], m[0][1] - p[1]) > SKIP_PX * k and not self.skipped(m[0], k)
-                and math.hypot(m[0][0] - char[0], m[0][1] - char[1]) <= lock_us]
-        q = better_lock(math.hypot(f[0] - c[0], f[1] - c[1]), mobs, getattr(self.scan, "leader_switch_px", 60) * k,
-                        self._ring(k))
-        if q is None:
-            return None
-        hit = self.tg.probe([q], rect)  # one hover: a member's / a player's box is no monster (e2e ab chained on them)
-        if hit is None:
-            self._skip(q, k)
-            return None
-        return hit.local
 
     def _abandoned(self, now, hits, k):
         """rc13.11.36: a lock left alive ABANDON_SEC ago with a box still within ABANDON_PX of its spot (feet off the

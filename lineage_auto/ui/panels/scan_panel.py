@@ -152,6 +152,9 @@ FIELDS = (
     ("near_tie_px", "scan_near_tie", 0, 200, 5, 1),
     ("fight_slow_every", "scan_fight_slow_every", 1, 10, 1, 1),
     ("pull_room_min_px", "scan_pull_room_min", 0, 300, 10, 1),
+    ("bad_spot_sec", "scan_bad_spot", 0.5, 60.0, 0.5, 1),  # rc13.11.45 C (sword only: SWORD_ONLY)
+    ("bad_spot_max_sec", "scan_bad_spot_max", 0.5, 300.0, 5.0, 1),
+    ("bad_spot_px", "scan_bad_spot_px", 5, 200, 5, 1),
 )
 
 
@@ -201,7 +204,19 @@ PULL_FIELDS = ("melee_pull", "pull_clean_sec", "pull_zone_px", "pull_mobs", "pul
 HIDDEN = ("iso_y_factor", "pull_role", "guard_side", "band_wait_sec", "guard_idle_release_sec", "pull_min_gap_px",
           "pull_follow_min_pct", "pull_success_sec", "follow_track_px", "pull_abort_leader_steps", "pull_mobs",
           "pull_cluster_px", "pull_follow_wait_sec", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct",
-          "pull_party_hp", "pull_leash_px", "pull_abort_on_zone_mob", "pull_room_min_px")
+          "pull_party_hp", "pull_leash_px", "pull_abort_on_zone_mob", "pull_room_min_px",
+          "lock_keep_near_px", "zone_hold_sec", "zone_exit_margin_px")  # rc13.11.45: the pull box keeps the A list
+# rc13.11.45 (user: "make the knight simple"): Advanced rows only a sword reads - hidden while the weapon is a sword (their
+# defaults run, old values still load); a bow / a wizard sees the tab as before. SWORD_ONLY: shown for a sword only.
+SWORD_HIDDEN = ("melee_hard_cap_sec", "melee_reach_px", "lock_track_px", "lock_lost_sec", "melee_approach",
+                "melee_engage_px", "drag_direct_px", "melee_stop_short_px", "walk_reclick_sec", "leader_avoid_px",
+                "leader_memory_sec", "hover_tries", "fight_slow_every", "hud_top_px", "wall_ban_sec", "approach_stuck_sec",
+                "zone_stuck_ban_sec", "pull_out_stuck_sec", "guard_miss_ban_max_sec", "ground_skip_sec", "ground_skip_px",
+                "body_hold_sec", "swing_false_pct", "redrag_drift_px", "no_hit_redrag_max", "no_hit_ban_sec",
+                "body_margin_px", "leader_ring_px", "near_tie_px", "mark_n", "mark_sec", "near_switch_px",
+                "leader_switch_px", "leader_switch_max", "pet_skip_sec", "detour_r_px", "trap_stuck_n", "trap_trail_sec",
+                "trap_probe_px", "trap_escape_max_sec")
+SWORD_ONLY = ("bad_spot_sec", "bad_spot_max_sec", "bad_spot_px")
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
 # follows the minimap. Auto-walking cannot do it: a walk click is given in px, which is what we measure.
@@ -306,6 +321,8 @@ class ScanPanel(Panel):
                         w.grid_remove()
             if name in TANK_FIELDS:
                 self._tank_widgets = getattr(self, "_tank_widgets", []) + [self.labels[key], spin]
+            if name in SWORD_HIDDEN or name in SWORD_ONLY:
+                self._sword_rows = getattr(self, "_sword_rows", []) + [(name in SWORD_ONLY, self.labels[key], spin)]
         # rc13.11.26 C4: the pull's direction memory (pull_dirs.json next to the config) - forget it
         self.btn_pull_mem = ttk.Button(self.pull_box, text="", command=self.clear_pull_mem)
         self.btn_pull_mem.grid(row=rows["pull"], column=0, columnspan=3, sticky="w", pady=(4, 0))
@@ -621,10 +638,14 @@ class ScanPanel(Panel):
     def show_pull(self):
         """rc13.11.22 (G1RN30H: saved bow -> sword on the Main tab, the box never came back): the "Kéo quái (cận
         chiến)" box follows the class + weapon NOW; called by load() and by every class / weapon change."""
-        if pull_shown(self.account):
+        sword = pull_shown(self.account)
+        if sword:
             self.pull_box.pack(fill="x", pady=(4, 0), after=self._basic)
         else:
             self.pull_box.pack_forget()  # rc13.11.20: a bow / a wizard never pulls
+        for only, *ws in getattr(self, "_sword_rows", ()):  # rc13.11.45
+            for w in ws:
+                w.grid() if only == sword else w.grid_remove()
         try:
             self.pull_label()
         except Exception:  # noqa: BLE001

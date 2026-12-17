@@ -540,6 +540,13 @@ class ScanSettings:
     hud_top_px: int = 690
     ground_skip_sec: float = 3.0
     ground_skip_px: int = 30
+    # rc13.11.45 (one rule for a guarding sword's bad spots, replaces guard_miss_ban_max / zone_stuck_ban / wall_ban /
+    # no_hit_ban / ground_skip / body_hold / pet_skip): a spot (bad_spot_px round a box) that hovered ground / a person /
+    # no_target, could not be reached or took no damage for melee_max_sec is skipped bad_spot_sec, again there = x 2 up to
+    # bad_spot_max_sec; a skipped spot does not keep the zone busy
+    bad_spot_sec: float = 3.0
+    bad_spot_max_sec: float = 30.0
+    bad_spot_px: int = 30
     melee_rev: int = MELEE_REV
     # the lure (melee pull): back for the leader (a fightable monster in its zone / its party bar under this %), who
     # follows on the way home, a trip "works" when a monster from that way enters the zone and dies in
@@ -748,6 +755,9 @@ class ScanSettings:
             hud_top_px=min(960, max(400, int(data.get("hud_top_px", 690)))),
             ground_skip_sec=min(60.0, max(0.0, float(data.get("ground_skip_sec", 3.0)))),
             ground_skip_px=min(200, max(5, int(data.get("ground_skip_px", 30)))),
+            bad_spot_sec=min(60.0, max(0.5, float(data.get("bad_spot_sec", 3.0)))),
+            bad_spot_max_sec=min(300.0, max(0.5, float(data.get("bad_spot_max_sec", 30.0)))),
+            bad_spot_px=min(200, max(5, int(data.get("bad_spot_px", 30)))),
             melee_rev=MELEE_REV,
             pull_abort_on_zone_mob=bool(data.get("pull_abort_on_zone_mob", True)),
             pull_abort_leader_hp=min(100, max(0, int(data.get("pull_abort_leader_hp", 80)))),

@@ -50,16 +50,18 @@ def unit_hover():
         g.ctx = types.SimpleNamespace(cursors=cur, running=True,
                                       account=types.SimpleNamespace(scan=ScanSettings()))
         g.tg = tg
-        target, n, skip, why = g._hover(box, types.SimpleNamespace(w=1280, h=960), (640, 380), 1.0)
-        return target, n, skip, seen if why != "corpse" else why
-    t, n, _s, seen = run(["ground", "attack"])
-    check(t is not None and n == 2 and seen[1] == (806, 238), f"B: ground, then the sword on the newest centre ({seen})")
-    t, n, _s, seen = run(["ground", "ground", "attack"])
+        target, n, why = g._hover(box, types.SimpleNamespace(w=1280, h=960), (640, 380), 1.0)
+        return target, n, why, seen
+    # rc13.11.45 C: a READ cursor decides at once (a ground read = a bad spot, 124648: a tree hovered 3 x every 3.5 s);
+    # hovered again only while no cursor was read - the rc13.11.38 "ground, then the sword" retries are retired
+    t, n, why, seen = run([None, "attack"])
+    check(t is not None and n == 2 and seen[1] == (806, 238), f"B: unread, then the sword on the newest centre ({seen})")
+    t, n, why, seen = run([None, None, "attack"])
     check(t is not None and n == 3 and seen[2] == (806, 220), f"B: the third hover = the upper half ({seen})")
-    t, n, s, _ = run(["ground"] * 3)
-    check(t is None and n == 3 and s == 1.0, f"B: 3 hovers without the sword = skipped {s} s")
-    t, n, s, why = run(["corpse"])
-    check(t is None and n == 1 and s is None and why == "corpse", "B: a corpse is hovered once (skipped wall_ban_sec)")
+    t, n, why, _ = run(["ground", "attack"])
+    check(t is None and n == 1 and why == "hover_miss", f"B (rc13.11.45): a ground read = a bad spot after one hover ({n})")
+    t, n, why, _ = run(["corpse"])
+    check(t is None and n == 1 and why == "corpse", "B: a corpse is hovered once")
 
 
 def part_a(ev, fr):
@@ -101,8 +103,9 @@ def part_b(ev, hv):
     print(f"   {first} of {picks} picks: the first hover read ground; {near} took ANOTHER monster after it")
     print("   t 81.98, the two boxes 50 / 59 px from us: " + ", ".join(
         f"{h['point']} {h['kind']}" for h in hv if 81.8 < h["t"] < 81.95))
-    check(near > 0 and ScanSettings().hover_tries == 3, f"B: boxes left after ONE ground hover: before {near}; now each gets "
-          f"{ScanSettings().hover_tries} hovers first (what they would read is not in the record)")
+    # rc13.11.45 C: a ground read is a bad spot again (3 s, doubling) - since rc13.11.40 guard_hover_settle_ms reads the
+    # sword on the first hover (89 % at 40 ms), the retries were left with the trees / bodies of 124648
+    check(near > 0, f"B: boxes left after ONE ground hover: before {near} (rc13.11.45: by design, a bad spot of 3 s)")
 
 
 def part_d(ev, fr):
@@ -165,11 +168,8 @@ def part_c(ev):
 
 def main():
     unit_hover()
-    check(combat.redrag_why(10.0, 9.0, False, 41, ScanSettings()) == "drift"
-          and combat.redrag_why(10.0, 9.8, False, 41, ScanSettings()) is None
-          and combat.redrag_why(10.0, 8.0, False, 0, ScanSettings()) == "no_hit", "C: drift 40 px / no swing 2 s")
-    check(combat.redrag_why(30.0, 8.0, False, 0, ScanSettings(), swing_t=29.5) is None,
-          "C: 22 s into a fight, our last swing 0.5 s ago = no new order")
+    print("-- C retired in rc13.11.45 D: combat.redrag_why (drift / no swing) is gone - the order again = no progress "
+          "redrag_no_hit_sec after the last one, an EXP tick at once (tests/test_rc13_11_45.py, e2e g14 / g17)")
     rec = sys.argv[1] if sys.argv[1:] else REC
     path = rec if os.path.isabs(rec) else os.path.join(ROOT, rec)
     if os.path.exists(os.path.join(path, "events.jsonl")):
@@ -177,7 +177,6 @@ def main():
         part_a(ev, fr)
         part_b(ev, hv)
         part_d(ev, fr)
-        part_c(ev)
     else:
         print(f"-- {rec}: not on this machine, skipped")
     print("OK" if not FAILS else f"FAIL ({len(FAILS)})")

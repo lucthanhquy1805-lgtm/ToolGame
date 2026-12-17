@@ -2687,13 +2687,14 @@ def sc_an():
     r, res = _zone_scene("an", lead, [_mob_at(lead, -150, 0), _mob_at(lead, -40, 200)], [], seconds=20.0, hp_sec=2.0,
                          extra=extra, checks=False)
     gone = [r.rec_t0 + e["t"] for e in r.events if e["kind"] == "fight_end" and e.get("outcome") == "gone"]
-    nxt = [t for t, _d, _w in r.game.walk_clicks[mark.get("n", 0):]]
+    # rc13.11.45: right after a fight's end the next one is dragged at once (melee_guard NEXT_DRAG_SEC) - a drag counts
+    nxt = sorted([t for t, _d, _w in r.game.walk_clicks[mark.get("n", 0):]] + list(r.game.drag_t))
     t_lost = gone[0] if gone else None
     after = [t for t in nxt if t_lost is not None and t >= t_lost]
     ms = round(1000 * (after[0] - t_lost)) if after else None
     res.update(lost_to_action_ms=ms, vanish_to_lost_ms=round(1000 * (t_lost - mark["t"])) if t_lost and "t" in mark
                else None)
-    check(ms is not None and ms <= 400, f"an: lock lost -> next walk click toward B in {ms} ms (<= 400)")
+    check(ms is not None and ms <= 400, f"an: lock lost -> next walk click / drag toward B in {ms} ms (<= 400)")
     check(r.game.monsters[1].dead_t is not None, "an: B killed")
     return r, res
 
@@ -2738,7 +2739,9 @@ def _g_zone(g):
 
 
 def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk", abandon_ok=False, det_fps=0,
-               record_ok=True, idle_max=1.5):
+               record_ok=True, idle_max=2.9):
+    # rc13.11.45 D: idle_max 1.5 -> 2.9 - a first order that starts nothing is renewed redrag_no_hit_sec (2 s) later, no
+    # longer at once by the swing reader; the prompt's bound is "no 3 s standing without an order"
     """rc13.11.35: knight-style sword prince, pull on, the leader's feet 140 px W of us, zone 250 / stop 140, walk
     approach. ``scene(acc, game, run, m)`` adds monsters / a tick hook. ``real`` = 30 ms a picture, 70 ms a detection,
     30 ms a cursor read. -> (run, res, m): m["idle_max"] = the longest time with a monster in the zone and neither a
@@ -2944,7 +2947,8 @@ def sc_g6():
         _feet(game, 240, 40, hp_sec=2.0, aggro_px=0)  # 100 px E of us, 90 px behind the fence, in the zone
         _feet(game, -150, -120, hp_sec=2.0, aggro_px=0)
         _feet(game, -120, 150, hp_sec=2.0, aggro_px=0)
-    r, res, m = _guard_run("g6", scene, seconds=40.0, abandon_ok=True)  # the fenced one: rule 3, left alive
+    # rc13.11.45 C: a skipped spot keeps the zone clean - check_record.py counts the fenced one as a monster left idle
+    r, res, m = _guard_run("g6", scene, seconds=40.0, abandon_ok=True, record_ok=False)  # the fenced one: rule 3, left alive
     g = r.game
     walled = g.monsters[0]
     stuck = r.kinds.get("approach_stuck", 0)
@@ -2957,8 +2961,11 @@ def sc_g6():
     # rc13.11.37: the retry (melee_guard's forced drag, 90 px = in reach) ends after 3 re-drags without a swing
     # rc13.11.38: in reach it is never approach_stuck and never left without a drag (the walk 1.5 s, then the drags)
     no_drag = [x for x in _fight_ends(r) if not x[1]]
-    check(not no_drag and len(left) >= 2 and "cap" not in left,
-          f"g6: the fenced one left by a walk, then tried again after the skip, never the cap ({left})")
+    # rc13.11.45 C / D: the fenced one is left at approach_stuck or the no-damage cap, its spot skipped 3 / 6 / 12 s
+    secs = [e.get("sec") for e in r.events if e["kind"] == "bad_spot" and e.get("why") in ("cap", "approach_stuck")]
+    res.update(bad_spot_sec=secs)
+    check(not no_drag and len(left) >= 2 and all(b > a for a, b in zip(secs, secs[1:])),
+          f"g6: the fenced one left, tried again after a doubling skip ({left}, {secs})")
     check(all(m_ == "walk" and (s_ or 0) >= 1.5 for m_, s_ in st),
           f"g6: approach_stuck only on a ground walk, after 1.5 s without a move ({st})")
     return r, res
@@ -3047,12 +3054,16 @@ def sc_g9():
     is not cut at 8 s - it dies at ~20 s, one fight."""
     def scene(acc, game, run, m):
         _feet(game, -40, -150, hp_sec=20.0, aggro_px=0)
-    r, res, m = _guard_run("g9", scene, seconds=40.0, real=True)
+    # rc13.11.45 D: no EXP tick / death in melee_max_sec = no damage proof -> the lock is left at the cap (a bad spot);
+    # the game goes on hitting it (nothing else ordered), so it still dies at ~20 s - abandoned_alive counts that cap
+    r, res, m = _guard_run("g9", scene, seconds=40.0, real=True, abandon_ok=True)
     mo = r.game.monsters[0]
     ends = [(e.get("outcome"), e.get("seconds")) for e in r.events if e["kind"] == "fight_end"]
     res.update(dead_t=mo.dead_t and round(mo.dead_t, 1), fight_ends=ends)
     check(mo.dead_t is not None and 18.0 <= mo.dead_t <= 26.0, f"g9: killed at ~20 s ({res['dead_t']})")
-    check(len(ends) == 1, f"g9: one fight to the kill ({ends})")
+    from lineage_auto.features import combat
+    mm = r.acc.scan.melee_max_sec or combat.MELEE_NO_DAMAGE_SEC
+    check(bool(ends) and ends[0][0] == "cap" and ends[0][1] <= mm + 5.0, f"g9: the first fight left at the cap (the walk there + melee_max) ({ends})")
     # rc13.11.38: 20 s of normal attacking = no new attack order every redrag_no_hit_sec
     res.update(redrags=[e.get("why") for e in r.events if e["kind"] == "redrag"])
     check("no_hit" not in res["redrags"], f"g9: attacking normally = never dragged again for no_hit ({res['redrags']})")
@@ -3222,12 +3233,16 @@ def sc_g16():
         _feet(game, -188, 0, hp_sec=1.5, aggro_px=0)
         for dx, dy in ((10, 70), (50, 120)):
             _feet(game, dx, dy, hp_sec=1.5, aggro_px=0).hover_lag = 0.15
-    r, res, m = _guard_run("g16", scene, seconds=25.0, real=True, mode="drag")
+    # rc13.11.45 C: the first cursor READ decides - a ground read (the 0.15 s lag here) is a bad spot for bad_spot_sec, the
+    # far one is fought meanwhile (124648: a tree box hovered 3 x every 3.5 s; since rc13.11.40 guard_hover_settle_ms reads
+    # the sword on 89 % of the real first hovers). check_record.py counts the far pick as "not the nearest the leader".
+    r, res, m = _guard_run("g16", scene, seconds=25.0, real=True, mode="drag", record_ok=False)
     g = r.game
     res.update(kills=list(g.kills), dragged=list(g.dragged), hovers=[e.get("hovers") for e in r.events
                                                                     if e["kind"] == "target_pick"])
-    check(g.kills == [1, 2, 0] and list(dict.fromkeys(g.dragged)) == [1, 2, 0],
-          f"g16: the 2 near ones first, then the far one (dragged {g.dragged}, killed {g.kills})")
+    skips = [e.get("why") for e in r.events if e["kind"] == "bad_spot"]
+    check(sorted(g.kills) == [0, 1, 2] and skips[:2] == ["hover_miss", "hover_miss"],
+          f"g16: the 2 lagging ones skipped once (bad spot), all 3 killed (dragged {g.dragged}, killed {g.kills}, {skips})")
     return r, res
 
 
@@ -3268,7 +3283,8 @@ def sc_g20():
     def fence(acc, game, run, m):
         game.wall = -20.0  # we (0) never cross it, the monster stands 310 px behind it
         _feet(game, -188, 0, hp_sec=2.0, aggro_px=0)
-    r, res, m = _guard_run("g20_fence", fence, seconds=12.0, real=True, mode="drag", abandon_ok=True)
+    # rc13.11.45 C: the stuck spot is skipped and keeps the zone clean - check_record.py counts it as idle with a monster
+    r, res, m = _guard_run("g20_fence", fence, seconds=12.0, real=True, mode="drag", abandon_ok=True, record_ok=False)
     ends = [(e["outcome"], e["clicks"], e["walk_clicks"], e["seconds"]) for e in r.events if e["kind"] == "fight_end"]
     check(bool(ends) and ends[0][0] == "approach_stuck" and ends[0][1] and ends[0][2] and ends[0][3] <= 5.0,
           f"g20 fence: approach_stuck only after the clicks AND a drag did not move us ({ends[:2]})")
@@ -3604,7 +3620,11 @@ def sc_g23():
     res.update(pet_hovers=[round(t, 2) for t in hov], m1=m1.dead_t, m2=m2.dead_t, next_s=gap,
                pet_drags=sum(i == g._pet.id for i in g.dragged),
                reject=[e.get("why") for e in r.events if e["kind"] == "target_reject"])
-    check(len(first) == 1 and res["pet_drags"] == 0, f"g23: the pet hovered once in 10 s, never dragged ({res['pet_hovers']})")
+    # rc13.11.45 C: the pet's spot is a bad spot of bad_spot_sec (3 s) doubling while it fails again (3, 6, 12 s) - the
+    # rc13.11.39 pet_skip_sec 10 is gone: at most 3 hover runs in 10 s, each gap longer than the one before
+    gaps = [b - a for a, b in zip(first, first[1:])]
+    check(len(first) <= 3 and all(b > a for a, b in zip(gaps, gaps[1:])) and res["pet_drags"] == 0,
+          f"g23: the pet skipped 3 / 6 / 12 s (<= 3 hovers in 10 s), never dragged ({res['pet_hovers']})")
     check(m1.dead_t is not None and m2.dead_t is not None, f"g23: both monsters killed ({m1.dead_t}, {m2.dead_t})")
     check(gap is not None and gap <= 1.0, f"g23: the second dragged <= 1.0 s after the first died ({gap})")
     return r, res
@@ -3743,7 +3763,9 @@ def sc_g32():
     def scene(acc, game, run, m):
         for i, (t, dx, dy) in enumerate(((2.0, 60, -220), (2.5, 40, -150), (3.0, 20, -82))):
             _at_t(game, t, (lambda dx, dy: lambda g: _feet(g, dx, dy, hp_sec=2.0, aggro_px=0))(dx, dy))
-    r, res, m = _guard_run("g32", scene, seconds=25.0, mode="drag")
+    # rc13.11.45 B / C: the monster walking through the leader's body reads "person" on its hover = a bad spot, the next
+    # one taken; check_record.py counts that pick as "not the nearest the leader"
+    r, res, m = _guard_run("g32", scene, seconds=25.0, mode="drag", record_ok=False)
     g = r.game
     per = _switches_per_fight(r)
     dead = [mo.dead_t is not None for mo in g.monsters[:3]]
@@ -3954,8 +3976,8 @@ def sc_g39():
     return r, res
 
 
-SCENARIOS = {"g37": sc_g37, "g38": sc_g38, "g39": sc_g39, "g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g22": sc_g22, "g23": sc_g23, "g24": sc_g24, "g25": sc_g25, "g26": sc_g26, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
-             "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "g12": sc_g12, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
+SCENARIOS = {"g37": sc_g37, "g38": sc_g38, "g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g23": sc_g23, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
+             "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "f2": sc_f2,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5,
              "x": sc_x,
@@ -3969,7 +3991,11 @@ RETIRED = {"f": sc_f, "u": sc_u, "r": sc_r, "r2": sc_r2, "r3": sc_r3, "s": sc_s,
            # rc13.11.36 (fight to death, order by the leader): w2 left a lock that fled the zone, ae wanted the next drag
            # 400 ms after a loss (lock_lost_sec is 1.0 now), ak took the box nearest US first, am the walk_switch
            # "nearer" - g8..g12 check the new rules
-           "w": sc_w, "ae": sc_ae, "ak": sc_ak, "am": sc_am}
+           "w": sc_w, "ae": sc_ae, "ak": sc_ak, "am": sc_am,
+           # rc13.11.45 (one rule for the knight): g12 wanted the leader_switch before the first hit, g22 the leader ring
+           # (leader_ring_px), g24 / g25 / g26 the marks (hover of the next ones during a fight, mark_take / mark_drop), g39
+           # the body hold (body_hold_sec: a box on a body keeps the zone busy) - all removed (B / C)
+           "g12": sc_g12, "g22": sc_g22, "g24": sc_g24, "g25": sc_g25, "g26": sc_g26, "g39": sc_g39}
 
 
 # ------------------------------------------------------------------------------------------------ smoke replays
