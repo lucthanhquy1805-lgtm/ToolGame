@@ -4002,6 +4002,60 @@ def sc_g40():
     return r, res
 
 
+def sc_g43():
+    """rc13.11.47 (B) (134444 t 108 / 118: two trips turned back at once, the wait raised 1.5 -> 3 -> 4 and never lowered,
+    no trip in the last 280 s): trips 1-2 turned back by a monster that walks off unfought (1.5 -> 3 -> 4), trip 3 by one
+    that is killed -> the wait is 1.5 again and trip 4 goes out after it; a member hopping 60 px in the zone every 1.2 s
+    (person_mark) never resets the clean clock."""
+    w = {"trip": 0, "out": False, "spawn": [], "on_member": 0}
+
+    def scene(acc, game, run, m):
+        acc.scan.pull_clean_sec, acc.scan.pull_empty_stop = 1.5, 10
+        lx, ly = game.leader
+        spots = [(lx - 60, ly - 70), (lx, ly - 70)]
+        game.players = [spots[0]]
+        game.player_names = True
+        _feet(game, 330, 0, hp_sec=2.0, aggro_px=0)  # outside, passive: the lure target of every trip
+        press = game.press_at
+
+        def press_at(s_):
+            ms = game.screen(game.players[0])
+            if math.hypot(s_[0] - ms[0], s_[1] - ms[1]) <= 30:
+                w["on_member"] += 1
+            press(s_)
+        game.press_at = press_at
+
+        def tick(g):
+            g.players[0] = spots[int(g.t / 1.2) % 2]
+            d = math.hypot(g.P[0] - lx, g.P[1] - ly)
+            if not w["out"] and d > G_STOP + 50 and g.target is None:
+                w["out"], w["trip"] = True, w["trip"] + 1
+                if w["trip"] <= 3:  # a monster walks into the zone right after we left
+                    w["spawn"].append((_feet(g, -80, 90, hp_sec=2.0, aggro_px=0), g.t, w["trip"]))
+            elif w["out"] and d < G_STOP + 20:
+                w["out"] = False
+            for mo, t0, n in w["spawn"]:
+                if n <= 2 and mo.dead_t is None and g.t - t0 >= 0.8 and mo.x < 3000:
+                    mo.x += 5000  # walked off: never fought
+        game.tick_fn = tick
+    r, res, m = _guard_run("g43", scene, seconds=60.0, mode="drag")
+    raises = [(e.get("frm"), e.get("to")) for e in r.events if e["kind"] == "pull_clean_raise"]
+    reset = next((e["t"] for e in r.events if e["kind"] == "pull_clean_reset"), None)
+    outs = [(round(e["t"], 1), e.get("clean_need"), e.get("clean_s")) for e in r.events if e["kind"] == "pull_out"]
+    after = [o for o in outs if reset is not None and o[0] > reset]
+    marks = sum(1 for e in r.events if e["kind"] == "person_mark")
+    third = w["spawn"][2][0] if len(w["spawn"]) > 2 else None
+    res.update(raises=raises, reset=reset and round(reset, 1), outs=outs, person_marks=marks, on_member=w["on_member"])
+    check(raises[:2] == [(1.5, 3.0), (3.0, 4.0)], f"g43: two quick turn-backs raise the wait 1.5 -> 3 -> 4 ({raises})")
+    check(third is not None and third.dead_t is not None and reset is not None,
+          f"g43: the 3rd zone monster killed, the wait back to the setting (reset {reset})")
+    check(after and after[0][1] == 1.5 and after[0][2] < 3.0,
+          f"g43: after the kill a trip goes out on the 1.5 s wait ({after[:2]})")
+    check(marks >= 1 and w["on_member"] == 0, f"g43: the member is person-marked, never pressed ({marks}, "
+                                              f"{w['on_member']})")
+    return r, res
+
+
 def _hit_then(name, fn, hp=4.0):
     """rc13.11.46 bosung: A next to us (hp ``hp`` s); ``fn(g, a)`` runs every step once A has taken 1 s of hits."""
     w = {}
@@ -4051,7 +4105,7 @@ def sc_g42():
     return r, res
 
 
-SCENARIOS = {"g40": sc_g40, "g41": sc_g41, "g42": sc_g42, "g37": sc_g37, "g38": sc_g38, "g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g23": sc_g23, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
+SCENARIOS = {"g43": sc_g43, "g40": sc_g40, "g41": sc_g41, "g42": sc_g42, "g37": sc_g37, "g38": sc_g38, "g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g23": sc_g23, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
              "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "f2": sc_f2,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5,

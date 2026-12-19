@@ -81,7 +81,8 @@ def _mark(p, frames, t, point, head_px):
                        1.0, img)
 
 
-def estimate(key):
+def estimate(key, stall_extra=None):
+    """rc13.11.47: ``stall_extra(t, nxt, gap)`` -> the gap after one more rule (tests/rc13_11_47_replay.py)."""
     p = path(key)
     if R45._load(p, "events.jsonl") is None:
         return None
@@ -141,6 +142,8 @@ def estimate(key):
 
     def stall(t, nxt, ga):
         ga = 0.3 if round(t, 2) in switched else ga
+        if stall_extra is not None:
+            ga = stall_extra(t, nxt, ga)
         gaps[round(t, 1)] = round(ga, 2)
         return ga
 

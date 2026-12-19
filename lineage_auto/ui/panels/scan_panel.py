@@ -50,6 +50,7 @@ FIELDS = (
     ("pull_burst_pct", "scan_pull_burst", 5, 90, 5, 1),  # rc13.11.26 C2
     ("pull_min_hp", "scan_pull_min_hp", 0, 100, 5, 1),  # rc13.11.26 C3
     ("pull_clean_sec", "scan_pull_clean", 0.0, 30.0, 0.5, 1),  # rc13.11.35 features/melee_guard
+    ("pull_clean_max_sec", "scan_pull_clean_max", 0.0, 60.0, 0.5, 1),  # rc13.11.47 (B)
     ("pull_party_hp", "scan_pull_party_hp", 0, 100, 5, 1),
     ("pull_leash_px", "scan_pull_leash", 0, 2000, 50, 1),  # rc13.11.26 C5: 0 = the crown's screen
     ("rescue_hp_pct", "scan_rescue_hp", 0, 100, 5, 1),  # rc13.11.29 F1
@@ -192,7 +193,7 @@ def blind_spots(stop, zone, ky):
         if need > room:
             out.append((side, int(round(need - room))))
     return out
-PULL_FIELDS = ("melee_pull", "pull_clean_sec", "pull_zone_px", "pull_mobs", "pull_view_pct", "pull_min_gap_px", "pull_cluster_px",
+PULL_FIELDS = ("melee_pull", "pull_clean_sec", "pull_clean_max_sec", "pull_zone_px", "pull_mobs", "pull_view_pct", "pull_min_gap_px", "pull_cluster_px",
                "pull_follow_wait_sec", "pull_empty_stop", "pull_pause_sec", "pull_role", "pull_wait_sec", "pull_steps", "pull_abort_hp", "pull_burst_pct", "pull_min_hp", "pull_party_hp", "pull_leash_px",
                "rescue_hp_pct", "guard_side", "guard_idle_release_sec", "band_wait_sec", "lock_keep_near_px", "zone_hold_sec",
                "pull_abort_leader_steps", "iso_y_factor", "zone_exit_margin_px", "pull_abort_on_zone_mob",

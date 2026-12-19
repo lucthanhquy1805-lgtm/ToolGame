@@ -76,7 +76,8 @@ ESC_STILL_SEC = 1.0  # a leg that did not move this long failed
 ESC_OUT_SHARE = 2.0  # the trail is walked back until trap_probe_px x this from the trapped spot (or its oldest point)
 ESC_DIR_SHARE = 0.6  # a probe direction that took us this share of trap_probe_px worked
 QUICK_BACK_SEC = 1.5  # rc13.11.42 bosung: a trip turned back for a zone monster this soon = the clean time was too short
-CLEAN_RAISE_MAX_SEC = 4.0  # ... pull_clean_sec doubles up to this (back to the setting after a trip that went right)
+# ... pull_clean_sec doubles up to scan.pull_clean_max_sec (rc13.11.47: a setting; back to pull_clean_sec after a trip that
+# went right or a kill)
 FOLLOW_SKIPS = ("no_target", "person", "person_mark")  # rc13.11.45 C: these skips follow their box (a pet / a player walks)
 # rc13.11.46 Fix 1 (231147 t 58-60.8, 231700 t 105-115: boxes on players hovered to the ground 5-8 times): a zone box with a
 # party HP bar (party_bars.head_bars) right over its head - centre within HEAD_COL_PX across, from scan.head_mark_px over
@@ -438,7 +439,9 @@ class MeleeGuard:
                          "crown": list(lead.point) if lead.point else None, "foot_dy": round(MOB_FOOT_DY * k, 1),
                          "guard": False, "lock": list(lock) if lock else None, "ky": 1.0, "state": self.state,
                          # rc13.11.41 Q: zone boxes on a person's body (hovered: the cursor decides)
-                         "on_player": [[round(p[0]), round(p[1])] for p in inside if self._on_body(p)],
+                         # rc13.11.47 (B): + the boxes person_mark skipped (no zone monster: the clean clock ignores them)
+                         "on_player": [[round(p[0]), round(p[1])] for p in hits if (tuple(p) in inside and self._on_body(p))
+                                       or self._skip_why(p, k) == "person_mark"],
                          "mobs": [[round(p[0]), round(foot(p, k)[1]), tuple(p) in inside] for p in hits]}
         rec.frame(frame, hits, char=char, extra=extra)
 
@@ -494,6 +497,13 @@ class MeleeGuard:
             rt(frame, char)  # rc13.11.41 Q: the members' bodies (targeting._players) - only the old path read them
         mobs = self.mobs(rect, char, hits, dies)
         self._frame = frame  # rc13.11.46 Fix 1: _fight reads the heads over the zone boxes on it
+        if mobs:
+            # rc13.11.47 (B): a box under a person's bar / blue name is a bad spot BEFORE the clean clock reads the zone
+            # (134444 t 284-306: a person box every 1-5 s reset it, _fight then skipped it without a hover)
+            k = self._k(rect)
+            self._last_hits = hits
+            self._person_marks([p for p, _d in order(mobs, char, TIE_PX * k)], char, k)
+            mobs = [(p, d) for p, d in mobs if self._skip_why(p, k) != "person_mark"]  # retry boxes stay
         self._record(rect, char, frame, hits, dies, mobs)
         self._after_home(now, mobs)
         self._abandoned(now, hits, self._k(rect))
@@ -700,6 +710,11 @@ class MeleeGuard:
             return True
         if out in KILL_OUTCOMES:
             self.esc = None  # a kill ends a trap episode: a later trap gets its own clock
+            # rc13.11.47 (B): the monster that turned a trip back was fought - the raised wait is the setting again
+            # (134444: raised 1.5 -> 3 -> 4 by real orcs walking in, every trip had 1-4 followers, never lowered again)
+            if getattr(self, "clean_need", None) is not None:
+                self._event("pull_clean_reset", frm=self.clean_need, to=self.scan.pull_clean_sec, why="kill")
+                self.clean_need = None
         if out in BAD_OUTCOMES:
             self._skip(self.combat.last_anchor or target.local, k, out)
         if out not in KILL_OUTCOMES and out not in ("stopped", "town", "char_dead"):
@@ -953,9 +968,11 @@ class MeleeGuard:
             rec.count("pull_trips_n")
 
     def _raise_clean(self, after):
-        """rc13.11.42 bosung (2): turned back for a zone monster QUICK_BACK_SEC after leaving = pull_clean_sec x 2 (<= 4 s)."""
+        """rc13.11.42 bosung (2): turned back for a zone monster QUICK_BACK_SEC after leaving = pull_clean_sec x 2 (<=
+        scan.pull_clean_max_sec)."""
         old = self._clean_need()
-        new = max(old, min(CLEAN_RAISE_MAX_SEC, old * 2 if old > 0 else 0.5))
+        top = float(getattr(self.scan, "pull_clean_max_sec", 4.0))
+        new = max(old, min(top, old * 2 if old > 0 else 0.5))
         if new != old:
             self.clean_need = new
             self._event("pull_clean_raise", frm=old, to=new, after_s=round(after, 2))

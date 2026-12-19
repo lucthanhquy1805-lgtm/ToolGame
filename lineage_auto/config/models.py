@@ -563,6 +563,7 @@ class ScanSettings:
     lure_aggro_px: int = 80
     lure_show_sec: float = 0.8
     pull_clean_sec: float = 1.0  # rc13.11.35: the zone clean this long before a pull trip (features/melee_guard)
+    pull_clean_max_sec: float = 4.0  # rc13.11.47 (B): a trip turned back at once raises pull_clean_sec up to this
     # rc13.11.25 "săn theo bước" (features/pull_trip.Trip(step=True), bow and sword): the whole screen without a
     # monster for STEP_HUNT_WAIT_SEC -> walk step_hunt_steps out (all of it, no fight), back to the leader's ring, then
     # fight what came. Never together with the melee pull / the free hunt (step hunt wins).
@@ -771,6 +772,7 @@ class ScanSettings:
             lure_aggro_px=min(300, max(20, int(data.get("lure_aggro_px", 80)))),
             lure_show_sec=min(5.0, max(0.0, float(data.get("lure_show_sec", 0.8)))),
             pull_clean_sec=min(30.0, max(0.0, float(data.get("pull_clean_sec", 1.0)))),
+            pull_clean_max_sec=min(60.0, max(0.0, float(data.get("pull_clean_max_sec", 4.0)))),
             pull_rev=PULL_REV,
             detect_provider=(data.get("detect_provider") if data.get("detect_provider") in PROVIDERS else "auto"),
             virtual_frame=data.get("virtual_frame") if data.get("virtual_frame") in VIRTUAL_MODES else "auto",

@@ -1,0 +1,1036 @@
+{"t": 0.13, "kind": "pull_settings", "scan": 0, "frame": null, "on": true, "r_px": 100, "wait_s": 1.0, "steps": 2, "mobs": 2, "far_s": 7.0, "abort_hp": 45, "max_s": 40.0, "stop_px": 140, "zone_px": 240, "burst_pct": 35, "min_hp": 80, "party_hp": 60, "leash_px": 0, "view_pct": 85, "min_gap_px": 60, "empty_stop": 4, "pause_s": 120.0, "role": "rotate", "follow_wait_s": 1.5, "abort_zone": true, "abort_leader_hp": 80, "aggro_px": 80, "show_s": 0.8, "success_s": 6.0, "follow_min_pct": 20}
+{"t": 0.13, "kind": "room_check", "scan": 0, "frame": null, "on": true, "min_px": 60, "h": 138, "up": 19, "down": -74}
+{"t": 0.13, "kind": "skills_loaded", "scan": 0, "frame": null, "key": "F10", "page": "F1", "every_s": 1200.0, "target": "self", "role": "buff", "skill": "385", "when": "always", "mp_stop_pct": 60, "active": true}
+{"t": 0.13, "kind": "skills_loaded", "scan": 0, "frame": null, "key": "F11", "page": "F1", "every_s": 1200.0, "target": "self", "role": "buff", "skill": "397", "when": "always", "mp_stop_pct": 60, "active": true}
+{"t": 3.49, "kind": "memory", "scan": 0, "frame": null, "rss_mb": 136.3, "rises": 0}
+{"t": 4.45, "kind": "leader_hp", "scan": 0, "frame": null, "hp": 100, "drop": 0}
+{"t": 4.45, "kind": "leader_steps", "scan": 0, "frame": null, "steps": 2.1, "src": "screen"}
+{"t": 4.45, "kind": "leader_seen", "scan": 0, "frame": null, "steps": 2.1, "dir": "SW"}
+{"t": 4.66, "kind": "bad_spot", "scan": 1, "frame": "f_00001.jpg", "why": "person_mark", "sec": 3.0, "n": 1, "rel": [-6, -45]}
+{"t": 4.66, "kind": "person_mark", "scan": 1, "frame": "f_00001.jpg", "by": "bar", "point": [593, 297]}
+{"t": 4.66, "kind": "bad_spot", "scan": 1, "frame": "f_00001.jpg", "why": "person_mark", "sec": 3.0, "n": 1, "rel": [40, -87]}
+{"t": 4.66, "kind": "person_mark", "scan": 1, "frame": "f_00001.jpg", "by": "bar", "point": [639, 255]}
+{"t": 4.76, "kind": "target_pick", "scan": 1, "frame": "f_00001.jpg", "via": "guard", "dist": 97, "nearest_dist": 95, "zone_n": 6, "forced": false, "leader_dist": 92, "hovers": 1, "leader_nearest": 45, "skipped": [{"dist": 95, "lead": 45, "why": "person_mark", "hovers": 0}, {"dist": 125, "lead": 96, "why": "person_mark", "hovers": 0}]}
+{"t": 4.96, "kind": "drag_chat", "scan": 1, "frame": "f_00001.jpg", "target": [675, 290], "dist": 97, "weapon": "sword", "why": "first", "ms_total": 135, "fast": true, "fresh": true}
+{"t": 4.96, "kind": "engage_phase", "scan": 1, "frame": "f_00001.jpg", "detect_ms": 0, "probe_ms": 132, "drag_ms": 135, "engage_ms": 325, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 132, "settle_ms": 58}
+{"t": 5.07, "kind": "melee_attack", "scan": 1, "frame": "f_00001.jpg", "dist": 99, "target": [674, 287], "steps": 1}
+{"t": 5.07, "kind": "approach", "scan": 1, "frame": "f_00001.jpg", "ms": 440, "mode": "drag", "walk_clicks": 0, "d0": 69}
+{"t": 5.21, "kind": "hover_probe", "scan": 1, "frame": "f_00001.jpg", "cursor": "attack", "ms": 27}
+{"t": 5.35, "kind": "lock_hit", "scan": 1, "frame": "f_00001.jpg", "why": "swing", "s": 0.47, "dist": 65}
+{"t": 5.41, "kind": "hover_probe", "scan": 1, "frame": "f_00001.jpg", "cursor": "attack", "ms": 21}
+{"t": 5.56, "kind": "exp_tick", "scan": 1, "frame": "f_00001.jpg"}
+{"t": 5.6, "kind": "hover_probe", "scan": 1, "frame": "f_00001.jpg", "cursor": "corpse", "ms": 44}
+{"t": 5.63, "kind": "lock_left", "scan": 1, "frame": "f_00001.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 5.67, "kind": "fight_end", "scan": 1, "frame": "f_00001.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 0.9, "anchor": [675, 329], "dist": 62, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.1, "cursor_last": "corpse", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 0, "mob_hp": null, "finisher": "team", "home_steps": 4.0, "cluster": false, "hz": 5.8, "mob": null}
+{"t": 6.06, "kind": "hard_case", "scan": 2, "frame": "f_00002.jpg", "point": [693, 330], "hc_kind": "negative", "src": "hover_corpse"}
+{"t": 6.06, "kind": "bad_spot", "scan": 2, "frame": "f_00002.jpg", "why": "corpse", "sec": 3.0, "n": 1, "rel": [94, -52]}
+{"t": 6.13, "kind": "target_pick", "scan": 2, "frame": "f_00002.jpg", "via": "guard", "dist": 211, "nearest_dist": 73, "zone_n": 4, "forced": false, "leader_dist": 174, "hovers": 2, "leader_nearest": 174, "skipped": [{"dist": 73, "lead": 107, "why": "corpse", "hovers": 1}]}
+{"t": 6.19, "kind": "kill_next", "scan": 2, "frame": "f_00002.jpg", "ms": 657, "signal": "exp", "after": "fight"}
+{"t": 6.32, "kind": "drag_chat", "scan": 2, "frame": "f_00002.jpg", "target": [444, 303], "dist": 211, "weapon": "sword", "why": "first", "ms_total": 127, "fast": true, "fresh": true}
+{"t": 6.32, "kind": "engage_phase", "scan": 2, "frame": "f_00002.jpg", "detect_ms": 0, "probe_ms": 279, "drag_ms": 127, "engage_ms": 463, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 279, "settle_ms": 57}
+{"t": 6.43, "kind": "lock_kept", "scan": 2, "frame": "f_00002.jpg", "dist": 211, "closer": 62, "hurt": false}
+{"t": 6.56, "kind": "melee_attack", "scan": 2, "frame": "f_00002.jpg", "dist": 51, "target": [606, 342], "steps": 1}
+{"t": 6.56, "kind": "approach", "scan": 2, "frame": "f_00002.jpg", "ms": 704, "mode": "drag", "walk_clicks": 0, "d0": 202}
+{"t": 6.56, "kind": "lock_hit", "scan": 2, "frame": "f_00002.jpg", "why": "swing", "s": 0.3, "dist": 51}
+{"t": 6.6, "kind": "hover_probe", "scan": 2, "frame": "f_00002.jpg", "cursor": "alive", "ms": 42}
+{"t": 6.93, "kind": "hover_probe", "scan": 2, "frame": "f_00003.jpg", "cursor": "attack", "ms": 42}
+{"t": 7.26, "kind": "hover_probe", "scan": 2, "frame": "f_00003.jpg", "cursor": "alive", "ms": 75}
+{"t": 7.55, "kind": "hover_probe", "scan": 2, "frame": "f_00003.jpg", "cursor": "alive", "ms": 53}
+{"t": 7.78, "kind": "hover_probe", "scan": 2, "frame": "f_00003.jpg", "cursor": "attack", "ms": 42}
+{"t": 8.09, "kind": "hover_probe", "scan": 2, "frame": "f_00004.jpg", "cursor": "attack", "ms": 42}
+{"t": 8.3, "kind": "hover_probe", "scan": 2, "frame": "f_00004.jpg", "cursor": "attack", "ms": 21}
+{"t": 8.57, "kind": "hover_probe", "scan": 2, "frame": "f_00004.jpg", "cursor": "attack", "ms": 21}
+{"t": 8.93, "kind": "hover_probe", "scan": 2, "frame": "f_00004.jpg", "cursor": "attack", "ms": 49}
+{"t": 9.15, "kind": "hover_probe", "scan": 2, "frame": "f_00005.jpg", "cursor": "attack", "ms": 27}
+{"t": 9.42, "kind": "hover_probe", "scan": 2, "frame": "f_00005.jpg", "cursor": "attack", "ms": 21}
+{"t": 9.52, "kind": "leader_steps", "scan": 2, "frame": "f_00005.jpg", "steps": 6.9, "src": "screen"}
+{"t": 9.78, "kind": "hover_probe", "scan": 2, "frame": "f_00005.jpg", "cursor": "attack", "ms": 43}
+{"t": 10.0, "kind": "hover_probe", "scan": 2, "frame": "f_00005.jpg", "cursor": "attack", "ms": 30}
+{"t": 10.31, "kind": "hover_probe", "scan": 2, "frame": "f_00006.jpg", "cursor": "attack", "ms": 21}
+{"t": 10.53, "kind": "hover_probe", "scan": 2, "frame": "f_00006.jpg", "cursor": "attack", "ms": 43}
+{"t": 10.69, "kind": "redrag", "scan": 2, "frame": "f_00006.jpg", "why": "no_progress", "foot": 41, "dist": 57, "s": 4.36}
+{"t": 10.97, "kind": "drag_chat", "scan": 2, "frame": "f_00006.jpg", "target": [598, 339], "dist": 57, "weapon": "sword", "why": "exp_tick", "ms_total": 145, "fast": true, "fresh": false}
+{"t": 11.3, "kind": "hover_probe", "scan": 2, "frame": "f_00007.jpg", "cursor": "attack", "ms": 42}
+{"t": 11.57, "kind": "hover_probe", "scan": 2, "frame": "f_00007.jpg", "cursor": "attack", "ms": 23}
+{"t": 11.73, "kind": "exp_tick", "scan": 2, "frame": "f_00007.jpg"}
+{"t": 11.75, "kind": "hover_probe", "scan": 2, "frame": "f_00007.jpg", "cursor": "attack", "ms": 21}
+{"t": 11.75, "kind": "redrag", "scan": 2, "frame": "f_00007.jpg", "why": "exp_tick", "foot": 45, "dist": 60, "s": 0.74}
+{"t": 12.03, "kind": "drag_chat", "scan": 2, "frame": "f_00007.jpg", "target": [595, 339], "dist": 60, "weapon": "sword", "why": "exp_tick", "ms_total": 150, "fast": true, "fresh": false}
+{"t": 12.22, "kind": "lock_left", "scan": 2, "frame": "f_00007.jpg", "why": "dead", "outcome": "chat_kill"}
+{"t": 12.22, "kind": "fight_end", "scan": 2, "frame": "f_00007.jpg", "outcome": "chat_kill", "detail": "타락한 두다-마라 오크", "seconds": 6.1, "anchor": [599, 336], "dist": 60, "melee": true, "kill_source": "chat", "box_seen_last_s": 0.0, "cursor_last": "attack", "spells": 0, "skipped": {"sword_gone": 2, "redrag_exp_tick": 2}, "clicks": 3, "walk_clicks": 0, "mob_hp": null, "finisher": "self", "home_steps": 6.9, "cluster": true, "hz": 6.4, "mob": "타락한 두다-마라 오크"}
+{"t": 12.52, "kind": "target_pick", "scan": 3, "frame": "f_00008.jpg", "via": "guard", "dist": 72, "nearest_dist": 72, "zone_n": 5, "forced": false, "leader_dist": 195, "hovers": 1, "leader_nearest": 192, "skipped": [{"dist": 78, "lead": 192, "why": "leader_order", "hovers": 0}, {"dist": 261, "lead": 192, "why": "leader_order", "hovers": 0}]}
+{"t": 12.57, "kind": "kill_next", "scan": 3, "frame": "f_00008.jpg", "ms": 352, "signal": "chat", "after": "fight"}
+{"t": 12.7, "kind": "drag_chat", "scan": 3, "frame": "f_00008.jpg", "target": [586, 333], "dist": 72, "weapon": "sword", "why": "first", "ms_total": 127, "fast": true, "fresh": true}
+{"t": 12.7, "kind": "engage_phase", "scan": 3, "frame": "f_00008.jpg", "detect_ms": 0, "probe_ms": 103, "drag_ms": 127, "engage_ms": 282, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 103, "settle_ms": 52}
+{"t": 12.81, "kind": "melee_attack", "scan": 3, "frame": "f_00008.jpg", "dist": 62, "target": [604, 330], "steps": 1}
+{"t": 12.81, "kind": "approach", "scan": 3, "frame": "f_00008.jpg", "ms": 399, "mode": "drag", "walk_clicks": 0, "d0": 57}
+{"t": 12.81, "kind": "lock_hit", "scan": 3, "frame": "f_00008.jpg", "why": "swing", "s": 0.18, "dist": 62}
+{"t": 12.99, "kind": "hover_probe", "scan": 3, "frame": "f_00008.jpg", "cursor": "attack", "ms": 42}
+{"t": 13.14, "kind": "lock_left", "scan": 3, "frame": "f_00008.jpg", "why": "dead", "outcome": "chat_kill"}
+{"t": 13.15, "kind": "fight_end", "scan": 3, "frame": "f_00008.jpg", "outcome": "chat_kill", "detail": "타락한 두다-마라 오크", "seconds": 0.6, "anchor": [599, 346], "dist": 53, "melee": true, "kill_source": "chat", "box_seen_last_s": 0.0, "cursor_last": "attack", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 0, "mob_hp": null, "finisher": "self", "home_steps": 6.9, "cluster": true, "hz": 4.8, "mob": "타락한 두다-마라 오크"}
+{"t": 13.39, "kind": "bad_spot", "scan": 4, "frame": null, "why": "corpse", "sec": 3.0, "n": 1, "rel": [-154, -85]}
+{"t": 13.45, "kind": "target_pick", "scan": 4, "frame": null, "via": "guard", "dist": 74, "nearest_dist": 57, "zone_n": 5, "forced": false, "leader_dist": 195, "hovers": 2, "leader_nearest": 195, "skipped": [{"dist": 57, "lead": 176, "why": "corpse", "hovers": 1}]}
+{"t": 13.51, "kind": "kill_next", "scan": 4, "frame": null, "ms": 368, "signal": "chat", "after": "fight"}
+{"t": 13.55, "kind": "cpu_high", "scan": 4, "frame": null, "cpu_pct": 86, "detector_pct": 4}
+{"t": 13.55, "kind": "detect_stats", "scan": 4, "frame": null, "cpu_pct": 14, "size": 640, "provider": "DmlExecutionProvider", "fight_size": 640, "night": false, "near_size": 320, "fight_hz": 6.2, "probe_interval_ms": 287, "detect_ms": 104, "cpu_why": "process cpu 86%, detector 4%: the bot's own work - detection rate kept, ring / plan hovers slowed", "load": {"detector_pct": 1, "bot_pct": 14, "threads": {"session-226c7d92": 10, "MainThread": 4}, "probes": 22, "ring_probes": 0}, "search": {"ms": 39, "fps": 0.23, "duty": 0.1, "boxes_per_frame": 7.07, "threads": 4, "max_fps": 4, "fps_why": "config detect_fps", "near_runs": 1, "near_ms": 914.6, "near_boxes_per_frame": 4.0, "ms_total": 104}, "fight": {"ms": 41, "fps": 0.7, "duty": 0.08, "boxes_per_frame": 7.36, "threads": 2, "max_fps": 6, "fps_why": "gpu", "near_runs": 42, "near_ms": 17.7, "near_boxes_per_frame": 5.74, "ms_total": 58}}
+{"t": 13.64, "kind": "drag_chat", "scan": 4, "frame": null, "target": [586, 329], "dist": 74, "weapon": "sword", "why": "first", "ms_total": 124, "fast": true, "fresh": true}
+{"t": 13.64, "kind": "engage_phase", "scan": 4, "frame": null, "detect_ms": 0, "probe_ms": 143, "drag_ms": 124, "engage_ms": 325, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 143, "settle_ms": 58}
+{"t": 13.91, "kind": "melee_attack", "scan": 4, "frame": "f_00009.jpg", "dist": 82, "target": [566, 345], "steps": 1}
+{"t": 13.91, "kind": "approach", "scan": 4, "frame": "f_00009.jpg", "ms": 602, "mode": "drag", "walk_clicks": 0, "d0": 58}
+{"t": 13.94, "kind": "hover_probe", "scan": 4, "frame": "f_00009.jpg", "cursor": "attack", "ms": 22}
+{"t": 14.22, "kind": "hover_probe", "scan": 4, "frame": "f_00009.jpg", "cursor": "attack", "ms": 21}
+{"t": 14.23, "kind": "exp_tick", "scan": 4, "frame": "f_00009.jpg"}
+{"t": 14.27, "kind": "hover_probe", "scan": 4, "frame": "f_00009.jpg", "cursor": "corpse", "ms": 42}
+{"t": 14.3, "kind": "lock_left", "scan": 4, "frame": "f_00009.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 14.35, "kind": "fight_end", "scan": 4, "frame": "f_00009.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 0.8, "anchor": [569, 349], "dist": 77, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.0, "cursor_last": "corpse", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 0, "mob_hp": null, "finisher": "unknown", "home_steps": 6.9, "cluster": true, "hz": 4.7, "mob": null}
+{"t": 14.64, "kind": "target_pick", "scan": 5, "frame": null, "via": "guard", "dist": 143, "nearest_dist": 143, "zone_n": 2, "forced": false, "leader_dist": 216, "hovers": 1, "leader_nearest": 202, "skipped": [{"dist": 287, "lead": 202, "why": "leader_order", "hovers": 0}]}
+{"t": 14.69, "kind": "kill_next", "scan": 5, "frame": null, "ms": 386, "signal": "exp", "after": "fight"}
+{"t": 14.82, "kind": "drag_chat", "scan": 5, "frame": null, "target": [647, 237], "dist": 143, "weapon": "sword", "why": "first", "ms_total": 130, "fast": true, "fresh": true}
+{"t": 14.82, "kind": "engage_phase", "scan": 5, "frame": null, "detect_ms": 0, "probe_ms": 95, "drag_ms": 130, "engage_ms": 278, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 95, "settle_ms": 53}
+{"t": 14.9, "kind": "leader_steps", "scan": 5, "frame": null, "steps": 6.9, "src": "screen"}
+{"t": 15.13, "kind": "melee_attack", "scan": 5, "frame": "f_00010.jpg", "dist": 130, "target": [645, 250], "steps": 1}
+{"t": 15.13, "kind": "approach", "scan": 5, "frame": "f_00010.jpg", "ms": 585, "mode": "drag", "walk_clicks": 0, "d0": 113}
+{"t": 15.17, "kind": "hover_probe", "scan": 5, "frame": "f_00010.jpg", "cursor": "attack", "ms": 44}
+{"t": 15.44, "kind": "hover_probe", "scan": 5, "frame": "f_00010.jpg", "cursor": "attack", "ms": 22}
+{"t": 15.71, "kind": "hover_probe", "scan": 5, "frame": "f_00010.jpg", "cursor": "attack", "ms": 21}
+{"t": 15.84, "kind": "lock_hit", "scan": 5, "frame": "f_00010.jpg", "why": "swing", "s": 1.09, "dist": 70}
+{"t": 15.93, "kind": "hover_probe", "scan": 5, "frame": "f_00010.jpg", "cursor": "attack", "ms": 26}
+{"t": 16.24, "kind": "hover_probe", "scan": 5, "frame": "f_00011.jpg", "cursor": "attack", "ms": 22}
+{"t": 16.46, "kind": "hover_probe", "scan": 5, "frame": "f_00011.jpg", "cursor": "attack", "ms": 42}
+{"t": 16.76, "kind": "hover_probe", "scan": 5, "frame": "f_00011.jpg", "cursor": "attack", "ms": 21}
+{"t": 17.04, "kind": "hover_probe", "scan": 5, "frame": "f_00011.jpg", "cursor": "attack", "ms": 22}
+{"t": 17.21, "kind": "redrag", "scan": 5, "frame": "f_00012.jpg", "why": "no_progress", "foot": 39, "dist": 69, "s": 2.39}
+{"t": 17.36, "kind": "drag_chat", "scan": 5, "frame": "f_00012.jpg", "target": [645, 311], "dist": 69, "weapon": "sword", "why": "no_progress", "ms_total": 150, "fast": true, "fresh": false}
+{"t": 17.68, "kind": "hover_probe", "scan": 5, "frame": "f_00012.jpg", "cursor": "attack", "ms": 43}
+{"t": 17.94, "kind": "hover_probe", "scan": 5, "frame": "f_00012.jpg", "cursor": "attack", "ms": 21}
+{"t": 18.14, "kind": "hover_probe", "scan": 5, "frame": "f_00013.jpg", "cursor": "attack", "ms": 22}
+{"t": 18.43, "kind": "hover_probe", "scan": 5, "frame": "f_00013.jpg", "cursor": "attack", "ms": 22}
+{"t": 18.65, "kind": "hover_probe", "scan": 5, "frame": "f_00013.jpg", "cursor": "attack", "ms": 22}
+{"t": 18.96, "kind": "hover_probe", "scan": 5, "frame": "f_00013.jpg", "cursor": "attack", "ms": 42}
+{"t": 19.22, "kind": "hover_probe", "scan": 5, "frame": "f_00014.jpg", "cursor": "attack", "ms": 42}
+{"t": 19.48, "kind": "hover_probe", "scan": 5, "frame": "f_00014.jpg", "cursor": "attack", "ms": 22}
+{"t": 19.5, "kind": "redrag", "scan": 5, "frame": "f_00014.jpg", "why": "no_progress", "foot": 26, "dist": 55, "s": 2.1}
+{"t": 19.78, "kind": "drag_chat", "scan": 5, "frame": "f_00014.jpg", "target": [641, 314], "dist": 55, "weapon": "sword", "why": "exp_tick", "ms_total": 145, "fast": true, "fresh": false}
+{"t": 19.98, "kind": "leader_steps", "scan": 5, "frame": "f_00014.jpg", "steps": 9.5, "src": "screen"}
+{"t": 20.06, "kind": "hover_probe", "scan": 5, "frame": "f_00014.jpg", "cursor": "attack", "ms": 21}
+{"t": 20.36, "kind": "hover_probe", "scan": 5, "frame": "f_00015.jpg", "cursor": "attack", "ms": 21}
+{"t": 20.68, "kind": "hover_probe", "scan": 5, "frame": "f_00015.jpg", "cursor": "attack", "ms": 42}
+{"t": 20.91, "kind": "hover_probe", "scan": 5, "frame": "f_00015.jpg", "cursor": "attack", "ms": 42}
+{"t": 21.22, "kind": "hover_probe", "scan": 5, "frame": "f_00015.jpg", "cursor": "attack", "ms": 56}
+{"t": 21.41, "kind": "hover_probe", "scan": 5, "frame": "f_00016.jpg", "cursor": "attack", "ms": 21}
+{"t": 21.42, "kind": "exp_tick", "scan": 5, "frame": "f_00016.jpg"}
+{"t": 21.44, "kind": "hover_probe", "scan": 5, "frame": "f_00016.jpg", "cursor": "attack", "ms": 21}
+{"t": 21.44, "kind": "redrag", "scan": 5, "frame": "f_00016.jpg", "why": "exp_tick", "foot": 25, "dist": 54, "s": 1.61}
+{"t": 21.74, "kind": "drag_chat", "scan": 5, "frame": "f_00016.jpg", "target": [642, 317], "dist": 54, "weapon": "sword", "why": "exp_tick", "ms_total": 150, "fast": true, "fresh": false}
+{"t": 21.9, "kind": "lock_left", "scan": 5, "frame": "f_00016.jpg", "why": "dead", "outcome": "chat_kill"}
+{"t": 21.9, "kind": "fight_end", "scan": 5, "frame": "f_00016.jpg", "outcome": "chat_kill", "detail": "타락한 오크 궁수", "seconds": 7.3, "anchor": [642, 317], "dist": 63, "melee": true, "kill_source": "chat", "box_seen_last_s": 0.0, "cursor_last": "attack", "spells": 0, "skipped": {"redrag_no_progress": 1, "sword_gone": 2, "redrag_exp_tick": 2}, "clicks": 4, "walk_clicks": 0, "mob_hp": null, "finisher": "self", "home_steps": 9.5, "cluster": true, "hz": 6.7, "mob": "타락한 오크 궁수"}
+{"t": 22.18, "kind": "target_pick", "scan": 6, "frame": null, "via": "guard", "dist": 277, "nearest_dist": 277, "zone_n": 1, "forced": false, "leader_dist": 204, "hovers": 1, "leader_nearest": 204, "skipped": []}
+{"t": 22.23, "kind": "kill_next", "scan": 6, "frame": null, "ms": 326, "signal": "chat", "after": "fight"}
+{"t": 22.36, "kind": "drag_chat", "scan": 6, "frame": null, "target": [917, 373], "dist": 277, "weapon": "sword", "why": "first", "ms_total": 132, "fast": true, "fresh": true}
+{"t": 22.36, "kind": "engage_phase", "scan": 6, "frame": null, "detect_ms": 0, "probe_ms": 103, "drag_ms": 132, "engage_ms": 289, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 103, "settle_ms": 54}
+{"t": 22.62, "kind": "hover_probe", "scan": 6, "frame": "f_00017.jpg", "cursor": "attack", "ms": 21}
+{"t": 22.95, "kind": "hover_probe", "scan": 6, "frame": "f_00017.jpg", "cursor": "attack", "ms": 22}
+{"t": 23.0, "kind": "drag_no_walk", "scan": 6, "frame": "f_00017.jpg", "dist": 271, "foot": 272, "s": 0.62, "n": 1}
+{"t": 23.67, "kind": "cpu_high", "scan": 6, "frame": "f_00018.jpg", "cpu_pct": 91, "detector_pct": 4}
+{"t": 24.72, "kind": "drag_chat", "scan": 6, "frame": "f_00019.jpg", "target": [696, 385], "dist": 271, "weapon": "sword", "why": "walk_drag", "ms_total": 145, "fast": true, "fresh": false}
+{"t": 24.83, "kind": "melee_attack", "scan": 6, "frame": "f_00019.jpg", "dist": 49, "target": [688, 368], "steps": 1}
+{"t": 24.83, "kind": "approach", "scan": 6, "frame": "f_00019.jpg", "ms": 2756, "mode": "walk", "walk_clicks": 1, "d0": 278}
+{"t": 24.86, "kind": "lock_left", "scan": 6, "frame": "f_00019.jpg", "why": "dead", "outcome": "chat_kill"}
+{"t": 24.86, "kind": "fight_end", "scan": 6, "frame": "f_00019.jpg", "outcome": "chat_kill", "detail": "타락한 오크 마법사", "seconds": 2.7, "anchor": [688, 368], "dist": 49, "melee": true, "kill_source": "chat", "box_seen_last_s": 0.1, "cursor_last": "attack", "spells": 0, "skipped": {"redrag_walk_drag": 1}, "clicks": 2, "walk_clicks": 1, "mob_hp": null, "finisher": "self", "home_steps": 16.5, "cluster": false, "hz": 6.0, "mob": "타락한 오크 마법사"}
+{"t": 25.08, "kind": "bad_spot", "scan": 7, "frame": null, "why": "person_mark", "sec": 3.0, "n": 1, "rel": [41, -55]}
+{"t": 25.08, "kind": "person_mark", "scan": 7, "frame": null, "by": "bar", "point": [560, 447]}
+{"t": 25.17, "kind": "target_pick", "scan": 7, "frame": null, "via": "guard", "dist": 49, "nearest_dist": 49, "zone_n": 3, "forced": false, "leader_dist": 214, "hovers": 1, "leader_nearest": 68, "skipped": [{"dist": 104, "lead": 68, "why": "person_mark", "hovers": 0}, {"dist": 231, "lead": 203, "why": "leader_order", "hovers": 0}]}
+{"t": 25.23, "kind": "kill_next", "scan": 7, "frame": null, "ms": 367, "signal": "chat", "after": "fight"}
+{"t": 25.35, "kind": "drag_chat", "scan": 7, "frame": null, "target": [688, 370], "dist": 49, "weapon": "sword", "why": "first", "ms_total": 125, "fast": true, "fresh": true}
+{"t": 25.36, "kind": "engage_phase", "scan": 7, "frame": null, "detect_ms": 0, "probe_ms": 119, "drag_ms": 125, "engage_ms": 300, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 119, "settle_ms": 55}
+{"t": 25.41, "kind": "leader_steps", "scan": 7, "frame": null, "steps": 9.6, "src": "screen"}
+{"t": 25.47, "kind": "melee_attack", "scan": 7, "frame": null, "dist": 38, "target": [678, 381], "steps": 1}
+{"t": 25.47, "kind": "approach", "scan": 7, "frame": null, "ms": 417, "mode": "drag", "walk_clicks": 0, "d0": 52}
+{"t": 25.66, "kind": "hover_probe", "scan": 7, "frame": "f_00020.jpg", "cursor": "corpse", "ms": 21}
+{"t": 25.69, "kind": "lock_left", "scan": 7, "frame": "f_00020.jpg", "why": "dead", "outcome": "corpse_cursor"}
+{"t": 25.73, "kind": "fight_end", "scan": 7, "frame": "f_00020.jpg", "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 0.5, "anchor": [678, 376], "dist": 38, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.0, "cursor_last": "corpse", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 0, "mob_hp": null, "finisher": "unknown", "home_steps": 9.6, "cluster": false, "hz": 3.8, "mob": null}
+{"t": 25.96, "kind": "bad_spot", "scan": 8, "frame": null, "why": "corpse", "sec": 3.0, "n": 1, "rel": [174, -124]}
+{"t": 26.03, "kind": "target_pick", "scan": 8, "frame": null, "via": "guard", "dist": 249, "nearest_dist": 53, "zone_n": 2, "forced": false, "leader_dist": 226, "hovers": 2, "leader_nearest": 226, "skipped": [{"dist": 53, "lead": 214, "why": "corpse", "hovers": 1}]}
+{"t": 26.13, "kind": "kill_next", "scan": 8, "frame": null, "ms": 438, "signal": "cursor", "after": "fight"}
+{"t": 26.26, "kind": "drag_chat", "scan": 8, "frame": null, "target": [401, 309], "dist": 249, "weapon": "sword", "why": "first", "ms_total": 128, "fast": true, "fresh": true}
+{"t": 26.26, "kind": "engage_phase", "scan": 8, "frame": null, "detect_ms": 0, "probe_ms": 143, "drag_ms": 128, "engage_ms": 372, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 143, "settle_ms": 101}
+{"t": 26.39, "kind": "lock_kept", "scan": 8, "frame": null, "dist": 242, "closer": 83, "hurt": false}
+{"t": 26.58, "kind": "hover_probe", "scan": 8, "frame": null, "cursor": "corpse", "ms": 40}
+{"t": 26.62, "kind": "lock_left", "scan": 8, "frame": null, "why": "dead", "outcome": "corpse_cursor"}
+{"t": 26.66, "kind": "fight_end", "scan": 8, "frame": null, "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 0.6, "anchor": [445, 317], "dist": 205, "melee": false, "kill_source": "corpse", "box_seen_last_s": 0.0, "cursor_last": "corpse", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 0, "mob_hp": null, "finisher": "unknown", "home_steps": 9.6, "cluster": false, "hz": 5.1, "mob": null}
+{"t": 26.74, "kind": "leader_jump", "scan": 8, "frame": null, "steps": 8.2, "kept": 9.6, "src": "screen"}
+{"t": 27.07, "kind": "hard_case", "scan": 9, "frame": "f_00021.jpg", "point": [478, 314], "hc_kind": "negative", "src": "hover_ground"}
+{"t": 27.07, "kind": "bad_spot", "scan": 9, "frame": "f_00021.jpg", "why": "hover_miss", "sec": 3.0, "n": 1, "rel": [-41, -188]}
+{"t": 27.12, "kind": "leader_jump", "scan": 9, "frame": "f_00021.jpg", "steps": 7.9, "kept": 9.6, "src": "screen"}
+{"t": 27.47, "kind": "hard_case", "scan": 10, "frame": null, "point": [545, 313], "hc_kind": "negative", "src": "hover_ground"}
+{"t": 27.82, "kind": "bad_spot", "scan": 10, "frame": null, "why": "hover_miss", "sec": 3.0, "n": 1, "rel": [26, -189]}
+{"t": 28.22, "kind": "bad_spot", "scan": 12, "frame": null, "why": "person_mark", "sec": 3.0, "n": 1, "rel": [119, -108]}
+{"t": 28.22, "kind": "person_mark", "scan": 12, "frame": null, "by": "bar", "point": [838, 414]}
+{"t": 28.29, "kind": "target_pick", "scan": 12, "frame": null, "via": "guard", "dist": 247, "nearest_dist": 201, "zone_n": 2, "forced": false, "leader_dist": 181, "hovers": 1, "leader_nearest": 161, "skipped": [{"dist": 201, "lead": 161, "why": "person_mark", "hovers": 0}]}
+{"t": 28.35, "kind": "kill_next", "scan": 12, "frame": null, "ms": 1729, "signal": "cursor", "after": "fight"}
+{"t": 30.09, "kind": "drag_chat", "scan": 12, "frame": "f_00023.jpg", "target": [763, 330], "dist": 145, "weapon": "sword", "why": "corpse_cursor", "ms_total": 145, "fast": true, "fresh": false}
+{"t": 30.24, "kind": "melee_attack", "scan": 12, "frame": "f_00024.jpg", "dist": 118, "target": [743, 322], "steps": 1}
+{"t": 30.24, "kind": "approach", "scan": 12, "frame": "f_00024.jpg", "ms": 2065, "mode": "walk", "walk_clicks": 1, "d0": 256}
+{"t": 30.39, "kind": "lock_hit", "scan": 12, "frame": "f_00024.jpg", "why": "swing", "s": 0.41, "dist": 111}
+{"t": 30.43, "kind": "hover_probe", "scan": 12, "frame": "f_00024.jpg", "cursor": "attack", "ms": 45}
+{"t": 30.44, "kind": "exp_tick", "scan": 12, "frame": "f_00024.jpg"}
+{"t": 30.48, "kind": "hover_probe", "scan": 12, "frame": "f_00024.jpg", "cursor": "attack", "ms": 42}
+{"t": 30.48, "kind": "redrag", "scan": 12, "frame": "f_00024.jpg", "why": "exp_tick", "foot": 98, "dist": 111, "s": 0.3}
+{"t": 30.63, "kind": "drag_chat", "scan": 12, "frame": "f_00024.jpg", "target": [733, 319], "dist": 111, "weapon": "sword", "why": "exp_tick", "ms_total": 147, "fast": true, "fresh": false}
+{"t": 30.71, "kind": "leader_steps", "scan": 12, "frame": "f_00024.jpg", "steps": 5.6, "src": "screen"}
+{"t": 31.02, "kind": "hover_probe", "scan": 12, "frame": "f_00024.jpg", "cursor": "attack", "ms": 43}
+{"t": 31.34, "kind": "hover_probe", "scan": 12, "frame": "f_00025.jpg", "cursor": "attack", "ms": 21}
+{"t": 31.63, "kind": "hover_probe", "scan": 12, "frame": "f_00025.jpg", "cursor": "corpse", "ms": 21}
+{"t": 31.66, "kind": "lock_left", "scan": 12, "frame": "f_00025.jpg", "why": "dead", "outcome": "corpse_cursor"}
+{"t": 31.7, "kind": "fight_end", "scan": 12, "frame": "f_00025.jpg", "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 3.4, "anchor": [680, 330], "dist": 64, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.0, "cursor_last": "corpse", "spells": 0, "skipped": {"sword_gone": 1, "redrag_corpse_cursor": 1, "redrag_exp_tick": 1}, "clicks": 2, "walk_clicks": 1, "mob_hp": null, "finisher": "team", "home_steps": 6.9, "cluster": true, "hz": 5.4, "mob": null}
+{"t": 32.11, "kind": "hard_case", "scan": 13, "frame": null, "point": [691, 329], "hc_kind": "negative", "src": "hover_corpse"}
+{"t": 32.11, "kind": "bad_spot", "scan": 13, "frame": null, "why": "corpse", "sec": 3.0, "n": 1, "rel": [172, -93]}
+{"t": 32.19, "kind": "target_pick", "scan": 13, "frame": null, "via": "guard", "dist": 153, "nearest_dist": 72, "zone_n": 2, "forced": false, "leader_dist": 195, "hovers": 2, "leader_nearest": 195, "skipped": [{"dist": 72, "lead": 195, "why": "corpse", "hovers": 1}]}
+{"t": 32.24, "kind": "kill_next", "scan": 13, "frame": null, "ms": 582, "signal": "cursor", "after": "fight"}
+{"t": 32.37, "kind": "drag_chat", "scan": 13, "frame": null, "target": [684, 527], "dist": 153, "weapon": "sword", "why": "first", "ms_total": 126, "fast": true, "fresh": true}
+{"t": 32.37, "kind": "engage_phase", "scan": 13, "frame": null, "detect_ms": 0, "probe_ms": 307, "drag_ms": 126, "engage_ms": 487, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 307, "settle_ms": 54}
+{"t": 32.67, "kind": "hover_probe", "scan": 13, "frame": "f_00026.jpg", "cursor": "attack", "ms": 20}
+{"t": 32.94, "kind": "hover_probe", "scan": 13, "frame": "f_00026.jpg", "cursor": "attack", "ms": 21}
+{"t": 33.09, "kind": "drag_no_walk", "scan": 13, "frame": "f_00026.jpg", "dist": 148, "foot": 177, "s": 0.72, "n": 1}
+{"t": 34.68, "kind": "drag_chat", "scan": 13, "frame": "f_00027.jpg", "target": [681, 404], "dist": 148, "weapon": "sword", "why": "walk_drag", "ms_total": 147, "fast": true, "fresh": false}
+{"t": 34.85, "kind": "melee_attack", "scan": 13, "frame": "f_00028.jpg", "dist": 39, "target": [678, 373], "steps": 1}
+{"t": 34.85, "kind": "approach", "scan": 13, "frame": "f_00028.jpg", "ms": 2967, "mode": "walk", "walk_clicks": 1, "d0": 182}
+{"t": 34.85, "kind": "kill_line", "scan": 13, "frame": "f_00028.jpg", "name": "타락한 오크 궁수", "fight": "corpse_cursor"}
+{"t": 35.02, "kind": "hover_probe", "scan": 13, "frame": "f_00028.jpg", "cursor": "attack", "ms": 43}
+{"t": 35.15, "kind": "lock_hit", "scan": 13, "frame": "f_00028.jpg", "why": "swing", "s": 2.85, "dist": 38}
+{"t": 35.36, "kind": "hover_probe", "scan": 13, "frame": "f_00028.jpg", "cursor": "attack", "ms": 22}
+{"t": 35.57, "kind": "hover_probe", "scan": 13, "frame": "f_00028.jpg", "cursor": "attack", "ms": 22}
+{"t": 35.79, "kind": "leader_steps", "scan": 13, "frame": "f_00028.jpg", "steps": 5.3, "src": "screen"}
+{"t": 35.93, "kind": "hover_probe", "scan": 13, "frame": "f_00029.jpg", "cursor": "attack", "ms": 43}
+{"t": 36.22, "kind": "hover_probe", "scan": 13, "frame": "f_00029.jpg", "cursor": "attack", "ms": 45}
+{"t": 36.44, "kind": "hover_probe", "scan": 13, "frame": "f_00029.jpg", "cursor": "attack", "ms": 42}
+{"t": 36.71, "kind": "hover_probe", "scan": 13, "frame": "f_00029.jpg", "cursor": "attack", "ms": 21}
+{"t": 36.94, "kind": "hover_probe", "scan": 13, "frame": "f_00030.jpg", "cursor": "attack", "ms": 40}
+{"t": 36.95, "kind": "redrag", "scan": 13, "frame": "f_00030.jpg", "why": "no_progress", "foot": 44, "dist": 39, "s": 2.22}
+{"t": 37.1, "kind": "drag_chat", "scan": 13, "frame": "f_00030.jpg", "target": [678, 372], "dist": 39, "weapon": "sword", "why": "no_progress", "ms_total": 146, "fast": true, "fresh": false}
+{"t": 37.44, "kind": "hover_probe", "scan": 13, "frame": "f_00030.jpg", "cursor": "attack", "ms": 49}
+{"t": 37.73, "kind": "hover_probe", "scan": 13, "frame": "f_00030.jpg", "cursor": "attack", "ms": 22}
+{"t": 37.97, "kind": "hover_probe", "scan": 13, "frame": "f_00031.jpg", "cursor": "attack", "ms": 48}
+{"t": 38.29, "kind": "hover_probe", "scan": 13, "frame": "f_00031.jpg", "cursor": "attack", "ms": 42}
+{"t": 38.62, "kind": "hover_probe", "scan": 13, "frame": "f_00031.jpg", "cursor": "attack", "ms": 28}
+{"t": 38.83, "kind": "hover_probe", "scan": 13, "frame": "f_00031.jpg", "cursor": "attack", "ms": 21}
+{"t": 39.15, "kind": "hover_probe", "scan": 13, "frame": "f_00032.jpg", "cursor": "attack", "ms": 21}
+{"t": 39.16, "kind": "redrag", "scan": 13, "frame": "f_00032.jpg", "why": "no_progress", "foot": 42, "dist": 38, "s": 2.03}
+{"t": 39.44, "kind": "drag_chat", "scan": 13, "frame": "f_00032.jpg", "target": [683, 378], "dist": 38, "weapon": "sword", "why": "corpse_cursor", "ms_total": 151, "fast": true, "fresh": false}
+{"t": 39.68, "kind": "hover_probe", "scan": 13, "frame": "f_00032.jpg", "cursor": "attack", "ms": 21}
+{"t": 39.94, "kind": "hover_probe", "scan": 13, "frame": "f_00032.jpg", "cursor": "attack", "ms": 22}
+{"t": 40.2, "kind": "hover_probe", "scan": 13, "frame": "f_00033.jpg", "cursor": "attack", "ms": 22}
+{"t": 40.34, "kind": "exp_tick", "scan": 13, "frame": "f_00033.jpg"}
+{"t": 40.39, "kind": "hover_probe", "scan": 13, "frame": "f_00033.jpg", "cursor": "alive", "ms": 44}
+{"t": 40.42, "kind": "lock_left", "scan": 13, "frame": "f_00033.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 40.47, "kind": "fight_end", "scan": 13, "frame": "f_00033.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 8.2, "anchor": [688, 378], "dist": 48, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.0, "cursor_last": "ground", "spells": 0, "skipped": {"redrag_walk_drag": 1, "redrag_no_progress": 1, "sword_gone": 1, "redrag_corpse_cursor": 1}, "clicks": 4, "walk_clicks": 1, "mob_hp": null, "finisher": "unknown", "home_steps": 5.3, "cluster": true, "hz": 6.1, "mob": null}
+{"t": 40.8, "kind": "target_pick", "scan": 14, "frame": null, "via": "guard", "dist": 131, "nearest_dist": 33, "zone_n": 5, "forced": false, "leader_dist": 95, "hovers": 1, "leader_nearest": 86, "skipped": [{"dist": 225, "lead": 86, "why": "leader_order", "hovers": 0}, {"dist": 33, "lead": 164, "why": "leader_order", "hovers": 0}, {"dist": 71, "lead": 211, "why": "leader_order", "hovers": 0}]}
+{"t": 40.84, "kind": "kill_line", "scan": 14, "frame": null, "name": "타락한 오크 마법사", "fight": "exp_tick"}
+{"t": 40.86, "kind": "kill_next", "scan": 14, "frame": null, "ms": 439, "signal": "exp", "after": "fight"}
+{"t": 40.99, "kind": "drag_chat", "scan": 14, "frame": null, "target": [602, 255], "dist": 131, "weapon": "sword", "why": "first", "ms_total": 124, "fast": true, "fresh": true}
+{"t": 40.99, "kind": "engage_phase", "scan": 14, "frame": null, "detect_ms": 0, "probe_ms": 121, "drag_ms": 124, "engage_ms": 302, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 121, "settle_ms": 56}
+{"t": 41.04, "kind": "leader_steps", "scan": 14, "frame": null, "steps": 5.3, "src": "screen"}
+{"t": 41.1, "kind": "melee_attack", "scan": 14, "frame": "f_00034.jpg", "dist": 132, "target": [602, 254], "steps": 1}
+{"t": 41.1, "kind": "approach", "scan": 14, "frame": "f_00034.jpg", "ms": 421, "mode": "drag", "walk_clicks": 0, "d0": 102}
+{"t": 41.1, "kind": "lock_hit", "scan": 14, "frame": "f_00034.jpg", "why": "swing", "s": 0.18, "dist": 132}
+{"t": 41.14, "kind": "lock_left", "scan": 14, "frame": "f_00034.jpg", "why": "dead", "outcome": "chat_kill"}
+{"t": 41.14, "kind": "fight_end", "scan": 14, "frame": "f_00034.jpg", "outcome": "chat_kill", "detail": "타락한 두다-마라 오크", "seconds": 0.3, "anchor": [602, 254], "dist": 132, "melee": true, "kill_source": "chat", "box_seen_last_s": 0.0, "cursor_last": "attack", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 0, "mob_hp": null, "finisher": "self", "home_steps": 5.3, "cluster": false, "hz": 3.0, "mob": "타락한 두다-마라 오크"}
+{"t": 41.42, "kind": "target_pick", "scan": 15, "frame": null, "via": "guard", "dist": 128, "nearest_dist": 94, "zone_n": 3, "forced": false, "leader_dist": 87, "hovers": 1, "leader_nearest": 87, "skipped": [{"dist": 94, "lead": 232, "why": "leader_order", "hovers": 0}]}
+{"t": 41.5, "kind": "kill_next", "scan": 15, "frame": null, "ms": 357, "signal": "chat", "after": "fight"}
+{"t": 41.62, "kind": "drag_chat", "scan": 15, "frame": null, "target": [595, 260], "dist": 128, "weapon": "sword", "why": "first", "ms_total": 125, "fast": true, "fresh": true}
+{"t": 41.62, "kind": "engage_phase", "scan": 15, "frame": null, "detect_ms": 0, "probe_ms": 99, "drag_ms": 125, "engage_ms": 298, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 99, "settle_ms": 74}
+{"t": 41.76, "kind": "melee_attack", "scan": 15, "frame": null, "dist": 94, "target": [598, 296], "steps": 1}
+{"t": 41.76, "kind": "approach", "scan": 15, "frame": null, "ms": 431, "mode": "drag", "walk_clicks": 0, "d0": 101}
+{"t": 41.93, "kind": "hover_probe", "scan": 15, "frame": null, "cursor": "attack", "ms": 21}
+{"t": 42.06, "kind": "lock_hit", "scan": 15, "frame": null, "why": "swing", "s": 0.52, "dist": 84}
+{"t": 42.25, "kind": "hover_probe", "scan": 15, "frame": "f_00035.jpg", "cursor": "attack", "ms": 45}
+{"t": 42.43, "kind": "hover_probe", "scan": 15, "frame": "f_00035.jpg", "cursor": "attack", "ms": 21}
+{"t": 42.79, "kind": "hover_probe", "scan": 15, "frame": "f_00035.jpg", "cursor": "attack", "ms": 58}
+{"t": 43.0, "kind": "hover_probe", "scan": 15, "frame": "f_00035.jpg", "cursor": "attack", "ms": 42}
+{"t": 43.32, "kind": "hover_probe", "scan": 15, "frame": "f_00036.jpg", "cursor": "attack", "ms": 44}
+{"t": 43.6, "kind": "hover_probe", "scan": 15, "frame": "f_00036.jpg", "cursor": "attack", "ms": 21}
+{"t": 43.62, "kind": "exp_tick", "scan": 15, "frame": "f_00036.jpg"}
+{"t": 43.69, "kind": "hover_probe", "scan": 15, "frame": "f_00036.jpg", "cursor": "alive", "ms": 63}
+{"t": 43.72, "kind": "lock_left", "scan": 15, "frame": "f_00036.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 43.75, "kind": "fight_end", "scan": 15, "frame": "f_00036.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 2.3, "anchor": [618, 334], "dist": 51, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.0, "cursor_last": "ground", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 0, "mob_hp": null, "finisher": "team", "home_steps": 5.4, "cluster": true, "hz": 5.7, "mob": null}
+{"t": 43.95, "kind": "cpu_high", "scan": 16, "frame": null, "cpu_pct": 88, "detector_pct": 5}
+{"t": 44.04, "kind": "target_pick", "scan": 16, "frame": null, "via": "guard", "dist": 79, "nearest_dist": 79, "zone_n": 2, "forced": false, "leader_dist": 63, "hovers": 1, "leader_nearest": 63, "skipped": []}
+{"t": 44.1, "kind": "kill_next", "scan": 16, "frame": null, "ms": 382, "signal": "exp", "after": "fight"}
+{"t": 44.22, "kind": "drag_chat", "scan": 16, "frame": null, "target": [580, 329], "dist": 79, "weapon": "sword", "why": "first", "ms_total": 124, "fast": true, "fresh": true}
+{"t": 44.22, "kind": "engage_phase", "scan": 16, "frame": null, "detect_ms": 0, "probe_ms": 108, "drag_ms": 124, "engage_ms": 287, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 108, "settle_ms": 56}
+{"t": 44.28, "kind": "leader_stale", "scan": 16, "frame": null, "steps": 5.4, "seconds": 10.3, "walked": 1.8, "src": "screen"}
+{"t": 44.35, "kind": "melee_attack", "scan": 16, "frame": "f_00037.jpg", "dist": 82, "target": [565, 347], "steps": 1}
+{"t": 44.35, "kind": "approach", "scan": 16, "frame": "f_00037.jpg", "ms": 413, "mode": "drag", "walk_clicks": 0, "d0": 64}
+{"t": 44.35, "kind": "lock_hit", "scan": 16, "frame": "f_00037.jpg", "why": "swing", "s": 0.18, "dist": 82}
+{"t": 44.57, "kind": "hover_probe", "scan": 16, "frame": "f_00037.jpg", "cursor": "attack", "ms": 63}
+{"t": 44.88, "kind": "hover_probe", "scan": 16, "frame": "f_00037.jpg", "cursor": "alive", "ms": 63}
+{"t": 45.09, "kind": "hover_probe", "scan": 16, "frame": "f_00037.jpg", "cursor": "attack", "ms": 63}
+{"t": 45.25, "kind": "hover_probe", "scan": 16, "frame": "f_00037.jpg", "cursor": "attack", "ms": 21}
+{"t": 45.58, "kind": "hover_probe", "scan": 16, "frame": "f_00038.jpg", "cursor": "attack", "ms": 46}
+{"t": 46.65, "kind": "reanchor", "scan": 16, "frame": "f_00038.jpg", "from": [493, 323], "to": [441, 335], "px": 53}
+{"t": 46.67, "kind": "hover_probe", "scan": 16, "frame": "f_00038.jpg", "cursor": "attack", "ms": 813}
+{"t": 46.69, "kind": "exp_tick", "scan": 16, "frame": "f_00038.jpg"}
+{"t": 46.79, "kind": "reanchor", "scan": 16, "frame": "f_00038.jpg", "from": [493, 323], "to": [498, 330], "px": 9}
+{"t": 46.81, "kind": "hover_probe", "scan": 16, "frame": "f_00038.jpg", "cursor": "attack", "ms": 126}
+{"t": 46.82, "kind": "redrag", "scan": 16, "frame": "f_00038.jpg", "why": "exp_tick", "foot": 149, "dist": 158, "s": 1.63}
+{"t": 46.9, "kind": "leader_steps", "scan": 16, "frame": "f_00038.jpg", "steps": 5.3, "src": "screen"}
+{"t": 47.13, "kind": "drag_chat", "scan": 16, "frame": "f_00039.jpg", "target": [493, 323], "dist": 158, "weapon": "sword", "why": "exp_tick", "ms_total": 149, "fast": true, "fresh": false}
+{"t": 47.16, "kind": "hit_lost", "scan": 16, "frame": "f_00039.jpg", "result": "attack"}
+{"t": 48.22, "kind": "drag_chat", "scan": 16, "frame": "f_00040.jpg", "target": [573, 327], "dist": 93, "weapon": "sword", "why": "exp_tick", "ms_total": 153, "fast": true, "fresh": false}
+{"t": 48.53, "kind": "hover_probe", "scan": 16, "frame": "f_00040.jpg", "cursor": null, "ms": 53}
+{"t": 48.82, "kind": "hover_probe", "scan": 16, "frame": "f_00040.jpg", "cursor": "attack", "ms": 22}
+{"t": 49.19, "kind": "hover_probe", "scan": 16, "frame": "f_00041.jpg", "cursor": "alive", "ms": 50}
+{"t": 49.51, "kind": "hover_probe", "scan": 16, "frame": "f_00041.jpg", "cursor": "attack", "ms": 69}
+{"t": 49.67, "kind": "hover_probe", "scan": 16, "frame": "f_00041.jpg", "cursor": "attack", "ms": 21}
+{"t": 49.97, "kind": "hover_probe", "scan": 16, "frame": "f_00041.jpg", "cursor": "attack", "ms": 21}
+{"t": 50.17, "kind": "hover_probe", "scan": 16, "frame": "f_00042.jpg", "cursor": "attack", "ms": 21}
+{"t": 50.47, "kind": "hover_probe", "scan": 16, "frame": "f_00042.jpg", "cursor": "attack", "ms": 21}
+{"t": 50.7, "kind": "hover_probe", "scan": 16, "frame": "f_00042.jpg", "cursor": "attack", "ms": 21}
+{"t": 50.92, "kind": "hover_probe", "scan": 16, "frame": "f_00042.jpg", "cursor": "attack", "ms": 29}
+{"t": 50.93, "kind": "exp_tick", "scan": 16, "frame": "f_00042.jpg"}
+{"t": 50.98, "kind": "hover_probe", "scan": 16, "frame": "f_00042.jpg", "cursor": "attack", "ms": 42}
+{"t": 50.98, "kind": "redrag", "scan": 16, "frame": "f_00042.jpg", "why": "exp_tick", "foot": 95, "dist": 105, "s": 2.67}
+{"t": 51.13, "kind": "drag_chat", "scan": 16, "frame": "f_00042.jpg", "target": [545, 334], "dist": 105, "weapon": "sword", "why": "exp_tick", "ms_total": 152, "fast": true, "fresh": false}
+{"t": 51.47, "kind": "hover_probe", "scan": 16, "frame": "f_00043.jpg", "cursor": "attack", "ms": 21}
+{"t": 51.72, "kind": "hover_probe", "scan": 16, "frame": "f_00043.jpg", "cursor": "attack", "ms": 21}
+{"t": 51.97, "kind": "leader_steps", "scan": 16, "frame": "f_00043.jpg", "steps": 2.0, "src": "screen"}
+{"t": 52.08, "kind": "hover_probe", "scan": 16, "frame": "f_00043.jpg", "cursor": "attack", "ms": 44}
+{"t": 52.26, "kind": "hover_probe", "scan": 16, "frame": "f_00043.jpg", "cursor": "attack", "ms": 22}
+{"t": 52.59, "kind": "hover_probe", "scan": 16, "frame": "f_00044.jpg", "cursor": "attack", "ms": 21}
+{"t": 52.85, "kind": "reanchor", "scan": 16, "frame": "f_00044.jpg", "from": [542, 337], "to": [580, 332], "px": 38}
+{"t": 52.87, "kind": "hover_probe", "scan": 16, "frame": "f_00044.jpg", "cursor": "attack", "ms": 81}
+{"t": 53.05, "kind": "hover_probe", "scan": 16, "frame": "f_00044.jpg", "cursor": "attack", "ms": 22}
+{"t": 53.35, "kind": "hover_probe", "scan": 16, "frame": "f_00044.jpg", "cursor": "attack", "ms": 43}
+{"t": 53.73, "kind": "hover_probe", "scan": 16, "frame": "f_00045.jpg", "cursor": "attack", "ms": 42}
+{"t": 53.99, "kind": "cpu_high", "scan": 16, "frame": "f_00045.jpg", "cpu_pct": 91, "detector_pct": 6}
+{"t": 54.04, "kind": "hover_probe", "scan": 16, "frame": "f_00045.jpg", "cursor": "attack", "ms": 43}
+{"t": 54.25, "kind": "hover_probe", "scan": 16, "frame": "f_00045.jpg", "cursor": "attack", "ms": 42}
+{"t": 54.4, "kind": "lock_kept", "scan": 16, "frame": "f_00045.jpg", "dist": 105, "closer": 93, "hurt": true}
+{"t": 54.58, "kind": "hover_probe", "scan": 16, "frame": "f_00046.jpg", "cursor": "attack", "ms": 41}
+{"t": 54.89, "kind": "hover_probe", "scan": 16, "frame": "f_00046.jpg", "cursor": "attack", "ms": 42}
+{"t": 55.18, "kind": "hover_probe", "scan": 16, "frame": "f_00046.jpg", "cursor": "attack", "ms": 29}
+{"t": 55.48, "kind": "hover_probe", "scan": 16, "frame": "f_00046.jpg", "cursor": "attack", "ms": 21}
+{"t": 55.74, "kind": "hover_probe", "scan": 16, "frame": "f_00047.jpg", "cursor": "attack", "ms": 50}
+{"t": 55.97, "kind": "hover_probe", "scan": 16, "frame": "f_00047.jpg", "cursor": null, "ms": 67}
+{"t": 56.3, "kind": "hover_probe", "scan": 16, "frame": "f_00047.jpg", "cursor": "attack", "ms": 22}
+{"t": 56.62, "kind": "hover_probe", "scan": 16, "frame": "f_00048.jpg", "cursor": "attack", "ms": 21}
+{"t": 56.99, "kind": "hover_probe", "scan": 16, "frame": "f_00048.jpg", "cursor": "attack", "ms": 43}
+{"t": 57.06, "kind": "leader_steps", "scan": 16, "frame": "f_00048.jpg", "steps": 2.0, "src": "screen"}
+{"t": 57.28, "kind": "hover_probe", "scan": 16, "frame": "f_00048.jpg", "cursor": "attack", "ms": 42}
+{"t": 57.57, "kind": "hover_probe", "scan": 16, "frame": "f_00048.jpg", "cursor": "attack", "ms": 21}
+{"t": 57.94, "kind": "hover_probe", "scan": 16, "frame": "f_00049.jpg", "cursor": "attack", "ms": 43}
+{"t": 57.95, "kind": "exp_tick", "scan": 16, "frame": "f_00049.jpg"}
+{"t": 57.99, "kind": "hover_probe", "scan": 16, "frame": "f_00049.jpg", "cursor": "attack", "ms": 44}
+{"t": 57.99, "kind": "redrag", "scan": 16, "frame": "f_00049.jpg", "why": "exp_tick", "foot": 95, "dist": 104, "s": 6.77}
+{"t": 58.33, "kind": "drag_chat", "scan": 16, "frame": "f_00049.jpg", "target": [547, 333], "dist": 104, "weapon": "sword", "why": "exp_tick", "ms_total": 146, "fast": true, "fresh": false}
+{"t": 58.63, "kind": "hover_probe", "scan": 16, "frame": "f_00049.jpg", "cursor": "corpse", "ms": 21}
+{"t": 58.66, "kind": "lock_left", "scan": 16, "frame": "f_00049.jpg", "why": "dead", "outcome": "corpse_cursor"}
+{"t": 58.7, "kind": "fight_end", "scan": 16, "frame": "f_00049.jpg", "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 14.6, "anchor": [547.1147542754386, 333.1824220233433], "dist": 104, "melee": false, "kill_source": "corpse", "box_seen_last_s": 0.6, "cursor_last": "corpse", "spells": 0, "skipped": {"sword_gone": 4, "redrag_exp_tick": 4}, "clicks": 5, "walk_clicks": 0, "mob_hp": null, "finisher": "team", "home_steps": 2.0, "cluster": true, "hz": 5.9, "mob": null}
+{"t": 58.95, "kind": "bad_spot", "scan": 17, "frame": "f_00050.jpg", "why": "person_mark", "sec": 3.0, "n": 1, "rel": [-135, -48]}
+{"t": 58.95, "kind": "person_mark", "scan": 17, "frame": "f_00050.jpg", "by": "bar", "point": [464, 294]}
+{"t": 59.05, "kind": "target_pick", "scan": 17, "frame": "f_00050.jpg", "via": "guard", "dist": 94, "nearest_dist": 94, "zone_n": 6, "forced": false, "leader_dist": 139, "hovers": 1, "leader_nearest": 139, "skipped": [{"dist": 196, "lead": 143, "why": "person_mark", "hovers": 0}]}
+{"t": 59.11, "kind": "kill_next", "scan": 17, "frame": "f_00050.jpg", "ms": 446, "signal": "cursor", "after": "fight"}
+{"t": 59.23, "kind": "drag_chat", "scan": 17, "frame": "f_00050.jpg", "target": [734, 373], "dist": 94, "weapon": "sword", "why": "first", "ms_total": 125, "fast": true, "fresh": true}
+{"t": 59.23, "kind": "engage_phase", "scan": 17, "frame": "f_00050.jpg", "detect_ms": 0, "probe_ms": 125, "drag_ms": 125, "engage_ms": 307, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 125, "settle_ms": 56}
+{"t": 59.33, "kind": "melee_attack", "scan": 17, "frame": "f_00050.jpg", "dist": 98, "target": [737, 369], "steps": 1}
+{"t": 59.33, "kind": "approach", "scan": 17, "frame": "f_00050.jpg", "ms": 410, "mode": "drag", "walk_clicks": 0, "d0": 97}
+{"t": 59.53, "kind": "hover_probe", "scan": 17, "frame": "f_00050.jpg", "cursor": "attack", "ms": 22}
+{"t": 59.58, "kind": "lock_hit", "scan": 17, "frame": "f_00050.jpg", "why": "swing", "s": 0.5, "dist": 67}
+{"t": 59.77, "kind": "hover_probe", "scan": 17, "frame": "f_00050.jpg", "cursor": "attack", "ms": 22}
+{"t": 60.11, "kind": "hover_probe", "scan": 17, "frame": "f_00051.jpg", "cursor": "attack", "ms": 21}
+{"t": 60.41, "kind": "hover_probe", "scan": 17, "frame": "f_00051.jpg", "cursor": "attack", "ms": 22}
+{"t": 60.72, "kind": "hover_probe", "scan": 17, "frame": "f_00051.jpg", "cursor": "attack", "ms": 23}
+{"t": 60.99, "kind": "hover_probe", "scan": 17, "frame": "f_00052.jpg", "cursor": "attack", "ms": 44}
+{"t": 61.3, "kind": "hover_probe", "scan": 17, "frame": "f_00052.jpg", "cursor": "attack", "ms": 21}
+{"t": 61.44, "kind": "redrag", "scan": 17, "frame": "f_00052.jpg", "why": "no_progress", "foot": 38, "dist": 37, "s": 2.19}
+{"t": 61.61, "kind": "drag_chat", "scan": 17, "frame": "f_00052.jpg", "target": [674, 366], "dist": 37, "weapon": "sword", "why": "no_progress", "ms_total": 172, "fast": true, "fresh": false}
+{"t": 61.94, "kind": "hover_probe", "scan": 17, "frame": "f_00052.jpg", "cursor": "attack", "ms": 42}
+{"t": 61.97, "kind": "exp_tick", "scan": 17, "frame": "f_00052.jpg"}
+{"t": 62.02, "kind": "hover_probe", "scan": 17, "frame": "f_00052.jpg", "cursor": "attack", "ms": 43}
+{"t": 62.02, "kind": "redrag", "scan": 17, "frame": "f_00052.jpg", "why": "exp_tick", "foot": 46, "dist": 46, "s": 0.3}
+{"t": 62.1, "kind": "leader_steps", "scan": 17, "frame": "f_00052.jpg", "steps": 5.3, "src": "screen"}
+{"t": 62.34, "kind": "drag_chat", "scan": 17, "frame": "f_00053.jpg", "target": [671, 368], "dist": 46, "weapon": "sword", "why": "corpse_cursor", "ms_total": 147, "fast": true, "fresh": false}
+{"t": 62.37, "kind": "lock_left", "scan": 17, "frame": "f_00053.jpg", "why": "dead", "outcome": "chat_kill"}
+{"t": 62.37, "kind": "fight_end", "scan": 17, "frame": "f_00053.jpg", "outcome": "chat_kill", "detail": "타락한 오크 전사", "seconds": 3.3, "anchor": [671, 368], "dist": 33, "melee": true, "kill_source": "chat", "box_seen_last_s": 0.1, "cursor_last": "attack", "spells": 0, "skipped": {"redrag_no_progress": 1, "sword_gone": 1, "redrag_corpse_cursor": 1}, "clicks": 3, "walk_clicks": 0, "mob_hp": null, "finisher": "self", "home_steps": 5.3, "cluster": true, "hz": 6.6, "mob": "타락한 오크 전사"}
+{"t": 62.57, "kind": "bad_spot", "scan": 18, "frame": null, "why": "person_mark", "sec": 3.0, "n": 1, "rel": [-147, 57]}
+{"t": 62.57, "kind": "person_mark", "scan": 18, "frame": null, "by": "bar", "point": [372, 399]}
+{"t": 62.69, "kind": "target_pick", "scan": 18, "frame": null, "via": "guard", "dist": 34, "nearest_dist": 34, "zone_n": 3, "forced": false, "leader_dist": 154, "hovers": 1, "leader_nearest": 154, "skipped": [{"dist": 269, "lead": 158, "why": "person_mark", "hovers": 0}]}
+{"t": 62.75, "kind": "kill_next", "scan": 18, "frame": null, "ms": 377, "signal": "chat", "after": "fight"}
+{"t": 62.88, "kind": "drag_chat", "scan": 18, "frame": null, "target": [671, 366], "dist": 34, "weapon": "sword", "why": "first", "ms_total": 124, "fast": true, "fresh": true}
+{"t": 62.88, "kind": "engage_phase", "scan": 18, "frame": null, "detect_ms": 0, "probe_ms": 150, "drag_ms": 124, "engage_ms": 333, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 150, "settle_ms": 58}
+{"t": 62.99, "kind": "melee_attack", "scan": 18, "frame": null, "dist": 32, "target": [668, 365], "steps": 1}
+{"t": 62.99, "kind": "approach", "scan": 18, "frame": null, "ms": 446, "mode": "drag", "walk_clicks": 0, "d0": 35}
+{"t": 62.99, "kind": "lock_hit", "scan": 18, "frame": null, "why": "swing", "s": 0.18, "dist": 32}
+{"t": 63.02, "kind": "lock_left", "scan": 18, "frame": null, "why": "dead", "outcome": "chat_kill"}
+{"t": 63.03, "kind": "fight_end", "scan": 18, "frame": null, "outcome": "chat_kill", "detail": "타락한 오크 마법사", "seconds": 0.3, "anchor": [668, 365], "dist": 32, "melee": true, "kill_source": "chat", "box_seen_last_s": 0.0, "cursor_last": "attack", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 0, "mob_hp": null, "finisher": "self", "home_steps": 5.4, "cluster": false, "hz": 3.0, "mob": "타락한 오크 마법사"}
+{"t": 63.36, "kind": "target_pick", "scan": 19, "frame": "f_00054.jpg", "via": "guard", "dist": 35, "nearest_dist": 35, "zone_n": 3, "forced": false, "leader_dist": 155, "hovers": 1, "leader_nearest": 155, "skipped": []}
+{"t": 63.42, "kind": "kill_next", "scan": 19, "frame": "f_00054.jpg", "ms": 393, "signal": "chat", "after": "fight"}
+{"t": 63.55, "kind": "drag_chat", "scan": 19, "frame": "f_00054.jpg", "target": [673, 368], "dist": 35, "weapon": "sword", "why": "first", "ms_total": 126, "fast": true, "fresh": true}
+{"t": 63.55, "kind": "engage_phase", "scan": 19, "frame": "f_00054.jpg", "detect_ms": 0, "probe_ms": 108, "drag_ms": 126, "engage_ms": 292, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 108, "settle_ms": 58}
+{"t": 63.66, "kind": "melee_attack", "scan": 19, "frame": "f_00054.jpg", "dist": 32, "target": [668, 365], "steps": 1}
+{"t": 63.66, "kind": "approach", "scan": 19, "frame": "f_00054.jpg", "ms": 408, "mode": "drag", "walk_clicks": 0, "d0": 38}
+{"t": 63.66, "kind": "lock_hit", "scan": 19, "frame": "f_00054.jpg", "why": "swing", "s": 0.18, "dist": 32}
+{"t": 63.85, "kind": "hover_probe", "scan": 19, "frame": "f_00054.jpg", "cursor": "attack", "ms": 21}
+{"t": 64.13, "kind": "cpu_high", "scan": 19, "frame": "f_00054.jpg", "cpu_pct": 87, "detector_pct": 3}
+{"t": 64.15, "kind": "hover_probe", "scan": 19, "frame": "f_00054.jpg", "cursor": "attack", "ms": 42}
+{"t": 64.34, "kind": "hover_probe", "scan": 19, "frame": "f_00055.jpg", "cursor": "attack", "ms": 21}
+{"t": 64.66, "kind": "hover_probe", "scan": 19, "frame": "f_00055.jpg", "cursor": "attack", "ms": 21}
+{"t": 64.96, "kind": "hover_probe", "scan": 19, "frame": "f_00055.jpg", "cursor": "attack", "ms": 21}
+{"t": 65.27, "kind": "hover_probe", "scan": 19, "frame": "f_00055.jpg", "cursor": "attack", "ms": 21}
+{"t": 65.62, "kind": "hover_probe", "scan": 19, "frame": "f_00056.jpg", "cursor": "attack", "ms": 43}
+{"t": 65.76, "kind": "redrag", "scan": 19, "frame": "f_00056.jpg", "why": "no_progress", "foot": 43, "dist": 39, "s": 2.21}
+{"t": 66.14, "kind": "drag_chat", "scan": 19, "frame": "f_00056.jpg", "target": [673, 369], "dist": 39, "weapon": "sword", "why": "chat_kill", "ms_total": 144, "fast": true, "fresh": false}
+{"t": 66.42, "kind": "hover_probe", "scan": 19, "frame": "f_00056.jpg", "cursor": "attack", "ms": 22}
+{"t": 66.73, "kind": "hover_probe", "scan": 19, "frame": "f_00057.jpg", "cursor": "attack", "ms": 42}
+{"t": 67.03, "kind": "hover_probe", "scan": 19, "frame": "f_00057.jpg", "cursor": "attack", "ms": 47}
+{"t": 67.11, "kind": "leader_steps", "scan": 19, "frame": "f_00057.jpg", "steps": 5.3, "src": "screen"}
+{"t": 67.35, "kind": "hover_probe", "scan": 19, "frame": "f_00057.jpg", "cursor": "attack", "ms": 42}
+{"t": 67.57, "kind": "hover_probe", "scan": 19, "frame": "f_00057.jpg", "cursor": "attack", "ms": 25}
+{"t": 67.86, "kind": "hover_probe", "scan": 19, "frame": "f_00058.jpg", "cursor": "attack", "ms": 24}
+{"t": 68.09, "kind": "hover_probe", "scan": 19, "frame": "f_00058.jpg", "cursor": "attack", "ms": 40}
+{"t": 68.25, "kind": "redrag", "scan": 19, "frame": "f_00058.jpg", "why": "no_progress", "foot": 44, "dist": 41, "s": 2.1}
+{"t": 68.55, "kind": "drag_chat", "scan": 19, "frame": "f_00058.jpg", "target": [675, 366], "dist": 41, "weapon": "sword", "why": "chat_kill", "ms_total": 152, "fast": true, "fresh": false}
+{"t": 68.89, "kind": "hover_probe", "scan": 19, "frame": "f_00059.jpg", "cursor": "attack", "ms": 42}
+{"t": 69.08, "kind": "hover_probe", "scan": 19, "frame": "f_00059.jpg", "cursor": "attack", "ms": 26}
+{"t": 69.3, "kind": "hover_probe", "scan": 19, "frame": "f_00059.jpg", "cursor": "attack", "ms": 21}
+{"t": 69.6, "kind": "hover_probe", "scan": 19, "frame": "f_00059.jpg", "cursor": "attack", "ms": 51}
+{"t": 69.8, "kind": "hover_probe", "scan": 19, "frame": "f_00060.jpg", "cursor": "attack", "ms": 28}
+{"t": 69.81, "kind": "exp_tick", "scan": 19, "frame": "f_00060.jpg"}
+{"t": 69.85, "kind": "hover_probe", "scan": 19, "frame": "f_00060.jpg", "cursor": "attack", "ms": 42}
+{"t": 69.85, "kind": "redrag", "scan": 19, "frame": "f_00060.jpg", "why": "exp_tick", "foot": 38, "dist": 36, "s": 1.22}
+{"t": 69.99, "kind": "drag_chat", "scan": 19, "frame": "f_00060.jpg", "target": [674, 368], "dist": 36, "weapon": "sword", "why": "exp_tick", "ms_total": 144, "fast": true, "fresh": false}
+{"t": 70.15, "kind": "lock_left", "scan": 19, "frame": "f_00060.jpg", "why": "dead", "outcome": "chat_kill"}
+{"t": 70.15, "kind": "fight_end", "scan": 19, "frame": "f_00060.jpg", "outcome": "chat_kill", "detail": "타락한 오크 궁수", "seconds": 6.8, "anchor": [674, 366], "dist": 37, "melee": true, "kill_source": "chat", "box_seen_last_s": 0.2, "cursor_last": "attack", "spells": 0, "skipped": {"sword_gone": 2, "redrag_chat_kill": 2, "redrag_exp_tick": 1}, "clicks": 4, "walk_clicks": 0, "mob_hp": null, "finisher": "self", "home_steps": 5.4, "cluster": true, "hz": 6.5, "mob": "타락한 오크 궁수"}
+{"t": 70.46, "kind": "target_pick", "scan": 20, "frame": null, "via": "guard", "dist": 103, "nearest_dist": 72, "zone_n": 2, "forced": false, "leader_dist": 56, "hovers": 1, "leader_nearest": 56, "skipped": [{"dist": 72, "lead": 192, "why": "leader_order", "hovers": 0}]}
+{"t": 70.5, "kind": "kill_line", "scan": 20, "frame": null, "name": "타락한 두다-마라 오크", "fight": null}
+{"t": 70.52, "kind": "kill_next", "scan": 20, "frame": null, "ms": 371, "signal": "chat", "after": "fight"}
+{"t": 70.64, "kind": "drag_chat", "scan": 20, "frame": null, "target": [565, 310], "dist": 103, "weapon": "sword", "why": "first", "ms_total": 125, "fast": true, "fresh": true}
+{"t": 70.64, "kind": "engage_phase", "scan": 20, "frame": null, "detect_ms": 0, "probe_ms": 96, "drag_ms": 125, "engage_ms": 277, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 96, "settle_ms": 56}
+{"t": 70.8, "kind": "melee_attack", "scan": 20, "frame": "f_00061.jpg", "dist": 103, "target": [559, 317], "steps": 1}
+{"t": 70.8, "kind": "approach", "scan": 20, "frame": "f_00061.jpg", "ms": 432, "mode": "drag", "walk_clicks": 0, "d0": 85}
+{"t": 70.98, "kind": "hover_probe", "scan": 20, "frame": "f_00061.jpg", "cursor": "attack", "ms": 42}
+{"t": 71.24, "kind": "lock_hit", "scan": 20, "frame": "f_00061.jpg", "why": "swing", "s": 0.66, "dist": 108}
+{"t": 71.27, "kind": "hover_probe", "scan": 20, "frame": "f_00061.jpg", "cursor": "attack", "ms": 27}
+{"t": 71.48, "kind": "hover_probe", "scan": 20, "frame": "f_00061.jpg", "cursor": "attack", "ms": 21}
+{"t": 71.75, "kind": "hover_probe", "scan": 20, "frame": "f_00061.jpg", "cursor": "attack", "ms": 25}
+{"t": 72.08, "kind": "hover_probe", "scan": 20, "frame": "f_00062.jpg", "cursor": "attack", "ms": 22}
+{"t": 72.16, "kind": "leader_steps", "scan": 20, "frame": "f_00062.jpg", "steps": 5.4, "src": "screen"}
+{"t": 72.42, "kind": "hover_probe", "scan": 20, "frame": "f_00062.jpg", "cursor": "attack", "ms": 46}
+{"t": 72.63, "kind": "hover_probe", "scan": 20, "frame": "f_00062.jpg", "cursor": "attack", "ms": 42}
+{"t": 72.96, "kind": "hover_probe", "scan": 20, "frame": "f_00063.jpg", "cursor": "attack", "ms": 28}
+{"t": 72.97, "kind": "redrag", "scan": 20, "frame": "f_00063.jpg", "why": "no_progress", "foot": 88, "dist": 105, "s": 2.29}
+{"t": 73.25, "kind": "drag_chat", "scan": 20, "frame": "f_00063.jpg", "target": [568, 307], "dist": 105, "weapon": "sword", "why": "chat_kill", "ms_total": 147, "fast": true, "fresh": false}
+{"t": 73.25, "kind": "exp_tick", "scan": 20, "frame": "f_00063.jpg"}
+{"t": 73.3, "kind": "hover_probe", "scan": 20, "frame": "f_00063.jpg", "cursor": "corpse", "ms": 42}
+{"t": 73.33, "kind": "lock_left", "scan": 20, "frame": "f_00063.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 73.37, "kind": "fight_end", "scan": 20, "frame": "f_00063.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 2.9, "anchor": [568, 307], "dist": 103, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.1, "cursor_last": "corpse", "spells": 0, "skipped": {"sword_gone": 1, "redrag_chat_kill": 1}, "clicks": 2, "walk_clicks": 0, "mob_hp": null, "finisher": "team", "home_steps": 5.4, "cluster": true, "hz": 5.9, "mob": null}
+{"t": 73.55, "kind": "detect_stats", "scan": 20, "frame": "f_00063.jpg", "cpu_pct": 88, "size": 640, "provider": "DmlExecutionProvider", "fight_size": 640, "night": false, "near_size": 320, "fight_hz": 6.1, "probe_interval_ms": 299, "detect_ms": 64, "cpu_why": "process cpu 87%, detector 3%: the bot's own work - detection rate kept, ring / plan hovers slowed", "load": {"detector_pct": 5, "bot_pct": 83, "threads": {"session-226c7d92": 61, "MainThread": 22, "detector": 5}, "probes": 145, "ring_probes": 0}, "search": {"ms": 39, "fps": 1.17, "duty": 0.19, "boxes_per_frame": 4.24, "threads": 4, "max_fps": 4, "fps_why": "config detect_fps", "near_runs": 10, "near_ms": 16.5, "near_boxes_per_frame": 2.3, "ms_total": 42}, "fight": {"ms": 45, "fps": 4.7, "duty": 0.6, "boxes_per_frame": 5.55, "threads": 2, "max_fps": 6, "fps_why": "gpu", "near_runs": 282, "near_ms": 18.5, "near_boxes_per_frame": 2.86, "ms_total": 64}}
+{"t": 73.66, "kind": "target_pick", "scan": 21, "frame": null, "via": "guard", "dist": 106, "nearest_dist": 106, "zone_n": 1, "forced": false, "leader_dist": 228, "hovers": 1, "leader_nearest": 228, "skipped": []}
+{"t": 73.72, "kind": "kill_next", "scan": 21, "frame": null, "ms": 488, "signal": "exp", "after": "fight"}
+{"t": 73.84, "kind": "drag_chat", "scan": 21, "frame": null, "target": [745, 369], "dist": 106, "weapon": "sword", "why": "first", "ms_total": 126, "fast": true, "fresh": true}
+{"t": 73.84, "kind": "engage_phase", "scan": 21, "frame": null, "detect_ms": 0, "probe_ms": 105, "drag_ms": 126, "engage_ms": 285, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 105, "settle_ms": 55}
+{"t": 74.13, "kind": "melee_attack", "scan": 21, "frame": "f_00064.jpg", "dist": 95, "target": [734, 369], "steps": 1}
+{"t": 74.13, "kind": "approach", "scan": 21, "frame": "f_00064.jpg", "ms": 575, "mode": "drag", "walk_clicks": 0, "d0": 107}
+{"t": 74.2, "kind": "hover_probe", "scan": 21, "frame": "f_00064.jpg", "cursor": "alive", "ms": 64}
+{"t": 74.26, "kind": "cpu_high", "scan": 21, "frame": "f_00064.jpg", "cpu_pct": 93, "detector_pct": 7}
+{"t": 74.33, "kind": "lock_hit", "scan": 21, "frame": "f_00064.jpg", "why": "swing", "s": 0.56, "dist": 54}
+{"t": 74.36, "kind": "hover_probe", "scan": 21, "frame": "f_00064.jpg", "cursor": "attack", "ms": 21}
+{"t": 74.66, "kind": "hover_probe", "scan": 21, "frame": "f_00064.jpg", "cursor": "attack", "ms": 21}
+{"t": 74.93, "kind": "hover_probe", "scan": 21, "frame": "f_00064.jpg", "cursor": "attack", "ms": 21}
+{"t": 75.13, "kind": "hover_probe", "scan": 21, "frame": "f_00065.jpg", "cursor": "attack", "ms": 21}
+{"t": 75.4, "kind": "hover_probe", "scan": 21, "frame": "f_00065.jpg", "cursor": "attack", "ms": 22}
+{"t": 75.63, "kind": "hover_probe", "scan": 21, "frame": "f_00065.jpg", "cursor": "attack", "ms": 24}
+{"t": 75.95, "kind": "hover_probe", "scan": 21, "frame": "f_00065.jpg", "cursor": "attack", "ms": 44}
+{"t": 76.18, "kind": "hover_probe", "scan": 21, "frame": "f_00066.jpg", "cursor": "attack", "ms": 25}
+{"t": 76.45, "kind": "hover_probe", "scan": 21, "frame": "f_00066.jpg", "cursor": "attack", "ms": 20}
+{"t": 76.82, "kind": "hover_probe", "scan": 21, "frame": "f_00066.jpg", "cursor": "attack", "ms": 21}
+{"t": 77.13, "kind": "hover_probe", "scan": 21, "frame": "f_00066.jpg", "cursor": "attack", "ms": 29}
+{"t": 77.23, "kind": "leader_steps", "scan": 21, "frame": "f_00066.jpg", "steps": 8.8, "src": "screen"}
+{"t": 77.35, "kind": "hover_probe", "scan": 21, "frame": "f_00067.jpg", "cursor": "attack", "ms": 48}
+{"t": 77.5, "kind": "redrag", "scan": 21, "frame": "f_00067.jpg", "why": "no_progress", "foot": 46, "dist": 41, "s": 3.63}
+{"t": 77.64, "kind": "drag_chat", "scan": 21, "frame": "f_00067.jpg", "target": [680, 373], "dist": 41, "weapon": "sword", "why": "no_progress", "ms_total": 146, "fast": true, "fresh": false}
+{"t": 77.96, "kind": "hover_probe", "scan": 21, "frame": "f_00067.jpg", "cursor": "attack", "ms": 43}
+{"t": 78.26, "kind": "hover_probe", "scan": 21, "frame": "f_00067.jpg", "cursor": "attack", "ms": 21}
+{"t": 78.42, "kind": "exp_tick", "scan": 21, "frame": "f_00068.jpg"}
+{"t": 78.44, "kind": "hover_probe", "scan": 21, "frame": "f_00068.jpg", "cursor": "corpse", "ms": 22}
+{"t": 78.48, "kind": "lock_left", "scan": 21, "frame": "f_00068.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 78.52, "kind": "fight_end", "scan": 21, "frame": "f_00068.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 4.8, "anchor": [675, 373], "dist": 36, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.0, "cursor_last": "corpse", "spells": 0, "skipped": {"redrag_no_progress": 1}, "clicks": 2, "walk_clicks": 0, "mob_hp": null, "finisher": "unknown", "home_steps": 8.8, "cluster": true, "hz": 6.4, "mob": null}
+{"t": 78.96, "kind": "hard_case", "scan": 22, "frame": null, "point": [380, 309], "hc_kind": "negative", "src": "hover_ground"}
+{"t": 78.96, "kind": "bad_spot", "scan": 22, "frame": null, "why": "hover_miss", "sec": 3.0, "n": 1, "rel": [-59, -33]}
+{"t": 79.03, "kind": "target_pick", "scan": 22, "frame": null, "via": "guard", "dist": 317, "nearest_dist": 270, "zone_n": 2, "forced": false, "leader_dist": 131, "hovers": 2, "leader_nearest": 68, "skipped": [{"dist": 270, "lead": 68, "why": "hover_miss", "hovers": 1}]}
+{"t": 79.09, "kind": "kill_next", "scan": 22, "frame": null, "ms": 603, "signal": "exp", "after": "fight"}
+{"t": 79.22, "kind": "drag_chat", "scan": 22, "frame": null, "target": [355, 242], "dist": 317, "weapon": "sword", "why": "first", "ms_total": 133, "fast": true, "fresh": true}
+{"t": 79.22, "kind": "engage_phase", "scan": 22, "frame": null, "detect_ms": 0, "probe_ms": 335, "drag_ms": 133, "engage_ms": 523, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 335, "settle_ms": 54}
+{"t": 79.35, "kind": "lock_kept", "scan": 22, "frame": null, "dist": 305, "closer": 93, "hurt": false}
+{"t": 79.55, "kind": "hover_probe", "scan": 22, "frame": "f_00069.jpg", "cursor": "alive", "ms": 63}
+{"t": 79.73, "kind": "hover_probe", "scan": 22, "frame": "f_00069.jpg", "cursor": "attack", "ms": 44}
+{"t": 80.06, "kind": "hover_probe", "scan": 22, "frame": "f_00069.jpg", "cursor": "attack", "ms": 43}
+{"t": 80.21, "kind": "drag_no_walk", "scan": 22, "frame": "f_00069.jpg", "dist": 234, "foot": 221, "s": 0.62, "n": 1}
+{"t": 81.03, "kind": "walk_no_move", "scan": 22, "frame": "f_00070.jpg", "dist": 221, "s": 0.67, "clicks": 2}
+{"t": 82.13, "kind": "detour", "scan": 22, "frame": "f_00070.jpg", "point": [567, 353], "moved": 90, "arrived": false, "shift": 1, "s": 1.0, "dist": 204}
+{"t": 82.29, "kind": "drag_chat", "scan": 22, "frame": "f_00070.jpg", "target": [435, 353], "dist": 234, "weapon": "sword", "why": "walk_drag", "ms_total": 152, "fast": true, "fresh": false}
+{"t": 82.34, "kind": "leader_steps", "scan": 22, "frame": "f_00070.jpg", "steps": 7.0, "src": "screen"}
+{"t": 82.41, "kind": "exp_tick", "scan": 22, "frame": "f_00071.jpg"}
+{"t": 82.47, "kind": "reanchor", "scan": 22, "frame": "f_00071.jpg", "from": [435, 353], "to": [429, 315], "px": 39}
+{"t": 82.49, "kind": "hover_probe", "scan": 22, "frame": "f_00071.jpg", "cursor": "alive", "ms": 78}
+{"t": 82.52, "kind": "lock_left", "scan": 22, "frame": "f_00071.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 82.56, "kind": "fight_end", "scan": 22, "frame": "f_00071.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 3.5, "anchor": [435.6911362398071, 353.31137833910253], "dist": 206, "melee": false, "kill_source": "corpse", "box_seen_last_s": 0.0, "cursor_last": "ground", "spells": 0, "skipped": {"redrag_walk_drag": 1}, "clicks": 2, "walk_clicks": 3, "mob_hp": null, "finisher": "unknown", "home_steps": 7.0, "cluster": true, "hz": 3.2, "mob": null}
+{"t": 82.65, "kind": "leader_jump", "scan": 22, "frame": "f_00071.jpg", "steps": 7.6, "kept": 13.7, "src": "screen"}
+{"t": 82.82, "kind": "target_pick", "scan": 23, "frame": null, "via": "guard", "dist": 137, "nearest_dist": 137, "zone_n": 2, "forced": false, "leader_dist": 41, "hovers": 1, "leader_nearest": 41, "skipped": []}
+{"t": 82.88, "kind": "kill_next", "scan": 23, "frame": null, "ms": 360, "signal": "exp", "after": "fight"}
+{"t": 83.01, "kind": "drag_chat", "scan": 23, "frame": null, "target": [503, 386], "dist": 137, "weapon": "sword", "why": "first", "ms_total": 125, "fast": true, "fresh": true}
+{"t": 83.01, "kind": "engage_phase", "scan": 23, "frame": null, "detect_ms": 0, "probe_ms": 96, "drag_ms": 125, "engage_ms": 277, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 96, "settle_ms": 56}
+{"t": 83.07, "kind": "leader_jump", "scan": 23, "frame": null, "steps": 7.1, "kept": 13.7, "src": "screen"}
+{"t": 83.16, "kind": "melee_attack", "scan": 23, "frame": null, "dist": 89, "target": [553, 401], "steps": 1}
+{"t": 83.16, "kind": "approach", "scan": 23, "frame": null, "ms": 429, "mode": "drag", "walk_clicks": 0, "d0": 142}
+{"t": 83.33, "kind": "hover_probe", "scan": 23, "frame": null, "cursor": "attack", "ms": 42}
+{"t": 83.47, "kind": "lock_hit", "scan": 23, "frame": "f_00072.jpg", "why": "swing", "s": 0.51, "dist": 49}
+{"t": 83.62, "kind": "hover_probe", "scan": 23, "frame": "f_00072.jpg", "cursor": "attack", "ms": 27}
+{"t": 83.93, "kind": "hover_probe", "scan": 23, "frame": "f_00072.jpg", "cursor": "attack", "ms": 23}
+{"t": 84.14, "kind": "hover_probe", "scan": 23, "frame": "f_00072.jpg", "cursor": "attack", "ms": 36}
+{"t": 84.44, "kind": "hover_probe", "scan": 23, "frame": "f_00072.jpg", "cursor": "attack", "ms": 22}
+{"t": 84.84, "kind": "reanchor", "scan": 23, "frame": "f_00073.jpg", "from": [591, 390], "to": [614, 366], "px": 33}
+{"t": 84.86, "kind": "hover_probe", "scan": 23, "frame": "f_00073.jpg", "cursor": "attack", "ms": 126}
+{"t": 85.04, "kind": "hover_probe", "scan": 23, "frame": "f_00073.jpg", "cursor": "attack", "ms": 42}
+{"t": 85.18, "kind": "redrag", "scan": 23, "frame": "f_00073.jpg", "why": "no_progress", "foot": 31, "dist": 29, "s": 2.17}
+{"t": 85.48, "kind": "drag_chat", "scan": 23, "frame": "f_00073.jpg", "target": [598, 349], "dist": 29, "weapon": "sword", "why": "exp_tick", "ms_total": 147, "fast": true, "fresh": false}
+{"t": 85.83, "kind": "hover_probe", "scan": 23, "frame": "f_00074.jpg", "cursor": "attack", "ms": 64}
+{"t": 86.03, "kind": "hover_probe", "scan": 23, "frame": "f_00074.jpg", "cursor": "attack", "ms": 22}
+{"t": 86.37, "kind": "hover_probe", "scan": 23, "frame": "f_00074.jpg", "cursor": "attack", "ms": 63}
+{"t": 86.64, "kind": "hover_probe", "scan": 23, "frame": "f_00074.jpg", "cursor": "attack", "ms": 43}
+{"t": 86.87, "kind": "hover_probe", "scan": 23, "frame": "f_00075.jpg", "cursor": "attack", "ms": 63}
+{"t": 86.89, "kind": "exp_tick", "scan": 23, "frame": "f_00075.jpg"}
+{"t": 86.93, "kind": "hover_probe", "scan": 23, "frame": "f_00075.jpg", "cursor": "attack", "ms": 42}
+{"t": 86.93, "kind": "redrag", "scan": 23, "frame": "f_00075.jpg", "why": "exp_tick", "foot": 53, "dist": 41, "s": 1.32}
+{"t": 87.08, "kind": "drag_chat", "scan": 23, "frame": "f_00075.jpg", "target": [599, 383], "dist": 41, "weapon": "sword", "why": "exp_tick", "ms_total": 145, "fast": true, "fresh": false}
+{"t": 87.39, "kind": "hover_probe", "scan": 23, "frame": "f_00075.jpg", "cursor": "attack", "ms": 44}
+{"t": 87.46, "kind": "leader_steps", "scan": 23, "frame": "f_00075.jpg", "steps": 7.1, "src": "screen"}
+{"t": 87.6, "kind": "hover_probe", "scan": 23, "frame": "f_00075.jpg", "cursor": "attack", "ms": 42}
+{"t": 87.97, "kind": "hover_probe", "scan": 23, "frame": "f_00076.jpg", "cursor": "attack", "ms": 43}
+{"t": 88.29, "kind": "hover_probe", "scan": 23, "frame": "f_00076.jpg", "cursor": "attack", "ms": 21}
+{"t": 88.59, "kind": "hover_probe", "scan": 23, "frame": "f_00076.jpg", "cursor": "attack", "ms": 22}
+{"t": 88.88, "kind": "hover_probe", "scan": 23, "frame": "f_00076.jpg", "cursor": "attack", "ms": 21}
+{"t": 89.14, "kind": "hover_probe", "scan": 23, "frame": "f_00077.jpg", "cursor": "attack", "ms": 45}
+{"t": 89.15, "kind": "redrag", "scan": 23, "frame": "f_00077.jpg", "why": "no_progress", "foot": 76, "dist": 47, "s": 2.02}
+{"t": 89.44, "kind": "drag_chat", "scan": 23, "frame": "f_00077.jpg", "target": [621, 429], "dist": 47, "weapon": "sword", "why": "exp_tick", "ms_total": 156, "fast": true, "fresh": false}
+{"t": 89.76, "kind": "hover_probe", "scan": 23, "frame": "f_00077.jpg", "cursor": "attack", "ms": 42}
+{"t": 90.14, "kind": "hover_probe", "scan": 23, "frame": "f_00078.jpg", "cursor": "attack", "ms": 53}
+{"t": 90.43, "kind": "hover_probe", "scan": 23, "frame": "f_00078.jpg", "cursor": "attack", "ms": 21}
+{"t": 90.67, "kind": "hover_probe", "scan": 23, "frame": "f_00078.jpg", "cursor": "attack", "ms": 20}
+{"t": 90.96, "kind": "hover_probe", "scan": 23, "frame": "f_00078.jpg", "cursor": "attack", "ms": 21}
+{"t": 90.98, "kind": "exp_tick", "scan": 23, "frame": "f_00078.jpg"}
+{"t": 91.02, "kind": "hover_probe", "scan": 23, "frame": "f_00078.jpg", "cursor": "attack", "ms": 42}
+{"t": 91.02, "kind": "redrag", "scan": 23, "frame": "f_00078.jpg", "why": "exp_tick", "foot": 58, "dist": 51, "s": 1.49}
+{"t": 91.18, "kind": "drag_chat", "scan": 23, "frame": "f_00078.jpg", "target": [589, 378], "dist": 51, "weapon": "sword", "why": "exp_tick", "ms_total": 161, "fast": true, "fresh": false}
+{"t": 91.51, "kind": "hover_probe", "scan": 23, "frame": "f_00079.jpg", "cursor": "alive", "ms": 63}
+{"t": 91.72, "kind": "hover_probe", "scan": 23, "frame": "f_00079.jpg", "cursor": "alive", "ms": 64}
+{"t": 91.92, "kind": "hover_probe", "scan": 23, "frame": "f_00079.jpg", "cursor": "alive", "ms": 63}
+{"t": 92.13, "kind": "hover_probe", "scan": 23, "frame": "f_00079.jpg", "cursor": "alive", "ms": 74}
+{"t": 92.35, "kind": "hover_probe", "scan": 23, "frame": "f_00079.jpg", "cursor": "alive", "ms": 65}
+{"t": 92.56, "kind": "hover_probe", "scan": 23, "frame": "f_00080.jpg", "cursor": "attack", "ms": 43}
+{"t": 92.64, "kind": "leader_steps", "scan": 23, "frame": "f_00080.jpg", "steps": 3.9, "src": "screen"}
+{"t": 92.76, "kind": "hover_probe", "scan": 23, "frame": "f_00080.jpg", "cursor": "corpse", "ms": 22}
+{"t": 92.79, "kind": "lock_left", "scan": 23, "frame": "f_00080.jpg", "why": "dead", "outcome": "corpse_cursor"}
+{"t": 92.83, "kind": "fight_end", "scan": 23, "frame": "f_00080.jpg", "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 10.0, "anchor": [634, 342], "dist": 38, "melee": false, "kill_source": "corpse", "box_seen_last_s": 0.1, "cursor_last": "corpse", "spells": 0, "skipped": {"sword_gone": 2, "redrag_exp_tick": 4}, "clicks": 5, "walk_clicks": 0, "mob_hp": null, "finisher": "team", "home_steps": 3.9, "cluster": true, "hz": 6.2, "mob": null}
+{"t": 93.02, "kind": "bad_spot", "scan": 24, "frame": null, "why": "person_mark", "sec": 3.0, "n": 1, "rel": [-144, -15]}
+{"t": 93.02, "kind": "person_mark", "scan": 24, "frame": null, "by": "bar", "point": [575, 347]}
+{"t": 93.09, "kind": "target_pick", "scan": 24, "frame": null, "via": "guard", "dist": 129, "nearest_dist": 73, "zone_n": 2, "forced": false, "leader_dist": 51, "hovers": 1, "leader_nearest": 51, "skipped": [{"dist": 73, "lead": 145, "why": "person_mark", "hovers": 0}]}
+{"t": 93.15, "kind": "kill_next", "scan": 24, "frame": null, "ms": 361, "signal": "cursor", "after": "fight"}
+{"t": 93.28, "kind": "drag_chat", "scan": 24, "frame": null, "target": [760, 332], "dist": 129, "weapon": "sword", "why": "first", "ms_total": 131, "fast": true, "fresh": true}
+{"t": 93.28, "kind": "engage_phase", "scan": 24, "frame": null, "detect_ms": 0, "probe_ms": 100, "drag_ms": 131, "engage_ms": 287, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 100, "settle_ms": 57}
+{"t": 93.58, "kind": "hover_probe", "scan": 24, "frame": "f_00081.jpg", "cursor": "attack", "ms": 42}
+{"t": 93.9, "kind": "hover_probe", "scan": 24, "frame": "f_00081.jpg", "cursor": "attack", "ms": 43}
+{"t": 93.92, "kind": "drag_no_walk", "scan": 24, "frame": "f_00081.jpg", "dist": 126, "foot": 120, "s": 0.62, "n": 1}
+{"t": 94.43, "kind": "leader_jump", "scan": 24, "frame": "f_00081.jpg", "steps": 3.4, "kept": 1.0, "src": "screen"}
+{"t": 96.19, "kind": "lock_left", "scan": 24, "frame": "f_00083.jpg", "why": "dead", "outcome": "gone"}
+{"t": 96.23, "kind": "fight_end", "scan": 24, "frame": "f_00083.jpg", "outcome": "gone", "detail": "lock lost while walking to it, 77px", "seconds": 3.1, "anchor": [645.7421966477955, 273.27806136798705], "dist": 126, "melee": false, "kill_source": "none", "box_seen_last_s": 0.1, "cursor_last": "attack", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 2, "mob_hp": null, "finisher": "team", "home_steps": 1.9, "cluster": false, "hz": 5.2, "mob": null}
+{"t": 96.51, "kind": "target_pick", "scan": 25, "frame": null, "via": "guard", "dist": 53, "nearest_dist": 53, "zone_n": 1, "forced": false, "leader_dist": 118, "hovers": 1, "leader_nearest": 118, "skipped": []}
+{"t": 96.57, "kind": "switch_after_loss", "scan": 25, "frame": null, "ms": 1639, "why": "gone"}
+{"t": 96.57, "kind": "kill_next", "scan": 25, "frame": null, "ms": 481, "signal": "box", "after": "fight"}
+{"t": 96.7, "kind": "drag_chat", "scan": 25, "frame": null, "target": [693, 373], "dist": 53, "weapon": "sword", "why": "first", "ms_total": 124, "fast": true, "fresh": true}
+{"t": 96.7, "kind": "engage_phase", "scan": 25, "frame": null, "detect_ms": 0, "probe_ms": 108, "drag_ms": 124, "engage_ms": 297, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 108, "settle_ms": 65}
+{"t": 96.82, "kind": "melee_attack", "scan": 25, "frame": "f_00084.jpg", "dist": 52, "target": [691, 370], "steps": 1}
+{"t": 96.82, "kind": "approach", "scan": 25, "frame": "f_00084.jpg", "ms": 419, "mode": "drag", "walk_clicks": 0, "d0": 58}
+{"t": 96.98, "kind": "hover_probe", "scan": 25, "frame": "f_00084.jpg", "cursor": "attack", "ms": 21}
+{"t": 97.13, "kind": "lock_hit", "scan": 25, "frame": "f_00084.jpg", "why": "swing", "s": 0.49, "dist": 44}
+{"t": 97.3, "kind": "hover_probe", "scan": 25, "frame": "f_00084.jpg", "cursor": "attack", "ms": 44}
+{"t": 97.66, "kind": "hover_probe", "scan": 25, "frame": "f_00084.jpg", "cursor": "attack", "ms": 42}
+{"t": 97.73, "kind": "leader_steps", "scan": 25, "frame": "f_00084.jpg", "steps": 1.9, "src": "screen"}
+{"t": 97.96, "kind": "hover_probe", "scan": 25, "frame": "f_00085.jpg", "cursor": "attack", "ms": 30}
+{"t": 98.27, "kind": "hover_probe", "scan": 25, "frame": "f_00085.jpg", "cursor": "attack", "ms": 27}
+{"t": 98.64, "kind": "hover_probe", "scan": 25, "frame": "f_00085.jpg", "cursor": "attack", "ms": 59}
+{"t": 98.85, "kind": "hover_probe", "scan": 25, "frame": "f_00085.jpg", "cursor": "attack", "ms": 21}
+{"t": 98.86, "kind": "redrag", "scan": 25, "frame": "f_00085.jpg", "why": "no_progress", "foot": 49, "dist": 48, "s": 2.13}
+{"t": 99.01, "kind": "drag_chat", "scan": 25, "frame": "f_00085.jpg", "target": [685, 365], "dist": 48, "weapon": "sword", "why": "no_progress", "ms_total": 148, "fast": true, "fresh": false}
+{"t": 99.17, "kind": "exp_tick", "scan": 25, "frame": "f_00086.jpg"}
+{"t": 99.21, "kind": "hover_probe", "scan": 25, "frame": "f_00086.jpg", "cursor": "attack", "ms": 42}
+{"t": 99.21, "kind": "redrag", "scan": 25, "frame": "f_00086.jpg", "why": "exp_tick", "foot": 68, "dist": 63, "s": 0.15}
+{"t": 99.36, "kind": "drag_chat", "scan": 25, "frame": "f_00086.jpg", "target": [703, 375], "dist": 63, "weapon": "sword", "why": "exp_tick", "ms_total": 149, "fast": true, "fresh": false}
+{"t": 99.65, "kind": "hover_probe", "scan": 25, "frame": "f_00086.jpg", "cursor": "attack", "ms": 22}
+{"t": 99.9, "kind": "hover_probe", "scan": 25, "frame": "f_00086.jpg", "cursor": "attack", "ms": 44}
+{"t": 100.1, "kind": "hover_probe", "scan": 25, "frame": "f_00086.jpg", "cursor": "attack", "ms": 47}
+{"t": 100.31, "kind": "hover_probe", "scan": 25, "frame": "f_00087.jpg", "cursor": "attack", "ms": 22}
+{"t": 100.61, "kind": "hover_probe", "scan": 25, "frame": "f_00087.jpg", "cursor": "attack", "ms": 21}
+{"t": 100.91, "kind": "hover_probe", "scan": 25, "frame": "f_00087.jpg", "cursor": "attack", "ms": 21}
+{"t": 101.2, "kind": "hover_probe", "scan": 25, "frame": "f_00087.jpg", "cursor": "attack", "ms": 23}
+{"t": 101.55, "kind": "hover_probe", "scan": 25, "frame": "f_00088.jpg", "cursor": "attack", "ms": 43}
+{"t": 101.87, "kind": "hover_probe", "scan": 25, "frame": "f_00088.jpg", "cursor": "attack", "ms": 24}
+{"t": 102.11, "kind": "hover_probe", "scan": 25, "frame": "f_00088.jpg", "cursor": "attack", "ms": 41}
+{"t": 102.49, "kind": "reanchor", "scan": 25, "frame": "f_00089.jpg", "from": [680, 375], "to": [708, 399], "px": 37}
+{"t": 102.51, "kind": "hover_probe", "scan": 25, "frame": "f_00089.jpg", "cursor": "attack", "ms": 105}
+{"t": 102.66, "kind": "hover_probe", "scan": 25, "frame": "f_00089.jpg", "cursor": "attack", "ms": 20}
+{"t": 102.86, "kind": "leader_steps", "scan": 25, "frame": "f_00089.jpg", "steps": 1.9, "src": "screen"}
+{"t": 103.0, "kind": "hover_probe", "scan": 25, "frame": "f_00089.jpg", "cursor": "attack", "ms": 80}
+{"t": 103.16, "kind": "hover_probe", "scan": 25, "frame": "f_00089.jpg", "cursor": "attack", "ms": 22}
+{"t": 103.42, "kind": "hover_probe", "scan": 25, "frame": "f_00090.jpg", "cursor": "attack", "ms": 21}
+{"t": 103.65, "kind": "hover_probe", "scan": 25, "frame": "f_00090.jpg", "cursor": "attack", "ms": 42}
+{"t": 103.93, "kind": "hover_probe", "scan": 25, "frame": "f_00090.jpg", "cursor": "attack", "ms": 26}
+{"t": 104.17, "kind": "hover_probe", "scan": 25, "frame": "f_00090.jpg", "cursor": "corpse", "ms": 21}
+{"t": 104.21, "kind": "lock_left", "scan": 25, "frame": "f_00090.jpg", "why": "dead", "outcome": "corpse_cursor"}
+{"t": 104.25, "kind": "fight_end", "scan": 25, "frame": "f_00090.jpg", "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 7.7, "anchor": [697, 372], "dist": 58, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.1, "cursor_last": "corpse", "spells": 0, "skipped": {"redrag_no_progress": 1, "redrag_exp_tick": 1}, "clicks": 3, "walk_clicks": 0, "mob_hp": null, "finisher": "team", "home_steps": 1.9, "cluster": true, "hz": 6.4, "mob": null}
+{"t": 104.42, "kind": "cpu_high", "scan": 25, "frame": "f_00090.jpg", "cpu_pct": 93, "detector_pct": 6}
+{"t": 104.44, "kind": "abandoned_alive", "scan": 26, "frame": "f_00091.jpg", "outcome": "gone", "rel": [47, -29]}
+{"t": 104.54, "kind": "target_reject", "scan": 26, "frame": "f_00091.jpg", "why": "player_leader", "point": [627, 267]}
+{"t": 104.54, "kind": "bad_spot", "scan": 26, "frame": "f_00091.jpg", "why": "person", "sec": 3.0, "n": 1, "rel": [28, -35]}
+{"t": 104.63, "kind": "target_pick", "scan": 26, "frame": "f_00091.jpg", "via": "guard", "dist": 132, "nearest_dist": 62, "zone_n": 4, "forced": false, "leader_dist": 93, "hovers": 2, "leader_nearest": 45, "skipped": [{"dist": 114, "lead": 45, "why": "person", "hovers": 1}, {"dist": 140, "lead": 88, "why": "leader_order", "hovers": 0}, {"dist": 62, "lead": 124, "why": "leader_order", "hovers": 0}]}
+{"t": 104.69, "kind": "kill_next", "scan": 26, "frame": "f_00091.jpg", "ms": 481, "signal": "cursor", "after": "fight"}
+{"t": 104.81, "kind": "drag_chat", "scan": 26, "frame": "f_00091.jpg", "target": [678, 254], "dist": 132, "weapon": "sword", "why": "first", "ms_total": 127, "fast": true, "fresh": true}
+{"t": 104.81, "kind": "engage_phase", "scan": 26, "frame": "f_00091.jpg", "detect_ms": 0, "probe_ms": 193, "drag_ms": 127, "engage_ms": 374, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 193, "settle_ms": 54}
+{"t": 104.94, "kind": "melee_attack", "scan": 26, "frame": "f_00091.jpg", "dist": 137, "target": [688, 252], "steps": 1}
+{"t": 104.94, "kind": "approach", "scan": 26, "frame": "f_00091.jpg", "ms": 498, "mode": "drag", "walk_clicks": 0, "d0": 103}
+{"t": 104.96, "kind": "lock_kept", "scan": 26, "frame": "f_00091.jpg", "dist": 137, "closer": 63, "hurt": false}
+{"t": 105.1, "kind": "hover_probe", "scan": 26, "frame": "f_00091.jpg", "cursor": "attack", "ms": 39}
+{"t": 105.28, "kind": "hover_probe", "scan": 26, "frame": "f_00091.jpg", "cursor": "attack", "ms": 21}
+{"t": 105.49, "kind": "hover_probe", "scan": 26, "frame": "f_00092.jpg", "cursor": "attack", "ms": 22}
+{"t": 105.63, "kind": "lock_hit", "scan": 26, "frame": "f_00092.jpg", "why": "swing", "s": 0.87, "dist": 128}
+{"t": 105.8, "kind": "hover_probe", "scan": 26, "frame": "f_00092.jpg", "cursor": "attack", "ms": 21}
+{"t": 106.14, "kind": "hover_probe", "scan": 26, "frame": "f_00092.jpg", "cursor": "attack", "ms": 42}
+{"t": 106.43, "kind": "hover_probe", "scan": 26, "frame": "f_00092.jpg", "cursor": "attack", "ms": 21}
+{"t": 106.67, "kind": "hover_probe", "scan": 26, "frame": "f_00093.jpg", "cursor": "attack", "ms": 23}
+{"t": 106.89, "kind": "hover_probe", "scan": 26, "frame": "f_00093.jpg", "cursor": "attack", "ms": 42}
+{"t": 106.9, "kind": "exp_tick", "scan": 26, "frame": "f_00093.jpg"}
+{"t": 106.94, "kind": "hover_probe", "scan": 26, "frame": "f_00093.jpg", "cursor": "attack", "ms": 42}
+{"t": 106.94, "kind": "redrag", "scan": 26, "frame": "f_00093.jpg", "why": "exp_tick", "foot": 56, "dist": 84, "s": 2.03}
+{"t": 107.1, "kind": "drag_chat", "scan": 26, "frame": "f_00093.jpg", "target": [667, 311], "dist": 84, "weapon": "sword", "why": "exp_tick", "ms_total": 154, "fast": true, "fresh": false}
+{"t": 107.43, "kind": "hover_probe", "scan": 26, "frame": "f_00093.jpg", "cursor": "attack", "ms": 21}
+{"t": 107.78, "kind": "reanchor", "scan": 26, "frame": "f_00094.jpg", "from": [663, 294], "to": [681, 296], "px": 18}
+{"t": 107.8, "kind": "hover_probe", "scan": 26, "frame": "f_00094.jpg", "cursor": "attack", "ms": 74}
+{"t": 107.9, "kind": "leader_steps", "scan": 26, "frame": "f_00094.jpg", "steps": 1.9, "src": "screen"}
+{"t": 108.0, "kind": "hover_probe", "scan": 26, "frame": "f_00094.jpg", "cursor": "attack", "ms": 44}
+{"t": 108.32, "kind": "hover_probe", "scan": 26, "frame": "f_00094.jpg", "cursor": "attack", "ms": 46}
+{"t": 108.63, "kind": "hover_probe", "scan": 26, "frame": "f_00095.jpg", "cursor": "attack", "ms": 21}
+{"t": 108.94, "kind": "hover_probe", "scan": 26, "frame": "f_00095.jpg", "cursor": "attack", "ms": 47}
+{"t": 109.11, "kind": "hover_probe", "scan": 26, "frame": "f_00095.jpg", "cursor": "attack", "ms": 23}
+{"t": 109.43, "kind": "hover_probe", "scan": 26, "frame": "f_00095.jpg", "cursor": "attack", "ms": 44}
+{"t": 109.63, "kind": "hover_probe", "scan": 26, "frame": "f_00096.jpg", "cursor": "attack", "ms": 21}
+{"t": 109.9, "kind": "hover_probe", "scan": 26, "frame": "f_00096.jpg", "cursor": "corpse", "ms": 23}
+{"t": 109.95, "kind": "lock_left", "scan": 26, "frame": "f_00096.jpg", "why": "dead", "outcome": "corpse_cursor"}
+{"t": 110.01, "kind": "fight_end", "scan": 26, "frame": "f_00096.jpg", "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 5.3, "anchor": [638.8610172077399, 265.04123606524024], "dist": 115, "melee": false, "kill_source": "corpse", "box_seen_last_s": 0.4, "cursor_last": "corpse", "spells": 0, "skipped": {"redrag_exp_tick": 1}, "clicks": 2, "walk_clicks": 0, "mob_hp": null, "finisher": "team", "home_steps": 1.9, "cluster": true, "hz": 6.4, "mob": null}
+{"t": 110.2, "kind": "bad_spot", "scan": 27, "frame": null, "why": "person_mark", "sec": 3.0, "n": 1, "rel": [68, 12]}
+{"t": 110.2, "kind": "person_mark", "scan": 27, "frame": null, "by": "bar", "point": [667, 314]}
+{"t": 110.27, "kind": "target_pick", "scan": 27, "frame": null, "via": "guard", "dist": 115, "nearest_dist": 57, "zone_n": 5, "forced": false, "leader_dist": 57, "hovers": 1, "leader_nearest": 57, "skipped": [{"dist": 71, "lead": 69, "why": "person_mark", "hovers": 0}, {"dist": 57, "lead": 141, "why": "leader_order", "hovers": 0}]}
+{"t": 110.33, "kind": "kill_next", "scan": 27, "frame": null, "ms": 374, "signal": "cursor", "after": "fight"}
+{"t": 110.45, "kind": "drag_chat", "scan": 27, "frame": null, "target": [642, 265], "dist": 115, "weapon": "sword", "why": "first", "ms_total": 125, "fast": true, "fresh": true}
+{"t": 110.45, "kind": "engage_phase", "scan": 27, "frame": null, "detect_ms": 0, "probe_ms": 98, "drag_ms": 125, "engage_ms": 278, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 98, "settle_ms": 54}
+{"t": 110.59, "kind": "lock_kept", "scan": 27, "frame": null, "dist": 115, "closer": 57, "hurt": false}
+{"t": 110.75, "kind": "hover_probe", "scan": 27, "frame": "f_00097.jpg", "cursor": "attack", "ms": 23}
+{"t": 110.9, "kind": "melee_attack", "scan": 27, "frame": "f_00097.jpg", "dist": 48, "target": [637, 428], "steps": 1}
+{"t": 110.9, "kind": "approach", "scan": 27, "frame": "f_00097.jpg", "ms": 722, "mode": "drag", "walk_clicks": 0, "d0": 85}
+{"t": 110.9, "kind": "lock_hit", "scan": 27, "frame": "f_00097.jpg", "why": "swing", "s": 0.49, "dist": 48}
+{"t": 111.1, "kind": "hover_probe", "scan": 27, "frame": "f_00097.jpg", "cursor": "attack", "ms": 21}
+{"t": 111.39, "kind": "hover_probe", "scan": 27, "frame": "f_00097.jpg", "cursor": "attack", "ms": 21}
+{"t": 111.69, "kind": "hover_probe", "scan": 27, "frame": "f_00097.jpg", "cursor": "attack", "ms": 22}
+{"t": 111.93, "kind": "hover_probe", "scan": 27, "frame": "f_00098.jpg", "cursor": "attack", "ms": 21}
+{"t": 112.24, "kind": "hover_probe", "scan": 27, "frame": "f_00098.jpg", "cursor": "attack", "ms": 24}
+{"t": 112.59, "kind": "hover_probe", "scan": 27, "frame": "f_00098.jpg", "cursor": "attack", "ms": 44}
+{"t": 112.97, "kind": "reanchor", "scan": 27, "frame": "f_00099.jpg", "from": [641, 437], "to": [633, 437], "px": 8}
+{"t": 112.99, "kind": "hover_probe", "scan": 27, "frame": "f_00099.jpg", "cursor": "attack", "ms": 90}
+{"t": 113.0, "kind": "redrag", "scan": 27, "frame": "f_00099.jpg", "why": "no_progress", "foot": 87, "dist": 57, "s": 2.45}
+{"t": 113.17, "kind": "drag_chat", "scan": 27, "frame": "f_00099.jpg", "target": [633, 437], "dist": 57, "weapon": "sword", "why": "no_progress", "ms_total": 173, "fast": true, "fresh": false}
+{"t": 113.24, "kind": "leader_steps", "scan": 27, "frame": "f_00099.jpg", "steps": 1.9, "src": "screen"}
+{"t": 113.5, "kind": "hover_probe", "scan": 27, "frame": "f_00099.jpg", "cursor": "attack", "ms": 42}
+{"t": 113.78, "kind": "hover_probe", "scan": 27, "frame": "f_00099.jpg", "cursor": "attack", "ms": 22}
+{"t": 114.09, "kind": "hover_probe", "scan": 27, "frame": "f_00100.jpg", "cursor": "attack", "ms": 21}
+{"t": 114.35, "kind": "hover_probe", "scan": 27, "frame": "f_00100.jpg", "cursor": "attack", "ms": 42}
+{"t": 114.49, "kind": "cpu_high", "scan": 27, "frame": "f_00100.jpg", "cpu_pct": 93, "detector_pct": 4}
+{"t": 114.64, "kind": "hover_probe", "scan": 27, "frame": "f_00100.jpg", "cursor": "attack", "ms": 43}
+{"t": 114.65, "kind": "exp_tick", "scan": 27, "frame": "f_00100.jpg"}
+{"t": 114.69, "kind": "hover_probe", "scan": 27, "frame": "f_00100.jpg", "cursor": "attack", "ms": 43}
+{"t": 114.69, "kind": "redrag", "scan": 27, "frame": "f_00100.jpg", "why": "exp_tick", "foot": 82, "dist": 52, "s": 1.42}
+{"t": 114.85, "kind": "drag_chat", "scan": 27, "frame": "f_00100.jpg", "target": [638, 432], "dist": 52, "weapon": "sword", "why": "exp_tick", "ms_total": 152, "fast": true, "fresh": false}
+{"t": 115.16, "kind": "hover_probe", "scan": 27, "frame": "f_00101.jpg", "cursor": "attack", "ms": 23}
+{"t": 115.52, "kind": "reanchor", "scan": 27, "frame": "f_00101.jpg", "from": [639, 415], "to": [641, 427], "px": 12}
+{"t": 115.54, "kind": "hover_probe", "scan": 27, "frame": "f_00101.jpg", "cursor": "attack", "ms": 105}
+{"t": 115.7, "kind": "hover_probe", "scan": 27, "frame": "f_00101.jpg", "cursor": "attack", "ms": 21}
+{"t": 116.0, "kind": "hover_probe", "scan": 27, "frame": "f_00102.jpg", "cursor": "attack", "ms": 22}
+{"t": 116.23, "kind": "hover_probe", "scan": 27, "frame": "f_00102.jpg", "cursor": "attack", "ms": 21}
+{"t": 116.53, "kind": "hover_probe", "scan": 27, "frame": "f_00102.jpg", "cursor": "attack", "ms": 22}
+{"t": 116.74, "kind": "hover_probe", "scan": 27, "frame": "f_00102.jpg", "cursor": "attack", "ms": 21}
+{"t": 116.89, "kind": "redrag", "scan": 27, "frame": "f_00102.jpg", "why": "no_progress", "foot": 76, "dist": 46, "s": 2.03}
+{"t": 118.33, "kind": "leader_steps", "scan": 27, "frame": "f_00104.jpg", "steps": 3.0, "src": "screen"}
+{"t": 118.72, "kind": "drag_chat", "scan": 27, "frame": "f_00104.jpg", "target": [639, 412], "dist": 45, "weapon": "sword", "why": "corpse_cursor", "ms_total": 146, "fast": true, "fresh": false}
+{"t": 118.73, "kind": "exp_tick", "scan": 27, "frame": "f_00104.jpg"}
+{"t": 118.75, "kind": "hover_probe", "scan": 27, "frame": "f_00104.jpg", "cursor": "corpse", "ms": 23}
+{"t": 118.78, "kind": "lock_left", "scan": 27, "frame": "f_00104.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 118.82, "kind": "fight_end", "scan": 27, "frame": "f_00104.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 8.5, "anchor": [639, 412], "dist": 32, "melee": true, "kill_source": "corpse", "box_seen_last_s": 3.0, "cursor_last": "corpse", "spells": 0, "skipped": {"redrag_no_progress": 1, "redrag_exp_tick": 1, "sword_gone": 1, "redrag_corpse_cursor": 1}, "clicks": 4, "walk_clicks": 0, "mob_hp": null, "finisher": "unknown", "home_steps": 3.0, "cluster": true, "hz": 6.8, "mob": null}
+{"t": 119.03, "kind": "bad_spot", "scan": 28, "frame": null, "why": "person_mark", "sec": 6.0, "n": 2, "rel": [40, -18]}
+{"t": 119.03, "kind": "person_mark", "scan": 28, "frame": null, "by": "bar", "point": [638, 244]}
+{"t": 119.03, "kind": "bad_spot", "scan": 28, "frame": null, "why": "person_mark", "sec": 3.0, "n": 1, "rel": [103, -31]}
+{"t": 119.03, "kind": "person_mark", "scan": 28, "frame": null, "by": "bar", "point": [701, 231]}
+{"t": 119.11, "kind": "target_pick", "scan": 28, "frame": null, "via": "guard", "dist": 175, "nearest_dist": 40, "zone_n": 8, "forced": false, "leader_dist": 53, "hovers": 1, "leader_nearest": 44, "skipped": [{"dist": 136, "lead": 44, "why": "person_mark", "hovers": 0}, {"dist": 166, "lead": 83, "why": "leader_order", "hovers": 0}, {"dist": 161, "lead": 107, "why": "person_mark", "hovers": 0}, {"dist": 40, "lead": 158, "why": "leader_order", "hovers": 0}]}
+{"t": 119.18, "kind": "kill_next", "scan": 28, "frame": null, "ms": 3398, "signal": "exp", "after": "fight"}
+{"t": 119.32, "kind": "drag_chat", "scan": 28, "frame": null, "target": [566, 221], "dist": 175, "weapon": "sword", "why": "first", "ms_total": 133, "fast": true, "fresh": true}
+{"t": 119.32, "kind": "engage_phase", "scan": 28, "frame": null, "detect_ms": 0, "probe_ms": 107, "drag_ms": 133, "engage_ms": 316, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 107, "settle_ms": 76}
+{"t": 119.59, "kind": "hover_probe", "scan": 28, "frame": "f_00105.jpg", "cursor": "attack", "ms": 43}
+{"t": 119.6, "kind": "lock_kept", "scan": 28, "frame": "f_00105.jpg", "dist": 175, "closer": 65, "hurt": false}
+{"t": 119.9, "kind": "hover_probe", "scan": 28, "frame": "f_00105.jpg", "cursor": "attack", "ms": 43}
+{"t": 120.08, "kind": "hover_probe", "scan": 28, "frame": "f_00105.jpg", "cursor": "attack", "ms": 23}
+{"t": 120.38, "kind": "hover_probe", "scan": 28, "frame": "f_00105.jpg", "cursor": "attack", "ms": 21}
+{"t": 120.71, "kind": "hover_probe", "scan": 28, "frame": "f_00106.jpg", "cursor": "attack", "ms": 32}
+{"t": 120.73, "kind": "drag_no_walk", "scan": 28, "frame": "f_00106.jpg", "dist": 174, "foot": 159, "s": 0.61, "n": 1}
+{"t": 121.39, "kind": "near_switch", "scan": 28, "frame": "f_00106.jpg", "frm": [496, 283], "to": [601, 297], "foot": 66, "s": 1.85}
+{"t": 121.42, "kind": "lock_left", "scan": 28, "frame": "f_00106.jpg", "why": "near_switch", "outcome": "near_switch"}
+{"t": 121.42, "kind": "fight_end", "scan": 28, "frame": "f_00106.jpg", "outcome": "near_switch", "detail": "159px, walked no nearer 0.5s, monster 66px from us", "seconds": 2.3, "anchor": [495.7795109747341, 283.2674256557831], "dist": 174, "melee": false, "kill_source": "none", "box_seen_last_s": 0.0, "cursor_last": "attack", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 1, "mob_hp": null, "finisher": "none", "home_steps": 1.8, "cluster": true, "hz": 5.6, "mob": null}
+{"t": 121.45, "kind": "bad_spot", "scan": 28, "frame": "f_00106.jpg", "why": "near_switch", "sec": 3.0, "n": 1, "rel": [-183, -19]}
+{"t": 121.71, "kind": "drag_chat", "scan": 28, "frame": "f_00106.jpg", "target": [601, 297], "dist": 92, "weapon": "sword", "why": "first", "ms_total": 129, "fast": true, "fresh": true}
+{"t": 122.04, "kind": "hover_probe", "scan": 28, "frame": "f_00107.jpg", "cursor": "attack", "ms": 43}
+{"t": 122.37, "kind": "hover_probe", "scan": 28, "frame": "f_00107.jpg", "cursor": "attack", "ms": 67}
+{"t": 122.39, "kind": "drag_no_walk", "scan": 28, "frame": "f_00107.jpg", "dist": 178, "foot": 163, "s": 0.66, "n": 1}
+{"t": 123.22, "kind": "walk_no_move", "scan": 28, "frame": "f_00108.jpg", "dist": 162, "s": 0.73, "clicks": 2}
+{"t": 123.74, "kind": "detour", "scan": 28, "frame": "f_00108.jpg", "point": [585, 257], "moved": 0, "arrived": false, "shift": -1, "s": 0.43, "dist": 163}
+{"t": 123.74, "kind": "approach_stuck", "scan": 28, "frame": "f_00108.jpg", "dist": 178, "s": 2.02, "attacked": false, "foot": 163, "reach": 110, "mode": "both"}
+{"t": 123.77, "kind": "lock_left", "scan": 28, "frame": "f_00108.jpg", "why": "unreachable", "outcome": "approach_stuck"}
+{"t": 123.78, "kind": "fight_end", "scan": 28, "frame": "f_00108.jpg", "outcome": "approach_stuck", "detail": "178px, neither the drag nor the clicks moved us (2.0s)", "seconds": 2.2, "anchor": [491.438495888877, 283.38696543720744], "dist": 178, "melee": false, "kill_source": "none", "box_seen_last_s": 0.1, "cursor_last": "attack", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 3, "mob_hp": null, "finisher": "none", "home_steps": 2.7, "cluster": true, "hz": 3.6, "mob": null}
+{"t": 123.82, "kind": "bad_spot", "scan": 28, "frame": "f_00108.jpg", "why": "approach_stuck", "sec": 6.0, "n": 2, "rel": [-187, -18]}
+{"t": 123.88, "kind": "leader_steps", "scan": 28, "frame": "f_00108.jpg", "steps": 1.8, "src": "screen"}
+{"t": 124.09, "kind": "target_pick", "scan": 29, "frame": "f_00109.jpg", "via": "guard", "dist": 226, "nearest_dist": 226, "zone_n": 1, "forced": false, "leader_dist": 169, "hovers": 1, "leader_nearest": 169, "skipped": []}
+{"t": 124.15, "kind": "switch_after_loss", "scan": 29, "frame": "f_00109.jpg", "ms": 402, "why": "approach_stuck"}
+{"t": 124.27, "kind": "drag_chat", "scan": 29, "frame": "f_00109.jpg", "target": [847, 290], "dist": 226, "weapon": "sword", "why": "first", "ms_total": 125, "fast": true, "fresh": true}
+{"t": 124.27, "kind": "engage_phase", "scan": 29, "frame": "f_00109.jpg", "detect_ms": 0, "probe_ms": 107, "drag_ms": 125, "engage_ms": 290, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 107, "settle_ms": 58}
+{"t": 124.59, "kind": "hover_probe", "scan": 29, "frame": "f_00109.jpg", "cursor": "alive", "ms": 63}
+{"t": 124.87, "kind": "hover_probe", "scan": 29, "frame": "f_00109.jpg", "cursor": "attack", "ms": 22}
+{"t": 125.18, "kind": "melee_attack", "scan": 29, "frame": "f_00110.jpg", "dist": 117, "target": [732, 307], "steps": 1}
+{"t": 125.18, "kind": "approach", "scan": 29, "frame": "f_00110.jpg", "ms": 1194, "mode": "drag", "walk_clicks": 0, "d0": 216}
+{"t": 125.18, "kind": "lock_hit", "scan": 29, "frame": "f_00110.jpg", "why": "swing", "s": 0.97, "dist": 117}
+{"t": 125.22, "kind": "hover_probe", "scan": 29, "frame": "f_00110.jpg", "cursor": "attack", "ms": 42}
+{"t": 125.53, "kind": "hover_probe", "scan": 29, "frame": "f_00110.jpg", "cursor": "attack", "ms": 48}
+{"t": 125.75, "kind": "hover_probe", "scan": 29, "frame": "f_00110.jpg", "cursor": "attack", "ms": 43}
+{"t": 126.05, "kind": "hover_probe", "scan": 29, "frame": "f_00110.jpg", "cursor": "attack", "ms": 21}
+{"t": 126.37, "kind": "hover_probe", "scan": 29, "frame": "f_00111.jpg", "cursor": "attack", "ms": 21}
+{"t": 126.69, "kind": "hover_probe", "scan": 29, "frame": "f_00111.jpg", "cursor": "attack", "ms": 24}
+{"t": 126.92, "kind": "hover_probe", "scan": 29, "frame": "f_00111.jpg", "cursor": "attack", "ms": 52}
+{"t": 127.24, "kind": "hover_probe", "scan": 29, "frame": "f_00112.jpg", "cursor": "attack", "ms": 21}
+{"t": 127.25, "kind": "redrag", "scan": 29, "frame": "f_00112.jpg", "why": "no_progress", "foot": 44, "dist": 62, "s": 2.95}
+{"t": 127.53, "kind": "drag_chat", "scan": 29, "frame": "f_00112.jpg", "target": [675, 333], "dist": 62, "weapon": "sword", "why": "approach_stuck", "ms_total": 147, "fast": true, "fresh": false}
+{"t": 127.54, "kind": "exp_tick", "scan": 29, "frame": "f_00112.jpg"}
+{"t": 127.56, "kind": "hover_probe", "scan": 29, "frame": "f_00112.jpg", "cursor": "corpse", "ms": 21}
+{"t": 127.63, "kind": "lock_left", "scan": 29, "frame": "f_00112.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 127.67, "kind": "fight_end", "scan": 29, "frame": "f_00112.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 3.5, "anchor": [675, 333], "dist": 59, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.1, "cursor_last": "corpse", "spells": 0, "skipped": {"sword_gone": 1, "redrag_approach_stuck": 1}, "clicks": 2, "walk_clicks": 0, "mob_hp": null, "finisher": "unknown", "home_steps": 5.3, "cluster": true, "hz": 5.9, "mob": null}
+{"t": 128.05, "kind": "hard_case", "scan": 30, "frame": null, "point": [710, 343], "hc_kind": "negative", "src": "hover_corpse"}
+{"t": 128.05, "kind": "bad_spot", "scan": 30, "frame": null, "why": "corpse", "sec": 3.0, "n": 1, "rel": [191, 1]}
+{"t": 128.29, "kind": "hard_case", "scan": 30, "frame": null, "point": [628, 153], "hc_kind": "negative", "src": "hover_ground"}
+{"t": 128.29, "kind": "bad_spot", "scan": 30, "frame": null, "why": "hover_miss", "sec": 3.0, "n": 1, "rel": [109, -189]}
+{"t": 128.57, "kind": "bad_spot", "scan": 31, "frame": "f_00113.jpg", "why": "hover_miss", "sec": 3.0, "n": 1, "rel": [74, -185]}
+{"t": 128.82, "kind": "hard_case", "scan": 31, "frame": "f_00113.jpg", "point": [555, 121], "hc_kind": "negative", "src": "hover_ground"}
+{"t": 128.82, "kind": "bad_spot", "scan": 31, "frame": "f_00113.jpg", "why": "hover_miss", "sec": 3.0, "n": 1, "rel": [36, -221]}
+{"t": 128.89, "kind": "leader_steps", "scan": 31, "frame": "f_00113.jpg", "steps": 5.4, "src": "screen"}
+{"t": 129.08, "kind": "target_pick", "scan": 32, "frame": null, "via": "guard", "dist": 229, "nearest_dist": 229, "zone_n": 1, "forced": false, "leader_dist": 182, "hovers": 1, "leader_nearest": 182, "skipped": []}
+{"t": 129.14, "kind": "kill_next", "scan": 32, "frame": null, "ms": 1610, "signal": "exp", "after": "fight"}
+{"t": 130.05, "kind": "drag_chat", "scan": 32, "frame": "f_00114.jpg", "target": [563, 239], "dist": 161, "weapon": "sword", "why": "first", "ms_total": 145, "fast": true, "fresh": false}
+{"t": 130.05, "kind": "engage_phase", "scan": 32, "frame": "f_00114.jpg", "detect_ms": 0, "probe_ms": 107, "drag_ms": 145, "engage_ms": 1071, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 107, "settle_ms": 818}
+{"t": 130.16, "kind": "lock_kept", "scan": 32, "frame": "f_00114.jpg", "dist": 161, "closer": 65, "hurt": false}
+{"t": 130.32, "kind": "hover_probe", "scan": 32, "frame": "f_00114.jpg", "cursor": "attack", "ms": 21}
+{"t": 130.46, "kind": "melee_attack", "scan": 32, "frame": "f_00114.jpg", "dist": 130, "target": [560, 278], "steps": 1}
+{"t": 130.46, "kind": "approach", "scan": 32, "frame": "f_00114.jpg", "ms": 1480, "mode": "walk", "walk_clicks": 1, "d0": 201}
+{"t": 130.46, "kind": "lock_hit", "scan": 32, "frame": "f_00114.jpg", "why": "swing", "s": 0.28, "dist": 130}
+{"t": 130.51, "kind": "leader_jump", "scan": 32, "frame": "f_00114.jpg", "steps": 7.2, "kept": 10.6, "src": "screen"}
+{"t": 130.65, "kind": "hover_probe", "scan": 32, "frame": "f_00115.jpg", "cursor": "alive", "ms": 69}
+{"t": 130.71, "kind": "leader_jump", "scan": 32, "frame": "f_00115.jpg", "steps": 7.8, "kept": 10.7, "src": "screen"}
+{"t": 130.84, "kind": "reanchor", "scan": 32, "frame": "f_00115.jpg", "from": [599, 317], "to": [571, 333], "px": 32}
+{"t": 130.86, "kind": "hover_probe", "scan": 32, "frame": "f_00115.jpg", "cursor": "attack", "ms": 77}
+{"t": 130.93, "kind": "leader_jump", "scan": 32, "frame": "f_00115.jpg", "steps": 8.1, "kept": 14.6, "src": "screen"}
+{"t": 131.04, "kind": "hover_probe", "scan": 32, "frame": "f_00115.jpg", "cursor": "attack", "ms": 43}
+{"t": 131.11, "kind": "leader_jump", "scan": 32, "frame": "f_00115.jpg", "steps": 8.1, "kept": 14.6, "src": "screen"}
+{"t": 131.34, "kind": "hover_probe", "scan": 32, "frame": "f_00115.jpg", "cursor": "attack", "ms": 42}
+{"t": 131.35, "kind": "exp_tick", "scan": 32, "frame": "f_00115.jpg"}
+{"t": 131.39, "kind": "hover_probe", "scan": 32, "frame": "f_00115.jpg", "cursor": "attack", "ms": 42}
+{"t": 131.39, "kind": "redrag", "scan": 32, "frame": "f_00115.jpg", "why": "exp_tick", "foot": 77, "dist": 83, "s": 1.25}
+{"t": 131.54, "kind": "drag_chat", "scan": 32, "frame": "f_00115.jpg", "target": [563, 350], "dist": 83, "weapon": "sword", "why": "exp_tick", "ms_total": 145, "fast": true, "fresh": false}
+{"t": 131.85, "kind": "hover_probe", "scan": 32, "frame": "f_00116.jpg", "cursor": "attack", "ms": 42}
+{"t": 132.14, "kind": "hover_probe", "scan": 32, "frame": "f_00116.jpg", "cursor": "attack", "ms": 21}
+{"t": 132.52, "kind": "hover_probe", "scan": 32, "frame": "f_00116.jpg", "cursor": "attack", "ms": 50}
+{"t": 132.82, "kind": "hover_probe", "scan": 32, "frame": "f_00117.jpg", "cursor": "attack", "ms": 21}
+{"t": 133.05, "kind": "hover_probe", "scan": 32, "frame": "f_00117.jpg", "cursor": "attack", "ms": 41}
+{"t": 133.33, "kind": "hover_probe", "scan": 32, "frame": "f_00117.jpg", "cursor": "attack", "ms": 22}
+{"t": 133.56, "kind": "hover_probe", "scan": 32, "frame": "f_00117.jpg", "cursor": "attack", "ms": 43}
+{"t": 133.71, "kind": "detect_stats", "scan": 32, "frame": "f_00117.jpg", "cpu_pct": 88, "size": 640, "provider": "DmlExecutionProvider", "fight_size": 640, "night": false, "near_size": 320, "fight_hz": 6.0, "probe_interval_ms": 295, "detect_ms": 60, "cpu_why": null, "load": {"detector_pct": 4, "bot_pct": 83, "threads": {"session-226c7d92": 61, "MainThread": 22, "detector": 4}, "probes": 153, "ring_probes": 0}, "search": {"ms": 39, "fps": 1.06, "duty": 0.16, "boxes_per_frame": 4.23, "threads": 4, "max_fps": 4, "fps_why": "config detect_fps", "near_runs": 0, "near_ms": 0.0, "near_boxes_per_frame": 0.0, "ms_total": 39}, "fight": {"ms": 41, "fps": 4.82, "duty": 0.58, "boxes_per_frame": 4.49, "threads": 2, "max_fps": 6, "fps_why": "gpu", "near_runs": 290, "near_ms": 18.7, "near_boxes_per_frame": 3.86, "ms_total": 60}}
+{"t": 133.76, "kind": "hover_probe", "scan": 32, "frame": "f_00117.jpg", "cursor": "attack", "ms": 42}
+{"t": 133.98, "kind": "leader_steps", "scan": 32, "frame": "f_00118.jpg", "steps": 8.1, "src": "screen"}
+{"t": 134.06, "kind": "hover_probe", "scan": 32, "frame": "f_00118.jpg", "cursor": "attack", "ms": 22}
+{"t": 134.39, "kind": "hover_probe", "scan": 32, "frame": "f_00118.jpg", "cursor": "attack", "ms": 42}
+{"t": 134.57, "kind": "cpu_high", "scan": 32, "frame": "f_00118.jpg", "cpu_pct": 90, "detector_pct": 4}
+{"t": 134.71, "kind": "hover_probe", "scan": 32, "frame": "f_00118.jpg", "cursor": "attack", "ms": 21}
+{"t": 134.84, "kind": "redrag", "scan": 32, "frame": "f_00118.jpg", "why": "no_progress", "foot": 36, "dist": 50, "s": 3.3}
+{"t": 136.51, "kind": "drag_chat", "scan": 32, "frame": "f_00120.jpg", "target": [601, 333], "dist": 49, "weapon": "sword", "why": "exp_tick", "ms_total": 151, "fast": true, "fresh": false}
+{"t": 136.82, "kind": "reanchor", "scan": 32, "frame": "f_00120.jpg", "from": [601, 333], "to": [569, 324], "px": 33}
+{"t": 136.84, "kind": "hover_probe", "scan": 32, "frame": "f_00120.jpg", "cursor": "attack", "ms": 71}
+{"t": 137.0, "kind": "hover_probe", "scan": 32, "frame": "f_00120.jpg", "cursor": "attack", "ms": 21}
+{"t": 137.3, "kind": "hover_probe", "scan": 32, "frame": "f_00121.jpg", "cursor": "attack", "ms": 25}
+{"t": 137.59, "kind": "hover_probe", "scan": 32, "frame": "f_00121.jpg", "cursor": "attack", "ms": 21}
+{"t": 138.0, "kind": "reanchor", "scan": 32, "frame": "f_00121.jpg", "from": [601, 332], "to": [569, 318], "px": 35}
+{"t": 138.02, "kind": "hover_probe", "scan": 32, "frame": "f_00121.jpg", "cursor": "attack", "ms": 101}
+{"t": 138.19, "kind": "hover_probe", "scan": 32, "frame": "f_00122.jpg", "cursor": "attack", "ms": 21}
+{"t": 138.48, "kind": "hover_probe", "scan": 32, "frame": "f_00122.jpg", "cursor": "attack", "ms": 21}
+{"t": 138.7, "kind": "hover_probe", "scan": 32, "frame": "f_00122.jpg", "cursor": "attack", "ms": 22}
+{"t": 139.03, "kind": "hover_probe", "scan": 32, "frame": "f_00122.jpg", "cursor": "attack", "ms": 44}
+{"t": 139.09, "kind": "leader_steps", "scan": 32, "frame": "f_00122.jpg", "steps": 8.2, "src": "screen"}
+{"t": 139.22, "kind": "hover_probe", "scan": 32, "frame": "f_00123.jpg", "cursor": "attack", "ms": 21}
+{"t": 139.52, "kind": "hover_probe", "scan": 32, "frame": "f_00123.jpg", "cursor": "attack", "ms": 21}
+{"t": 139.84, "kind": "hover_probe", "scan": 32, "frame": "f_00123.jpg", "cursor": "attack", "ms": 43}
+{"t": 139.88, "kind": "exp_tick", "scan": 32, "frame": "f_00123.jpg"}
+{"t": 139.9, "kind": "hover_probe", "scan": 32, "frame": "f_00123.jpg", "cursor": "attack", "ms": 21}
+{"t": 139.9, "kind": "redrag", "scan": 32, "frame": "f_00123.jpg", "why": "exp_tick", "foot": 86, "dist": 101, "s": 3.37}
+{"t": 140.22, "kind": "drag_chat", "scan": 32, "frame": "f_00123.jpg", "target": [556, 307], "dist": 101, "weapon": "sword", "why": "exp_tick", "ms_total": 144, "fast": true, "fresh": false}
+{"t": 140.36, "kind": "exp_tick", "scan": 32, "frame": "f_00124.jpg"}
+{"t": 140.38, "kind": "hover_probe", "scan": 32, "frame": "f_00124.jpg", "cursor": "corpse", "ms": 21}
+{"t": 140.41, "kind": "lock_left", "scan": 32, "frame": "f_00124.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 140.45, "kind": "fight_end", "scan": 32, "frame": "f_00124.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 11.3, "anchor": [557, 316], "dist": 105, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.0, "cursor_last": "corpse", "spells": 0, "skipped": {"redrag_exp_tick": 3, "sword_gone": 3}, "clicks": 4, "walk_clicks": 1, "mob_hp": null, "finisher": "team", "home_steps": 8.2, "cluster": true, "hz": 7.2, "mob": null}
+{"t": 140.79, "kind": "target_pick", "scan": 33, "frame": null, "via": "guard", "dist": 78, "nearest_dist": 78, "zone_n": 2, "forced": false, "leader_dist": 70, "hovers": 1, "leader_nearest": 70, "skipped": []}
+{"t": 140.85, "kind": "kill_next", "scan": 33, "frame": null, "ms": 429, "signal": "exp", "after": "fight"}
+{"t": 140.97, "kind": "drag_chat", "scan": 33, "frame": null, "target": [572, 418], "dist": 78, "weapon": "sword", "why": "first", "ms_total": 124, "fast": true, "fresh": true}
+{"t": 140.97, "kind": "engage_phase", "scan": 33, "frame": null, "detect_ms": 0, "probe_ms": 105, "drag_ms": 124, "engage_ms": 287, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 105, "settle_ms": 58}
+{"t": 141.02, "kind": "leader_jump", "scan": 33, "frame": null, "steps": 8.2, "kept": 5.6, "src": "screen"}
+{"t": 141.08, "kind": "melee_attack", "scan": 33, "frame": null, "dist": 69, "target": [572, 389], "steps": 1}
+{"t": 141.08, "kind": "approach", "scan": 33, "frame": null, "ms": 401, "mode": "drag", "walk_clicks": 0, "d0": 96}
+{"t": 141.08, "kind": "lock_hit", "scan": 33, "frame": null, "why": "swing", "s": 0.18, "dist": 69}
+{"t": 141.19, "kind": "leader_jump", "scan": 33, "frame": null, "steps": 8.0, "kept": 5.8, "src": "screen"}
+{"t": 141.29, "kind": "hover_probe", "scan": 33, "frame": null, "cursor": "attack", "ms": 42}
+{"t": 141.4, "kind": "leader_jump", "scan": 33, "frame": null, "steps": 7.8, "kept": 5.8, "src": "screen"}
+{"t": 141.51, "kind": "hover_probe", "scan": 33, "frame": "f_00125.jpg", "cursor": "attack", "ms": 42}
+{"t": 141.82, "kind": "hover_probe", "scan": 33, "frame": "f_00125.jpg", "cursor": "attack", "ms": 42}
+{"t": 142.02, "kind": "hover_probe", "scan": 33, "frame": "f_00125.jpg", "cursor": "attack", "ms": 42}
+{"t": 142.21, "kind": "hover_probe", "scan": 33, "frame": "f_00125.jpg", "cursor": "corpse", "ms": 23}
+{"t": 142.24, "kind": "lock_left", "scan": 33, "frame": "f_00125.jpg", "why": "dead", "outcome": "corpse_cursor"}
+{"t": 142.28, "kind": "fight_end", "scan": 33, "frame": "f_00125.jpg", "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 1.5, "anchor": [566, 357], "dist": 77, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.1, "cursor_last": "corpse", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 0, "mob_hp": null, "finisher": "team", "home_steps": 6.9, "cluster": false, "hz": 6.9, "mob": null}
+{"t": 142.45, "kind": "bad_spot", "scan": 34, "frame": null, "why": "person_mark", "sec": 3.0, "n": 1, "rel": [64, -78]}
+{"t": 142.45, "kind": "person_mark", "scan": 34, "frame": null, "by": "bar", "point": [583, 345]}
+{"t": 142.92, "kind": "hard_case", "scan": 35, "frame": "f_00126.jpg", "point": [550, 326], "hc_kind": "negative", "src": "hover_ground"}
+{"t": 143.26, "kind": "bad_spot", "scan": 35, "frame": "f_00126.jpg", "why": "hover_miss", "sec": 3.0, "n": 1, "rel": [31, -96]}
+{"t": 144.26, "kind": "leader_steps", "scan": 40, "frame": null, "steps": 6.9, "src": "screen"}
+{"t": 144.54, "kind": "idle_detail", "scan": 42, "frame": null, "s": 1.1, "why": "pull_wait", "boxes_in_zone": 0, "boxes_on_screen": 3, "nearest_dist": 296}
+{"t": 144.69, "kind": "cpu_high", "scan": 42, "frame": null, "cpu_pct": 90, "detector_pct": 3}
+{"t": 145.16, "kind": "state", "scan": 45, "frame": null, "from": "clear", "to": "pull", "why": "zone_clean", "clean_frames": 9, "clean_s": 1.58, "leader_seen_s": 0.09}
+{"t": 145.16, "kind": "pull_out", "scan": 45, "frame": null, "targeted": true, "target": [841, 588], "dist": 289, "zone_n": 0, "clean_s": 1.58, "clean_need": 1.5, "skipped": []}
+{"t": 147.51, "kind": "pull_back", "scan": 55, "frame": null, "why": "zone_mob", "following": 0}
+{"t": 147.51, "kind": "pull_home", "scan": 55, "frame": null, "home_err_px": null, "err_px": 156, "end": "zone_fight", "following": 0, "s": 2.3}
+{"t": 147.51, "kind": "state", "scan": 55, "frame": null, "from": "pull", "to": "clear", "why": "home"}
+{"t": 147.74, "kind": "target_pick", "scan": 56, "frame": null, "via": "guard", "dist": 439, "nearest_dist": 439, "zone_n": 1, "forced": false, "leader_dist": 219, "hovers": 1, "leader_nearest": 219, "skipped": []}
+{"t": 147.79, "kind": "kill_next", "scan": 56, "frame": null, "ms": 5551, "signal": "cursor", "after": "pull"}
+{"t": 149.33, "kind": "leader_steps", "scan": 56, "frame": "f_00131.jpg", "steps": 3.8, "src": "screen"}
+{"t": 151.45, "kind": "drag_chat", "scan": 56, "frame": "f_00133.jpg", "target": [524, 268], "dist": 161, "weapon": "sword", "why": "first", "ms_total": 143, "fast": true, "fresh": false}
+{"t": 151.45, "kind": "engage_phase", "scan": 56, "frame": "f_00133.jpg", "detect_ms": 0, "probe_ms": 100, "drag_ms": 143, "engage_ms": 3810, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 100, "settle_ms": 3567}
+{"t": 151.49, "kind": "leader_jump", "scan": 56, "frame": "f_00133.jpg", "steps": 3.5, "kept": 4.4, "src": "screen"}
+{"t": 151.63, "kind": "leader_jump", "scan": 56, "frame": "f_00134.jpg", "steps": 3.4, "kept": 11.8, "src": "screen"}
+{"t": 151.73, "kind": "hover_probe", "scan": 56, "frame": "f_00134.jpg", "cursor": "attack", "ms": 42}
+{"t": 151.8, "kind": "leader_jump", "scan": 56, "frame": "f_00134.jpg", "steps": 4.3, "kept": 11.8, "src": "screen"}
+{"t": 151.85, "kind": "melee_attack", "scan": 56, "frame": "f_00134.jpg", "dist": 120, "target": [540, 313], "steps": 1}
+{"t": 151.85, "kind": "approach", "scan": 56, "frame": "f_00134.jpg", "ms": 4216, "mode": "walk", "walk_clicks": 2, "d0": 428}
+{"t": 151.85, "kind": "lock_hit", "scan": 56, "frame": "f_00134.jpg", "why": "swing", "s": 0.29, "dist": 120}
+{"t": 151.94, "kind": "hover_probe", "scan": 56, "frame": "f_00134.jpg", "cursor": "attack", "ms": 53}
+{"t": 152.01, "kind": "leader_jump", "scan": 56, "frame": "f_00134.jpg", "steps": 4.8, "kept": 15.6, "src": "screen"}
+{"t": 152.11, "kind": "hover_probe", "scan": 56, "frame": "f_00134.jpg", "cursor": "attack", "ms": 21}
+{"t": 152.18, "kind": "leader_jump", "scan": 56, "frame": "f_00134.jpg", "steps": 5.7, "kept": 24.4, "src": "screen"}
+{"t": 152.33, "kind": "leader_jump", "scan": 56, "frame": "f_00134.jpg", "steps": 6.2, "kept": 29.0, "src": "screen"}
+{"t": 152.4, "kind": "hover_probe", "scan": 56, "frame": "f_00134.jpg", "cursor": "attack", "ms": 21}
+{"t": 152.47, "kind": "leader_jump", "scan": 56, "frame": "f_00134.jpg", "steps": 6.7, "kept": 33.8, "src": "screen"}
+{"t": 152.63, "kind": "leader_jump", "scan": 56, "frame": "f_00135.jpg", "steps": 7.2, "kept": 33.8, "src": "screen"}
+{"t": 152.71, "kind": "hover_probe", "scan": 56, "frame": "f_00135.jpg", "cursor": "attack", "ms": 21}
+{"t": 152.94, "kind": "hover_probe", "scan": 56, "frame": "f_00135.jpg", "cursor": "attack", "ms": 42}
+{"t": 153.15, "kind": "hover_probe", "scan": 56, "frame": "f_00135.jpg", "cursor": "attack", "ms": 22}
+{"t": 153.46, "kind": "hover_probe", "scan": 56, "frame": "f_00135.jpg", "cursor": "attack", "ms": 22}
+{"t": 153.74, "kind": "hover_probe", "scan": 56, "frame": "f_00136.jpg", "cursor": "attack", "ms": 21}
+{"t": 153.91, "kind": "redrag", "scan": 56, "frame": "f_00136.jpg", "why": "no_progress", "foot": 33, "dist": 51, "s": 2.46}
+{"t": 154.25, "kind": "drag_chat", "scan": 56, "frame": "f_00136.jpg", "target": [621, 347], "dist": 51, "weapon": "sword", "why": "corpse_cursor", "ms_total": 145, "fast": true, "fresh": false}
+{"t": 154.32, "kind": "leader_steps", "scan": 56, "frame": "f_00136.jpg", "steps": 7.2, "src": "screen"}
+{"t": 154.57, "kind": "hover_probe", "scan": 56, "frame": "f_00136.jpg", "cursor": "attack", "ms": 42}
+{"t": 154.86, "kind": "hover_probe", "scan": 56, "frame": "f_00137.jpg", "cursor": "attack", "ms": 22}
+{"t": 155.15, "kind": "hover_probe", "scan": 56, "frame": "f_00137.jpg", "cursor": "attack", "ms": 22}
+{"t": 155.39, "kind": "hover_probe", "scan": 56, "frame": "f_00137.jpg", "cursor": "attack", "ms": 47}
+{"t": 155.68, "kind": "hover_probe", "scan": 56, "frame": "f_00137.jpg", "cursor": "attack", "ms": 21}
+{"t": 156.07, "kind": "hover_probe", "scan": 56, "frame": "f_00138.jpg", "cursor": "attack", "ms": 78}
+{"t": 156.24, "kind": "hover_probe", "scan": 56, "frame": "f_00138.jpg", "cursor": "corpse", "ms": 21}
+{"t": 156.27, "kind": "lock_left", "scan": 56, "frame": "f_00138.jpg", "why": "dead", "outcome": "corpse_cursor"}
+{"t": 156.32, "kind": "fight_end", "scan": 56, "frame": "f_00138.jpg", "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 8.5, "anchor": [609, 342], "dist": 49, "melee": true, "kill_source": "corpse", "box_seen_last_s": 0.1, "cursor_last": "corpse", "spells": 0, "skipped": {"sword_gone": 1, "redrag_corpse_cursor": 1}, "clicks": 2, "walk_clicks": 2, "mob_hp": null, "finisher": "team", "home_steps": 7.2, "cluster": false, "hz": 6.2, "mob": null}
+{"t": 156.51, "kind": "pull_trip", "scan": 57, "frame": null, "s": 2.3, "followers": 1, "followers_out": 1, "back_why": "zone_mob"}
+{"t": 156.58, "kind": "bad_spot", "scan": 57, "frame": null, "why": "corpse", "sec": 6.0, "n": 2, "rel": [-200, -26]}
+{"t": 157.21, "kind": "bad_spot", "scan": 60, "frame": null, "why": "corpse", "sec": 3.0, "n": 1, "rel": [-221, 1]}
+{"t": 158.36, "kind": "bad_spot", "scan": 66, "frame": null, "why": "person_mark", "sec": 3.0, "n": 1, "rel": [-118, -45]}
+{"t": 158.36, "kind": "person_mark", "scan": 66, "frame": null, "by": "bar", "point": [681, 317]}
+{"t": 159.25, "kind": "target_pick", "scan": 70, "frame": null, "via": "guard", "dist": 319, "nearest_dist": 319, "zone_n": 1, "forced": false, "leader_dist": 170, "hovers": 1, "leader_nearest": 170, "skipped": []}
+{"t": 159.28, "kind": "kill_line", "scan": 70, "frame": null, "name": "타락한 오크 궁수", "fight": "corpse_cursor"}
+{"t": 159.31, "kind": "kill_next", "scan": 70, "frame": null, "ms": 3041, "signal": "cursor", "after": "fight"}
+{"t": 159.38, "kind": "leader_steps", "scan": 70, "frame": null, "steps": 7.2, "src": "screen"}
+{"t": 160.07, "kind": "leader_jump", "scan": 70, "frame": "f_00142.jpg", "steps": 3.4, "kept": 7.2, "src": "screen"}
+{"t": 160.26, "kind": "leader_jump", "scan": 70, "frame": "f_00142.jpg", "steps": 2.9, "kept": 7.2, "src": "screen"}
+{"t": 161.48, "kind": "drag_chat", "scan": 70, "frame": "f_00143.jpg", "target": [764, 404], "dist": 127, "weapon": "sword", "why": "first", "ms_total": 145, "fast": true, "fresh": false}
+{"t": 161.48, "kind": "engage_phase", "scan": 70, "frame": "f_00143.jpg", "detect_ms": 0, "probe_ms": 113, "drag_ms": 145, "engage_ms": 2337, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 113, "settle_ms": 2079}
+{"t": 161.57, "kind": "lock_kept", "scan": 70, "frame": "f_00143.jpg", "dist": 127, "closer": 45, "hurt": false}
+{"t": 161.82, "kind": "hover_probe", "scan": 70, "frame": "f_00143.jpg", "cursor": "attack", "ms": 22}
+{"t": 161.95, "kind": "melee_attack", "scan": 70, "frame": "f_00143.jpg", "dist": 49, "target": [688, 373], "steps": 1}
+{"t": 161.95, "kind": "approach", "scan": 70, "frame": "f_00143.jpg", "ms": 2812, "mode": "walk", "walk_clicks": 1, "d0": 325}
+{"t": 161.95, "kind": "lock_hit", "scan": 70, "frame": "f_00143.jpg", "why": "swing", "s": 0.36, "dist": 49}
+{"t": 162.04, "kind": "hover_probe", "scan": 70, "frame": "f_00143.jpg", "cursor": "attack", "ms": 42}
+{"t": 162.34, "kind": "hover_probe", "scan": 70, "frame": "f_00144.jpg", "cursor": "attack", "ms": 21}
+{"t": 162.63, "kind": "hover_probe", "scan": 70, "frame": "f_00144.jpg", "cursor": "attack", "ms": 21}
+{"t": 162.64, "kind": "exp_tick", "scan": 70, "frame": "f_00144.jpg"}
+{"t": 162.69, "kind": "hover_probe", "scan": 70, "frame": "f_00144.jpg", "cursor": "attack", "ms": 48}
+{"t": 162.69, "kind": "redrag", "scan": 70, "frame": "f_00144.jpg", "why": "exp_tick", "foot": 43, "dist": 44, "s": 1.13}
+{"t": 162.98, "kind": "drag_chat", "scan": 70, "frame": "f_00144.jpg", "target": [681, 355], "dist": 44, "weapon": "sword", "why": "corpse_cursor", "ms_total": 146, "fast": true, "fresh": false}
+{"t": 163.02, "kind": "lock_left", "scan": 70, "frame": "f_00144.jpg", "why": "dead", "outcome": "chat_kill"}
+{"t": 163.02, "kind": "fight_end", "scan": 70, "frame": "f_00144.jpg", "outcome": "chat_kill", "detail": "타락한 오크 궁수", "seconds": 3.8, "anchor": [681, 355], "dist": 48, "melee": true, "kill_source": "chat", "box_seen_last_s": 0.1, "cursor_last": "attack", "spells": 0, "skipped": {"sword_gone": 1, "redrag_corpse_cursor": 1}, "clicks": 2, "walk_clicks": 1, "mob_hp": null, "finisher": "self", "home_steps": 1.9, "cluster": false, "hz": 5.6, "mob": "타락한 오크 궁수"}
+{"t": 163.3, "kind": "target_pick", "scan": 71, "frame": "f_00145.jpg", "via": "guard", "dist": 38, "nearest_dist": 38, "zone_n": 2, "forced": false, "leader_dist": 96, "hovers": 1, "leader_nearest": 96, "skipped": []}
+{"t": 163.35, "kind": "kill_next", "scan": 71, "frame": "f_00145.jpg", "ms": 334, "signal": "chat", "after": "fight"}
+{"t": 163.49, "kind": "drag_chat", "scan": 71, "frame": "f_00145.jpg", "target": [674, 362], "dist": 38, "weapon": "sword", "why": "first", "ms_total": 136, "fast": true, "fresh": true}
+{"t": 163.49, "kind": "engage_phase", "scan": 71, "frame": "f_00145.jpg", "detect_ms": 0, "probe_ms": 116, "drag_ms": 136, "engage_ms": 304, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 116, "settle_ms": 52}
+{"t": 163.6, "kind": "melee_attack", "scan": 71, "frame": "f_00145.jpg", "dist": 39, "target": [675, 362], "steps": 1}
+{"t": 163.6, "kind": "approach", "scan": 71, "frame": "f_00145.jpg", "ms": 412, "mode": "drag", "walk_clicks": 0, "d0": 36}
+{"t": 163.6, "kind": "lock_hit", "scan": 71, "frame": "f_00145.jpg", "why": "swing", "s": 0.19, "dist": 39}
+{"t": 163.77, "kind": "hover_probe", "scan": 71, "frame": "f_00145.jpg", "cursor": "attack", "ms": 42}
+{"t": 163.98, "kind": "hover_probe", "scan": 71, "frame": "f_00145.jpg", "cursor": "attack", "ms": 46}
+{"t": 164.31, "kind": "hover_probe", "scan": 71, "frame": "f_00146.jpg", "cursor": "attack", "ms": 47}
+{"t": 164.38, "kind": "leader_steps", "scan": 71, "frame": "f_00146.jpg", "steps": 1.9, "src": "screen"}
+{"t": 164.49, "kind": "hover_probe", "scan": 71, "frame": "f_00146.jpg", "cursor": "attack", "ms": 21}
+{"t": 164.78, "kind": "hover_probe", "scan": 71, "frame": "f_00146.jpg", "cursor": "attack", "ms": 22}
+{"t": 164.85, "kind": "cpu_high", "scan": 71, "frame": "f_00146.jpg", "cpu_pct": 86, "detector_pct": 2}
+{"t": 165.01, "kind": "hover_probe", "scan": 71, "frame": "f_00146.jpg", "cursor": "attack", "ms": 21}
+{"t": 165.37, "kind": "hover_probe", "scan": 71, "frame": "f_00147.jpg", "cursor": "attack", "ms": 42}
+{"t": 165.66, "kind": "hover_probe", "scan": 71, "frame": "f_00147.jpg", "cursor": "attack", "ms": 49}
+{"t": 165.68, "kind": "redrag", "scan": 71, "frame": "f_00147.jpg", "why": "no_progress", "foot": 45, "dist": 46, "s": 2.12}
+{"t": 165.99, "kind": "drag_chat", "scan": 71, "frame": "f_00147.jpg", "target": [677, 352], "dist": 46, "weapon": "sword", "why": "chat_kill", "ms_total": 148, "fast": true, "fresh": false}
+{"t": 166.23, "kind": "hover_probe", "scan": 71, "frame": "f_00147.jpg", "cursor": "attack", "ms": 42}
+{"t": 166.43, "kind": "hover_probe", "scan": 71, "frame": "f_00148.jpg", "cursor": "attack", "ms": 21}
+{"t": 166.76, "kind": "hover_probe", "scan": 71, "frame": "f_00148.jpg", "cursor": "attack", "ms": 20}
+{"t": 167.04, "kind": "hover_probe", "scan": 71, "frame": "f_00148.jpg", "cursor": "attack", "ms": 21}
+{"t": 167.34, "kind": "hover_probe", "scan": 71, "frame": "f_00148.jpg", "cursor": "attack", "ms": 21}
+{"t": 167.68, "kind": "hover_probe", "scan": 71, "frame": "f_00149.jpg", "cursor": "attack", "ms": 22}
+{"t": 167.91, "kind": "hover_probe", "scan": 71, "frame": "f_00149.jpg", "cursor": "attack", "ms": 23}
+{"t": 168.26, "kind": "hover_probe", "scan": 71, "frame": "f_00149.jpg", "cursor": "attack", "ms": 43}
+{"t": 168.42, "kind": "exp_tick", "scan": 71, "frame": "f_00149.jpg"}
+{"t": 168.44, "kind": "hover_probe", "scan": 71, "frame": "f_00149.jpg", "cursor": "attack", "ms": 26}
+{"t": 168.44, "kind": "redrag", "scan": 71, "frame": "f_00149.jpg", "why": "exp_tick", "foot": 44, "dist": 59, "s": 2.41}
+{"t": 168.59, "kind": "drag_chat", "scan": 71, "frame": "f_00149.jpg", "target": [683, 340], "dist": 59, "weapon": "sword", "why": "exp_tick", "ms_total": 146, "fast": true, "fresh": false}
+{"t": 168.93, "kind": "hover_probe", "scan": 71, "frame": "f_00150.jpg", "cursor": "attack", "ms": 68}
+{"t": 169.12, "kind": "hover_probe", "scan": 71, "frame": "f_00150.jpg", "cursor": "attack", "ms": 22}
+{"t": 169.45, "kind": "hover_probe", "scan": 71, "frame": "f_00150.jpg", "cursor": "attack", "ms": 21}
+{"t": 169.52, "kind": "leader_steps", "scan": 71, "frame": "f_00150.jpg", "steps": 2.0, "src": "screen"}
+{"t": 169.78, "kind": "hover_probe", "scan": 71, "frame": "f_00151.jpg", "cursor": "attack", "ms": 42}
+{"t": 170.11, "kind": "hover_probe", "scan": 71, "frame": "f_00151.jpg", "cursor": "attack", "ms": 21}
+{"t": 170.13, "kind": "exp_tick", "scan": 71, "frame": "f_00151.jpg"}
+{"t": 170.18, "kind": "hover_probe", "scan": 71, "frame": "f_00151.jpg", "cursor": null, "ms": 56}
+{"t": 170.21, "kind": "lock_left", "scan": 71, "frame": "f_00151.jpg", "why": "dead", "outcome": "exp_tick"}
+{"t": 170.25, "kind": "fight_end", "scan": 71, "frame": "f_00151.jpg", "outcome": "exp_tick", "detail": "HUD EXP changed", "seconds": 6.9, "anchor": [677, 366], "dist": 40, "melee": false, "kill_source": "corpse", "box_seen_last_s": 0.2, "cursor_last": "ground", "spells": 0, "skipped": {"sword_gone": 1, "redrag_chat_kill": 1, "redrag_exp_tick": 1}, "clicks": 3, "walk_clicks": 0, "mob_hp": null, "finisher": "unknown", "home_steps": 1.9, "cluster": true, "hz": 6.8, "mob": null}
+{"t": 170.55, "kind": "target_pick", "scan": 72, "frame": null, "via": "guard", "dist": 138, "nearest_dist": 45, "zone_n": 3, "forced": false, "leader_dist": 76, "hovers": 1, "leader_nearest": 74, "skipped": [{"dist": 147, "lead": 74, "why": "leader_order", "hovers": 0}, {"dist": 45, "lead": 100, "why": "leader_order", "hovers": 0}]}
+{"t": 170.58, "kind": "kill_line", "scan": 72, "frame": null, "name": "타락한 두다-마라 오크", "fight": "exp_tick"}
+{"t": 170.61, "kind": "kill_next", "scan": 72, "frame": null, "ms": 593, "signal": "exp", "after": "fight"}
+{"t": 170.74, "kind": "drag_chat", "scan": 72, "frame": null, "target": [641, 242], "dist": 138, "weapon": "sword", "why": "first", "ms_total": 132, "fast": true, "fresh": true}
+{"t": 170.74, "kind": "engage_phase", "scan": 72, "frame": null, "detect_ms": 0, "probe_ms": 117, "drag_ms": 132, "engage_ms": 310, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 117, "settle_ms": 60}
+{"t": 170.88, "kind": "lock_kept", "scan": 72, "frame": "f_00152.jpg", "dist": 147, "closer": 54, "hurt": false}
+{"t": 171.01, "kind": "melee_attack", "scan": 72, "frame": "f_00152.jpg", "dist": 133, "target": [634, 247], "steps": 1}
+{"t": 171.01, "kind": "approach", "scan": 72, "frame": "f_00152.jpg", "ms": 583, "mode": "drag", "walk_clicks": 0, "d0": 108}
+{"t": 171.01, "kind": "lock_hit", "scan": 72, "frame": "f_00152.jpg", "why": "swing", "s": 0.34, "dist": 133}
+{"t": 171.06, "kind": "hover_probe", "scan": 72, "frame": "f_00152.jpg", "cursor": "attack", "ms": 49}
+{"t": 171.35, "kind": "hover_probe", "scan": 72, "frame": "f_00152.jpg", "cursor": "attack", "ms": 43}
+{"t": 171.67, "kind": "hover_probe", "scan": 72, "frame": "f_00152.jpg", "cursor": "attack", "ms": 42}
+{"t": 171.94, "kind": "hover_probe", "scan": 72, "frame": "f_00153.jpg", "cursor": "attack", "ms": 22}
+{"t": 172.18, "kind": "hover_probe", "scan": 72, "frame": "f_00153.jpg", "cursor": "attack", "ms": 21}
+{"t": 172.47, "kind": "hover_probe", "scan": 72, "frame": "f_00153.jpg", "cursor": "attack", "ms": 43}
+{"t": 172.71, "kind": "hover_probe", "scan": 72, "frame": "f_00153.jpg", "cursor": "attack", "ms": 43}
+{"t": 173.01, "kind": "hover_probe", "scan": 72, "frame": "f_00154.jpg", "cursor": "attack", "ms": 43}
+{"t": 173.16, "kind": "redrag", "scan": 72, "frame": "f_00154.jpg", "why": "no_progress", "foot": 148, "dist": 171, "s": 2.41}
+{"t": 173.31, "kind": "drag_chat", "scan": 72, "frame": "f_00154.jpg", "target": [536, 244], "dist": 171, "weapon": "sword", "why": "no_progress", "ms_total": 148, "fast": true, "fresh": false}
+{"t": 173.53, "kind": "hover_probe", "scan": 72, "frame": "f_00154.jpg", "cursor": "attack", "ms": 21}
+{"t": 173.87, "kind": "hover_probe", "scan": 72, "frame": "f_00154.jpg", "cursor": "attack", "ms": 43}
+{"t": 174.07, "kind": "hover_probe", "scan": 72, "frame": "f_00155.jpg", "cursor": "attack", "ms": 23}
+{"t": 174.39, "kind": "hover_probe", "scan": 72, "frame": "f_00155.jpg", "cursor": "attack", "ms": 42}
+{"t": 174.63, "kind": "leader_steps", "scan": 72, "frame": "f_00155.jpg", "steps": 2.0, "src": "screen"}
+{"t": 174.77, "kind": "hover_probe", "scan": 72, "frame": "f_00155.jpg", "cursor": "attack", "ms": 35}
+{"t": 174.92, "kind": "cpu_high", "scan": 72, "frame": "f_00155.jpg", "cpu_pct": 95, "detector_pct": 4}
+{"t": 175.09, "kind": "hover_probe", "scan": 72, "frame": "f_00156.jpg", "cursor": "attack", "ms": 43}
+{"t": 175.39, "kind": "hover_probe", "scan": 72, "frame": "f_00156.jpg", "cursor": "attack", "ms": 43}
+{"t": 175.41, "kind": "redrag", "scan": 72, "frame": "f_00156.jpg", "why": "no_progress", "foot": 128, "dist": 148, "s": 2.04}
+{"t": 175.68, "kind": "drag_chat", "scan": 72, "frame": "f_00156.jpg", "target": [533, 287], "dist": 148, "weapon": "sword", "why": "exp_tick", "ms_total": 146, "fast": true, "fresh": false}
+{"t": 175.97, "kind": "hover_probe", "scan": 72, "frame": "f_00156.jpg", "cursor": "attack", "ms": 21}
+{"t": 176.27, "kind": "hover_probe", "scan": 72, "frame": "f_00157.jpg", "cursor": "attack", "ms": 41}
+{"t": 176.58, "kind": "hover_probe", "scan": 72, "frame": "f_00157.jpg", "cursor": "attack", "ms": 44}
+{"t": 176.78, "kind": "hover_probe", "scan": 72, "frame": "f_00157.jpg", "cursor": "attack", "ms": 23}
+{"t": 177.11, "kind": "hover_probe", "scan": 72, "frame": "f_00157.jpg", "cursor": "attack", "ms": 42}
+{"t": 177.36, "kind": "hover_probe", "scan": 72, "frame": "f_00158.jpg", "cursor": "attack", "ms": 54}
+{"t": 177.64, "kind": "hover_probe", "scan": 72, "frame": "f_00158.jpg", "cursor": "attack", "ms": 22}
+{"t": 177.79, "kind": "redrag", "scan": 72, "frame": "f_00158.jpg", "why": "no_progress", "foot": 127, "dist": 145, "s": 2.1}
+{"t": 178.08, "kind": "drag_chat", "scan": 72, "frame": "f_00158.jpg", "target": [546, 277], "dist": 145, "weapon": "sword", "why": "exp_tick", "ms_total": 149, "fast": true, "fresh": false}
+{"t": 178.43, "kind": "hover_probe", "scan": 72, "frame": "f_00159.jpg", "cursor": "attack", "ms": 42}
+{"t": 178.75, "kind": "hover_probe", "scan": 72, "frame": "f_00159.jpg", "cursor": "corpse", "ms": 42}
+{"t": 178.78, "kind": "lock_left", "scan": 72, "frame": "f_00159.jpg", "why": "dead", "outcome": "corpse_cursor"}
+{"t": 178.82, "kind": "fight_end", "scan": 72, "frame": "f_00159.jpg", "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 8.2, "anchor": [536, 286], "dist": 140, "melee": false, "kill_source": "corpse", "box_seen_last_s": 0.0, "cursor_last": "corpse", "spells": 0, "skipped": {"redrag_no_progress": 1, "sword_gone": 2, "redrag_exp_tick": 2}, "clicks": 4, "walk_clicks": 0, "mob_hp": null, "finisher": "team", "home_steps": 2.0, "cluster": true, "hz": 6.7, "mob": null}
+{"t": 179.26, "kind": "hard_case", "scan": 73, "frame": null, "point": [530, 283], "hc_kind": "negative", "src": "hover_corpse"}
+{"t": 179.26, "kind": "bad_spot", "scan": 73, "frame": null, "why": "corpse", "sec": 3.0, "n": 1, "rel": [-69, -59]}
+{"t": 179.33, "kind": "bad_spot", "scan": 73, "frame": null, "why": "corpse", "sec": 3.0, "n": 1, "rel": [-43, -95]}
+{"t": 179.42, "kind": "bad_spot", "scan": 73, "frame": null, "why": "hover_miss", "sec": 6.0, "n": 2, "rel": [-83, -74]}
+{"t": 179.8, "kind": "hard_case", "scan": 74, "frame": "f_00160.jpg", "point": [658, 270], "hc_kind": "negative", "src": "hover_corpse"}
+{"t": 179.8, "kind": "bad_spot", "scan": 74, "frame": "f_00160.jpg", "why": "corpse", "sec": 3.0, "n": 1, "rel": [59, -83]}
+{"t": 179.89, "kind": "target_pick", "scan": 74, "frame": "f_00160.jpg", "via": "guard", "dist": 75, "nearest_dist": 75, "zone_n": 3, "forced": false, "leader_dist": 122, "hovers": 2, "leader_nearest": 122, "skipped": [{"dist": 111, "lead": 102, "why": "corpse", "hovers": 1}]}
+{"t": 179.94, "kind": "kill_next", "scan": 74, "frame": "f_00160.jpg", "ms": 1161, "signal": "cursor", "after": "fight"}
+{"t": 180.07, "kind": "drag_chat", "scan": 74, "frame": "f_00160.jpg", "target": [713, 396], "dist": 75, "weapon": "sword", "why": "first", "ms_total": 133, "fast": true, "fresh": true}
+{"t": 180.07, "kind": "engage_phase", "scan": 74, "frame": "f_00160.jpg", "detect_ms": 0, "probe_ms": 295, "drag_ms": 133, "engage_ms": 480, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 295, "settle_ms": 52}
+{"t": 180.14, "kind": "leader_steps", "scan": 74, "frame": "f_00160.jpg", "steps": 2.3, "src": "screen"}
+{"t": 180.2, "kind": "melee_attack", "scan": 74, "frame": "f_00160.jpg", "dist": 75, "target": [713, 396], "steps": 1}
+{"t": 180.2, "kind": "approach", "scan": 74, "frame": "f_00160.jpg", "ms": 603, "mode": "drag", "walk_clicks": 0, "d0": 86}
+{"t": 180.37, "kind": "hover_probe", "scan": 74, "frame": "f_00160.jpg", "cursor": "attack", "ms": 51}
+{"t": 180.5, "kind": "lock_hit", "scan": 74, "frame": "f_00160.jpg", "why": "swing", "s": 0.5, "dist": 76}
+{"t": 180.55, "kind": "hover_probe", "scan": 74, "frame": "f_00160.jpg", "cursor": "attack", "ms": 21}
+{"t": 180.85, "kind": "hover_probe", "scan": 74, "frame": "f_00161.jpg", "cursor": "attack", "ms": 21}
+{"t": 181.07, "kind": "hover_probe", "scan": 74, "frame": "f_00161.jpg", "cursor": "attack", "ms": 23}
+{"t": 181.39, "kind": "hover_probe", "scan": 74, "frame": "f_00161.jpg", "cursor": "attack", "ms": 45}
+{"t": 181.56, "kind": "hover_probe", "scan": 74, "frame": "f_00161.jpg", "cursor": "attack", "ms": 21}
+{"t": 181.93, "kind": "hover_probe", "scan": 74, "frame": "f_00162.jpg", "cursor": "attack", "ms": 42}
+{"t": 182.15, "kind": "hover_probe", "scan": 74, "frame": "f_00162.jpg", "cursor": "attack", "ms": 42}
+{"t": 182.32, "kind": "redrag", "scan": 74, "frame": "f_00162.jpg", "why": "no_progress", "foot": 37, "dist": 45, "s": 2.24}
+{"t": 182.61, "kind": "drag_chat", "scan": 74, "frame": "f_00162.jpg", "target": [678, 359], "dist": 45, "weapon": "sword", "why": "corpse_cursor", "ms_total": 147, "fast": true, "fresh": false}
+{"t": 182.92, "kind": "hover_probe", "scan": 74, "frame": "f_00163.jpg", "cursor": "attack", "ms": 22}
+{"t": 183.13, "kind": "hover_probe", "scan": 74, "frame": "f_00163.jpg", "cursor": "attack", "ms": 21}
+{"t": 183.48, "kind": "hover_probe", "scan": 74, "frame": "f_00163.jpg", "cursor": "attack", "ms": 42}
+{"t": 183.77, "kind": "hover_probe", "scan": 74, "frame": "f_00163.jpg", "cursor": "attack", "ms": 42}
+{"t": 183.97, "kind": "hover_probe", "scan": 74, "frame": "f_00164.jpg", "cursor": "attack", "ms": 21}
+{"t": 184.34, "kind": "hover_probe", "scan": 74, "frame": "f_00164.jpg", "cursor": "attack", "ms": 59}
+{"t": 184.53, "kind": "hover_probe", "scan": 74, "frame": "f_00164.jpg", "cursor": "attack", "ms": 26}
+{"t": 184.81, "kind": "hover_probe", "scan": 74, "frame": "f_00164.jpg", "cursor": "attack", "ms": 21}
+{"t": 185.04, "kind": "cpu_high", "scan": 74, "frame": "f_00165.jpg", "cpu_pct": 92, "detector_pct": 6}
+{"t": 185.05, "kind": "hover_probe", "scan": 74, "frame": "f_00165.jpg", "cursor": "attack", "ms": 21}
+{"t": 185.26, "kind": "leader_steps", "scan": 74, "frame": "f_00165.jpg", "steps": 3.9, "src": "screen"}
+{"t": 185.33, "kind": "hover_probe", "scan": 74, "frame": "f_00165.jpg", "cursor": "attack", "ms": 21}
+{"t": 185.67, "kind": "hover_probe", "scan": 74, "frame": "f_00165.jpg", "cursor": "attack", "ms": 43}
+{"t": 185.69, "kind": "exp_tick", "scan": 74, "frame": "f_00165.jpg"}
+{"t": 185.72, "kind": "hover_probe", "scan": 74, "frame": "f_00165.jpg", "cursor": "attack", "ms": 28}
+{"t": 185.72, "kind": "redrag", "scan": 74, "frame": "f_00165.jpg", "why": "exp_tick", "foot": 59, "dist": 50, "s": 3.02}
+{"t": 185.87, "kind": "drag_chat", "scan": 74, "frame": "f_00165.jpg", "target": [690, 381], "dist": 50, "weapon": "sword", "why": "exp_tick", "ms_total": 149, "fast": true, "fresh": false}
+{"t": 186.09, "kind": "lock_left", "scan": 74, "frame": "f_00166.jpg", "why": "dead", "outcome": "chat_kill"}
+{"t": 186.09, "kind": "fight_end", "scan": 74, "frame": "f_00166.jpg", "outcome": "chat_kill", "detail": "타락한 오크 마법사", "seconds": 6.2, "anchor": [677, 359], "dist": 43, "melee": true, "kill_source": "chat", "box_seen_last_s": 0.3, "cursor_last": "attack", "spells": 0, "skipped": {"sword_gone": 1, "redrag_corpse_cursor": 1, "redrag_exp_tick": 1}, "clicks": 3, "walk_clicks": 0, "mob_hp": null, "finisher": "self", "home_steps": 3.8, "cluster": true, "hz": 6.6, "mob": "타락한 오크 마법사"}
+{"t": 186.36, "kind": "target_pick", "scan": 75, "frame": null, "via": "guard", "dist": 60, "nearest_dist": 60, "zone_n": 3, "forced": false, "leader_dist": 170, "hovers": 1, "leader_nearest": 170, "skipped": []}
+{"t": 186.42, "kind": "kill_next", "scan": 75, "frame": null, "ms": 324, "signal": "chat", "after": "fight"}
+{"t": 186.55, "kind": "drag_chat", "scan": 75, "frame": null, "target": [700, 376], "dist": 60, "weapon": "sword", "why": "first", "ms_total": 128, "fast": true, "fresh": true}
+{"t": 186.55, "kind": "engage_phase", "scan": 75, "frame": null, "detect_ms": 0, "probe_ms": 105, "drag_ms": 128, "engage_ms": 288, "switch_ms": null, "via": "guard", "wait_ms": 0, "pick_ms": 0, "hover_ms": 105, "settle_ms": 54}
+{"t": 186.66, "kind": "melee_attack", "scan": 75, "frame": null, "dist": 50, "target": [690, 381], "steps": 1}
+{"t": 186.66, "kind": "approach", "scan": 75, "frame": null, "ms": 400, "mode": "drag", "walk_clicks": 0, "d0": 65}
+{"t": 186.66, "kind": "lock_hit", "scan": 75, "frame": null, "why": "swing", "s": 0.18, "dist": 50}
+{"t": 186.84, "kind": "hover_probe", "scan": 75, "frame": null, "cursor": "attack", "ms": 43}
+{"t": 187.08, "kind": "reanchor", "scan": 75, "frame": null, "from": [693, 392], "to": [685, 381], "px": 14}
+{"t": 187.1, "kind": "hover_probe", "scan": 75, "frame": null, "cursor": "corpse", "ms": 88}
+{"t": 187.14, "kind": "lock_left", "scan": 75, "frame": null, "why": "dead", "outcome": "corpse_cursor"}
+{"t": 187.18, "kind": "fight_end", "scan": 75, "frame": null, "outcome": "corpse_cursor", "detail": "hover_probe", "seconds": 0.8, "anchor": [693.9011075852607, 392.1629926269728], "dist": 55, "melee": false, "kill_source": "corpse", "box_seen_last_s": 0.2, "cursor_last": "corpse", "spells": 0, "skipped": {}, "clicks": 1, "walk_clicks": 0, "mob_hp": null, "finisher": "team", "home_steps": 3.9, "cluster": false, "hz": 5.2, "mob": null}
+{"t": 187.44, "kind": "bad_spot", "scan": 76, "frame": "f_00167.jpg", "why": "corpse", "sec": 3.0, "n": 1, "rel": [144, 104]}
+{"t": 187.65, "kind": "hard_case", "scan": 76, "frame": "f_00167.jpg", "point": [355, 229], "hc_kind": "negative", "src": "hover_corpse"}
+{"t": 187.66, "kind": "bad_spot", "scan": 76, "frame": "f_00167.jpg", "why": "corpse", "sec": 6.0, "n": 2, "rel": [-204, -53]}
+{"t": 188.28, "kind": "hard_case", "scan": 78, "frame": null, "point": [732, 395], "hc_kind": "negative", "src": "hover_corpse"}
+{"t": 188.28, "kind": "bad_spot", "scan": 78, "frame": null, "why": "corpse", "sec": 3.0, "n": 1, "rel": [173, 113]}
+{"t": 188.5, "kind": "bad_spot", "scan": 79, "frame": "f_00168.jpg", "why": "corpse", "sec": 3.0, "n": 1, "rel": [194, 137]}
+{"t": 189.48, "kind": "stop_cancel_walk", "scan": 83, "frame": null, "why": "loop_end", "char": [640, 380]}

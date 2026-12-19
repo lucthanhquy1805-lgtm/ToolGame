@@ -1082,6 +1082,15 @@ The dev machine has no game; the bot will run on a separate game PC.
   dead; ground and no box lock_lost_sec = outcome gone_hit, a death outcome, not a kill); melee_max_sec never caps a hit lock
   (only melee_hard_cap_sec / safety). Not met: 231147 t 57.9 (no orc detected before 61.4 s: the gap is the detector's, ~2.8 s
   estimated) and 231700 t 105.2 (a stranger with no bar / name still hovered once).
+- rc13.11.47 (knight only): `python tests/test_rc13_11_47.py` + `tests/test_combat_e2e.py g43` (build.ps1 runs both; prince sword
+  mG1RN30H/rc131146_1219_1308/20261219_130811_hunt (956x717, virtual frame) + rc131146_1219_1356/20261219_134444_hunt / 135251,
+  json only; replay estimate `python tests/rc13_11_47_replay.py`, 11 records). (A) slow kills in the small window: NO bot change -
+  the hover reads the attack cursor at the lock all fight (mapping right), fight_hz / probe gap / own swing share = the 1280 runs,
+  the EXP reader ticks on exactly the frames whose EXP crop changed (100/100 at 956x717), the party's EXP %/min is lower too
+  and the party had another 5th member: the game took longer. (B) the raised zone-clean wait: `scan.pull_clean_max_sec` 4.0
+  (pull box, was CLEAN_RAISE_MAX_SEC), a kill puts `MeleeGuard.clean_need` back to pull_clean_sec (event pull_clean_reset;
+  every quick turn-back of the 4 records came with 1-4 followers: real orcs walking in), `_person_marks` runs in `tick` before
+  `_clean` (a person box kept resetting the clock), person-marked boxes go into frames.jsonl `zone.on_player`.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`
