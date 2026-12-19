@@ -61,6 +61,7 @@ IDLE_SWING_STAND_SEC = 0.5  # rc13.11.40 J: standing this long at home with no l
 NEWEST_PX = 60  # the same box in the newest detection
 HOVER_MAX_SEC = 1.0  # a beat's hovers: then the next beat (HP, a new picture) goes on with the others
 IDLE_LOG_SEC = 5.0
+PROGRESS_PX = 15  # rc13.11.48: the way back to the guard spot got this much shorter = progress (the crown read wobbles ~12 px)
 CROWN_BOX_PX = 20  # rc13.11.41 Q: a box this close across / above (half that below) the crown read is the crown's own box
 STUCK_OUTCOMES = ("approach_stuck", "unreachable", "wall", "no_progress", "no_sword_lock", "lost", "no_hit",
                   "near_switch")  # rc13.11.46 Fix 2: the blocked lock left for a monster next to us
@@ -235,6 +236,8 @@ class MeleeGuard:
             self.ctx.state.pop(key, None)
         self.clean_need = None  # rc13.11.42 bosung: the raised pull_clean_sec (None = the setting)
         self.stop_k = 1.0  # rc13.11.42 (4): the guard spot at this share of leader_stop_px (a minimap way to the leader)
+        self._away_t, self._best = None, None  # rc13.11.48: off the guard spot since; (shortest way back, when)
+        self.walk_n, self.walk_q, self._away_n = 0, None, 0  # rc13.11.48: walk clicks sent, the last one, n when we left
         self.trap, self.trail, self.esc = TrapWatch(), [], None  # rc13.11.42: [(t, ground pos)], the escape
         self.ctx.state.pop("self_trapped_stop", None)
 
@@ -276,6 +279,9 @@ class MeleeGuard:
 
     def _k(self, rect):
         return rect.w / 1280.0
+
+    def _home_px(self, k):
+        return float(getattr(self.scan, "home_px", HOME_PX)) * k  # rc13.11.48: a setting (default HOME_PX)
 
     def _detect(self, rect, char):
         frame, hits, _f, dies, ms = self.tg._detect(rect, char, play_max_radius(rect.w, rect.h, char[0], char[1]))
@@ -413,6 +419,7 @@ class MeleeGuard:
         self.ctx.note_walk(char, q, rect, reason=reason)
         self.click_t = now
         self.last_click = (g(p), g(q), pos, now)
+        self.walk_n, self.walk_q = getattr(self, "walk_n", 0) + 1, q
         return True
 
     def ground_shift(self, sh):
@@ -515,12 +522,18 @@ class MeleeGuard:
             return self._escape(now, rect, char, hits)
         if mobs:
             self._set(CLEAR, "zone_mob")
-            self.stand_t = None
+            self.stand_t, self._away_t = None, None
             return self._fight(rect, char, mobs)
         spot = self.spot(rect, char)
         d = math.hypot(spot[0] - char[0], spot[1] - char[1])
         far = (self.scan.move_range or 0) * 20.0 * k
-        home = d <= HOME_PX * k or self.zc_src == "self"  # rc13.11.40 L: a spot round our own spot moves with us
+        home = d <= self._home_px(k) or self.zc_src == "self"  # rc13.11.40 L: a spot round our own spot moves with us
+        still_s = self._still_s(now, d, k)
+        if not home and self._settle(now, rect, char, d, still_s, far):
+            spot, d, home = char, 0.0, True
+        if not home and self._away_t is None:
+            self._away_n = self.walk_n
+        self._away_t = None if home else (self._away_t or now)
         if not home:  # rc13.11.45: the zone is proven clean only from the guard spot (away, part of it may be off screen)
             self.clean_t, self.clean_n, clean_s = None, 0, None
         what, _ = decide(mobs, char, clean_s, home and self._may_pull(now), self._clean_need())
@@ -542,7 +555,13 @@ class MeleeGuard:
             if self.state == FOLLOW:
                 self.ctx.state["next_after"] = "follow"
             self.stand_t = None
-            return self.walk(rect, char, spot, "follow" if self.state == FOLLOW else "home")
+            if self.walk(rect, char, spot, "follow" if self.state == FOLLOW else "home"):
+                return True
+            # rc13.11.48: standing off the guard spot is logged too (162234: 13 such stalls, 74 s, no idle_detail)
+            if still_s is not None:
+                self._idle(now, rect, char, hits, mobs, "not_home", since=now - still_s, spot_px=round(d),
+                           **self._click_info())
+            return False
         self._set(CLEAR, "home")
         self._idle_swing(now, frame, char)
         self._idle(now, rect, char, hits, mobs, "stand" if not self.scan.melee_pull else
@@ -573,14 +592,48 @@ class MeleeGuard:
         if active is not None:
             note_still(self.ctx, sa, active, getattr(self.scan, "swing_false_pct", 50))
 
-    def _idle(self, now, rect, char, hits, mobs, why):
-        self.stand_t = self.stand_t if self.stand_t is not None else now
+    def _idle(self, now, rect, char, hits, mobs, why, since=None, **extra):
+        if since is None:
+            self.stand_t = self.stand_t if self.stand_t is not None else now
+            since = self.stand_t
         far = [p for p in hits if not in_self(p, char)]
-        if far and now - self.stand_t > 1.0 and now - self.idle_log_t >= IDLE_LOG_SEC:
+        if far and now - since > 1.0 and now - self.idle_log_t >= IDLE_LOG_SEC:
             self.idle_log_t = now
-            self._event("idle_detail", s=round(now - self.stand_t, 1), why=why, boxes_in_zone=len(mobs),
+            self._event("idle_detail", s=round(now - since, 1), why=why, boxes_in_zone=len(mobs),
                         boxes_on_screen=len(far),
-                        nearest_dist=round(min(math.hypot(p[0] - char[0], p[1] - char[1]) for p in far)))
+                        nearest_dist=round(min(math.hypot(p[0] - char[0], p[1] - char[1]) for p in far)), **extra)
+
+    def _click_info(self):
+        q = self.walk_q
+        return {"clicks": self.walk_n - self._away_n, "click": [round(q[0]), round(q[1])] if q else None}
+
+    def _still_s(self, now, d, k):
+        """rc13.11.48 (+ bosung: 162234 t 117.5 crept 86 -> 53 px in 7 s, t 144.3 members on the spot): how long the way
+        back ``d`` has not got PROGRESS_PX shorter - standing or creeping alike - counted only off the guard spot."""
+        away, best = getattr(self, "_away_t", None), getattr(self, "_best", None)
+        if away is None or best is None or best[1] < away or d < best[0] - PROGRESS_PX * k:
+            best = self._best = (d, now)
+        return None if away is None else now - max(best[1], away)
+
+    def _settle(self, now, rect, char, d, still_s, far):
+        """rc13.11.48 (162234 t 17.4: after a fight the spot was 34 px toward the leader, the click landed on our own
+        sprite, the knight stood 15.8 s - no clean count, no pull, no log; bosung: or crept / members stood on it): walk clicks
+        sent since we left the spot and no progress home_settle_sec within home_settle_px of it (not a FOLLOW, no zone
+        monster: tick fights those first) = the guard spot moves here."""
+        sc, k = self.scan, self._k(rect)
+        near = float(getattr(sc, "home_settle_px", 100)) * k
+        if (still_s is None or near <= 0 or d > near or d > far or self.state == FOLLOW
+                or self.click_t < self._away_t or still_s < float(getattr(sc, "home_settle_sec", 1.0))):
+            return False
+        c = self._zc(rect.w)
+        n = math.hypot(char[0] - c[0], char[1] - c[1])
+        stop = sc.leader_stop_px * k
+        if n < 1.0 or stop <= 0:
+            return False
+        self.dir, self.stop_k = (((char[0] - c[0]) / n, (char[1] - c[1]) / n), n / stop)
+        self._event("guard_spot_settle", spot_px=round(d), no_progress_s=round(still_s, 1), leader_px=round(n),
+                    away_s=round(now - self._away_t, 1), **self._click_info())
+        return True
 
     # -- CLEAR
     def _rel(self, p, k):
@@ -703,7 +756,7 @@ class MeleeGuard:
         # rc13.11.43 B4 (125250 t 262.1: 3 approach_stuck on monsters 255-370 px off behind the party while we stood
         # 0-96 px from the wizard): a stuck fight counts only while WE stand on the guard spot (leader_stop_px, HOME_PX
         # slack) or farther from its feet
-        far = c is None or math.hypot(char[0] - c[0], char[1] - c[1]) > (self.scan.leader_stop_px - HOME_PX) * k
+        far = c is None or math.hypot(char[0] - c[0], char[1] - c[1]) > (self.scan.leader_stop_px * k - self._home_px(k))
         if far and self.trap.note(out, self._rel(self.combat.last_anchor or target.local, k), self._pos(char),
                                   int(getattr(self.scan, "trap_stuck_n", 3)), TRAP_MOVE_PX * k, SKIP_PX * k):
             self._trapped(time.monotonic(), rect, char)
@@ -927,7 +980,7 @@ class MeleeGuard:
                         self._event("pull_back", why=why, following=0)
                     spot = self.spot(rect, char)
                     err = math.hypot(spot[0] - char[0], spot[1] - char[1])
-                    if err <= HOME_PX * k:  # home: what stands next to us came with us
+                    if err <= self._home_px(k):  # home: what stands next to us came with us
                         followers = sum(1 for p in hits
                                         if not in_self(p, char)
                                         and math.hypot(p[0] - char[0], p[1] - char[1]) <= FOLLOWER_PX * k)
@@ -1095,7 +1148,7 @@ class MeleeGuard:
         out = math.hypot(pos[0] - e["pos0"][0], pos[1] - e["pos0"][1]) >= sc.trap_probe_px * k
         c = self._zc(rect.w)
         if e["mode"] == "lead":  # on toward the leader's feet, round a wall when the minimap shows one
-            if c is None or math.hypot(c[0] - char[0], c[1] - char[1]) <= (sc.leader_stop_px + HOME_PX) * k:
+            if c is None or math.hypot(c[0] - char[0], c[1] - char[1]) <= sc.leader_stop_px * k + self._home_px(k):
                 if out:
                     return self._trap_free(now, "leader")
                 return self._leg_fail(now, rect, char, pos)
@@ -1103,7 +1156,7 @@ class MeleeGuard:
             to = wp if how == "detour" and wp is not None else c
             e["goal"] = (to[0] - self.slide.pos[0], to[1] - self.slide.pos[1])
         goal = e["goal"]
-        if math.hypot(goal[0] - pos[0], goal[1] - pos[1]) <= HOME_PX * k:
+        if math.hypot(goal[0] - pos[0], goal[1] - pos[1]) <= self._home_px(k):
             if e["mode"] == "trail":
                 e["goals"].pop(0)
                 if not e["goals"]:

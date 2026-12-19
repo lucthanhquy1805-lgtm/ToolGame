@@ -1091,6 +1091,19 @@ The dev machine has no game; the bot will run on a separate game PC.
   (pull box, was CLEAN_RAISE_MAX_SEC), a kill puts `MeleeGuard.clean_need` back to pull_clean_sec (event pull_clean_reset;
   every quick turn-back of the 4 records came with 1-4 followers: real orcs walking in), `_person_marks` runs in `tick` before
   `_clean` (a person box kept resetting the clock), person-marked boxes go into frames.jsonl `zone.on_player`.
+- rc13.11.48 (knight only): `python tests/test_rc13_11_48.py` + `tests/test_combat_e2e.py g44` (build.ps1 runs both; prince sword
+  mG1RN30H/rc131147_1219_1611/20261219_162234_hunt, json only - no meta / hovers came with it; replay estimate
+  `python tests/rc13_11_48_replay.py`, 12 records). t 17.4-33.2: after a fight `melee_guard.spot()` puts the guard spot on the
+  line to us; we stood 34 px past it toward the leader, so the walk click (the spot itself) lay on our own sprite
+  (`targeting.in_self`) - the game never walked, `home` stayed False: no clean count, no pull, no log. `scan.home_px` (was
+  HOME_PX 30), `home_settle_sec` 1.0 / `home_settle_px` 100 (Hunt tab, sword only): walk clicks since we left the spot
+  (`_away_t`) and no progress (`_still_s`: the way back not `PROGRESS_PX` 15 shorter - bosung: t 117.5 crept 86 -> 53 px in
+  7 s, t 144.3 / 291.6 members on the spot) that long within that far, not FOLLOW, no zone monster (fought first) =
+  `MeleeGuard._settle`: dir / stop_k move the spot to where we stand (event guard_spot_settle {spot_px, no_progress_s,
+  leader_px, away_s, clicks, click}); standing off the spot = idle_detail why not_home + spot_px / clicks / click (the json
+  had no per-click event: for the 60-100 px cases it cannot tell an ignored click from a slow walk). FakeGame `self_click_px`
+  (a ground click that close to us does not move us), `walk_speed` (a ground walk's px/s), `_guard_run(lead_px=, spot_px=)`.
+  162234 t 117.1: the orcs left of us are outside pull_view_pct until 122.1 (no meta came: defaults) - a trip, not <= 3 s.
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

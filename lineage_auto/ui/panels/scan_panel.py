@@ -157,6 +157,9 @@ FIELDS = (
     ("bad_spot_max_sec", "scan_bad_spot_max", 0.5, 300.0, 5.0, 1),
     ("bad_spot_px", "scan_bad_spot_px", 5, 200, 5, 1),
     ("head_mark_px", "scan_head_mark", 0, 200, 5, 1),  # rc13.11.46 Fix 1 (sword only)
+    ("home_px", "scan_home_px", 5, 200, 5, 1),  # rc13.11.48 (sword only)
+    ("home_settle_sec", "scan_home_settle", 0.0, 30.0, 0.5, 1),
+    ("home_settle_px", "scan_home_settle_px", 0, 300, 10, 1),
 )
 
 
@@ -218,7 +221,8 @@ SWORD_HIDDEN = ("melee_hard_cap_sec", "melee_reach_px", "lock_track_px", "lock_l
                 "body_margin_px", "leader_ring_px", "near_tie_px", "mark_n", "mark_sec", "near_switch_px",
                 "leader_switch_px", "leader_switch_max", "pet_skip_sec", "detour_r_px", "trap_stuck_n", "trap_trail_sec",
                 "trap_probe_px", "trap_escape_max_sec")
-SWORD_ONLY = ("bad_spot_sec", "bad_spot_max_sec", "bad_spot_px", "head_mark_px")
+SWORD_ONLY = ("bad_spot_sec", "bad_spot_max_sec", "bad_spot_px", "head_mark_px", "home_px", "home_settle_sec",
+              "home_settle_px")
 
 # PLAN 1.2 step calibration: the player walks this many steps between the two presses while the tool
 # follows the minimap. Auto-walking cannot do it: a walk click is given in px, which is what we measure.

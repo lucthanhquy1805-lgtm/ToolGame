@@ -171,6 +171,9 @@ if (-not $SkipE2E) {
     Write-Host "== knight: the raised zone-clean wait comes down / person boxes keep the zone clean (tests\test_rc13_11_47.py)"
     & $py -u tests\test_rc13_11_47.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_47 failed - no build" }
+    Write-Host "== knight: standing off the guard spot settles there / idle_detail not_home (tests\test_rc13_11_48.py)"
+    & $py -u tests\test_rc13_11_48.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_48 failed - no build" }
 }
 
 Assert-Committed  # again: the tests took a quarter of an hour

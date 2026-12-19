@@ -40,8 +40,7 @@ def _model(p, after):
     from lineage_auto.features.pull_trip import in_lead_view
     ev = sorted(R45._load(p, "events.jsonl"), key=lambda e: e["t"])
     frames = sorted(R45._load(p, "frames.jsonl") or [], key=lambda e: e["t"])
-    with open(os.path.join(p, "meta.json"), encoding="utf-8") as fh:
-        sc = json.load(fh).get("scan") or {}
+    sc = R45._meta(p).get("scan") or {}
     base, view = float(sc.get("pull_clean_sec", 1.0)), float(sc.get("pull_view_pct", 85))
     on = bool(sc.get("melee_pull", True))
     raises = [(e["t"], float(e["to"])) for e in ev if e["kind"] == "pull_clean_raise"]

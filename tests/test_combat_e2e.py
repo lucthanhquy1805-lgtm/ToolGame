@@ -192,6 +192,8 @@ class FakeGame:
         self.drag_walk_max = None  # rc13.11.37: a drag on a monster farther than this (world px) does not walk us
         self.hide_crown = False  # rc13.11.38: the leader's crown is covered
         self.walk_dead = False  # rc13.11.38: a ground click does not move us (003310 t 56.9 / 58.65)
+        self.self_click_px = 0  # rc13.11.48: a ground click this close to us (on our own sprite) does not move us
+        self.walk_speed = None  # rc13.11.48 bosung: px/s of a ground walk (None = SPEED): members in the way, a creep
         self.drag_ignore = 0  # rc13.11.37: this many drags on a monster start nothing
         self.always_swing = False  # rc13.11.40: our sprite changes every read, attacking or not (220627 self_active 94.7 %)
         self.safety = False  # rc13.10.2: the HUD label reads "Safety zone" (blue)
@@ -240,7 +242,8 @@ class FakeGame:
         d = math.hypot(dx, dy)
         if d <= dist_stop:
             return True
-        k = min(1.0, (SPEED * self._dt) / d)
+        sp = self.walk_speed if self.walk_speed and self.target is None else SPEED
+        k = min(1.0, (sp * self._dt) / d)
         nx, ny = self.P[0] + dx * k, self.P[1] + dy * k
         if self.wall is not None and (self.P[0] - self.wall) * (nx - self.wall) <= 0:
             return False  # the fence: stuck where we are
@@ -472,7 +475,8 @@ class FakeGame:
         if s[1] > 740:  # the chat / HUD: no walk
             return
         self.target = None
-        self.walk_to = None if self.walk_dead else self.world(s)
+        near = math.hypot(s[0] - self.char[0], s[1] - self.char[1]) <= self.self_click_px
+        self.walk_to = None if self.walk_dead or near else self.world(s)
         from lineage_auto.vision.geometry import direction_index
         self.walk_clicks.append((self.t, direction_index(s[0] - self.char[0], s[1] - self.char[1]), self.world(s)))
 
@@ -2739,7 +2743,7 @@ def _g_zone(g):
 
 
 def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk", abandon_ok=False, det_fps=0,
-               record_ok=True, idle_max=1.5):
+               record_ok=True, idle_max=1.5, lead_px=140, spot_px=G_STOP):
     """rc13.11.35: knight-style sword prince, pull on, the leader's feet 140 px W of us, zone 250 / stop 140, walk
     approach. ``scene(acc, game, run, m)`` adds monsters / a tick hook. ``real`` = 30 ms a picture, 70 ms a detection,
     30 ms a cursor read. -> (run, res, m): m["idle_max"] = the longest time with a monster in the zone and neither a
@@ -2772,7 +2776,7 @@ def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk",
         GRAB_COST_SEC, DETECT_COST_SEC, READ_COST_SEC = 0.03, 0.07, 0.03
     FAKE_DET_FPS = det_fps
     try:
-        r = Run("prince", "sword", move_range=move_range, leader_steps=_px_steps(140), leader_dir=(-1, 0),
+        r = Run("prince", "sword", move_range=move_range, leader_steps=_px_steps(lead_px), leader_dir=(-1, 0),
                 setup=setup, seconds=seconds)
     finally:
         GRAB_COST_SEC, DETECT_COST_SEC, READ_COST_SEC, FAKE_DET_FPS = old
@@ -2785,7 +2789,7 @@ def _guard_run(name, scene, seconds=60.0, real=False, move_range=3, mode="walk",
     trips = [e for e in r.events if e["kind"] == "pull_home"]
     dist_at = lambda t: next((d for tt, d in m["dist"] if tt >= t), None)  # noqa: E731
     # rc13.11.36: a trip cut short for a fight (end zone_fight / no_progress) is checked by the scenario, not here
-    homes = [(e.get("home_err_px"), e.get("s"), round(abs(dist_at(r.rec_t0 + e["t"]) - G_STOP)), e.get("end"))
+    homes = [(e.get("home_err_px"), e.get("s"), round(abs(dist_at(r.rec_t0 + e["t"]) - spot_px)), e.get("end"))
              for e in trips]
     sm = r.summary or {}
     fights = sum((sm.get("fight_end_by_outcome") or {}).values())
@@ -4056,6 +4060,57 @@ def sc_g43():
     return r, res
 
 
+def sc_g44():
+    """rc13.11.48 (162234 t 17.4: 34 px past the guard spot, the click on our own sprite, 15.8 s standing, no pull, no
+    log): we start 175 px from the leader's feet (spot 140), a passive monster outside the zone. stuck = clicks within
+    45 px do not move us -> guard_spot_settle after home_settle_sec, then a pull trip; walks = clicks move us -> back on
+    the spot, no settle; no_settle (home_settle_px 20) = we stay, idle_detail why not_home with the distance; creep (bosung,
+    162234 t 117.5: 86 -> 53 px in 7 s) = 200 px off, the ground walk at 5 px/s for 4 s -> settles too, a trip follows."""
+    out = {}
+    for case in ("stuck", "walks", "no_settle", "creep"):
+        def scene(acc, game, run, m, case=case):
+            game.self_click_px = 45 if case in ("stuck", "no_settle") else 0
+            if case == "no_settle":
+                acc.scan.home_settle_px = 20
+            if case == "creep":
+                game.walk_speed = 5.0
+                prev = game.tick_fn
+
+                def tick(g):
+                    if prev:
+                        prev(g)
+                    if g.t > 4.0:
+                        g.walk_speed = None
+                game.tick_fn = tick
+            _feet(game, 330, -60, hp_sec=2.0, aggro_px=0)  # outside the zone: the lure target
+        # stuck: the settled spot is where we stand (175 px), the trips come back to it
+        lead = 200 if case == "creep" else 175
+        spot = {"stuck": 175, "creep": 195}.get(case, G_STOP)
+        r, res, m = _guard_run(f"g44_{case}", scene, seconds=15.0, lead_px=lead, spot_px=spot)
+        settle = [e for e in r.events if e["kind"] == "guard_spot_settle"]
+        outs = [round(e["t"], 1) for e in r.events if e["kind"] == "pull_out"]
+        idle = [(e.get("why"), e.get("spot_px")) for e in r.events if e["kind"] == "idle_detail"]
+        t_out = r.rec_t0 + next((e["t"] for e in r.events if e["kind"] == "pull_out"), 3.0)
+        d0 = next((round(d) for t, d in m["dist"] if t >= t_out), None)  # where the first trip left from
+        out[case] = dict(settle=[(e.get("spot_px"), e.get("no_progress_s")) for e in settle], pull_out=outs[:2], idle=idle[:3],
+                         dist_out=d0)
+        if case == "stuck":
+            check(settle and 25 <= settle[0]["spot_px"] <= 45 and outs and outs[0] - settle[0]["t"] <= 2.5,
+                  f"g44 stuck: the spot settles here, a pull trip follows ({out[case]})")
+        elif case == "creep":
+            check(settle and 40 <= settle[0]["spot_px"] <= 60 and outs and outs[0] - settle[0]["t"] <= 2.5,
+                  f"g44 creep: no progress home_settle_sec -> the spot settles here, a pull trip follows ({out[case]})")
+        elif case == "walks":
+            check(not settle and d0 is not None and abs(d0 - G_STOP) <= 30,
+                  f"g44 walks: back on the guard spot, no settle ({out[case]})")
+        else:
+            check(not settle and not outs and any(w == "not_home" and 25 <= (px or 0) <= 45 for w, px in idle),
+                  f"g44 no_settle: no trip, idle_detail not_home with the distance ({out[case]})")
+        if case != "creep":
+            r.cleanup()
+    return r, dict(res, g44=out)
+
+
 def _hit_then(name, fn, hp=4.0):
     """rc13.11.46 bosung: A next to us (hp ``hp`` s); ``fn(g, a)`` runs every step once A has taken 1 s of hits."""
     w = {}
@@ -4105,7 +4160,7 @@ def sc_g42():
     return r, res
 
 
-SCENARIOS = {"g43": sc_g43, "g40": sc_g40, "g41": sc_g41, "g42": sc_g42, "g37": sc_g37, "g38": sc_g38, "g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g23": sc_g23, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
+SCENARIOS = {"g44": sc_g44, "g43": sc_g43, "g40": sc_g40, "g41": sc_g41, "g42": sc_g42, "g37": sc_g37, "g38": sc_g38, "g32": sc_g32, "g33": sc_g33, "g34": sc_g34, "g35": sc_g35, "g36": sc_g36, "g23": sc_g23, "g27": sc_g27, "g29": sc_g29, "g30": sc_g30, "g31": sc_g31, "g21": sc_g21, "g15": sc_g15, "g16": sc_g16, "g17": sc_g17, "g18": sc_g18, "g19": sc_g19, "g20": sc_g20, "g13": sc_g13, "g14": sc_g14, "g1": sc_g1, "g2": sc_g2, "g3": sc_g3, "g4": sc_g4, "g5": sc_g5, "g6": sc_g6, "g7": sc_g7, "g8": sc_g8,
              "g9": sc_g9, "g10": sc_g10, "g11": sc_g11, "t11": sc_t11, "t10": sc_t10, "t7": sc_t7, "t8": sc_t8, "t9": sc_t9, "m": sc_m, "a": sc_a, "b": sc_b, "c": sc_c, "d": sc_d, "e": sc_e, "g": sc_g, "h": sc_h, "h2": sc_h2, "h3": sc_h3, "n": sc_n, "i": sc_i, "k": sc_k, "l": sc_l, "o": sc_o, "p": sc_p, "q": sc_q,
              "j": sc_j, "f2": sc_f2,
              "t1": sc_t1, "t2": sc_t2, "t3": sc_t3, "t4": sc_t4, "t5": sc_t5,

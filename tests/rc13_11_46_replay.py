@@ -87,8 +87,7 @@ def estimate(key, stall_extra=None):
     if R45._load(p, "events.jsonl") is None:
         return None
     from lineage_auto.config.models import ScanSettings
-    with open(os.path.join(p, "meta.json"), encoding="utf-8") as fh:
-        meta = json.load(fh)
+    meta = R45._meta(p)
     msc, sc = meta.get("scan") or {}, ScanSettings()
     stuck = float(msc.get("approach_stuck_sec") or sc.approach_stuck_sec)
     reach = float(msc.get("melee_reach_px") or sc.melee_reach_px)

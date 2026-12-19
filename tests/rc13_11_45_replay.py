@@ -45,6 +45,14 @@ def _load(p, name):
         return [json.loads(x) for x in fh if x.strip()]
 
 
+def _meta(p):
+    f = os.path.join(p, "meta.json")
+    if not os.path.exists(f):
+        return {}
+    with open(f, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def _q(a, p):
     a = sorted(a)
     return a[int(p * (len(a) - 1))] if a else None
@@ -61,10 +69,10 @@ def metrics(p, hooks=None):
     hooks = hooks or {}
     from lineage_auto.config.models import ScanSettings
     ev, hv = _load(p, "events.jsonl"), _load(p, "hovers.jsonl")
-    if ev is None or hv is None:
+    if ev is None:
         return None
-    with open(os.path.join(p, "meta.json"), encoding="utf-8") as fh:
-        meta = json.load(fh)
+    hv = hv or []  # rc13.11.48: 162234 came without hovers.jsonl / meta.json (hover columns 0 on both sides)
+    meta = _meta(p)
     sc = ScanSettings()
     msc = meta.get("scan") or {}
     melee_max = float(msc.get("melee_max_sec") or 8.0)
