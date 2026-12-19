@@ -6,6 +6,7 @@ the character first. Combat lock / sword confirm stay unchanged.
 
 import math
 import os
+import threading
 import time
 
 import cv2
@@ -63,6 +64,13 @@ def _moved(p, dx, dy):
     return p.moved(dx, dy) if isinstance(p, Pt) else (p[0] + dx, p[1] + dy)
 # Corpse ("die") centers from the last detect call (PLAN 0.4).
 _LAST_DIES = []
+_LAST = threading.local()  # rc13.11.49: (figures, dies) of the calling thread's last detect_centers (two accounts)
+
+
+def last_figures():
+    """(figures, dies) of this thread's last detect_centers; the module globals for callers that never went through it."""
+    got = getattr(_LAST, "fd", None)
+    return got if got is not None else (_LAST_FIGURES, _LAST_DIES)
 
 _SESSIONS = {}
 _CPU_PROVIDER = "CPUExecutionProvider"
@@ -376,4 +384,5 @@ def detect_centers(frame_bgr, cx, cy, radius, max_n=None, infer=None, map_key=No
     global _LAST_FIGURES, _LAST_DIES
     points, _LAST_FIGURES, _LAST_DIES = detect(frame_bgr, cx, cy, radius, infer=infer, map_key=map_key, conf=conf,
                                                size=size, roi=roi, threads=threads)
+    _LAST.fd = (_LAST_FIGURES, _LAST_DIES)
     return points if max_n is None else points[:max_n]

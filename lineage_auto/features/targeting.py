@@ -1126,7 +1126,7 @@ class TargetingFeature(Feature):
             t0 = time.perf_counter()
             hits = detect_centers(frame, char[0], char[1], radius=radius, map_key=map_key,
                                   conf=self.scan.conf_for(map_key))
-            figures, dies = list(yolox_mobs._LAST_FIGURES), list(yolox_mobs._LAST_DIES)
+            figures, dies = (list(v) for v in yolox_mobs.last_figures())
             near = yolox_mobs.detect_near(frame, char[0], char[1], conf=self.scan.near_conf,
                                           map_key=map_key) if self.scan.near_conf else []
             detect_ms = 1000 * (time.perf_counter() - t0)

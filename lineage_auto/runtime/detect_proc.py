@@ -198,11 +198,16 @@ class _Proxy:
         return self.inputs
 
 
-def install(provider, threads=0, on_crash=None, log=print):
-    """Session start: DirectML providers (auto / gpu) detect in a child process; "cpu" stays in this process."""
+def install(provider, threads=0, on_crash=None, log=print, shared=False):
+    """Session start: DirectML providers (auto / gpu) detect in a child process; "cpu" stays in this process.
+    rc13.11.49 ``shared`` (another account is hunting): a living child is kept for both (its pipe has its own lock);
+    closing it would cut the other account's detector."""
     from ..vision import yolox_mobs
 
-    old, yolox_mobs.REMOTE = yolox_mobs.REMOTE, None
+    old = yolox_mobs.REMOTE
+    if shared and old is not None and not old._closed and provider != "cpu":
+        return old
+    yolox_mobs.REMOTE = None
     if old is not None:
         old.close()
     if provider == "cpu":

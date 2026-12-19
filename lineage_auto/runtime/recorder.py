@@ -84,6 +84,32 @@ def draw_zone(frame_bgr, zone, hits):
     return img
 
 
+def _pct(v):
+    v = sorted(v)
+    return {"p50": v[len(v) // 2], "p90": v[min(len(v) - 1, int(len(v) * 0.9))], "max": v[-1], "n": len(v)}
+
+
+def input_wait(ctl):
+    """rc13.11.49: summary input_wait - ms waited for a turn of the shared mouse, all / per priority, plus window
+    activations / ops refused (outside the client, a key without the focus) / long turns. None with one account."""
+    waits = list(getattr(ctl, "waits", ()) or ())
+    act = list(getattr(ctl, "activate_ms", ()) or ())
+    if not waits and not act:
+        return None
+    out = {"all": _pct([ms for _p, ms in waits])} if waits else {}
+    for prio, name in ((0, "urgent"), (1, "normal")):
+        v = [ms for p, ms in waits if p == prio]
+        if v:
+            out[name] = _pct(v)
+    if act:
+        out["activate_ms"] = _pct(act)
+    out.update(wait_s=round(sum(ms for _p, ms in waits) / 1000.0, 1), activate_s=round(sum(act) / 1000.0, 1),
+               restores=getattr(ctl, "restores", 0),
+               activate_fail=getattr(ctl, "activate_fail", 0), outside=getattr(ctl, "outside", 0),
+               key_no_focus=getattr(ctl, "no_focus", 0), long_holds=getattr(ctl, "long_holds", 0))
+    return out
+
+
 def records_root():
     return app_paths.data_path(RECORDS_DIR)
 
@@ -190,8 +216,12 @@ def _member_buffs(counts):
     return out
 
 class Recorder:
-    def __init__(self, account, mode, rect=None, root=None, clock=time.time, prior_frames=0, light=False):
+    def __init__(self, account, mode, rect=None, root=None, clock=time.time, prior_frames=0, light=False, grabber=None,
+                 accounts=1, input_ctl=None):
         self.clock = clock
+        # rc13.11.49: this account's grabber (meta capture, summary capture_ms), how many accounts run, its controller
+        # (summary input_wait / window_activate_ms); with 2+ accounts the folder carries the account name
+        self.grabber, self.accounts, self.input_ctl = grabber, accounts, input_ctl
         # rc13.11.30 (9): light = events.jsonl + summary.json + meta.json only, no picture (the "record while hunting"
         # box off) - prune_light deletes them by age / size, never a record with pictures
         self.light = light
@@ -205,7 +235,11 @@ class Recorder:
         self.real_map_hud = None  # the map name read on the HUD (session._watch_map), None until read
         self.started = clock()
         stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(self.started))
-        self.path = os.path.join(root or records_root(), f"{stamp}_{mode}")
+        name = f"{stamp}_{mode}"
+        if accounts > 1:
+            safe = "".join(c if c.isalnum() or c in "-._@" else "-" for c in str(account.name or account.id))[:40]
+            name = f"{stamp}_{safe}_{mode}"  # still matches *_hunt
+        self.path = os.path.join(root or records_root(), name)
         os.makedirs(self.path, exist_ok=True)
         self.frames = 0
         self.scan = 0
@@ -223,6 +257,8 @@ class Recorder:
             "light": light,
             "started": stamp,
             "account": account.name,
+            "accounts": accounts,  # rc13.11.49: 2 = two clients on this PC (bước 2)
+            "window_title": getattr(getattr(input_ctl, "window", None), "title", None),
             "class": account.character_class,
             "version": BUILD,  # rc13.1: which build wrote this record
             "python": platform.python_version(),  # rc13.9: the interpreter the build was made with (must be 3.12)
@@ -243,7 +279,8 @@ class Recorder:
                             if rect is not None else None),
             "virtual": bool(getattr(rect, "virtual", False)),
             "scale": [round(v, 4) for v in getattr(rect, "scale", (1.0, 1.0))],
-            "capture": capture.LAST_MODE or account.scan.capture_mode,
+            "capture": (getattr(grabber, "last_mode", None) if grabber is not None else capture.LAST_MODE)
+                       or account.scan.capture_mode,
             "upscale": account.scan.virtual_upscale if getattr(rect, "virtual", False) else None,
             "cursor_classifier": CURSOR_CLASSIFIER,
             "provider": yolox_mobs.LAST_DEVICE,  # PLAN 0.48: where the model really runs (scan has the choice)
@@ -491,7 +528,8 @@ class Recorder:
             "detections_per_min": round(60 * self.counts.get("detections", 0) / max(1e-6, self.clock() - self.started), 1),
             "avg_ms": {k: round(total / n, 1) for k, (total, n) in self._timings.items() if n},
             "fight_loop_ms": self._loop_ms(),  # rc13.11.33 A1
-            "capture_ms": capture.capture_ms(),  # rc13.11.44: per mode {p50, p90, n} of the last grabs
+            "capture_ms": capture.capture_ms(getattr(self.grabber, "ms", None)),  # rc13.11.44 / .49: this account's grabs
+            "input_wait": input_wait(self.input_ctl),  # rc13.11.49: waits for the shared mouse (2+ accounts)
             # rc13.10: our sprite moving after a drag (self_active), drags again, spells held / failed for MP
             "self_active_pct": (round(100 * self.counts.get("self_active_reads", 0) / self.counts["self_reads"], 1)
                                 if self.counts.get("self_reads") else None),

@@ -14,8 +14,8 @@ import mss
 import numpy as np
 
 _INTERP = {"linear": cv2.INTER_LINEAR, "cubic": cv2.INTER_CUBIC}
-# rc13.11.44 (module state like yolox_mobs.PROVIDER, set by session.start; shortcut: one value for every account,
-# per account when bước 2 runs two clients with different settings)
+# rc13.11.44 module defaults; rc13.11.49: every account's grabber has its own (``mode`` / ``upscale`` / ``on_event`` /
+# ``last_mode`` / ``ms``, set by session.start) - these stay for tools and old tests that build a grabber of their own
 MODE = "auto"
 UPSCALE = "cubic"
 LAST_MODE = None  # "bitblt" / "mss": what the last grab really used (meta.json capture)
@@ -31,16 +31,30 @@ def black_share(img):
     return float((img[:, :, :3].max(axis=2) < BLACK_V).mean())
 
 
-def fit_virtual(img, rect):
+def fit_virtual(img, rect, upscale=None):
     """rc13.11.44: a picture of the real client box -> the virtual w x h the bot works in (UPSCALE)."""
     if getattr(rect, "virtual", False) and (img.shape[1], img.shape[0]) != (rect.w, rect.h):
-        return cv2.resize(img, (rect.w, rect.h), interpolation=_INTERP.get(UPSCALE, cv2.INTER_LINEAR))
+        return cv2.resize(img, (rect.w, rect.h), interpolation=_INTERP.get(upscale or UPSCALE, cv2.INTER_LINEAR))
     return img
 
 
 class ScreenGrabber:
     def __init__(self):
         self._local = threading.local()
+        self.mode = self.upscale = self.on_event = None  # rc13.11.49: this account's (None = the module default)
+        self.last_mode = None
+        self.ms = collections.deque(maxlen=2000)
+
+    def _mode(self):
+        return self.mode or MODE
+
+    def _emit(self, name, **data):
+        fn = self.on_event or ON_EVENT
+        if fn is not None:
+            try:
+                fn(name, **data)
+            except Exception:
+                pass
 
     @property
     def _sct(self):
@@ -54,7 +68,7 @@ class ScreenGrabber:
         return np.array(self._sct.grab(rect.to_monitor()))
 
     def grab_bgra(self, rect):
-        return fit_virtual(self._mss(rect), rect)
+        return fit_virtual(self._mss(rect), rect, self.upscale)
 
     def grab_bgr(self, rect):
         return cv2.cvtColor(self.grab_bgra(rect), cv2.COLOR_BGRA2BGR)
@@ -127,7 +141,8 @@ class WindowGrabber(ScreenGrabber):
 
     def _use_bitblt(self, rect):
         hwnd = getattr(rect, "hwnd", 0)
-        return bool(hwnd) and MODE != "mss" and not (MODE == "auto" and hwnd in self.fallback)
+        mode = self._mode()
+        return bool(hwnd) and mode != "mss" and not (mode == "auto" and hwnd in self.fallback)
 
     def _dib(self, gdi, w, h):
         loc = self._local
@@ -181,7 +196,7 @@ class WindowGrabber(ScreenGrabber):
     def _black_check(self, rect, img):
         """auto: a whole-client BitBlt picture > BLACK_SHARE black while mss sees the window = mss from now on."""
         now = time.monotonic()
-        if MODE != "auto" or img.shape[0] * img.shape[1] < BLACK_MIN_PX or now - self._checked.get(rect.hwnd, -1e9) < BLACK_CHECK_SEC:
+        if self._mode() != "auto" or img.shape[0] * img.shape[1] < BLACK_MIN_PX or now - self._checked.get(rect.hwnd, -1e9) < BLACK_CHECK_SEC:
             return img
         self._checked[rect.hwnd] = now
         share = black_share(img)
@@ -191,11 +206,7 @@ class WindowGrabber(ScreenGrabber):
         if black_share(other) > BLACK_SHARE:
             return img  # the game itself is black (a loading screen): BitBlt is not at fault
         self.fallback[rect.hwnd] = round(100 * share, 1)
-        if ON_EVENT is not None:
-            try:
-                ON_EVENT("capture_fallback", black_pct=round(100 * share, 1), to="mss")
-            except Exception:
-                pass
+        self._emit("capture_fallback", black_pct=round(100 * share, 1), to="mss")
         return other
 
     def grab_bgra(self, rect):
@@ -203,24 +214,24 @@ class WindowGrabber(ScreenGrabber):
         t0 = time.perf_counter()
         self._sct  # mss turns on per-monitor DPI awareness when it is made: the same moment as before BitBlt (px of clicks)
         img = None
+        mode = None
         if self._use_bitblt(rect):
             try:
                 img = self._black_check(rect, self._bitblt(rect))
-                LAST_MODE = "bitblt" if rect.hwnd not in self.fallback else "mss"
+                mode = "bitblt" if rect.hwnd not in self.fallback else "mss"
             except Exception as exc:
-                if MODE == "bitblt":
+                if self._mode() == "bitblt":
                     raise
                 self.fallback[rect.hwnd] = str(exc)  # auto: a GDI error = mss for this window
-                if ON_EVENT is not None:
-                    try:
-                        ON_EVENT("capture_fallback", error=str(exc), to="mss")
-                    except Exception:
-                        pass
+                self._emit("capture_fallback", error=str(exc), to="mss")
         if img is None:
             img = self._mss(rect)
-            LAST_MODE = "mss"
-        MS.append((LAST_MODE, round(1000 * (time.perf_counter() - t0), 1)))
-        return fit_virtual(img, rect)
+            mode = "mss"
+        LAST_MODE = self.last_mode = mode
+        ms = (mode, round(1000 * (time.perf_counter() - t0), 1))
+        MS.append(ms)
+        self.ms.append(ms)
+        return fit_virtual(img, rect, self.upscale)
 
     def close_thread(self):
         super().close_thread()
@@ -237,11 +248,12 @@ class WindowGrabber(ScreenGrabber):
         loc.mem, loc.dibs, loc.old = None, None, None
 
 
-def capture_ms():
-    """rc13.11.44: summary capture_ms {mode: {p50, p90, n}} of the last grabs."""
+def capture_ms(grabs=None):
+    """rc13.11.44: summary capture_ms {mode: {p50, p90, n}} of the last grabs (rc13.11.49: ``grabs`` = one account's
+    grabber.ms; None = every grab of the process)."""
     out = {}
     for mode in ("bitblt", "mss"):
-        v = sorted(ms for m, ms in list(MS) if m == mode)
+        v = sorted(ms for m, ms in list(MS if grabs is None else grabs) if m == mode)
         if v:
             out[mode] = {"p50": v[len(v) // 2], "p90": v[min(len(v) - 1, int(len(v) * 0.9))], "n": len(v)}
     return out

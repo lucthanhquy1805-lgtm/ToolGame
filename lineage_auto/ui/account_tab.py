@@ -258,6 +258,12 @@ class AccountTab:
         self.store()
         self.request_save()
 
+        if getattr(self.app, "multi", False):  # rc13.11.49: pair with the window of this account's login e-mail
+            why = self.window.pick_by_email()
+            if why:
+                messagebox.showwarning(self.t("warn_title"), self.t(f"warn_pair_{why}", name=self.account.name,
+                                                                    email=self.account.login_email or "?"))
+                return None
         if not self.session.window.attached:
             messagebox.showwarning(self.t("warn_title"), self.t("warn_window"))
             return None

@@ -230,6 +230,25 @@ class GameWindow:
         except Exception as exc:  # pywintypes.error: access denied when the game runs elevated and we do not
             return str(exc)
 
+    def place_client(self, x, y, w, h):
+        """rc13.11.49 "Xếp 2 cửa sổ": the CLIENT area at screen (x, y), w x h. None on success, else why."""
+        try:
+            if win32gui.IsIconic(self.hwnd) or win32gui.GetWindowPlacement(self.hwnd)[1] == win32con.SW_SHOWMAXIMIZED:
+                win32gui.ShowWindow(self.hwnd, win32con.SW_RESTORE)
+            for _ in range(2):
+                left, top, right, bottom = win32gui.GetWindowRect(self.hwnd)
+                cx, cy = win32gui.ClientToScreen(self.hwnd, (0, 0))
+                _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+                if (cx, cy, cw, ch) == (x, y, w, h):
+                    return None
+                win32gui.SetWindowPos(self.hwnd, 0, x - (cx - left), y - (cy - top), right - left + w - cw,
+                                      bottom - top + h - ch, win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
+                time.sleep(0.1)
+            r = self.client_rect()
+            return None if (r.x, r.y, r.w, r.h) == (x, y, w, h) else f"client at {r.x},{r.y} {r.w}x{r.h}"
+        except Exception as exc:  # pywintypes.error 5: the game runs elevated and we do not
+            return str(exc)
+
     def activate(self):
         try:
             win32gui.ShowWindow(self.hwnd, win32con.SW_RESTORE)
@@ -238,6 +257,53 @@ class GameWindow:
             return True
         except Exception:
             return False
+
+    def bring_front(self, backend=None, wait=0.12):
+        """rc13.11.49: this client to the front before an input op of its account (keys reach the focused window only).
+        SetForegroundWindow with the foreground thread's input attached; Windows may still refuse it to a background
+        process - then ONE click on our own title bar (non-client: the game sees nothing). True when it is in front."""
+        if self.is_foreground():
+            return True
+        try:
+            user32 = ctypes.windll.user32
+            fg = user32.GetForegroundWindow()
+            fg_tid = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+            me = ctypes.windll.kernel32.GetCurrentThreadId()
+            attached = bool(fg_tid) and fg_tid != me and user32.AttachThreadInput(me, fg_tid, True)
+            try:
+                if win32gui.IsIconic(self.hwnd):
+                    win32gui.ShowWindow(self.hwnd, win32con.SW_RESTORE)
+                user32.BringWindowToTop(self.hwnd)
+                user32.SetForegroundWindow(self.hwnd)
+            finally:
+                if attached:
+                    user32.AttachThreadInput(me, fg_tid, False)
+        except Exception:
+            pass
+        if self._wait_front(wait):
+            return True
+        if backend is None:
+            return False
+        try:
+            left, top, right, _bottom = win32gui.GetWindowRect(self.hwnd)
+            cy = win32gui.ClientToScreen(self.hwnd, (0, 0))[1]
+            if cy - top < 8:
+                return False  # no title bar to click (borderless)
+            backend.move((left + right) // 2, (top + cy) // 2)
+            time.sleep(0.02)
+            backend.click("left")
+        except Exception:
+            return False
+        return self._wait_front(wait)
+
+    def _wait_front(self, wait):
+        end = time.monotonic() + wait
+        while True:
+            if self.is_foreground():
+                return True
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.01)
 
     def is_foreground(self):
         try:

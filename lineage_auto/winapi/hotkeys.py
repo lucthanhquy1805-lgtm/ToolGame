@@ -46,6 +46,7 @@ CURSOR_STILL_PX = 2
 CURSOR_DRIFT = 120  # px from the anchor = moved by a person (remote or local)
 CURSOR_NUDGE = 40  # rc13.11.10 (G1RN30H 06/12: 46 stops at 41-79 px near the chat drop): one nudge is ignored,
 CURSOR_NUDGE_SEC = 1.0  # a second one within this = a person
+FREE_TRAVEL_SEC = 1.0  # rc13.11.49 (2 accounts): cursor travel with no bot move in between, summed over this window
 
 
 class CursorWatch:
@@ -60,8 +61,27 @@ class CursorWatch:
         self._nudges = []
         self.ignored = []
 
-    def update(self, now, pos, move_t):
+    def update(self, now, pos, move_t, moves=None):
+        """``moves`` (rc13.11.49, two accounts hunting: the bots move the mouse so often that a quiet anchor rarely
+        forms) = control.controller.moves() (sequence, in flight). Cursor travel between two reads with no bot move
+        begun / ended in between, summed over FREE_TRAVEL_SEC, >= CURSOR_DRIFT = someone else."""
         if pos is None:
+            return None
+        if moves is not None:
+            prev, self._free_prev = getattr(self, "_free_prev", None), (moves, pos)
+            trail = getattr(self, "_free", None)
+            if trail is None:
+                trail = self._free = []
+            if prev is not None and prev[0] == moves and moves[1] == 0:
+                d = _manhattan(pos, prev[1])
+                if d:
+                    trail.append((now, d))
+            while trail and now - trail[0][0] > FREE_TRAVEL_SEC:
+                trail.pop(0)
+            total = sum(d for _t, d in trail)
+            if total >= self.drift:
+                trail.clear()
+                return f"mouse moved {total}px in {FREE_TRAVEL_SEC:.0f} s between the bots' moves -> {tuple(pos)}"
             return None
         if self.anchor is None or move_t != self.anchor_move_t:
             self.anchor = None
@@ -361,7 +381,7 @@ def _listen_interception_escape(stop_event, on_escape, active=None):
 
 
 def start_escape_threads(on_escape, closing, stop_vk=None, on_stop=None, active=None, remote=None,
-                         bot_move_t=None):
+                         bot_move_t=None, bot_moves=None):
     """OS hotkey pump + optional Interception listen. Returns a stop Event.
 
     ``on_escape(reason)`` stops the hunt. ``remote()`` = injected input should stop it (PLAN 0.28: only with the
@@ -413,7 +433,8 @@ def start_escape_threads(on_escape, closing, stop_vk=None, on_stop=None, active=
                         next_flush = now + 1.0
                         watch.flush_seen()
                     if watching and bot_move_t and not watch.fired:
-                        watch.fired = cursor_watch.update(now, cursor_pos(), bot_move_t())
+                        watch.fired = cursor_watch.update(now, cursor_pos(), bot_move_t(),
+                                                          moves=bot_moves() if bot_moves else None)
                         while cursor_watch.ignored:
                             d, anchor = cursor_watch.ignored.pop(0)
                             print(f"[HOTKEY] cursor_drift_ignored d={d} anchor={anchor}")

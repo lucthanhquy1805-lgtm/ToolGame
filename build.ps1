@@ -174,6 +174,12 @@ if (-not $SkipE2E) {
     Write-Host "== knight: standing off the guard spot settles there / idle_detail not_home (tests\test_rc13_11_48.py)"
     & $py -u tests\test_rc13_11_48.py
     if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_48 failed - no build" }
+    Write-Host "== two accounts: per-op mouse lock / per-window state / stop watch / config / arrange (tests\test_rc13_11_49.py)"
+    & $py -u tests\test_rc13_11_49.py
+    if ($LASTEXITCODE -ne 0) { throw "test_rc13_11_49 failed - no build" }
+    Write-Host "== two accounts e2e: two fake games, one mouse (tests\test_two_accounts.py)"
+    & $py -u tests\test_two_accounts.py
+    if ($LASTEXITCODE -ne 0) { throw "test_two_accounts failed - no build" }
 }
 
 Assert-Committed  # again: the tests took a quarter of an hour

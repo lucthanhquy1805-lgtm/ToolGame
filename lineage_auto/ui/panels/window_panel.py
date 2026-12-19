@@ -5,6 +5,7 @@ from tkinter import messagebox, ttk
 from ...config.models import CAPTURE_MODES, UPSCALES, VIRTUAL_MODES
 from ...runtime.session import CLIENT_SIZE
 from ...winapi.console import is_admin, relaunch_as_admin
+from ...runtime.multi import title_email
 from ...winapi.window import WindowPicker, virtual_on
 from .base import Panel, Tooltip
 
@@ -93,6 +94,11 @@ class WindowPanel(Panel):
         self.combo["values"] = games + [label for label in self.windows if label not in games]
 
         saved = self.account.window_title
+        mail = self.account.login_email
+        if mail:  # rc13.11.49: the account follows its login e-mail - the label's pid changes when the game reopens
+            same = [label for label in self.windows if title_email(label) == mail]
+            if len(same) == 1 and not self.tab.window_taken(same[0]):
+                saved = same[0]
         if saved and saved in self.windows:
             self.selected.set(saved)
             self._attach()
@@ -121,13 +127,43 @@ class WindowPanel(Panel):
             messagebox.showerror(self.t("warn_title"), self.t("fit_fail", why=why))
 
     def _on_pick(self, _event=None):
+        label = self.selected.get()
+        owner = getattr(self.tab.app, "window_owner", lambda *a, **k: None)(label, exclude=self.account.id)
+        if owner is not None:  # rc13.11.49: one window = one account
+            messagebox.showwarning(self.t("warn_title"), self.t("warn_window_taken", name=owner.account.name))
+            self.selected.set(self.account.window_title if self.account.window_title in self.windows else "")
+            return
         self._attach()
+
+    def pick_by_email(self):
+        """rc13.11.49 Start with several accounts: the window whose title carries this account's login e-mail. None when
+        attached, else the reason (runtime.multi.pair_windows) - the tab shows it and does not start."""
+        from ...runtime.multi import pair_windows
+        self.windows = WindowPicker.list_windows()
+        others = {label: hwnd for label, hwnd in self.windows.items() if not self.tab.window_taken(label)}
+        pairs, problems = pair_windows([self.account], self.windows)
+        if problems:
+            return problems[0][1]
+        label, hwnd = pairs[self.account.id]
+        if label not in others:
+            return "taken"
+        self.combo["values"] = list(self.windows)
+        self.selected.set(label)
+        self._attach()
+        return None
 
     def _attach(self):
         label = self.selected.get()
         hwnd = self.windows.get(label)
         if hwnd:
             self.tab.session.attach_window(hwnd, label)
+            mail = title_email(label)
+            if mail:
+                self.account.login_email = mail  # rc13.11.49: the settings follow this e-mail from now on
+            self.account.window_title = label
+            update = getattr(self.tab.app, "update_tab_title", None)
+            if callable(update):
+                update(self.tab)
         self._update_info()
         self.tab.request_save()
 

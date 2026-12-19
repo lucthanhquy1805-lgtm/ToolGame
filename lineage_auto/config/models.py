@@ -1165,6 +1165,9 @@ class AccountSettings:
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     name: str = "Account 1"
     window_title: str = ""
+    # rc13.11.49 (bước 2): the login e-mail read from the game window title ("Login [x@y]") - the account's settings
+    # follow it, not the hwnd (a new one every time the game opens)
+    login_email: str = ""
     character_class: str = characters.DEFAULT_CLASS_KEY
     hunt_map: str = hunt_maps.DEFAULT_MAP_KEY
     cursor_hashes: dict = field(default_factory=lambda: {k: "" for k in CURSOR_KINDS})
@@ -1315,6 +1318,7 @@ class AccountSettings:
             "id": self.id,
             "name": self.name,
             "window_title": self.window_title,
+            "login_email": self.login_email,
             "character_class": self.character_class,
             "hunt_map": self.hunt_map,
             "cursor_hashes": dict(self.cursor_hashes),
@@ -1375,6 +1379,7 @@ class AccountSettings:
             id=str(data.get("id") or uuid.uuid4().hex[:8]),
             name=str(data.get("name", "Account 1")),
             window_title=str(data.get("window_title", "")),
+            login_email=str(data.get("login_email", "") or "").strip().lower(),
             character_class=str(data.get("character_class", characters.DEFAULT_CLASS_KEY)),
             hunt_map=hunt_map,
             cursor_hashes=hashes,
@@ -1432,10 +1437,66 @@ class UiSettings:
 
 
 @dataclass
+class InputSettings:
+    """rc13.11.49: how the accounts share ONE mouse / keyboard (control.arbiter) - app-wide, there is one mouse."""
+
+    lease_ms: int = 30  # after an op the account keeps the mouse this long (a hover and its cursor read stay together)
+    turn_max_ms: int = 250  # ... at most this long in a row while another account waits
+    hold_warn_ms: int = 1000  # one op holding the mouse longer = event input_hold_long
+    # a hover / cursor read on the other account's turn also brings its window to the front (off: only keys / clicks do;
+    # turn on if the game shows no attack cursor over a window that is not in front)
+    activate_hover: bool = False
+
+    def arbiter_args(self):
+        return {"lease_sec": max(0, self.lease_ms) / 1000.0, "turn_max_sec": max(10, self.turn_max_ms) / 1000.0,
+                "hold_warn_sec": max(50, self.hold_warn_ms) / 1000.0, "activate_hover": bool(self.activate_hover)}
+
+    @classmethod
+    def from_dict(cls, data):
+        data = data or {}
+
+        def num(key, lo, hi, default):
+            try:
+                return int(min(hi, max(lo, int(data.get(key, default)))))
+            except (TypeError, ValueError):
+                return default
+        return cls(lease_ms=num("lease_ms", 0, 500, 30), turn_max_ms=num("turn_max_ms", 10, 3000, 250),
+                   hold_warn_ms=num("hold_warn_ms", 50, 20000, 1000),
+                   activate_hover=bool(data.get("activate_hover", False)))
+
+
+@dataclass
+class ArrangeSettings:
+    """rc13.11.49 "Xếp 2 cửa sổ": two clients side by side, the tool in the strip under them (app-wide)."""
+
+    client_w: int = 956
+    client_h: int = 717
+    left: int = 0  # screen x of account 1's client
+    top: int = -1  # screen y of the clients; -1 = right under the work area's top + the title bar
+    gap: int = 8  # px between the two clients (the windows' invisible resize borders must not reach the other client)
+
+    @classmethod
+    def from_dict(cls, data):
+        data = data or {}
+
+        def num(key, lo, hi, default):
+            try:
+                return int(min(hi, max(lo, int(data.get(key, default)))))
+            except (TypeError, ValueError):
+                return default
+        return cls(client_w=num("client_w", 320, 3840, 956), client_h=num("client_h", 240, 2160, 717),
+                   left=num("left", -4000, 8000, 0), top=num("top", -1, 4000, -1), gap=num("gap", 0, 400, 8))
+
+
+@dataclass
 class AppSettings:
     lang: str = "ko"
     accounts: list = field(default_factory=list)
     ui: UiSettings = field(default_factory=UiSettings)
+    # rc13.11.49: app-wide (one mouse, one screen) - everything else lives in each AccountSettings
+    input: InputSettings = field(default_factory=InputSettings)
+    arrange: ArrangeSettings = field(default_factory=ArrangeSettings)
+    multi: bool = False  # several account tabs (bước 2); off = the one-account UI of rc13.11.48
 
     def __post_init__(self):
         if not self.accounts:
@@ -1447,10 +1508,23 @@ class AppSettings:
                 return account
         return None
 
-    def add_account(self, name=None):
-        account = AccountSettings(name=name or f"Account {len(self.accounts) + 1}")
+    def add_account(self, name=None, copy_from=None):
+        """rc13.11.49: a new account starts as a copy of ``copy_from`` (the first account by default) - its own id,
+        name, no window / e-mail; the user changes what differs."""
+        src = copy_from if copy_from is not None else (self.accounts[0] if self.accounts else None)
+        name = name or f"Account {len(self.accounts) + 1}"
+        if src is None:
+            account = AccountSettings(name=name)
+        else:
+            data = src.to_dict()
+            data.update(id=uuid.uuid4().hex[:8], name=name, window_title="", login_email="")
+            account = AccountSettings.from_dict(data)
         self.accounts.append(account)
         return account
+
+    def by_email(self, email):
+        email = (email or "").strip().lower()
+        return next((a for a in self.accounts if email and a.login_email == email), None)
 
     def remove_account(self, account_id):
         if len(self.accounts) <= 1:
@@ -1463,6 +1537,9 @@ class AppSettings:
             "version": 3,
             "lang": self.lang,
             "ui": asdict(self.ui),
+            "input": asdict(self.input),
+            "arrange": asdict(self.arrange),
+            "multi": self.multi,
             "accounts": [a.to_dict() for a in self.accounts],
         }
 
@@ -1471,4 +1548,6 @@ class AppSettings:
         data = data or {}
         accounts = [AccountSettings.from_dict(a) for a in (data.get("accounts") or [])]
         lang = data.get("lang") if data.get("lang") in ("ko", "en", "vi") else "ko"
-        return cls(lang=lang, accounts=accounts, ui=UiSettings.from_dict(data.get("ui")))
+        return cls(lang=lang, accounts=accounts, ui=UiSettings.from_dict(data.get("ui")),
+                   input=InputSettings.from_dict(data.get("input")), arrange=ArrangeSettings.from_dict(data.get("arrange")),
+                   multi=bool(data.get("multi", False)))

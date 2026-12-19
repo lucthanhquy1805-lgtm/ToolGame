@@ -1104,6 +1104,30 @@ The dev machine has no game; the bot will run on a separate game PC.
   had no per-click event: for the 60-100 px cases it cannot tell an ignored click from a slow walk). FakeGame `self_click_px`
   (a ground click that close to us does not move us), `walk_speed` (a ground walk's px/s), `_guard_run(lead_px=, spot_px=)`.
   162234 t 117.1: the orcs left of us are outside pull_view_pct until 122.1 (no meta came: defaults) - a trip, not <= 3 s.
+- rc13.11.49 (bước 2: two accounts on ONE PC, two ~956x717 windows; hunting rules untouched): `python tests/test_rc13_11_49.py`
+  + `python tests/test_two_accounts.py [kw kk stop user]` (build.ps1 runs both). The mouse lock is per INPUT OP, not per
+  beat: `control/arbiter.InputArbiter.turn(ctrl, kind)` (re-entrant; every InputController move / click / button / key,
+  the cursor read via `arbiter.thread_turn` bound by `bind_thread` in `session._run`); `beat()` takes no lock. Alone
+  (one registered controller) = no clock read, no wait (the single-account e2e give 646db1e's numbers). With two: the
+  owner keeps the mouse `InputSettings.lease_ms` 30 after an op (a read that lost it puts the mouse back first), at most `turn_max_ms` 250
+  while another waits, a held button never hands over, `arbiter.urgent(ctx)` turns go first (survival.check_death,
+  support heal / cure, melee_guard engage while HP falls or a box is at the leader); a new turn after another account =
+  `InputController.on_turn`: our window to the front for a key / click / button (`GameWindow.bring_front`, event
+  window_activate_fail; a hover / cursor read does not activate unless `InputSettings.activate_hover`) and the mouse
+  put back for a read / button; nothing outside our client goes out (event input_outside), no key without the focus
+  (key_no_focus), no spare button up (`InputController.shared`), a single op held > `hold_warn_ms` = input_hold_long.
+  Per account: WindowGrabber (capture mode / upscale / on_event / last_mode / ms on the grabber), CursorProbe.last_* and
+  yolox figures per thread, the DirectML child kept for both (`detect_proc.install(shared=)`). Stop watch: with 2+
+  hunting, cursor travel between two watch reads with no bot move begun / ended in between (`controller.moves()`
+  sequence + in flight, `SessionManager.bot_moves`), summed over `hotkeys.FREE_TRAVEL_SEC` 1 s, >= CURSOR_DRIFT = a person
+  (stops all). Records `<stamp>_<account>_hunt`, meta accounts /
+  window_title, summary `input_wait` {all, urgent, normal: p50 / p90 / max / n, activate_ms, outside, key_no_focus,
+  long_holds}. UI (`AppSettings.multi` or MULTI_ACCOUNT_UI): Add / Remove / Start all / Stop all, "Xếp 2 cửa sổ"
+  (`runtime/multi.arrange_layout`, `ArrangeSettings` client 956x717, left 0, top -1 = under the title, gap 8; the tool
+  window in the strip under the games, else minimized), tab = character name / e-mail; settings per account, paired by
+  the login e-mail in the title (`AccountSettings.login_email`, `multi.pair_windows`: not found / two windows / no e-mail
+  = no start), one window = one tab. App-wide: language, stop key, arrange, input, multi. `console.dpi_aware()` at start
+  (mss set per-monitor DPI at the first grab: the tool window jumped left on Start).
 - Giai đoạn B/C (rc13, support wizard): `python tests/test_support.py` (simulated + records_game/mage_video: f5/ every 5 s,
   seg/ 300-340 s every 0.5 s, f2/ = the frames with hotbar page F2 open). Class wizard + `AccountSettings.support`
   (`SupportSettings` / `SupportSpell`, Support tab `ui/panels/support_panel.py`) -> `features/support.SupportFeature`

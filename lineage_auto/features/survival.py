@@ -2,6 +2,7 @@
 import math
 import time
 
+from ..control.arbiter import urgent
 from ..runtime.stats import bump
 from ..skills.policy import HEAL_SKILL_ID
 from ..vision import hotbar, scene, zone_label
@@ -329,6 +330,11 @@ class HealthFeature(Feature):
             self.just_acted = True
 
     def check_death(self, rect):
+        """rc13.11.49: heals / potions / the return scroll go first in the shared mouse / keyboard queue (urgent)."""
+        with urgent(self.ctx):
+            return self._check_death(rect)
+
+    def _check_death(self, rect):
         """Tick health and report whether the session must stop (dead or sent to town).
 
         A bar zero is only trusted when HP monitoring is on, otherwise a missing

@@ -19,11 +19,12 @@ import multiprocessing
 import sys
 
 from lineage_auto import logging_setup
-from lineage_auto.winapi.console import hide_console, set_below_normal_priority
+from lineage_auto.winapi.console import dpi_aware, hide_console, set_below_normal_priority
 
 
 def main():
     hide_console()
+    dpi_aware()  # rc13.11.49: before Tk - mss used to switch it at Start (the tool window jumped left)
     if len(sys.argv) == 3 and sys.argv[1] == "--ui-check":  # rc13.11.22: build.ps1 checks the frozen UI
         import os
 

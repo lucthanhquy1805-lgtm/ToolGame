@@ -32,6 +32,7 @@ from ..vision.party_bars import icon_fits, own_class, read_panel
 from ..vision.hud_numbers import percent
 from ..vision.map_name import MapNameReader
 from ..vision.name_reader import KillWatcher, NameReader, save_crop
+from ..control.arbiter import bind_thread
 from ..vision import capture, drift, minimap, party_bars, yolox_mobs
 from ..vision.yolox_mobs import detect_centers, ensure_session, session_device
 from ..winapi.cursor import CursorProbe, save_png
@@ -216,6 +217,7 @@ class AccountSession:
 
     def __init__(self, account, backend, grabber, arbiter, on_state_change=None):
         self.account = account
+        self.accounts = 1  # rc13.11.49: accounts the manager runs (2+ = folder names / meta / summary input_wait)
         self.ctx = BotContext(account, backend, grabber, arbiter)
         self.health = HealthFeature(self.ctx)
         self.targeting = TargetingFeature(self.ctx)
@@ -401,10 +403,11 @@ class AccountSession:
             self._set_state(SessionState.ERROR)
             return False
 
-        # rc13.11.44: how pictures are taken / scaled up (module state of vision/capture, read by every grab)
-        capture.MODE, capture.UPSCALE = scan.capture_mode, scan.virtual_upscale
-        capture.ON_EVENT = self._capture_event
+        # rc13.11.44: how pictures are taken / scaled up; rc13.11.49: this account's own grabber (two clients may differ)
+        grab = getattr(self.ctx.grabber, "inner", self.ctx.grabber)
+        grab.mode, grab.upscale, grab.on_event = scan.capture_mode, scan.virtual_upscale, self._capture_event
         getattr(self.ctx.grabber, "fallback", {}).clear()
+        self._join_input()
         self.ctx.log(f"capture: {scan.capture_mode}")
         self.ctx.reset_stop()
         self.ctx.stats.start()  # PLAN 4.1
@@ -434,6 +437,7 @@ class AccountSession:
             # ESC during the opening buffs.
             for feature in self._features():
                 feature.on_stop()
+            self._leave_input()
             self.ctx.log("stopped")
             return False
         # PLAN 0.27: kill lines are read during the hunt too (chat_kill ends a fight, loot waits for "획득").
@@ -444,7 +448,8 @@ class AccountSession:
         self.ctx.log(f"chat kill lines: {'on' if reader.available else 'off (no chat pictures for this zone)'}")
         try:  # rc13.11.30 (9): every hunt keeps events + summary + meta; pictures only with the box on
             light = not self.account.record.while_hunting
-            self.ctx.recorder = Recorder(self.account, "hunt", rect=self.ctx.rect(), light=light)
+            more = {"grabber": grab, "accounts": self.accounts, "input_ctl": self.ctx.input} if self.accounts > 1 else {}
+            self.ctx.recorder = Recorder(self.account, "hunt", rect=self.ctx.rect(), light=light, **more)
             self.ctx.log(f"recording{' (light: no pictures)' if light else ''} -> {self.ctx.recorder.path}")
             for path in prune_light(self.account.record.light_keep_days, self.account.record.light_keep_mb,
                                     keep=self.ctx.recorder.path):
@@ -525,7 +530,7 @@ class AccountSession:
         yolox_mobs.PROVIDER = scan.detect_provider
         self.ctx.state.pop("detector_cpu", None)
         remote = detect_proc.install(scan.detect_provider, scan.detect_threads, on_crash=self._detector_crash,
-                                     log=self.ctx.log)
+                                     log=self.ctx.log, shared=bool(getattr(self.ctx.arbiter, "_members", ())))
         if remote is not None:
             self.ctx.log(f"detector process pid {remote.pid} ({scan.detect_provider})")
 
@@ -2053,6 +2058,30 @@ class AccountSession:
         if was_active:
             self.ctx.log("stopped")
 
+    def _join_input(self):
+        """rc13.11.49: this account takes turns of the shared mouse / keyboard (control.arbiter); with another account
+        running its window comes to the front for each turn and nothing goes out outside its client."""
+        inp, arb = self.ctx.input, getattr(self.ctx, "arbiter", None)
+        if arb is None or not hasattr(inp, "turn"):
+            return
+        inp.arbiter, inp.owner_name, inp.window = arb, self.account.name or self.account.id, self.ctx.window
+        inp.bounds = self.ctx.window.client_rect
+        inp.shared = False  # set again by the arbiter when another account runs next to us
+
+        def event(name, **data):
+            rec = self.ctx.recorder
+            if rec is not None:
+                rec.event(name, **data)
+        inp.on_event = event
+        register = getattr(arb, "register", None)
+        if callable(register):
+            register(inp)
+
+    def _leave_input(self):
+        unregister = getattr(getattr(self.ctx, "arbiter", None), "unregister", None)
+        if callable(unregister):
+            unregister(self.ctx.input)
+
     def _cancel_walk(self, why):
         """rc13.11.30 (5): once per run - one left click on our own feet cancels a walk the game still carries out
         (wander go_home clicked 8 steps at t=146 of 211942, then the stop), event stop_cancel_walk."""
@@ -2079,6 +2108,7 @@ class AccountSession:
         self._mem_next, self._mem_last, self._mem_rises, self._hud_seen = 0.0, None, 0, None
         self._hp_prev = self._idle_open = None
         self._class_t = -CLASS_CHECK_SEC
+        bind_thread(self.ctx.input)  # rc13.11.49: cursor reads of this thread take this account's turn
         beat_t = time.monotonic()
         try:
             while self.ctx.running:
@@ -2103,13 +2133,15 @@ class AccountSession:
 
                     steps = [("start", time.monotonic())]  # rc12.7: loop_stall names the slow step
                     mark = lambda name: steps.append((name, time.monotonic()))  # noqa: E731
-                    with self.ctx.arbiter.hold(self.account.id, timeout=MOUSE_WAIT) as owned:
+                    # rc13.11.49: the beat holds nothing - every input op takes its own turn (control.arbiter)
+                    with self.ctx.arbiter.hold(self.account.id) as owned:
                         if not owned:
                             continue
                         mark("mouse")
 
-                        if not self.ctx.window.is_foreground():
-                            self.ctx.window.activate()
+                        solo = getattr(self.ctx.arbiter, "solo", None)
+                        if (not callable(solo) or solo()) and not self.ctx.window.is_foreground():
+                            self.ctx.window.activate()  # alone; with two accounts each turn brings its window up
 
                         self._watch_map()
                         self.cure.tick(rect)
@@ -2296,6 +2328,7 @@ class AccountSession:
                 self.guard.flush()
             self._close_recorder()
             self.ctx.request_stop()
+            self._leave_input()
             self.ctx.grabber.close_thread()
             if self.state == SessionState.RUNNING:
                 self._set_state(SessionState.STOPPED)

@@ -20,6 +20,20 @@ def hide_console():
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 
 
+def dpi_aware():
+    """rc13.11.49: per-monitor DPI aware from the start. mss turns it on when its first grabber is made (the first
+    picture of a hunt): on a scaled display the tool window, laid out DPI-unaware, then jumped left / shrank at Start,
+    and window coordinates read before that moment were scaled. Same call mss makes, made before Tk exists."""
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PROCESS_PER_MONITOR_DPI_AWARE
+        return True
+    except Exception:
+        try:
+            return bool(ctypes.windll.user32.SetProcessDPIAware())
+        except Exception:
+            return False
+
+
 def set_below_normal_priority():
     try:
         handle = ctypes.windll.kernel32.GetCurrentProcess()

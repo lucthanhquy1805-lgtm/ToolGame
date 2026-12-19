@@ -119,6 +119,7 @@ import cv2
 from .. import app_paths
 from ..characters.base import HOTKEYS
 from ..config.models import SupportMember, SupportSpell
+from ..control.arbiter import urgent
 from ..skills.catalog import get_catalog
 from ..vision import buff_column, chat_input, hotbar, party_bars
 from ..winapi.cursor import CursorProbe
@@ -1112,6 +1113,13 @@ class SupportFeature(Feature):
         self._last(spell, "ok")
 
     def cast(self, rect, row, spell, now=None):
+        """rc13.11.49: a heal goes first in the shared mouse / keyboard queue (urgent); see _cast_spell."""
+        if spell.role in ("heal", "cure"):
+            with urgent(self.ctx):
+                return self._cast_spell(rect, row, spell, now)
+        return self._cast_spell(rect, row, spell, now)
+
+    def _cast_spell(self, rect, row, spell, now=None):
         """Target ``row`` in the party panel and cast ``spell`` in its order; True when it went out, False = tried
         (failed / dead), None = no MP (tick() tries the next skill)."""
         now = self.clock() if now is None else now

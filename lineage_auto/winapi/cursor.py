@@ -162,13 +162,30 @@ def save_png(path, image):
     return True
 
 
-class CursorProbe:
-    # MD5 of the raw bits from the most recent current_hash() call.
-    last_legacy = None
-    last_pos = None  # screen (x, y) of the cursor at the last current_hash() (PLAN 0.6 labels)
-    last_print = None  # value returned by the last current_hash()
-    last_image = None  # cursor bitmap (BGRA, or grey glyph) of the last current_hash(), for PNGs
-    # PLAN 0.17: last_* are shared by the collector, hotkey and session threads; read them through read().
+_LAST = threading.local()
+
+
+def _last(name):
+    return property(lambda cls: getattr(_LAST, name, None), lambda cls, value: setattr(_LAST, name, value))
+
+
+class _PerThread(type):
+    """rc13.11.49: CursorProbe.last_* belong to the thread that read them - two account threads (and the collector /
+    hotkey threads) never see each other's last read."""
+    last_legacy = _last("legacy")  # MD5 of the raw bits from the most recent current_hash() call
+    last_pos = _last("pos")  # screen (x, y) of the cursor at the last current_hash() (PLAN 0.6 labels)
+    last_print = _last("print")  # value returned by the last current_hash()
+    last_image = _last("image")  # cursor bitmap (BGRA, or grey glyph) of the last current_hash(), for PNGs
+
+
+def _turn():
+    """rc13.11.49: a cursor read is about where the shared mouse is - a session thread reads inside its own turn."""
+    from ..control.arbiter import thread_turn
+    return thread_turn("read")
+
+
+class CursorProbe(metaclass=_PerThread):
+    # PLAN 0.17: read() gives hash, MD5 and picture of ONE read.
     lock = threading.RLock()
 
     @staticmethod
@@ -246,13 +263,13 @@ class CursorProbe:
     @staticmethod
     def current_hash():
         """Perceptual print of the live cursor, or None (see _current_hash)."""
-        with CursorProbe.lock:
+        with _turn(), CursorProbe.lock:
             return CursorProbe._current_hash()
 
     @staticmethod
     def read():
         """(hash, md5, image, screen pos) of ONE read, consistent even with other threads reading."""
-        with CursorProbe.lock:
+        with _turn(), CursorProbe.lock:
             value = CursorProbe.current_hash()
             return value, CursorProbe.last_legacy, CursorProbe.last_image, CursorProbe.last_pos
 

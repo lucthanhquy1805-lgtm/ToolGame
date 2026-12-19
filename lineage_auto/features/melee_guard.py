@@ -26,13 +26,15 @@ factor; a monster is in it when its feet (box centre + MOB_FOOT_DY) are. Three s
 """
 import math
 import time
+from contextlib import nullcontext
 
+from ..control.arbiter import urgent
 from ..vision import exp_watch, party_bars
 from ..vision.drift import Slide
 from ..vision.geometry import play_max_radius
 from ..winapi.hotkeys import beep, poll_escape
 from .combat import KILL_OUTCOMES
-from .leader import MOB_FOOT_DY
+from .leader import LEADER_HIT_PX, MOB_FOOT_DY
 from .self_active import SelfActive, note_still
 from .targeting import MEMBER_HIT_PX, in_self
 
@@ -735,8 +737,15 @@ class MeleeGuard:
         # drag that does not walk us hands over to the ground walk after combat.DRAG_STILL_SEC - drag_stall); a first
         # pick keeps the walk past drag_direct_px (rc13.11.37)
         self.combat._force_drag = time.monotonic() - self.ctx.state.get("fight_end_t", -1e9) <= NEXT_DRAG_SEC
+        # rc13.11.49: a monster hitting the wizard (its party bar falling + a box at its feet) or one hitting us = urgent
+        # in the shared mouse / keyboard queue (another account's ops wait); a box merely near the leader is not
+        lead, inp = getattr(self.tg, "leader", None), self.ctx.input
+        hot = callable(getattr(inp, "multi", None)) and inp.multi() and (self.ctx.state.get("hp_falling") or (
+            any(d <= LEADER_HIT_PX * k for _p, d in mobs)
+            and callable(getattr(lead, "leader_hit", None)) and lead.leader_hit()))  # alone: no clock read here
         try:
-            self.combat.engage(target, rect, char)
+            with (urgent(self.ctx) if hot else nullcontext()):
+                self.combat.engage(target, rect, char)
         finally:
             self.combat._force_drag = False
         out = self.combat.last_outcome
